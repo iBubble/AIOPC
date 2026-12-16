@@ -137,3 +137,94 @@ func TestExternalResponsesURLDedupAndDeleteVoiceError(t *testing.T) {
 		t.Fatalf("DeleteVoice 上游 404 时必须返回非 nil 错误")
 	}
 }
+
+func TestProcessLipsyncMuxesVocalsViaReplaceAudio(t *testing.T) {
+	var replaceCalled bool
+	var replaceAudioBytes int
+	failReplace := false
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/process":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("SILENT_LIPSYNC_MP4"))
+		case "/v1/media/replace-audio":
+			replaceCalled = true
+			if failReplace {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"detail":"ffmpeg mux failed"}`))
+				return
+			}
+			_ = r.ParseMultipartForm(8 << 20)
+			if files := r.MultipartForm.File["audio"]; len(files) > 0 {
+				f, _ := files[0].Open()
+				var buf [64]byte
+				n, _ := f.Read(buf[:])
+				_ = f.Close()
+				replaceAudioBytes = n
+			}
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("MUXED_WITH_AUDIO_MP4"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{LipsyncURL: srv.URL, SubtitleURL: srv.URL})
+	// 传 Reader 型 vocals 验证不会因二次读取变空
+	vocals := &FilePart{Filename: "voice.wav", Reader: strings.NewReader("RIFF_VOCALS_DATA")}
+	res, err := cli.ProcessLipsync(context.Background(), FilePart{Filename: "base.mp4", Data: []byte("vid")}, vocals, "strong", 0, true)
+	if err != nil {
+		t.Fatalf("ProcessLipsync 混音失败: %v", err)
+	}
+	if !replaceCalled || replaceAudioBytes != len("RIFF_VOCALS_DATA") || string(res.BinaryData) != "MUXED_WITH_AUDIO_MP4" {
+		t.Fatalf("未按预期混回音轨: called=%v audioLen=%d data=%q", replaceCalled, replaceAudioBytes, string(res.BinaryData))
+	}
+	if res.Headers["X-Audio-Muxed"] != "true" {
+		t.Fatalf("缺少 X-Audio-Muxed 标记头: %+v", res.Headers)
+	}
+
+	// ReplaceAudio 异常时必须返回错误，严禁静默吞错
+	failReplace = true
+	if _, err := cli.ProcessLipsync(context.Background(), FilePart{Filename: "base.mp4", Data: []byte("vid")}, &FilePart{Filename: "v.wav", Data: []byte("wav")}, "strong", 0, false); err == nil {
+		t.Fatalf("ReplaceAudio 返回 500 时 ProcessLipsync 必须报错")
+	}
+}
+
+func TestMiniMaxH3FL2VTurbo4ForcedParams(t *testing.T) {
+	var gotSteps, gotFlowShift string
+	var gotExtra map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(8 << 20)
+		gotSteps = r.FormValue("num_inference_steps")
+		gotFlowShift = r.FormValue("flow_shift")
+		gotExtra = nil
+		_ = json.Unmarshal([]byte(r.FormValue("extra_params")), &gotExtra)
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("TURBO4_MP4"))
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{VideoURL: srv.URL})
+	// 验证传入 steps=4（旧错误值）与 steps=0（默认）均强制归一化为 5 / flow_shift=6 / audio_flow_shift=3 且省略 sampler_mode
+	for _, inSteps := range []int{0, 4} {
+		_, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+			Prompt:            "espresso pouring in slow motion",
+			Task:              "fl2va",
+			TurboMode:         "fl2v_turbo4",
+			NumInferenceSteps: inSteps,
+			InputImages:       []FilePart{{Filename: "first.png", Data: []byte("img")}},
+		})
+		if err != nil {
+			t.Fatalf("fl2v_turbo4(steps=%d) 调用失败: %v", inSteps, err)
+		}
+		if gotSteps != "5" || gotFlowShift != "6" || gotExtra["audio_flow_shift"] != float64(3) {
+			t.Fatalf("fl2v_turbo4(steps=%d) 参数不符契约: steps=%s flow_shift=%s extra=%+v", inSteps, gotSteps, gotFlowShift, gotExtra)
+		}
+		if _, hasSampler := gotExtra["sampler_mode"]; hasSampler {
+			t.Fatalf("fl2v_turbo4 必须省略 sampler_mode: %+v", gotExtra)
+		}
+	}
+}

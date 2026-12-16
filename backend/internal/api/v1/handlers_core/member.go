@@ -23,6 +23,7 @@ func handleLogout(d *common.Deps) http.HandlerFunc {
 				_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE sessions SET revoked=TRUE WHERE token_jti=$1`, claims.ID)
 			}
 		}
+		clearAuthCookie(w, r)
 		common.OK(w, map[string]any{"logged_out": true})
 	}
 }
@@ -30,6 +31,19 @@ func handleLogout(d *common.Deps) http.HandlerFunc {
 func handleMe(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, _ := security.ClaimsFromContext(r.Context())
+		// 若已有 Bearer 会话尚未写入同源 Cookie，访问 /auth/me 时顺手同步补种，使页面刷新即刻修复媒体直链预览
+		if auth := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+			bearerTok := strings.TrimSpace(auth[7:])
+			if bearerTok != "" {
+				if existing, err := r.Cookie(authCookieName); err != nil || existing.Value != bearerTok {
+					exp := time.Now().Add(d.Config.JWTExpiry)
+					if claims.ExpiresAt != nil {
+						exp = claims.ExpiresAt.Time
+					}
+					setAuthCookie(w, r, bearerTok, exp)
+				}
+			}
+		}
 		resp := map[string]any{
 			"id": claims.UserID, "username": claims.Username, "nickname": claims.Username,
 			"role": claims.Role, "workspace_id": claims.WorkspaceID,

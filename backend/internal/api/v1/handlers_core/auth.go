@@ -3,12 +3,57 @@ package handlers_core
 import (
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/google/uuid"
 )
+
+const authCookieName = "opc_token"
+
+func isHTTPSRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	if r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
+// setAuthCookie 同步下发同源 HttpOnly 认证 Cookie，供浏览器原生 <img>/<video>/<audio> 自动携带凭证预览私有素材。
+func setAuthCookie(w http.ResponseWriter, r *http.Request, token string, expiresAt time.Time) {
+	maxAge := int(time.Until(expiresAt).Seconds())
+	if maxAge <= 0 {
+		maxAge = 3600
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     authCookieName,
+		Value:    token,
+		Path:     "/",
+		Expires:  expiresAt,
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   isHTTPSRequest(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// clearAuthCookie 立即清除浏览器端同源认证 Cookie（退出登录或修改密码全端踢下线时调用）。
+func clearAuthCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     authCookieName,
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   isHTTPSRequest(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
 
 func handleRegister(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +124,7 @@ func handleRegister(d *common.Deps) http.HandlerFunc {
 			INSERT INTO sessions(id, user_id, workspace_id, token_jti, session_version, client_ip, user_agent, expires_at)
 			VALUES($1,$2,$3,$4,1,$5,$6,$7)
 		`, "ses_"+uuid.NewString()[:12], uid, wid, jti, r.RemoteAddr, r.UserAgent(), exp)
+		setAuthCookie(w, r, tok, exp)
 		common.OK(w, map[string]any{
 			"token": tok, "access_token": tok, "expires_at": exp,
 			"user": map[string]any{
@@ -130,6 +176,7 @@ func handleLogin(d *common.Deps) http.HandlerFunc {
 			INSERT INTO sessions(id, user_id, workspace_id, token_jti, session_version, client_ip, user_agent, expires_at)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
 		`, "ses_"+uuid.NewString()[:12], uid, wid, jti, sessVer, r.RemoteAddr, r.UserAgent(), exp)
+		setAuthCookie(w, r, tok, exp)
 		common.OK(w, map[string]any{
 			"token": tok, "access_token": tok, "expires_at": exp,
 			"user": map[string]any{

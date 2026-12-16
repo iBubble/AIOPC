@@ -82,6 +82,7 @@ func handleMemberPasswordChange(d *common.Deps) http.HandlerFunc {
 		if claims.ID != "" {
 			_ = d.Sessions.RevokeToken(r.Context(), claims.ID, 24*time.Hour)
 		}
+		clearAuthCookie(w, r)
 		common.OK(w, map[string]any{
 			"password_updated": true,
 			"session_version":  newVer,

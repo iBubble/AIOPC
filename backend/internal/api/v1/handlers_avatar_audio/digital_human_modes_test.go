@@ -13,7 +13,7 @@ import (
 )
 
 func TestDigitalHumanModes1To5(t *testing.T) {
-	var gotTranslate, gotH3, gotLipsync, gotSegAudio, gotConcatOrigAudio, gotFaceless atomic.Bool
+	var gotTranslate, gotH3, gotLipsync, gotReplaceAudio, gotSegAudio, gotConcatOrigAudio, gotFaceless atomic.Bool
 
 	mockSRVOR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -35,6 +35,10 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 			gotLipsync.Store(true)
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = w.Write([]byte("FAKE_LIPSYNC_MP4"))
+		case "/v1/media/replace-audio":
+			gotReplaceAudio.Store(true)
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("FAKE_LIPSYNC_MUXED_MP4"))
 		case "/v1/media/last-frame":
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write([]byte("PNG_LAST_FRAME"))
@@ -156,13 +160,13 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 		t.Fatalf("模式 5 24fps 帧对齐不合规范: frames=%d", frames)
 	}
 
-	// 等待异步管线全部真实触达上游接口
+	// 等待异步管线全部真实触达上游接口（含 /v1/media/replace-audio 混回原声音轨）
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && !(gotTranslate.Load() && gotH3.Load() && gotLipsync.Load() && gotSegAudio.Load() && gotConcatOrigAudio.Load() && gotFaceless.Load()) {
+	for time.Now().Before(deadline) && !(gotTranslate.Load() && gotH3.Load() && gotLipsync.Load() && gotReplaceAudio.Load() && gotSegAudio.Load() && gotConcatOrigAudio.Load() && gotFaceless.Load()) {
 		time.Sleep(25 * time.Millisecond)
 	}
-	if !gotTranslate.Load() || !gotH3.Load() || !gotLipsync.Load() || !gotSegAudio.Load() || !gotConcatOrigAudio.Load() || !gotFaceless.Load() {
-		t.Fatalf("异步编排未完整触达上游: translate=%v h3=%v lipsync=%v seg=%v concatOrig=%v faceless=%v",
-			gotTranslate.Load(), gotH3.Load(), gotLipsync.Load(), gotSegAudio.Load(), gotConcatOrigAudio.Load(), gotFaceless.Load())
+	if !gotTranslate.Load() || !gotH3.Load() || !gotLipsync.Load() || !gotReplaceAudio.Load() || !gotSegAudio.Load() || !gotConcatOrigAudio.Load() || !gotFaceless.Load() {
+		t.Fatalf("异步编排未完整触达上游: translate=%v h3=%v lipsync=%v replaceAudio=%v seg=%v concatOrig=%v faceless=%v",
+			gotTranslate.Load(), gotH3.Load(), gotLipsync.Load(), gotReplaceAudio.Load(), gotSegAudio.Load(), gotConcatOrigAudio.Load(), gotFaceless.Load())
 	}
 }

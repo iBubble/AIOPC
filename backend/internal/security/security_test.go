@@ -89,3 +89,37 @@ func TestJWTAndRBACMiddleware(t *testing.T) {
 		t.Fatalf("creator 访问 admin 接口期望 403，实际 %d", rec.Code)
 	}
 }
+
+func TestAuthMiddlewareCookieFallback(t *testing.T) {
+	sm := NewSessionManager("test-secret-32-bytes-minimum-key!", time.Hour, nil)
+	tok, _, _, err := sm.IssueToken("u_cookie", "ws_cookie", "bob", "creator", 1)
+	if err != nil {
+		t.Fatalf("签发 JWT 失败: %v", err)
+	}
+
+	var gotUser string
+	h := AuthMiddleware(sm)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, ok := ClaimsFromContext(r.Context()); ok {
+			gotUser = c.UserID
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// 1. 仅携带 opc_token Cookie 可通过鉴权（支持 <img>/<video>/<audio> 原生请求）
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/assets/ast_1/download?inline=1", nil)
+	req.AddCookie(&http.Cookie{Name: "opc_token", Value: tok})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || gotUser != "u_cookie" {
+		t.Fatalf("opc_token Cookie 鉴权失败: code=%d user=%s", rec.Code, gotUser)
+	}
+
+	// 2. 空值 Cookie 必须拒绝返回 401
+	reqEmpty := httptest.NewRequest(http.MethodGet, "/api/v1/assets/ast_1/download?inline=1", nil)
+	reqEmpty.AddCookie(&http.Cookie{Name: "opc_token", Value: "   "})
+	recEmpty := httptest.NewRecorder()
+	h.ServeHTTP(recEmpty, reqEmpty)
+	if recEmpty.Code != http.StatusUnauthorized {
+		t.Fatalf("空 opc_token Cookie 期望 401，实际 %d", recEmpty.Code)
+	}
+}

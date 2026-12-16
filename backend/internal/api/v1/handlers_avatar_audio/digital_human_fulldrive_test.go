@@ -29,6 +29,9 @@ func TestDigitalHumanMode6FullDriveStudio(t *testing.T) {
 		case "/v1/process":
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = w.Write([]byte("DITTO_MP4"))
+		case "/v1/media/replace-audio":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("DITTO_MUXED_MP4"))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

@@ -12,7 +12,7 @@ import (
 )
 
 func TestDigitalHumanEdgeGuardsAndSecondEngineBranches(t *testing.T) {
-	var gotDittoStaticBase, gotExtractFrames, gotLipsyncCount atomic.Int32
+	var gotDittoStaticBase, gotExtractFrames, gotLipsyncCount, gotReplaceAudioCount atomic.Int32
 
 	mockSRVOR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -26,6 +26,10 @@ func TestDigitalHumanEdgeGuardsAndSecondEngineBranches(t *testing.T) {
 			gotLipsyncCount.Add(1)
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = w.Write([]byte("DITTO_EDGE_MP4"))
+		case "/v1/media/replace-audio":
+			gotReplaceAudioCount.Add(1)
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("DITTO_EDGE_MUXED_MP4"))
 		case "/v1/videos/sync":
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = w.Write([]byte("H3_EDGE_MP4"))
@@ -128,11 +132,11 @@ func TestDigitalHumanEdgeGuardsAndSecondEngineBranches(t *testing.T) {
 	}
 
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && (gotDittoStaticBase.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 2) {
+	for time.Now().Before(deadline) && (gotDittoStaticBase.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 2 || gotReplaceAudioCount.Load() < 2) {
 		time.Sleep(25 * time.Millisecond)
 	}
-	if gotDittoStaticBase.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 2 {
-		t.Fatalf("双分支异步未全部命中: staticBase=%d frames=%d lipsync=%d",
-			gotDittoStaticBase.Load(), gotExtractFrames.Load(), gotLipsyncCount.Load())
+	if gotDittoStaticBase.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 2 || gotReplaceAudioCount.Load() < 2 {
+		t.Fatalf("双分支异步未全部命中: staticBase=%d frames=%d lipsync=%d replaceAudio=%d",
+			gotDittoStaticBase.Load(), gotExtractFrames.Load(), gotLipsyncCount.Load(), gotReplaceAudioCount.Load())
 	}
 }

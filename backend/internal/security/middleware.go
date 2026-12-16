@@ -31,6 +31,12 @@ func extractToken(r *http.Request) string {
 	if q := strings.TrimSpace(r.URL.Query().Get("token")); q != "" {
 		return q
 	}
+	// 兼容浏览器原生 <img>/<video>/<audio> 通过同源 HttpOnly Cookie 携带 opc_token
+	if c, err := r.Cookie("opc_token"); err == nil {
+		if v := strings.TrimSpace(c.Value); v != "" {
+			return v
+		}
+	}
 	return ""
 }
 

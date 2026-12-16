@@ -3,6 +3,8 @@ package srvor
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -11,18 +13,37 @@ import (
 // ==================== Lipsync NPU (:29198) 双引擎口型驱动 ====================
 
 // ProcessLipsync 调用 Lipsync NPU (:29198/v1/process)，支持 light (MuseTalk v1.5) 与 strong (Ditto LivePortrait)。
-// 返回 BinaryOrJSONResult：严格依据 Content-Type 区分 video/mp4 与无人脸/静音跳过 JSON。
+// 当传入外部 vocals 且返回二进制 MP4 时，自动调用 srvor-subtitle /v1/media/replace-audio 混回原声配音轨，
+// 避免静态图/无声底片生成哑巴数字人视频。
 func (c *Client) ProcessLipsync(ctx context.Context, video FilePart, vocals *FilePart, mode string, audioOffsetMS float64, closeSilentMouth bool) (*BinaryOrJSONResult, error) {
 	if mode == "" {
 		mode = "light"
 	}
+	// 预先将 vocals 物化为字节切片，保证既可用于 /v1/process 又可二次安全传给 ReplaceAudio 混回音轨
+	var vocalCopy *FilePart
+	if vocals != nil {
+		data := vocals.Data
+		if len(data) == 0 && vocals.Reader != nil {
+			readBytes, err := io.ReadAll(io.LimitReader(vocals.Reader, 256*1024*1024))
+			if err != nil {
+				return nil, fmt.Errorf("读取数字人驱动音频失败: %w", err)
+			}
+			data = readBytes
+		}
+		name := vocals.Filename
+		if name == "" {
+			name = "vocals.wav"
+		}
+		vocalCopy = &FilePart{Filename: name, Data: data}
+	}
+
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	if err := writeFilePart(mw, "video", video); err != nil {
 		return nil, err
 	}
-	if vocals != nil {
-		if err := writeFilePart(mw, "vocals", *vocals); err != nil {
+	if vocalCopy != nil {
+		if err := writeFilePart(mw, "vocals", *vocalCopy); err != nil {
 			return nil, err
 		}
 	}
@@ -42,7 +63,29 @@ func (c *Client) ProcessLipsync(ctx context.Context, video FilePart, vocals *Fil
 	if err != nil {
 		return nil, err
 	}
-	return decodeBinaryOrJSON(resp, 512*1024*1024)
+	lipRes, err := decodeBinaryOrJSON(resp, 512*1024*1024)
+	if err != nil {
+		return nil, err
+	}
+	// 仅在传入外部配音且口型服务成功返回 MP4 时，调用 ReplaceAudio 混回原声音轨
+	if vocalCopy != nil && len(vocalCopy.Data) > 0 && lipRes.IsBinary && len(lipRes.BinaryData) > 0 {
+		if c.cfg.SubtitleURL == "" {
+			return nil, fmt.Errorf("数字人口型视频混回音轨失败: 未配置 SRVOR_SUBTITLE_URL")
+		}
+		muxed, err := c.ReplaceAudio(ctx, FilePart{Filename: "lipsync.mp4", Data: lipRes.BinaryData}, *vocalCopy, 0.0)
+		if err != nil {
+			return nil, fmt.Errorf("数字人口型视频混回原声音轨失败: %w", err)
+		}
+		if !muxed.IsBinary || len(muxed.BinaryData) == 0 {
+			return nil, fmt.Errorf("数字人口型混回音轨返回非二进制 MP4 (content-type=%s)", muxed.ContentType)
+		}
+		if muxed.Headers == nil {
+			muxed.Headers = map[string]string{}
+		}
+		muxed.Headers["X-Audio-Muxed"] = "true"
+		return muxed, nil
+	}
+	return lipRes, nil
 }
 
 // ==================== srvor-subtitle (:29196) CPU 多模态侧车 ====================

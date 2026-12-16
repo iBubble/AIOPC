@@ -34,12 +34,21 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 	// 处理 Turbo LoRA 加速配置（启用 Turbo 时必须省略 sampler_mode）
 	lora := req.LoRA
 	steps := req.NumInferenceSteps
+	flowShift := req.FlowShift
+	audioFlowShift := req.AudioFlowShift
 	usingTurbo := false
 	switch req.TurboMode {
 	case "fl2v_turbo4":
+		// KUNGONG MiniMax-H3 Turbo 4 步实测强制三参数契约：5 sigma 点 (=4次denoiser)、flow_shift=6、audio_flow_shift=3
 		usingTurbo = true
-		if steps <= 0 {
-			steps = 4
+		if steps <= 0 || steps == 4 {
+			steps = 5
+		}
+		if flowShift <= 0 {
+			flowShift = 6.0
+		}
+		if audioFlowShift <= 0 {
+			audioFlowShift = 3.0
 		}
 		lora = &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath}
 	case "ref2v_turbo8":
@@ -58,8 +67,8 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		"task":     task,
 		"duration": duration,
 	}
-	if req.AudioFlowShift > 0 {
-		extra["audio_flow_shift"] = req.AudioFlowShift
+	if audioFlowShift > 0 {
+		extra["audio_flow_shift"] = audioFlowShift
 	} else {
 		extra["audio_flow_shift"] = 5.0
 	}
@@ -81,8 +90,8 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 	_ = mw.WriteField("prompt", req.Prompt)
 	_ = mw.WriteField("fps", strconv.Itoa(fps))
 	_ = mw.WriteField("num_inference_steps", strconv.Itoa(steps))
-	if req.FlowShift > 0 {
-		_ = mw.WriteField("flow_shift", strconv.FormatFloat(req.FlowShift, 'f', -1, 64))
+	if flowShift > 0 {
+		_ = mw.WriteField("flow_shift", strconv.FormatFloat(flowShift, 'f', -1, 64))
 	}
 	if req.Width > 0 && req.Height > 0 {
 		_ = mw.WriteField("width", strconv.Itoa(req.Width))

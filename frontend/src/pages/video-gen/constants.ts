@@ -14,7 +14,7 @@ export const SMART_VIDEO_MODES: { id: SmartVideoMode; label: string; badge: stri
 ];
 
 export const H3_STEP_PRESETS: { id: H3StepPreset; label: string; steps: number; turboMode: string; note: string }[] = [
-  { id: 'turbo_4', label: 'Turbo 4 步极速', steps: 4, turboMode: 'fl2v_turbo4', note: '草稿预演 · 约 15s' },
+  { id: 'turbo_4', label: 'Turbo 4 步极速', steps: 5, turboMode: 'fl2v_turbo4', note: '草稿预演 · 约 15s' },
   { id: 'turbo_8', label: 'Turbo 8 步均衡', steps: 8, turboMode: 'ref2v_turbo8', note: '多图参考推荐' },
   { id: 'std_28', label: '标准 28 步精绘', steps: 28, turboMode: '', note: '电影级精细光影' },
 ];

@@ -17,8 +17,9 @@ ExecStart=/mnt/data/opc/media-venv/bin/uvicorn src.app:app --host 127.0.0.1 --po
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536
-StandardOutput=append:/mnt/data/opc/logs/opc-media.log
-StandardError=append:/mnt/data/opc/logs/opc-media.err.log
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=opc-media
 
 [Install]
 WantedBy=multi-user.target

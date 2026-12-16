@@ -16,8 +16,9 @@ ExecStart=/mnt/data/opc/bin/opc-server
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536
-StandardOutput=append:/mnt/data/opc/logs/opc-backend.log
-StandardError=append:/mnt/data/opc/logs/opc-backend.err.log
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=opc-backend
 
 [Install]
 WantedBy=multi-user.target

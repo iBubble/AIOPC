@@ -33,21 +33,22 @@ echo "=== [3/7] 准备远端目录结构 (${REMOTE_BASE}) ==="
 ssh "${SSH_OPTS[@]}" "${SSH_HOST}" "mkdir -p ${REMOTE_BASE}/{bin,migrations,frontend-releases/${RELEASE_TS},media-worker,storage,pgdata,redisdata,logs,backups,tmp,assets,output/{avatars,characters,outfits,poses,harvested,templates}}"
 
 echo "=== [4/7] 同步后端二进制、迁移、前端、媒体侧车、种子资产与公开媒体 ==="
-scp "${SSH_OPTS[@]}" "${ROOT_DIR}/backend/bin/opc-server" "${SSH_HOST}:${REMOTE_BASE}/bin/opc-server.new"
-rsync -az -e "ssh ${SSH_OPTS[*]}" "${ROOT_DIR}/backend/migrations/" "${SSH_HOST}:${REMOTE_BASE}/migrations/"
-rsync -az --delete -e "ssh ${SSH_OPTS[*]}" "${ROOT_DIR}/frontend/dist/" "${SSH_HOST}:${REMOTE_BASE}/frontend-releases/${RELEASE_TS}/"
-rsync -az --delete --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'venv' --exclude '.venv' -e "ssh ${SSH_OPTS[*]}" "${ROOT_DIR}/media-worker/" "${SSH_HOST}:${REMOTE_BASE}/media-worker/"
-scp "${SSH_OPTS[@]}" "${ROOT_DIR}/deploy/docker-compose.remote.yml" "${SSH_HOST}:${REMOTE_BASE}/docker-compose.remote.yml"
-scp "${SSH_OPTS[@]}" "${ROOT_DIR}/deploy/.env.example" "${SSH_HOST}:${REMOTE_BASE}/.env.example"
-scp "${SSH_OPTS[@]}" "${ROOT_DIR}/deploy/opc-backend.service" "${SSH_HOST}:/etc/systemd/system/opc-backend.service"
-scp "${SSH_OPTS[@]}" "${ROOT_DIR}/deploy/opc-media.service" "${SSH_HOST}:/etc/systemd/system/opc-media.service"
+RSYNC_SSH="ssh ${SSH_OPTS[*]}"
+rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/backend/bin/opc-server" "${SSH_HOST}:${REMOTE_BASE}/bin/opc-server.new"
+rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/backend/migrations/" "${SSH_HOST}:${REMOTE_BASE}/migrations/"
+rsync -az --delete -e "${RSYNC_SSH}" "${ROOT_DIR}/frontend/dist/" "${SSH_HOST}:${REMOTE_BASE}/frontend-releases/${RELEASE_TS}/"
+rsync -az --delete --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'venv' --exclude '.venv' -e "${RSYNC_SSH}" "${ROOT_DIR}/media-worker/" "${SSH_HOST}:${REMOTE_BASE}/media-worker/"
+rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/deploy/docker-compose.remote.yml" "${SSH_HOST}:${REMOTE_BASE}/docker-compose.remote.yml"
+rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/deploy/.env.example" "${SSH_HOST}:${REMOTE_BASE}/.env.example"
+rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/deploy/opc-backend.service" "${SSH_HOST}:/etc/systemd/system/opc-backend.service"
+rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/deploy/opc-media.service" "${SSH_HOST}:/etc/systemd/system/opc-media.service"
 
 if [ -d "${ROOT_DIR}/assets" ]; then
-  rsync -az -e "ssh ${SSH_OPTS[*]}" "${ROOT_DIR}/assets/" "${SSH_HOST}:${REMOTE_BASE}/assets/"
+  rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/assets/" "${SSH_HOST}:${REMOTE_BASE}/assets/"
 fi
 for pub_dir in avatars characters outfits poses harvested templates; do
   if [ -d "${ROOT_DIR}/output/${pub_dir}" ]; then
-    rsync -az -e "ssh ${SSH_OPTS[*]}" "${ROOT_DIR}/output/${pub_dir}/" "${SSH_HOST}:${REMOTE_BASE}/output/${pub_dir}/"
+    rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/output/${pub_dir}/" "${SSH_HOST}:${REMOTE_BASE}/output/${pub_dir}/"
   fi
 done
 
@@ -86,13 +87,26 @@ if [ ! -x "${REMOTE_BASE}/media-venv/bin/uvicorn" ]; then
 fi
 EOF
 
-echo "=== [6/7] 远端拉起隔离 Postgres/Redis、原子切换软链并重启服务 ==="
+echo "=== [6/7] 远端拉起隔离 Postgres/Redis、适配 SELinux 并原子切换重启服务 ==="
 ssh "${SSH_OPTS[@]}" "${SSH_HOST}" bash -s <<EOF
 set -euo pipefail
 cd "${REMOTE_BASE}"
-docker compose -f docker-compose.remote.yml up -d
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE_CMD="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  COMPOSE_CMD="docker-compose"
+else
+  echo "未找到 docker compose 或 docker-compose" >&2
+  exit 1
+fi
+\${COMPOSE_CMD} -f docker-compose.remote.yml up -d
 mv -f "${REMOTE_BASE}/bin/opc-server.new" "${REMOTE_BASE}/bin/opc-server"
 chmod +x "${REMOTE_BASE}/bin/opc-server"
+# 适配 openEuler SELinux Enforcing：显式标记二进制与 media-venv 可执行文件为 bin_t 防止 203/EXEC
+if command -v chcon >/dev/null 2>&1; then
+  chcon -t bin_t "${REMOTE_BASE}/bin/opc-server" || true
+  chcon -R -t bin_t "${REMOTE_BASE}/media-venv/bin" || true
+fi
 ln -sfn "${REMOTE_BASE}/frontend-releases/${RELEASE_TS}" "${REMOTE_BASE}/frontend-dist"
 systemctl daemon-reload
 systemctl enable opc-media.service opc-backend.service

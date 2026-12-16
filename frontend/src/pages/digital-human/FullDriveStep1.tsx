@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, Plus, Trash2, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
-import type { CustomRole, PublicAvatar } from './types';
+import { normalizeMediaUrl, type CustomRole, type PublicAvatar } from './types';
 
 interface FullDriveStep1Props {
   publicAvatars: PublicAvatar[];
@@ -101,7 +101,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {publicAvatars.map((av) => {
             const active = selectedType === 'public' && selectedId === av.id;
-            const imgSrc = av.image_url || (av.image_path ? `/${av.image_path}` : '');
+            const imgSrc = normalizeMediaUrl(av.image_url) || normalizeMediaUrl(av.image_path);
             return (
               <button
                 key={av.id}
@@ -167,7 +167,10 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {customRoles.map((role) => {
                 const active = selectedType === 'custom' && selectedId === role.id;
-                const img = role.image_url || role.public_image_url;
+                const img =
+                  normalizeMediaUrl(role.image_url) ||
+                  normalizeMediaUrl(role.public_image_url) ||
+                  normalizeMediaUrl(role.image_path);
                 return (
                   <div
                     key={role.id}

@@ -3,6 +3,7 @@ import { Download, Film, RefreshCw } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { getAuthToken } from '@/lib/api';
 import type { TaskRecord } from '@/types/api';
+import { normalizeMediaUrl } from './types';
 
 interface TaskQueuePanelProps {
   tasks: TaskRecord[];
@@ -33,7 +34,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
 
   const videoSrc = useMemo(() => {
     if (!activeTask) return null;
-    if (activeTask.output_url) return activeTask.output_url;
+    if (activeTask.output_url) return normalizeMediaUrl(activeTask.output_url);
     if (activeTask.output_asset_id) {
       const token = getAuthToken();
       const q = token ? `?token=${encodeURIComponent(token)}` : '';

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { CheckCircle2, FileAudio, FileVideo, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
+import { normalizeMediaUrl } from './types';
 
 export interface UploadedRef {
   assetId: string;
@@ -60,7 +61,7 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
         assetId: asset.id,
         filename: asset.filename || file.name,
         size: asset.size || file.size,
-        previewUrl: asset.url || localPreview,
+        previewUrl: normalizeMediaUrl(asset.url) || localPreview,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败，请重试');

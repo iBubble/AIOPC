@@ -62,9 +62,12 @@ export function normalizeTabFromState(raw?: string): CharacterLibTab | null {
 }
 
 function normalizeImageUrl(raw: Record<string, unknown>): string {
-  const candidate = String(raw.image_url ?? raw.thumbnail_url ?? raw.image_path ?? raw.svg_path ?? '').trim();
+  const candidate =
+    [raw.image_url, raw.thumbnail_url, raw.image_path, raw.svg_path, raw.avatar_url, raw.preview_url]
+      .map((v) => (typeof v === 'string' ? v.trim() : ''))
+      .find(Boolean) ?? '';
   if (!candidate) return '';
-  if (candidate.startsWith('http') || candidate.startsWith('/') || candidate.startsWith('data:')) return candidate;
+  if (/^(https?:\/\/|data:|blob:|\/)/i.test(candidate)) return candidate;
   return `/${candidate}`;
 }
 

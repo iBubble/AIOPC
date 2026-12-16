@@ -16,7 +16,16 @@ const CATEGORY_LABEL: Record<string, string> = {
   short_ops: '9:16 竖屏运营',
 };
 
-const DEFAULT_SAMPLE_POINTS = ['开场大标入场', '要点玻璃浮卡', '精准双行字幕'];
+interface NormalizedSamplePoint {
+  heading: string;
+  bullets: string[];
+}
+
+const DEFAULT_SAMPLE_POINTS: NormalizedSamplePoint[] = [
+  { heading: '开场大标入场', bullets: [] },
+  { heading: '要点玻璃浮卡', bullets: [] },
+  { heading: '精准双行字幕', bullets: [] },
+];
 
 function normalizeMediaSrc(raw?: string): string {
   const s = (raw ?? '').trim();
@@ -25,18 +34,29 @@ function normalizeMediaSrc(raw?: string): string {
   return `/${s}`;
 }
 
-function normalizeSamplePoints(pts?: TalkingTemplate['sample_points']): string[] {
+function normalizeSamplePoints(pts?: TalkingTemplate['sample_points']): NormalizedSamplePoint[] {
   if (!Array.isArray(pts) || pts.length === 0) return DEFAULT_SAMPLE_POINTS;
-  const labels = pts
-    .map((pt) => {
-      if (typeof pt === 'string') return pt.trim();
-      if (pt && typeof pt === 'object') {
-        return [pt.badge, pt.title].filter(Boolean).join(' · ').trim() || (pt.bullets?.[0] ?? '').trim();
+  const items: NormalizedSamplePoint[] = [];
+  for (const pt of pts) {
+    if (typeof pt === 'string') {
+      const text = pt.trim();
+      if (text) items.push({ heading: text, bullets: [] });
+      continue;
+    }
+    if (pt && typeof pt === 'object') {
+      const bullets = Array.isArray(pt.bullets)
+        ? pt.bullets.filter((b): b is string => typeof b === 'string' && b.trim().length > 0).map((b) => b.trim())
+        : [];
+      const heading = [pt.badge, pt.title]
+        .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim())
+        .join(' · ');
+      if (heading || bullets.length > 0) {
+        items.push({ heading: heading || bullets[0], bullets: heading ? bullets : bullets.slice(1) });
       }
-      return '';
-    })
-    .filter(Boolean);
-  return labels.length > 0 ? labels : DEFAULT_SAMPLE_POINTS;
+    }
+  }
+  return items.length > 0 ? items : DEFAULT_SAMPLE_POINTS;
 }
 
 export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
@@ -194,7 +214,12 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
                   <div className="space-y-3">
                     {posterSrc && !brokenImages[previewTpl.id] ? (
                       <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
-                        <img src={posterSrc} alt={previewTpl.name} className="max-h-[360px] w-full object-contain" />
+                        <img
+                          src={posterSrc}
+                          alt={previewTpl.name}
+                          className="max-h-[360px] w-full object-contain"
+                          onError={() => setBrokenImages((prev) => ({ ...prev, [previewTpl.id]: true }))}
+                        />
                       </div>
                     ) : (
                       <div className="flex aspect-video flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center">
@@ -204,9 +229,12 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
                     )}
                     <div className="flex flex-wrap justify-center gap-2">
                       {points.map((pt, idx) => (
-                        <span key={`${pt}-${idx}`} className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs text-[var(--accent)]">
-                          {pt}
-                        </span>
+                        <div key={`${pt.heading}-${idx}`} className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-left text-xs">
+                          <div className="font-medium text-[var(--accent)]">{pt.heading}</div>
+                          {pt.bullets.length > 0 && (
+                            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">{pt.bullets.join(' · ')}</div>
+                          )}
+                        </div>
                       ))}
                     </div>
                   </div>

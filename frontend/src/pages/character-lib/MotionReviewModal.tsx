@@ -32,8 +32,14 @@ export const MotionReviewModal: React.FC<MotionReviewModalProps> = ({ template, 
 
   const allChecked = contourOk && limbOk && noFlicker;
   const token = getAuthToken();
+  const rawPreview = (template.preview_url ?? '').trim();
+  const normalizedPreview = rawPreview
+    ? /^(https?:\/\/|data:|blob:|\/)/i.test(rawPreview)
+      ? rawPreview
+      : `/${rawPreview}`
+    : '';
   const previewSrc =
-    template.preview_url ||
+    normalizedPreview ||
     (template.output_asset_id
       ? `/api/v1/assets/${encodeURIComponent(template.output_asset_id)}/download${token ? `?token=${encodeURIComponent(token)}` : ''}`
       : '');

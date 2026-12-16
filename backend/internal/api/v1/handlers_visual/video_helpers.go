@@ -209,19 +209,17 @@ func handleVideoAIWrite(d *common.Deps) http.HandlerFunc {
 				{Role: "user", Content: userContent},
 			},
 			Temperature: &temp,
-			MaxTokens:   1024,
+			MaxTokens:   4096,
 		}, false)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "AI 视频提示词写作失败: "+err.Error())
 			return
 		}
-		content := ""
-		if len(resp.Choices) > 0 {
-			content = resp.Choices[0].Message.Content
-		}
+		content := extractChatReplyText(resp)
 		var out map[string]any
 		if err := json.Unmarshal([]byte(extractJSONObject(content)), &out); err != nil {
-			out = map[string]any{"prompt_zh": strings.TrimSpace(content), "prompt_en": strings.TrimSpace(content)}
+			fb := fallbackStr(strings.TrimSpace(thinkTagPattern.ReplaceAllString(content, "")), strings.TrimSpace(req.Idea))
+			out = map[string]any{"prompt_zh": fb, "prompt_en": fb}
 		}
 		out["model"] = "qwen3.8-27b"
 		common.OK(w, out)
@@ -274,19 +272,16 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 				{Role: "user", Content: fmt.Sprintf("故事：%s\n风格：%s\n画幅：%s\n拆分为 %d 段，每段 %d 秒，确保每段尾帧状态与下一段首帧无缝衔接。", req.Story, req.Style, req.AspectRatio, effectiveSegs, effectiveDur)},
 			},
 			Temperature: &temp,
-			MaxTokens:   2048,
+			MaxTokens:   4096,
 		}, false)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "长视频拆分写作失败: "+err.Error())
 			return
 		}
-		content := ""
-		if len(resp.Choices) > 0 {
-			content = resp.Choices[0].Message.Content
-		}
+		content := extractChatReplyText(resp)
 		var out map[string]any
 		if err := json.Unmarshal([]byte(extractJSONObject(content)), &out); err != nil {
-			out = map[string]any{"raw": strings.TrimSpace(content), "segments": []any{}}
+			out = map[string]any{"raw": fallbackStr(strings.TrimSpace(content), req.Story), "segments": []any{}}
 		}
 		out["requested_segments"] = req.SegmentCount
 		out["effective_segments"] = effectiveSegs

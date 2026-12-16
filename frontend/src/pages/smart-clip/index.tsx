@@ -54,12 +54,10 @@ const SmartClipPage: React.FC = () => {
       const res = await api.get<{ items?: TalkingTemplate[] } | TalkingTemplate[]>('/api/v1/clips/templates');
       const list = Array.isArray(res) ? res : res.items ?? [];
       if (list.length > 0) {
-        const seen = new Set(list.map((t) => t.id));
-        const merged = [...list, ...FALLBACK_TEMPLATES.filter((t) => !seen.has(t.id))];
-        setTemplates(merged);
+        setTemplates(list);
       }
     } catch {
-      // 保留 24 套内置口播动效模板目录
+      // 后端不可达时优雅回退至与 talking_templates.json 完全对齐的 24 套内置目录
     }
   }, []);
 

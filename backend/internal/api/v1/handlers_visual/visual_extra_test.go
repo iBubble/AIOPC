@@ -3,9 +3,18 @@ package handlers_visual
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/config"
+	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/srvor"
+	"github.com/go-chi/chi/v5"
 )
 
 func TestVideoDirector360HDAndCharactersModules(t *testing.T) {
@@ -194,5 +203,60 @@ func TestVideoDirector360HDAndCharactersModules(t *testing.T) {
 	})
 	if recRej.Code != http.StatusOK || envRej.Data.(map[string]any)["status"] != "failed" || envRej.Data.(map[string]any)["download_unlocked"] != false {
 		t.Fatalf("有水印驳回逻辑异常: %d %s", recRej.Code, recRej.Body.String())
+	}
+}
+
+func TestOrganizeCopyReasoningFallbackAndMaxTokens(t *testing.T) {
+	// 场景：Qwen3.8-27B 思考链耗尽导致 content 为空，仅返回 reasoning_content（纯文本无 JSON）
+	mockLLM := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req srvor.ChatRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.MaxTokens < 4096 {
+			http.Error(w, "max_tokens too small", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "cmpl_think_empty",
+			"choices": []map[string]any{{
+				"index": 0,
+				"message": map[string]any{
+					"role":              "assistant",
+					"content":           "",
+					"reasoning_content": "先分析卖点：极简手冲壶，304食品级不锈钢，细口控流稳定。",
+				},
+			}},
+		})
+	}))
+	defer mockLLM.Close()
+
+	sm := security.NewSessionManager("test-jwt-secret-32bytes-minimum-len", time.Hour, nil)
+	tok, _, _, _ := sm.IssueToken("u1", "ws1", "tester", "creator", 1)
+	deps := &common.Deps{
+		Sessions: sm,
+		SRVOR:    srvor.NewClient(config.SRVORConfig{LLMURL: mockLLM.URL}),
+	}
+	r := chi.NewRouter()
+	r.Route("/api/v1", func(api chi.Router) { RegisterRoutes(api, deps) })
+
+	body, _ := json.Marshal(map[string]any{
+		"product_name":        "手冲咖啡壶",
+		"raw_text":            "304不锈钢细口壶，容量600ml，精准控流",
+		"core_selling_points": "600ml大容量、天鹅颈细口精准控流",
+		"platform_template":   "tmall",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ecommerce/organize-copy", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("期望 200，实际 %d: %s", rec.Code, rec.Body.String())
+	}
+	var env common.Envelope
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	data := env.Data.(map[string]any)
+	if data["copy_intro"] == "" || data["copy_detail"] == "" || data["copy_specs"] == "" {
+		t.Fatalf("content 为空兜底后绝不允许返回空三段文案: %+v", data)
 	}
 }

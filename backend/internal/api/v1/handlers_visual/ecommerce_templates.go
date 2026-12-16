@@ -138,25 +138,44 @@ func handleEcommerceOrganizeCopy(d *common.Deps) http.HandlerFunc {
 				{Role: "user", Content: userPrompt},
 			},
 			Temperature: &temp,
-			MaxTokens:   1536,
+			MaxTokens:   4096,
 		}, false)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "调用 Qwen3.8-27B 整理文案失败: "+err.Error())
 			return
 		}
-		content := ""
-		if len(resp.Choices) > 0 {
-			content = resp.Choices[0].Message.Content
-		}
+		content := extractChatReplyText(resp)
 		var parsed struct {
 			CopyIntro  string `json:"copy_intro"`
 			CopyDetail string `json:"copy_detail"`
 			CopySpecs  string `json:"copy_specs"`
 		}
-		if err := json.Unmarshal([]byte(extractJSONObject(content)), &parsed); err != nil || (parsed.CopyIntro == "" && parsed.CopyDetail == "") {
-			parsed.CopyIntro = strings.TrimSpace(content)
-			parsed.CopyDetail = req.CoreSellingPoints
-			parsed.CopySpecs = "请核对并补充商品实测规格参数"
+		if err := json.Unmarshal([]byte(extractJSONObject(content)), &parsed); err != nil {
+			// 若 Content 解析失败但 ReasoningContent 中包含合法 JSON，再做一次兜底提取
+			if len(resp.Choices) > 0 && strings.TrimSpace(resp.Choices[0].Message.ReasoningContent) != "" {
+				_ = json.Unmarshal([]byte(extractJSONObject(resp.Choices[0].Message.ReasoningContent)), &parsed)
+			}
+		}
+		parsed.CopyIntro = strings.TrimSpace(parsed.CopyIntro)
+		parsed.CopyDetail = strings.TrimSpace(parsed.CopyDetail)
+		parsed.CopySpecs = strings.TrimSpace(parsed.CopySpecs)
+		if parsed.CopyIntro == "" {
+			if trimmed := strings.TrimSpace(thinkTagPattern.ReplaceAllString(content, "")); trimmed != "" {
+				parsed.CopyIntro = truncateRunes(trimmed, 180)
+			} else {
+				parsed.CopyIntro = fmt.Sprintf("%s：%s", strings.TrimSpace(req.ProductName), sourceText)
+			}
+		}
+		if parsed.CopyDetail == "" {
+			if strings.TrimSpace(req.CoreSellingPoints) != "" {
+				parsed.CopyDetail = strings.TrimSpace(req.CoreSellingPoints)
+			} else {
+				parsed.CopyDetail = sourceText
+			}
+		}
+		if parsed.CopySpecs == "" {
+			parsed.CopySpecs = fmt.Sprintf("适用平台：%s；目标受众：%s（请核对并补充商品实测规格参数）",
+				plat.Name, fallbackStr(req.TargetAudience, "大众消费群体"))
 		}
 		common.OK(w, map[string]any{
 			"copy_intro":    parsed.CopyIntro,

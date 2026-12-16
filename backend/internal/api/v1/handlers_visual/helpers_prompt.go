@@ -103,6 +103,25 @@ func extractJSONObject(raw string) string {
 	return cleaned
 }
 
+// extractChatReplyText 优先取 Content，若被思考链耗尽导致 Content 为空则回退取 ReasoningContent。
+func extractChatReplyText(resp *srvor.ChatResponse) string {
+	if resp == nil || len(resp.Choices) == 0 {
+		return ""
+	}
+	msg := resp.Choices[0].Message
+	if strings.TrimSpace(msg.Content) != "" {
+		return msg.Content
+	}
+	return msg.ReasoningContent
+}
+
+func fallbackStr(s, def string) string {
+	if strings.TrimSpace(s) != "" {
+		return strings.TrimSpace(s)
+	}
+	return def
+}
+
 // resolvePromptMentions 解析提示词中的 @[character:id|label] / @[asset:id|label] 引用，
 // 返回清洗后的自然提示词、引用列表、附加描述以及解析出的真实图像 FilePart。
 func resolvePromptMentions(ctx context.Context, d *common.Deps, wsID, prompt string) (string, []mentionRef, []srvor.FilePart) {

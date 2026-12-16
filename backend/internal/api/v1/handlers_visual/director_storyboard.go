@@ -128,7 +128,7 @@ func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userP
 			{Role: "user", Content: userPrompt},
 		},
 		Temperature: &temp,
-		MaxTokens:   4096,
+		MaxTokens:   6144,
 	}
 	if prov, found, err := loadExternalProvider(ctx, d, wsID, "director_m4"); err == nil && found && prov.APIKey != "" {
 		if prov.ModelID == "" {
@@ -155,7 +155,7 @@ func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userP
 	if len(resp.Choices) == 0 {
 		return "", modelID, fmt.Errorf("大模型未返回有效分镜内容")
 	}
-	return resp.Choices[0].Message.Content, modelID, nil
+	return extractChatReplyText(resp), modelID, nil
 }
 
 func parseDirectorScriptJSON(raw, wsID, title, cat, tpl, strat string, totalSec, segSec int, ratio, h3Mode, modelUsed string) *directorScriptRecord {

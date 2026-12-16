@@ -155,11 +155,12 @@ func saveEcommerceProject(ctx context.Context, d *common.Deps, userID string, pr
 	return err
 }
 
-func nullableStr(s string) any {
-	if strings.TrimSpace(s) == "" {
+func nullableStr(s string) *string {
+	t := strings.TrimSpace(s)
+	if t == "" {
 		return nil
 	}
-	return s
+	return &t
 }
 
 func loadEcommerceProject(ctx context.Context, d *common.Deps, wsID, projID string) (*ecommerceProjectView, error) {

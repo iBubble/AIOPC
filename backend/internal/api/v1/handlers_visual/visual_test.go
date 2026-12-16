@@ -114,6 +114,10 @@ func newVisualTestEnv(t *testing.T) *visualTestEnv {
 		case r.URL.Path == "/v1/chat/completions":
 			var req srvor.ChatRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)
+			if req.MaxTokens < 4096 {
+				http.Error(w, "Qwen3.8-27B MaxTokens 必须 >= 4096 防止思考链截断", http.StatusBadRequest)
+				return
+			}
 			sysText := ""
 			if len(req.Messages) > 0 {
 				sysText, _ = req.Messages[0].Content.(string)

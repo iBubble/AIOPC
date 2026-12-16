@@ -37,9 +37,9 @@ func persistMotionTemplate(ctx context.Context, d *common.Deps, rec *motionTempl
 	}
 	_, err := d.DB.Pool.Exec(ctx, `
 		UPDATE motion_templates
-		SET output_asset_id=COALESCE($2, output_asset_id),
-		    source_video_asset_id=COALESCE($3, source_video_asset_id),
-		    source_audio_asset_id=COALESCE($4, source_audio_asset_id),
+		SET output_asset_id=COALESCE($2::text, output_asset_id),
+		    source_video_asset_id=COALESCE($3::text, source_video_asset_id),
+		    source_audio_asset_id=COALESCE($4::text, source_audio_asset_id),
 		    review_status=$5, review_checklist=$6::jsonb, meta=$7::jsonb, updated_at=NOW()
 		WHERE id=$1
 	`, rec.ID, nullableStr(rec.OutputAssetID), nullableStr(rec.SourceVideoAssetID), nullableStr(rec.SourceAudioAssetID),

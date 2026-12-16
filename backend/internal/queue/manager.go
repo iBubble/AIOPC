@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -12,6 +13,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// updateTaskProgressSQL 为全平台任务进度更新唯一 SQL：严格保证每个 $N 对应单一 PostgreSQL 类型，杜绝 SQLSTATE 42P08。
+const updateTaskProgressSQL = `
+	UPDATE generation_tasks
+	SET status=$3::text,
+	    progress=$4::int,
+	    seg_idx=$5::int,
+	    seg_total=$6::int,
+	    stage=$7::text,
+	    error_message=$8::text,
+	    output_asset_id=COALESCE($9::text, output_asset_id),
+	    result_payload=COALESCE($10::jsonb, result_payload),
+	    started_at=COALESCE(started_at, CASE WHEN $3::text IN ('running','segmented') THEN NOW() ELSE NULL END),
+	    finished_at=COALESCE($11::timestamptz, finished_at),
+	    updated_at=NOW()
+	WHERE id=$1::text AND workspace_id=$2::text
+`
 
 // 异步任务状态机标准枚举。
 const (
@@ -155,33 +173,39 @@ func (m *Manager) BelongsToWorkspace(ctx context.Context, workspaceID, taskID st
 	return false, nil
 }
 
+// buildProgressNullableArgs 构造严格带类型的可空指针参数，避免 pgx 传递 untyped nil 或触发 42P08。
+func buildProgressNullableArgs(status, outputAssetID string, result map[string]any) (outPtr *string, resultPtr *string, finishedAt *time.Time) {
+	if outputAssetID != "" {
+		v := outputAssetID
+		outPtr = &v
+	}
+	if len(result) > 0 {
+		if raw, err := json.Marshal(result); err == nil && len(raw) > 0 && string(raw) != "{}" && string(raw) != "null" {
+			s := string(raw)
+			resultPtr = &s
+		}
+	}
+	if status == StatusCompleted || status == StatusFailed || status == StatusCancelled {
+		now := time.Now()
+		finishedAt = &now
+	}
+	return outPtr, resultPtr, finishedAt
+}
+
 // UpdateProgress 更新任务状态、百分比、分段进度与产出（强制按 workspace_id 租户隔离），并实时向 SSE 推送。
 func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, status string, progress, segIdx, segTotal int, stage, errMsg, outputAssetID string, result map[string]any) error {
 	if workspaceID == "" || taskID == "" {
 		return ErrTaskNotFoundOrForbidden
 	}
 	if m.pool != nil {
-		resBytes, _ := json.Marshal(nonNilMap(result))
-		var finishedAt any
-		if status == StatusCompleted || status == StatusFailed || status == StatusCancelled {
-			finishedAt = time.Now()
-		}
-		var outPtr any
-		if outputAssetID != "" {
-			outPtr = outputAssetID
-		}
-		tag, err := m.pool.Exec(ctx, `
-			UPDATE generation_tasks
-			SET status=$3, progress=$4, seg_idx=$5, seg_total=$6, stage=$7, error_message=$8,
-			    output_asset_id=COALESCE($9, output_asset_id),
-			    result_payload=CASE WHEN $10::text='{}' THEN result_payload ELSE $10::jsonb END,
-			    started_at=COALESCE(started_at, CASE WHEN $3 IN ('running','segmented') THEN NOW() ELSE NULL END),
-			    finished_at=COALESCE($11, finished_at),
-			    updated_at=NOW()
-			WHERE id=$1 AND workspace_id=$2
-		`, taskID, workspaceID, status, progress, segIdx, segTotal, stage, errMsg, outPtr, string(resBytes), finishedAt)
+		outPtr, resultPtr, finishedAt := buildProgressNullableArgs(status, outputAssetID, result)
+		tag, err := m.pool.Exec(ctx, updateTaskProgressSQL,
+			taskID, workspaceID, status, progress, segIdx, segTotal, stage, errMsg, outPtr, resultPtr, finishedAt,
+		)
 		if err != nil {
-			return err
+			slog.Error("更新异步任务状态 SQL 执行失败",
+				"task_id", taskID, "workspace_id", workspaceID, "status", status, "progress", progress, "error", err)
+			return fmt.Errorf("更新异步任务状态失败: %w", err)
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrTaskNotFoundOrForbidden

@@ -92,6 +92,15 @@ export interface ClipProject {
   updated_at?: string;
 }
 
+export interface TalkingTemplateSamplePoint {
+  side?: string;
+  badge?: string;
+  title?: string;
+  bullets?: string[];
+  start_sec?: number;
+  end_sec?: number;
+}
+
 export interface TalkingTemplate {
   id: string;
   code?: string;
@@ -102,7 +111,7 @@ export interface TalkingTemplate {
   supports_rmbg?: boolean;
   tags?: string[];
   sample_title?: string;
-  sample_points?: string[];
+  sample_points?: Array<string | TalkingTemplateSamplePoint>;
   preview_image?: string;
   preview_url?: string;
   demo_video?: string;

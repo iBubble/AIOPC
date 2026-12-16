@@ -16,6 +16,29 @@ const CATEGORY_LABEL: Record<string, string> = {
   short_ops: '9:16 竖屏运营',
 };
 
+const DEFAULT_SAMPLE_POINTS = ['开场大标入场', '要点玻璃浮卡', '精准双行字幕'];
+
+function normalizeMediaSrc(raw?: string): string {
+  const s = (raw ?? '').trim();
+  if (!s) return '';
+  if (/^(https?:|data:|blob:|\/)/i.test(s)) return s;
+  return `/${s}`;
+}
+
+function normalizeSamplePoints(pts?: TalkingTemplate['sample_points']): string[] {
+  if (!Array.isArray(pts) || pts.length === 0) return DEFAULT_SAMPLE_POINTS;
+  const labels = pts
+    .map((pt) => {
+      if (typeof pt === 'string') return pt.trim();
+      if (pt && typeof pt === 'object') {
+        return [pt.badge, pt.title].filter(Boolean).join(' · ').trim() || (pt.bullets?.[0] ?? '').trim();
+      }
+      return '';
+    })
+    .filter(Boolean);
+  return labels.length > 0 ? labels : DEFAULT_SAMPLE_POINTS;
+}
+
 export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
   templates,
   selectedTemplateId,
@@ -76,7 +99,7 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filtered.map((tpl) => {
-          const imgSrc = tpl.preview_url || tpl.preview_image;
+          const imgSrc = normalizeMediaSrc(tpl.preview_url || tpl.preview_image);
           const imgFailed = !imgSrc || brokenImages[tpl.id];
           const active = tpl.id === selectedTemplateId;
           return (
@@ -152,19 +175,43 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
               </button>
             </div>
             <div className="p-5">
-              {previewTpl.demo_url || previewTpl.demo_video ? (
-                <video src={previewTpl.demo_url || previewTpl.demo_video} poster={previewTpl.preview_url || previewTpl.preview_image} controls autoPlay className="aspect-video w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]" />
-              ) : (
-                <div className="flex aspect-video flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center">
-                  <Film className="h-8 w-8 text-[var(--accent)]" />
-                  <div className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{previewTpl.sample_title || previewTpl.name}</div>
-                  <div className="mt-3 flex flex-wrap justify-center gap-2">
-                    {(previewTpl.sample_points ?? ['开场大标入场', '要点玻璃浮卡', '精准双行字幕']).map((pt) => (
-                      <span key={pt} className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs text-[var(--accent)]">{pt}</span>
-                    ))}
+              {(() => {
+                const demoSrc = normalizeMediaSrc(previewTpl.demo_url || previewTpl.demo_video);
+                const posterSrc = normalizeMediaSrc(previewTpl.preview_url || previewTpl.preview_image);
+                const points = normalizeSamplePoints(previewTpl.sample_points);
+                if (demoSrc) {
+                  return (
+                    <video
+                      src={demoSrc}
+                      poster={posterSrc || undefined}
+                      controls
+                      autoPlay
+                      className="aspect-video w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]"
+                    />
+                  );
+                }
+                return (
+                  <div className="space-y-3">
+                    {posterSrc && !brokenImages[previewTpl.id] ? (
+                      <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+                        <img src={posterSrc} alt={previewTpl.name} className="max-h-[360px] w-full object-contain" />
+                      </div>
+                    ) : (
+                      <div className="flex aspect-video flex-col items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center">
+                        <Film className="h-8 w-8 text-[var(--accent)]" />
+                        <div className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{previewTpl.sample_title || previewTpl.name}</div>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {points.map((pt, idx) => (
+                        <span key={`${pt}-${idx}`} className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs text-[var(--accent)]">
+                          {pt}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" onClick={() => setPreviewTpl(null)} className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)]">关闭</button>
                 <button type="button" onClick={() => { onUseTemplate(previewTpl); setPreviewTpl(null); }} className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)]">立即使用此模板剪辑</button>

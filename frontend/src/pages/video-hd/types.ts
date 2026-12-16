@@ -1,0 +1,121 @@
+import { getAuthToken } from '@/lib/api';
+import type { MediaAsset, TaskRecord } from '@/types/api';
+
+export type HdResolution = '720p' | '1080p' | '4k';
+export type HdEnhanceMode = 'lanczos_denoise' | 'keyframe_2k_sr';
+
+export interface UpscaleSubmitPayload {
+  asset_id: string;
+  source_asset_id?: string;
+  target_resolution: HdResolution;
+  enhance_mode: HdEnhanceMode;
+  keyframe_enhance: boolean;
+  keep_fps: boolean;
+  title?: string;
+}
+
+export interface VideoHdTask extends TaskRecord {
+  watermark_confirmed?: boolean;
+  result_payload?: Record<string, unknown>;
+}
+
+export const RESOLUTION_OPTIONS: {
+  id: HdResolution;
+  label: string;
+  spec: string;
+  hint: string;
+}[] = [
+  { id: '720p', label: '720P', spec: '1280 × 720', hint: '快速轻量清晰化' },
+  { id: '1080p', label: '1080P', spec: '1920 × 1080', hint: '主流平台推荐交付' },
+  { id: '4k', label: '4K UHD', spec: '3840 × 2160', hint: '商业级高精超分' },
+];
+
+export const ENHANCE_MODES: {
+  id: HdEnhanceMode;
+  label: string;
+  desc: string;
+}[] = [
+  {
+    id: 'lanczos_denoise',
+    label: 'Lanczos + 降噪锐化',
+    desc: '经典高保真重采样结合时序降噪与细节锐化，速度均衡、色彩零偏移',
+  },
+  {
+    id: 'keyframe_2k_sr',
+    label: '叠加 2K 关键帧超分增强',
+    desc: '先提取关键帧进行 2K 深度超分修复纹理，再全帧融合还原毛发与文字边缘',
+  },
+];
+
+/** 归一化后端任务列表（兼容分页对象或纯数组） */
+export function extractTaskList(res: unknown): VideoHdTask[] {
+  if (Array.isArray(res)) return res as VideoHdTask[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as VideoHdTask[];
+    if (Array.isArray(obj.tasks)) return obj.tasks as VideoHdTask[];
+  }
+  return [];
+}
+
+/** 归一化资产列表（兼容分页对象或纯数组） */
+export function extractAssetList(res: unknown): MediaAsset[] {
+  if (Array.isArray(res)) return res as MediaAsset[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as MediaAsset[];
+  }
+  return [];
+}
+
+/** 生成带鉴权参数的下载或内联播放链接 */
+export function buildAssetDownloadUrl(assetId?: string, inline = false): string {
+  if (!assetId) return '';
+  const token = getAuthToken();
+  const params = new URLSearchParams();
+  if (inline) params.set('inline', '1');
+  if (token) params.set('token', token);
+  const qs = params.toString();
+  return `/api/v1/assets/${encodeURIComponent(assetId)}/download${qs ? `?${qs}` : ''}`;
+}
+
+/** 从任务记录中安全提取原片地址、预览地址、目标档位与确认状态 */
+export function resolveHdTaskMeta(task: VideoHdTask) {
+  const params = (task.params_snapshot ?? {}) as Record<string, unknown>;
+  const result = (task.result_payload ?? {}) as Record<string, unknown>;
+  const previewAsset = (result.preview_asset && typeof result.preview_asset === 'object' ? result.preview_asset : {}) as Record<string, unknown>;
+  const sourceAssetId = String(params.asset_id ?? params.source_asset_id ?? result.source_asset_id ?? '');
+  const outputAssetId = String(task.output_asset_id ?? previewAsset.id ?? result.output_asset_id ?? '');
+  const sourceUrl = String(
+    result.source_url ?? params.source_url ?? (sourceAssetId ? buildAssetDownloadUrl(sourceAssetId, true) : ''),
+  );
+  const enhancedUrl = String(
+    result.download_url ??
+      task.output_url ??
+      result.preview_url ??
+      result.output_url ??
+      (outputAssetId ? buildAssetDownloadUrl(outputAssetId, true) : ''),
+  );
+  const confirmed = Boolean(
+    task.watermark_confirmed ?? result.download_unlocked ?? result.watermark_free ?? task.status === 'completed',
+  );
+  return {
+    taskId: task.id || task.task_id || '',
+    sourceAssetId,
+    outputAssetId,
+    sourceUrl,
+    enhancedUrl,
+    resolution: String(params.target_resolution ?? result.target_resolution ?? '1080p').toUpperCase(),
+    enhanceMode: params.keyframe_enhance ? 'keyframe_2k_sr' : String(params.enhance_mode ?? result.enhance_mode ?? 'lanczos_denoise'),
+    keepFps: params.keep_fps !== false,
+    confirmed,
+  };
+}
+
+export function formatTimecode(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '00:00.0';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const tenths = Math.floor((sec % 1) * 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${tenths}`;
+}

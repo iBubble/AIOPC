@@ -1,0 +1,217 @@
+import { api, ApiError, getAuthToken } from '@/lib/api';
+import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
+import type { MediaAsset, PaginatedData } from '@/types/api';
+import type { AgentView, ChatAttachment, ChatMessage, ChatSession, PresetMode } from './types';
+
+function unwrapList<T>(res: T[] | PaginatedData<T> | { items?: T[] } | null | undefined): T[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+}
+
+export async function listSessions(): Promise<ChatSession[]> {
+  const res = await api.get<ChatSession[] | PaginatedData<ChatSession>>('/api/v1/chat/sessions');
+  return unwrapList(res);
+}
+
+export async function createSession(payload: {
+  title?: string;
+  agent_view: AgentView;
+  preset_mode: PresetMode;
+  model_id: string;
+}): Promise<ChatSession> {
+  return api.post<ChatSession>('/api/v1/chat/sessions', payload);
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  await api.delete(`/api/v1/chat/sessions/${encodeURIComponent(id)}`);
+}
+
+export async function listMessages(sessionId: string): Promise<ChatMessage[]> {
+  const res = await api.get<ChatMessage[] | PaginatedData<ChatMessage>>(
+    `/api/v1/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
+  );
+  return unwrapList(res);
+}
+
+export async function uploadChatAttachment(
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<MediaAsset> {
+  if (file.size > 10 * 1024 * 1024) {
+    return uploadFileChunked({
+      file,
+      category: 'chat_attachment',
+      onProgress: (p) => onProgress?.(p.percent),
+    });
+  }
+  onProgress?.(35);
+  const asset = await uploadFileDirect(file, 'chat_attachment');
+  onProgress?.(100);
+  return asset;
+}
+
+export interface StreamHandlers {
+  onDelta: (chunk: { content?: string; reasoning?: string; messageId?: string }) => void;
+  onDone?: () => void;
+}
+
+async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Promise<void> {
+  const ct = resp.headers.get('content-type') || '';
+  if (ct.includes('application/json')) {
+    const json = (await resp.json()) as {
+      code?: number;
+      message?: string;
+      data?: { content?: string; reasoning_content?: string; id?: string; message_id?: string };
+    };
+    if (!resp.ok || (typeof json.code === 'number' && json.code !== 0)) {
+      throw new ApiError(json.message || `请求失败（HTTP ${resp.status}）`, json.code ?? resp.status, resp.status);
+    }
+    if (json.data) {
+      handlers.onDelta({
+        content: json.data.content || '',
+        reasoning: json.data.reasoning_content || '',
+        messageId: json.data.id || json.data.message_id,
+      });
+    }
+    handlers.onDone?.();
+    return;
+  }
+  if (!resp.ok || !resp.body) {
+    throw new ApiError(`流式响应异常（HTTP ${resp.status}）`, resp.status, resp.status);
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const parseLine = (raw: string) => {
+    const line = raw.trim();
+    if (!line || line.startsWith(':') || line.startsWith('event:')) return;
+    const dataStr = line.startsWith('data:') ? line.slice(5).trim() : line;
+    if (!dataStr || dataStr === '[DONE]') return;
+    try {
+      const obj = JSON.parse(dataStr) as Record<string, unknown>;
+      const choices = obj.choices as Array<{ delta?: { content?: string; reasoning_content?: string } }> | undefined;
+      const deltaObj = choices?.[0]?.delta;
+      const content =
+        (typeof obj.content === 'string' ? obj.content : undefined) ??
+        (typeof obj.delta === 'string' ? obj.delta : undefined) ??
+        deltaObj?.content;
+      const reasoning =
+        (typeof obj.reasoning_content === 'string' ? obj.reasoning_content : undefined) ??
+        (typeof obj.reasoning === 'string' ? obj.reasoning : undefined) ??
+        deltaObj?.reasoning_content;
+      const messageId =
+        (typeof obj.message_id === 'string' ? obj.message_id : undefined) ??
+        (typeof obj.id === 'string' ? obj.id : undefined);
+      if (content || reasoning || messageId) {
+        handlers.onDelta({ content, reasoning, messageId });
+      }
+    } catch {
+      handlers.onDelta({ content: dataStr });
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n/);
+    buffer = parts.pop() ?? '';
+    parts.forEach(parseLine);
+  }
+  if (buffer.trim()) parseLine(buffer);
+  handlers.onDone?.();
+}
+
+export async function streamCompletion(
+  sessionId: string,
+  payload: {
+    content: string;
+    agent_view: AgentView;
+    preset_mode: PresetMode;
+    model_id: string;
+    attachments: ChatAttachment[];
+  },
+  handlers: StreamHandlers,
+  signal: AbortSignal,
+): Promise<void> {
+  const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' });
+  const token = getAuthToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const resp = await fetch(`/api/v1/chat/sessions/${encodeURIComponent(sessionId)}/completions`, {
+    method: 'POST',
+    headers,
+    signal,
+    body: JSON.stringify({
+      ...payload,
+      attachments: payload.attachments.map((a) => ({
+        asset_id: a.asset_id || a.id,
+        filename: a.filename,
+        mime_type: a.mime_type,
+        size: a.size,
+      })),
+    }),
+  });
+  await consumeSseResponse(resp, handlers);
+}
+
+export async function retryChatMessage(
+  messageId: string,
+  handlers: StreamHandlers,
+  signal: AbortSignal,
+): Promise<void> {
+  const headers = new Headers({ Accept: 'text/event-stream' });
+  const token = getAuthToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const resp = await fetch(`/api/v1/chat/messages/${encodeURIComponent(messageId)}/retry`, {
+    method: 'POST',
+    headers,
+    signal,
+  });
+  await consumeSseResponse(resp, handlers);
+}
+
+export async function exportSessionMarkdown(session: ChatSession, fallbackMessages: ChatMessage[]): Promise<void> {
+  let markdown = '';
+  try {
+    const headers = new Headers();
+    const token = getAuthToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const resp = await fetch(`/api/v1/chat/sessions/${encodeURIComponent(session.id)}/export`, { headers });
+    if (resp.ok) {
+      const ct = resp.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const j = (await resp.json()) as { data?: { markdown?: string; content?: string } };
+        markdown = j.data?.markdown || j.data?.content || '';
+      } else {
+        markdown = await resp.text();
+      }
+    }
+  } catch {
+    // 后端未返回时使用当前会话本地消息兜底导出
+  }
+  if (!markdown.trim()) {
+    markdown = [
+      `# ${session.title}`,
+      '',
+      `- 通道：${session.agent_view === 'openclaw' ? 'OpenClaw 网关' : '超级智能体'}`,
+      `- 模式：${session.preset_mode} · 模型：${session.model_id}`,
+      '',
+      ...fallbackMessages.flatMap((m) => [
+        `## ${m.role === 'user' ? '用户' : 'AI 助手'}`,
+        ...(m.reasoning_content ? ['> 思考链：', `> ${m.reasoning_content.replace(/\n/g, '\n> ')}`, ''] : []),
+        m.content,
+        '',
+      ]),
+    ].join('\n');
+  }
+  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${(session.title || 'chat-session').replace(/[\\/:*?"<>|]/g, '_')}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

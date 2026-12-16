@@ -1,0 +1,127 @@
+import React from 'react';
+import { Loader2, Sparkles } from 'lucide-react';
+import { AtMentionComposer } from '@/components/common/AtMentionComposer';
+import type { MentionOption } from '@/types/api';
+import { ASPECT_RATIOS, IMAGE_CHANNELS } from './constants';
+import { LoraSelectorBar } from './LoraSelectorBar';
+import { RefImageStrip } from './RefImageStrip';
+import type { LoraItem, SmartImageParams } from './types';
+
+interface SmartImageComposerProps {
+  params: SmartImageParams;
+  loras: LoraItem[];
+  mentionOptions: MentionOption[];
+  submitting: boolean;
+  errorMsg: string | null;
+  onChange: (patch: Partial<SmartImageParams>) => void;
+  onSubmit: () => void;
+}
+
+/** 底部多功能创作坞：通道切换 + 9 图参考条 + 19 LoRA + @角色提示词 */
+export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
+  params,
+  loras,
+  mentionOptions,
+  submitting,
+  errorMsg,
+  onChange,
+  onSubmit,
+}) => (
+  <div className="studio-card sticky bottom-3 z-20 rounded-2xl p-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {IMAGE_CHANNELS.map((ch) => {
+          const active = ch.id === params.channel;
+          return (
+            <button
+              key={ch.id}
+              type="button"
+              title={ch.desc}
+              onClick={() => onChange({ channel: ch.id })}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <span>{ch.label}</span>
+              <span className="font-mono text-[10px] opacity-75">{ch.badge}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <select
+          value={params.aspectRatio}
+          onChange={(e) => onChange({ aspectRatio: e.target.value as SmartImageParams['aspectRatio'] })}
+          className="studio-input rounded-lg px-2.5 py-1 text-xs font-medium"
+        >
+          {ASPECT_RATIOS.map((r) => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
+        </select>
+        <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => onChange({ count: n })}
+              className={`rounded-md px-2 py-0.5 font-mono text-xs font-medium transition-colors ${
+                params.count === n
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {n}张
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <RefImageStrip
+      items={params.refImages}
+      onChange={(refImages, autoSwitch) =>
+        onChange({
+          refImages,
+          channel: autoSwitch && params.channel === 'z_image_turbo' ? 'qwen_image_edit' : params.channel,
+        })
+      }
+    />
+
+    <div className="mb-3">
+      <LoraSelectorBar
+        loras={loras}
+        channel={params.channel}
+        selectedId={params.loraId}
+        scale={params.loraScale}
+        onSelect={(lora) => onChange({ loraId: lora?.id ?? '', loraScale: lora?.default_scale ?? 0.85 })}
+        onScaleChange={(loraScale) => onChange({ loraScale })}
+        onInsertTrigger={(tp) => onChange({ prompt: params.prompt ? `${params.prompt}, ${tp}` : tp })}
+      />
+    </div>
+
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+      <div className="min-w-0 flex-1">
+        <AtMentionComposer
+          rows={3}
+          value={params.prompt}
+          options={mentionOptions}
+          onChange={(prompt) => onChange({ prompt })}
+          placeholder="描述画面主体、机位光影与材质细节，键入 @ 可引用角色库/资产（支持中英文）..."
+        />
+      </div>
+      <button
+        type="button"
+        disabled={submitting || !params.prompt.trim()}
+        onClick={onSubmit}
+        className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-sm font-semibold text-[var(--accent-fg)] shadow-[var(--shadow-card)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+      >
+        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+        <span>{params.refImages.length > 0 ? '发起多图编辑' : '立即生成图片'}</span>
+      </button>
+    </div>
+    {errorMsg && <p className="mt-2 text-xs text-[var(--status-err)]">{errorMsg}</p>}
+  </div>
+);

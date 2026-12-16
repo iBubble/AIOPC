@@ -1,0 +1,3374 @@
+{
+  "version": 1,
+  "schema": "opc.talking_templates.v1",
+  "generated_at": "2026-12-16T16:58:25Z",
+  "engine_compatibility": {
+    "media_worker_presets": [
+      "glass_star_orbit",
+      "talking_notes",
+      "knowledge_blue_card",
+      "beauty_fast",
+      "minimal_subtitle",
+      "cinema_margin"
+    ],
+    "supports_rmbg_endpoint": "/v1/image/rmbg"
+  },
+  "research_principles": [
+    "三层景深构图：前景毛玻璃/微标签、中景主播半身、后景柔焦演播室",
+    "黄金前 3 秒钩子：开场人物压字大标或顶栏核心观点摘要降低划走率",
+    "视觉安全区保护：9:16 竖屏严守中心 60% 安全框，避开底部文案与右侧交互栏",
+    "呼吸感卡片排版：每张浮卡 2–3 条短句要点，杜绝满屏文字堆砌与遮挡人脸",
+    "双行高对比字幕：智能断行居中，配合关键词强调或圆角深底保障静音可读性"
+  ],
+  "categories": [
+    {
+      "id": "full_motion",
+      "label": "完整动效",
+      "description": "多图层景深、星轨/声波/图表与毛玻璃浮卡完整动效包装",
+      "count": 8
+    },
+    {
+      "id": "live_talking",
+      "label": "真人口播",
+      "description": "面向讲师、访谈、创业与书单账号的高信任度结构化包装",
+      "count": 6
+    },
+    {
+      "id": "basic_pack",
+      "label": "基础包装",
+      "description": "克制耐看的极简字幕、电影留白、双语对照与商务铭牌包装",
+      "count": 6
+    },
+    {
+      "id": "short_ops",
+      "label": "短视频运营",
+      "description": "原生 9:16 竖屏安全区适配，兼顾前 3 秒钩子与高收藏转化",
+      "count": 4
+    }
+  ],
+  "count": 24,
+  "demo_video_count": 6,
+  "templates": [
+    {
+      "id": "glass_star_orbit",
+      "code": "TPL-001",
+      "name": "玻璃星轨口播",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "glass_star_orbit",
+      "supports_rmbg": true,
+      "recommended_avatar": "output/avatars/avatar_04_home_blogger.png",
+      "tags": [
+        "旗舰动效",
+        "3D星轨",
+        "压头大字",
+        "毛玻璃浮卡",
+        "四阶段胶囊"
+      ],
+      "description": "开场人物前景压头大字（支持 RMBG 抠像景深遮罩）+ 左上角 4 阶段胶囊进度条 + 围绕腰胸部的 3D 透视虚线星轨与流转微卡 + 左右磨砂浮卡 + 居中双行描边字幕。",
+      "visual_style": "轻奢演播室景深 + 珊瑚粉高光点缀 + 半透毛玻璃卡片",
+      "sample_eyebrow": "AI 口播旗舰版",
+      "sample_title": "玻璃星轨 | 口播",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "01 视觉锚点",
+          "title": "三层景深构图",
+          "bullets": [
+            "人物压字建立空间层次",
+            "胶囊进度条降低划走率"
+          ],
+          "start_sec": 0.4,
+          "end_sec": 4.2
+        },
+        {
+          "side": "right",
+          "badge": "02 成片交付",
+          "title": "数据驱动直出",
+          "bullets": [
+            "星轨微卡强化节奏记忆",
+            "双行硬字幕清晰不遮嘴"
+          ],
+          "start_sec": 4.2,
+          "end_sec": 9.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 2.8,
+          "text": "高完播率口播的核心，是前两秒用景深压头大字锁定注意力。"
+        },
+        {
+          "start_sec": 2.8,
+          "end_sec": 5.6,
+          "text": "配合左上角阶段胶囊与三D透视星轨，把信息密度清晰拆解。"
+        },
+        {
+          "start_sec": 5.6,
+          "end_sec": 8.4,
+          "text": "毛玻璃浮卡随节奏切入，一键直出质感满分的专业成片。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "glass_star_orbit",
+        "layout_mode": "glass_star_orbit",
+        "palette": {
+          "accent": [
+            244,
+            114,
+            150,
+            255
+          ],
+          "secondary": [
+            255,
+            224,
+            214,
+            210
+          ],
+          "card_bg": [
+            22,
+            18,
+            24,
+            196
+          ],
+          "card_border": [
+            255,
+            236,
+            232,
+            130
+          ],
+          "sub_bg": null,
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "modern_sans"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "stages": [
+            "01选题",
+            "02星轨",
+            "03浮卡",
+            "04成片"
+          ],
+          "orbit_tags": [
+            "入场 0.4s",
+            "3D 星轨",
+            "毛玻璃卡",
+            "双行字幕"
+          ]
+        },
+        "media_worker_config": {
+          "eyebrow": "AI 口播旗舰版",
+          "topic": "高效口播包装",
+          "hero_title": "玻璃星轨 | 口播",
+          "hero_eyebrow": "AI 口播旗舰版",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": true,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "01 视觉锚点",
+              "title": "三层景深构图",
+              "bullets": [
+                "人物压字建立空间层次",
+                "胶囊进度条降低划走率"
+              ],
+              "start_sec": 0.4,
+              "end_sec": 4.2
+            },
+            {
+              "side": "right",
+              "badge": "02 成片交付",
+              "title": "数据驱动直出",
+              "bullets": [
+                "星轨微卡强化节奏记忆",
+                "双行硬字幕清晰不遮嘴"
+              ],
+              "start_sec": 4.2,
+              "end_sec": 9.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 2.8,
+              "text": "高完播率口播的核心，是前两秒用景深压头大字锁定注意力。"
+            },
+            {
+              "start_sec": 2.8,
+              "end_sec": 5.6,
+              "text": "配合左上角阶段胶囊与三D透视星轨，把信息密度清晰拆解。"
+            },
+            {
+              "start_sec": 5.6,
+              "end_sec": 8.4,
+              "text": "毛玻璃浮卡随节奏切入，一键直出质感满分的专业成片。"
+            }
+          ],
+          "stages": [
+            "01选题",
+            "02星轨",
+            "03浮卡",
+            "04成片"
+          ],
+          "orbit_tags": [
+            "入场 0.4s",
+            "3D 星轨",
+            "毛玻璃卡",
+            "双行字幕"
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/glass_star_orbit.png",
+      "demo_video": "output/templates/demos/glass_star_orbit.mp4"
+    },
+    {
+      "id": "talking_notes",
+      "code": "TPL-002",
+      "name": "口播笔记",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_05_education_blogger.png",
+      "tags": [
+        "横屏笔记",
+        "编号浮卡",
+        "底部星轨",
+        "黑底字幕条"
+      ],
+      "description": "左上角珊瑚粉眉标配白色粗体双行主标 + 左右交替编号「口播笔记」磨砂卡片 + 柔和环绕虚线星轨 + 底部深黑圆角条高对比字幕，专为知识干货横屏长口播打造。",
+      "visual_style": "清晰结构化课堂笔记风 + 深炭圆角条衬底",
+      "sample_eyebrow": "本期口播笔记",
+      "sample_title": "AI 创作工作流",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "口播笔记 01",
+          "title": "黄金三秒钩子",
+          "bullets": [
+            "先抛反常识结论吸引停留",
+            "用清晰结构预告全文收益"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 4.2
+        },
+        {
+          "side": "right",
+          "badge": "口播笔记 02",
+          "title": "卡片复盘记忆",
+          "bullets": [
+            "左右交替编号卡片防疲劳",
+            "黑底圆角字幕提升可读性"
+          ],
+          "start_sec": 4.2,
+          "end_sec": 9.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 2.9,
+          "text": "做知识口播最怕平铺直叙，观众听完三分钟什么都记不住。"
+        },
+        {
+          "start_sec": 2.9,
+          "end_sec": 5.7,
+          "text": "用口播笔记模板，把每个论点自动变成左右编号磨砂浮卡。"
+        },
+        {
+          "start_sec": 5.7,
+          "end_sec": 8.5,
+          "text": "搭配高对比圆角条字幕，让干货内容像笔记一样好懂好收藏。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "talking_notes",
+        "layout_mode": "talking_notes",
+        "palette": {
+          "accent": [
+            244,
+            114,
+            150,
+            255
+          ],
+          "secondary": [
+            255,
+            214,
+            224,
+            165
+          ],
+          "card_bg": [
+            18,
+            20,
+            28,
+            206
+          ],
+          "card_border": [
+            255,
+            255,
+            255,
+            118
+          ],
+          "sub_bg": [
+            10,
+            12,
+            18,
+            218
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "modern_sans"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "orbit_tags": [
+            "笔记 01",
+            "逻辑拆解",
+            "高频复盘",
+            "高效成片"
+          ]
+        },
+        "media_worker_config": {
+          "eyebrow": "本期口播笔记",
+          "topic": "高效内容复利",
+          "hero_title": "AI 创作工作流",
+          "hero_eyebrow": "本期口播笔记",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": true,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "口播笔记 01",
+              "title": "黄金三秒钩子",
+              "bullets": [
+                "先抛反常识结论吸引停留",
+                "用清晰结构预告全文收益"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 4.2
+            },
+            {
+              "side": "right",
+              "badge": "口播笔记 02",
+              "title": "卡片复盘记忆",
+              "bullets": [
+                "左右交替编号卡片防疲劳",
+                "黑底圆角字幕提升可读性"
+              ],
+              "start_sec": 4.2,
+              "end_sec": 9.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 2.9,
+              "text": "做知识口播最怕平铺直叙，观众听完三分钟什么都记不住。"
+            },
+            {
+              "start_sec": 2.9,
+              "end_sec": 5.7,
+              "text": "用口播笔记模板，把每个论点自动变成左右编号磨砂浮卡。"
+            },
+            {
+              "start_sec": 5.7,
+              "end_sec": 8.5,
+              "text": "搭配高对比圆角条字幕，让干货内容像笔记一样好懂好收藏。"
+            }
+          ],
+          "orbit_tags": [
+            "笔记 01",
+            "逻辑拆解",
+            "高频复盘",
+            "高效成片"
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/talking_notes.png",
+      "demo_video": "output/templates/demos/talking_notes.mp4"
+    },
+    {
+      "id": "tech_pulse_ring",
+      "code": "TPL-003",
+      "name": "科技脉冲星环",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "glass_star_orbit",
+      "supports_rmbg": true,
+      "recommended_avatar": "output/avatars/avatar_06_tech_reviewer.png",
+      "tags": [
+        "数码评测",
+        "赛博青蓝",
+        "脉冲双环",
+        "参数浮卡"
+      ],
+      "description": "面向数码硬件与 AI 评测的赛博电光青脉冲双环动效，搭配左上角 HUD 性能进度胶囊、暗黑半透跑分参数浮卡与电光青关键词发光字幕。",
+      "visual_style": "未来科技 HUD + 电光青霓虹描边 + 暗黑磨砂参数面板",
+      "sample_eyebrow": "TECH LAB · 实测",
+      "sample_title": "算力跃迁 | 实测",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "BENCHMARK 01",
+          "title": "吞吐提升 2.8×",
+          "bullets": [
+            "端侧推理延迟压至 18ms",
+            "满载功耗仅 24W 稳态输出"
+          ],
+          "start_sec": 0.3,
+          "end_sec": 4.2
+        },
+        {
+          "side": "right",
+          "badge": "VERDICT 02",
+          "title": "生产力真香",
+          "bullets": [
+            "4K 渲染全程无掉帧卡顿",
+            "适合独立创作者本地部署"
+          ],
+          "start_sec": 4.2,
+          "end_sec": 8.4
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "实测新一代端侧算力芯片，本地推理吞吐直接提升两倍以上。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 5.8,
+          "text": "连续半小时四K导出不降频，功耗稳稳控制在二十四瓦以内。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "glass_star_orbit",
+        "layout_mode": "tech_pulse_ring",
+        "palette": {
+          "accent": [
+            34,
+            211,
+            238,
+            255
+          ],
+          "secondary": [
+            56,
+            189,
+            248,
+            195
+          ],
+          "card_bg": [
+            8,
+            18,
+            30,
+            212
+          ],
+          "card_border": [
+            34,
+            211,
+            238,
+            165
+          ],
+          "sub_bg": [
+            6,
+            14,
+            24,
+            210
+          ],
+          "text": [
+            240,
+            253,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "tech_hud"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "stages": [
+            "01架构",
+            "02跑分",
+            "03功耗",
+            "04结论"
+          ],
+          "orbit_tags": [
+            "NPU 64T",
+            "FP16 加速",
+            "低噪温控",
+            "60FPS 稳帧"
+          ]
+        },
+        "media_worker_config": {
+          "eyebrow": "TECH LAB · 实测",
+          "topic": "端侧 AI 芯片评测",
+          "hero_title": "算力跃迁 | 实测",
+          "hero_eyebrow": "TECH LAB · 实测",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": true,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "BENCHMARK 01",
+              "title": "吞吐提升 2.8×",
+              "bullets": [
+                "端侧推理延迟压至 18ms",
+                "满载功耗仅 24W 稳态输出"
+              ],
+              "start_sec": 0.3,
+              "end_sec": 4.2
+            },
+            {
+              "side": "right",
+              "badge": "VERDICT 02",
+              "title": "生产力真香",
+              "bullets": [
+                "4K 渲染全程无掉帧卡顿",
+                "适合独立创作者本地部署"
+              ],
+              "start_sec": 4.2,
+              "end_sec": 8.4
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "实测新一代端侧算力芯片，本地推理吞吐直接提升两倍以上。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 5.8,
+              "text": "连续半小时四K导出不降频，功耗稳稳控制在二十四瓦以内。"
+            }
+          ],
+          "stages": [
+            "01架构",
+            "02跑分",
+            "03功耗",
+            "04结论"
+          ],
+          "orbit_tags": [
+            "NPU 64T",
+            "FP16 加速",
+            "低噪温控",
+            "60FPS 稳帧"
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/tech_pulse_ring.png",
+      "demo_video": null
+    },
+    {
+      "id": "beauty_fast",
+      "code": "TPL-004",
+      "name": "美妆快节奏清单",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "beauty_fast",
+      "supports_rmbg": true,
+      "recommended_avatar": "output/avatars/avatar_01_beauty_host.png",
+      "tags": [
+        "美妆护肤",
+        "实时勾选",
+        "玫瑰粉",
+        "快节奏种草"
+      ],
+      "description": "高亮压头开场大字 + 右侧随口播实时打勾的实测清单浮卡 + 柔美玫瑰粉主题标与高对比半透粉底圆角字幕，契合美妆好物与步骤测评。",
+      "visual_style": "杂志感轻奢玫粉 + 动态勾选清单 + 清透高光字幕",
+      "sample_eyebrow": "高光实测清单",
+      "sample_title": "清透底妆 | 三步法",
+      "sample_points": [
+        {
+          "side": "right",
+          "badge": "实测打勾清单",
+          "title": "三步持妆不斑驳",
+          "bullets": [
+            "轻薄保湿打底拒绝搓泥",
+            "鼻翼面中精准提亮立体",
+            "三明治定妆持妆十二小时"
+          ],
+          "start_sec": 0.3,
+          "end_sec": 8.6
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 2.8,
+          "text": "早八通勤底妆总卡粉？记住这三个实测不翻车的关键步骤。"
+        },
+        {
+          "start_sec": 2.8,
+          "end_sec": 5.6,
+          "text": "先用轻薄精华打底，再局部提亮面中，最后喷一层定妆喷雾。"
+        },
+        {
+          "start_sec": 5.6,
+          "end_sec": 8.4,
+          "text": "清单逐项打勾跟练，一整天下来妆面依旧清透服帖。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "beauty_fast",
+        "layout_mode": "beauty_fast",
+        "palette": {
+          "accent": [
+            251,
+            113,
+            133,
+            255
+          ],
+          "secondary": [
+            253,
+            164,
+            175,
+            220
+          ],
+          "card_bg": [
+            36,
+            16,
+            28,
+            198
+          ],
+          "card_border": [
+            253,
+            164,
+            175,
+            165
+          ],
+          "sub_bg": [
+            28,
+            12,
+            22,
+            196
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "editorial_beauty"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "高光实测清单",
+          "topic": "通勤不卡粉秘籍",
+          "hero_title": "清透底妆 | 三步法",
+          "hero_eyebrow": "高光实测清单",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "right",
+              "badge": "实测打勾清单",
+              "title": "三步持妆不斑驳",
+              "bullets": [
+                "轻薄保湿打底拒绝搓泥",
+                "鼻翼面中精准提亮立体",
+                "三明治定妆持妆十二小时"
+              ],
+              "start_sec": 0.3,
+              "end_sec": 8.6
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 2.8,
+              "text": "早八通勤底妆总卡粉？记住这三个实测不翻车的关键步骤。"
+            },
+            {
+              "start_sec": 2.8,
+              "end_sec": 5.6,
+              "text": "先用轻薄精华打底，再局部提亮面中，最后喷一层定妆喷雾。"
+            },
+            {
+              "start_sec": 5.6,
+              "end_sec": 8.4,
+              "text": "清单逐项打勾跟练，一整天下来妆面依旧清透服帖。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/beauty_fast.png",
+      "demo_video": "output/templates/demos/beauty_fast.mp4"
+    },
+    {
+      "id": "finance_data_vision",
+      "code": "TPL-005",
+      "name": "财经数据视界",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_03_finance_blogger.png",
+      "tags": [
+        "财经商业",
+        "香槟金",
+        "数据柱图",
+        "权威视窗"
+      ],
+      "description": "午夜蓝与香槟金商业视觉体系，右侧内嵌动态增长柱状图与核心财务指标浮卡，左上角权威财经栏目眉标，底部深蓝金线描边字幕条。",
+      "visual_style": "华尔街研报级克制美学 + 午夜蓝与香槟金数据面板",
+      "sample_eyebrow": "MACRO INSIGHT · 财经视界",
+      "sample_title": "Q4 消费韧性复盘",
+      "sample_points": [
+        {
+          "side": "right",
+          "badge": "DATA SNAPSHOT",
+          "title": "三大先行指标",
+          "bullets": [
+            "现金流同比大增 31.2%",
+            "高端品类毛利率创新高",
+            "存货周转效率缩短 9 天"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "看懂一份财报别只盯营收，真正决定估值底线的是自由现金流。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "本季度核心毛利率稳步抬升，周转天数创近三年最优水平。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "talking_notes",
+        "layout_mode": "finance_data_vision",
+        "palette": {
+          "accent": [
+            234,
+            179,
+            8,
+            255
+          ],
+          "secondary": [
+            253,
+            224,
+            71,
+            210
+          ],
+          "card_bg": [
+            12,
+            22,
+            42,
+            216
+          ],
+          "card_border": [
+            234,
+            179,
+            8,
+            165
+          ],
+          "sub_bg": [
+            10,
+            18,
+            34,
+            224
+          ],
+          "text": [
+            255,
+            251,
+            235,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "finance_board"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "metrics": [
+            {
+              "label": "营收增速",
+              "value": "+18.4%",
+              "ratio": 0.84
+            },
+            {
+              "label": "毛利率",
+              "value": "42.6%",
+              "ratio": 0.68
+            },
+            {
+              "label": "现金流",
+              "value": "+31.2%",
+              "ratio": 0.92
+            }
+          ]
+        },
+        "media_worker_config": {
+          "eyebrow": "MACRO INSIGHT · 财经视界",
+          "topic": "核心增速拆解",
+          "hero_title": "Q4 消费韧性复盘",
+          "hero_eyebrow": "MACRO INSIGHT · 财经视界",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "right",
+              "badge": "DATA SNAPSHOT",
+              "title": "三大先行指标",
+              "bullets": [
+                "现金流同比大增 31.2%",
+                "高端品类毛利率创新高",
+                "存货周转效率缩短 9 天"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "看懂一份财报别只盯营收，真正决定估值底线的是自由现金流。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "本季度核心毛利率稳步抬升，周转天数创近三年最优水平。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/finance_data_vision.png",
+      "demo_video": null
+    },
+    {
+      "id": "neo_chinese_ink",
+      "code": "TPL-006",
+      "name": "新中式水墨金句",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 24,
+      "base_preset": "cinema_margin",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_07_tea_master.png",
+      "tags": [
+        "新中式",
+        "国风茶道",
+        "朱砂印章",
+        "竖排金句"
+      ],
+      "description": "东方留白美学与新中式茶文化口播包装：左侧宣纸质感竖排宋体题字配朱砂方印、右侧雅致水墨卷轴金句浮卡与底部轻雅宋体双行字幕。",
+      "visual_style": "宋式留白 + 宣纸米白与朱砂印章 + 雅致粗宋体",
+      "sample_eyebrow": "东方器物志",
+      "sample_title": "一盏清茶见本心",
+      "sample_points": [
+        {
+          "side": "right",
+          "badge": "雅集金句",
+          "title": "慢煮光阴三味",
+          "bullets": [
+            "水沸蟹眼，火候见分寸",
+            "器简意远，留白生雅趣",
+            "静品回甘，杂念自然清"
+          ],
+          "start_sec": 0.3,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.2,
+          "text": "茶道之美不在繁复礼数，而在一注清泉里守住此刻静气。"
+        },
+        {
+          "start_sec": 3.2,
+          "end_sec": 6.4,
+          "text": "留三分空白给生活，心静下来，茶汤自有清甜回甘。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "cinema_margin",
+        "layout_mode": "neo_chinese_ink",
+        "palette": {
+          "accent": [
+            190,
+            49,
+            44,
+            255
+          ],
+          "secondary": [
+            235,
+            226,
+            208,
+            235
+          ],
+          "card_bg": [
+            248,
+            243,
+            233,
+            224
+          ],
+          "card_border": [
+            178,
+            152,
+            118,
+            175
+          ],
+          "sub_bg": [
+            28,
+            24,
+            21,
+            192
+          ],
+          "text": [
+            40,
+            34,
+            30,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Songti SC Bold",
+          "style": "neo_chinese_serif"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "seal_text": "茶韵"
+        },
+        "media_worker_config": {
+          "eyebrow": "东方器物志",
+          "topic": "茶席静心之道",
+          "hero_title": "一盏清茶见本心",
+          "hero_eyebrow": "东方器物志",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "right",
+              "badge": "雅集金句",
+              "title": "慢煮光阴三味",
+              "bullets": [
+                "水沸蟹眼，火候见分寸",
+                "器简意远，留白生雅趣",
+                "静品回甘，杂念自然清"
+              ],
+              "start_sec": 0.3,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.2,
+              "text": "茶道之美不在繁复礼数，而在一注清泉里守住此刻静气。"
+            },
+            {
+              "start_sec": 3.2,
+              "end_sec": 6.4,
+              "text": "留三分空白给生活，心静下来，茶汤自有清甜回甘。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/neo_chinese_ink.png",
+      "demo_video": null
+    },
+    {
+      "id": "dual_debate_split",
+      "code": "TPL-007",
+      "name": "双栏对比思辨",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_08_bilingual_founder.png",
+      "tags": [
+        "正反思辨",
+        "双栏对比",
+        "VS胶囊",
+        "观点拆解"
+      ],
+      "description": "顶部红蓝 VS 思辨横幅 + 画面左右两侧同步呈现「常规误区 vs 高手解法」对比浮卡，强逻辑冲突感大幅拉升观点类口播评论互动率。",
+      "visual_style": "高对比冷暖对撞（电蓝 vs 琥珀橙）+ 左右对称卡片",
+      "sample_eyebrow": "DEPTH DEBATE · 深度思辨",
+      "sample_title": "盲目勤奋 VS 杠杆思维",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "误区 · 低效内耗",
+          "title": "纯靠时长换产出",
+          "bullets": [
+            "重复劳动无资产沉淀",
+            "边际成本随规模线性涨"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        },
+        {
+          "side": "right",
+          "badge": "正解 · 系统杠杆",
+          "title": "代码与内容复利",
+          "bullets": [
+            "一次封装持续复利分发",
+            "AI 流水线放大十倍人效"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "同样每天工作十小时，为什么有人越忙越穷，有人却建立起复利资产？"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "分水岭不在努力程度，而在你是否把时间投入可复制的系统杠杆。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "talking_notes",
+        "layout_mode": "dual_debate_split",
+        "palette": {
+          "accent": [
+            59,
+            130,
+            246,
+            255
+          ],
+          "secondary": [
+            249,
+            115,
+            22,
+            255
+          ],
+          "card_bg": [
+            15,
+            23,
+            38,
+            210
+          ],
+          "card_border": [
+            96,
+            165,
+            250,
+            155
+          ],
+          "sub_bg": [
+            12,
+            16,
+            26,
+            220
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "debate_split"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "DEPTH DEBATE · 深度思辨",
+          "topic": "一人公司增长逻辑",
+          "hero_title": "盲目勤奋 VS 杠杆思维",
+          "hero_eyebrow": "DEPTH DEBATE · 深度思辨",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "误区 · 低效内耗",
+              "title": "纯靠时长换产出",
+              "bullets": [
+                "重复劳动无资产沉淀",
+                "边际成本随规模线性涨"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            },
+            {
+              "side": "right",
+              "badge": "正解 · 系统杠杆",
+              "title": "代码与内容复利",
+              "bullets": [
+                "一次封装持续复利分发",
+                "AI 流水线放大十倍人效"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "同样每天工作十小时，为什么有人越忙越穷，有人却建立起复利资产？"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "分水岭不在努力程度，而在你是否把时间投入可复制的系统杠杆。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/dual_debate_split.png",
+      "demo_video": null
+    },
+    {
+      "id": "podcast_wave_card",
+      "code": "TPL-008",
+      "name": "播客声波卡片",
+      "category": "full_motion",
+      "category_label": "完整动效",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "glass_star_orbit",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_08_bilingual_founder.png",
+      "tags": [
+        "视频播客",
+        "律动声波",
+        "金句卡片",
+        "暖橙调"
+      ],
+      "description": "面向深度对谈与视频播客切片：顶部播客期数播放胶囊 + 左侧暗磨砂金句引用卡 + 底部动态多频律动声波条与温暖琥珀高亮字幕。",
+      "visual_style": "深夜电台暖橙金 + 实时律动频谱 + 引用卡片",
+      "sample_eyebrow": "OPC PODCAST · EP.42",
+      "sample_title": "独立创作者的长期主义",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "EP.42 精选金句",
+          "title": "先做不可替代",
+          "bullets": [
+            "把小众痛点打穿就是壁垒",
+            "持续输出建立复利信任感"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "AI 时代最稀缺的从来不是工具，而是你独特的审美判断与真实经验。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "用播客声波切片呈现深度对谈，让每一句金句都自带沉浸氛围。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "glass_star_orbit",
+        "layout_mode": "podcast_wave_card",
+        "palette": {
+          "accent": [
+            251,
+            146,
+            60,
+            255
+          ],
+          "secondary": [
+            253,
+            186,
+            116,
+            220
+          ],
+          "card_bg": [
+            24,
+            18,
+            16,
+            208
+          ],
+          "card_border": [
+            251,
+            146,
+            60,
+            150
+          ],
+          "sub_bg": [
+            18,
+            14,
+            12,
+            212
+          ],
+          "text": [
+            255,
+            247,
+            237,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "podcast_wave"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "OPC PODCAST · EP.42",
+          "topic": "深度对谈精选",
+          "hero_title": "独立创作者的长期主义",
+          "hero_eyebrow": "OPC PODCAST · EP.42",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "EP.42 精选金句",
+              "title": "先做不可替代",
+              "bullets": [
+                "把小众痛点打穿就是壁垒",
+                "持续输出建立复利信任感"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "AI 时代最稀缺的从来不是工具，而是你独特的审美判断与真实经验。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "用播客声波切片呈现深度对谈，让每一句金句都自带沉浸氛围。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/podcast_wave_card.png",
+      "demo_video": null
+    },
+    {
+      "id": "knowledge_blue_card",
+      "code": "TPL-009",
+      "name": "知识蓝卡",
+      "category": "live_talking",
+      "category_label": "真人口播",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "knowledge_blue_card",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_05_education_blogger.png",
+      "tags": [
+        "知识科普",
+        "深蓝磨砂",
+        "冰蓝强调",
+        "课程讲师"
+      ],
+      "description": "理性学术风知识科普包装：深海蓝半透磨砂知识卡片 + 冰蓝竖向强调条 + 左上角课程拆解主题标 + 深蓝圆角条清晰双行字幕。",
+      "visual_style": "学院派冰蓝与深藏青 + 结构化知识点卡片",
+      "sample_eyebrow": "知识拆解 · 第 08 讲",
+      "sample_title": "费曼学习法精髓",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "KEY POINT 01",
+          "title": "以教代学闭环",
+          "bullets": [
+            "用通俗语言复述复杂概念",
+            "卡壳处即是最核心的知识盲区",
+            "类比简化完成长期记忆编码"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.5
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 2.9,
+          "text": "判断你是否真正掌握一个知识点，最好的标准就是能否讲给外行听懂。"
+        },
+        {
+          "start_sec": 2.9,
+          "end_sec": 5.7,
+          "text": "用知识蓝卡把核心原理拆成可视化要点，让观众一眼抓重点。"
+        },
+        {
+          "start_sec": 5.7,
+          "end_sec": 8.5,
+          "text": "理性克制的深蓝视觉体系，瞬间拉升专业讲师的信任背书。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "knowledge_blue_card",
+        "layout_mode": "knowledge_blue_card",
+        "palette": {
+          "accent": [
+            56,
+            189,
+            248,
+            255
+          ],
+          "secondary": [
+            125,
+            211,
+            252,
+            220
+          ],
+          "card_bg": [
+            15,
+            29,
+            58,
+            214
+          ],
+          "card_border": [
+            125,
+            211,
+            252,
+            155
+          ],
+          "sub_bg": [
+            12,
+            24,
+            48,
+            220
+          ],
+          "text": [
+            248,
+            250,
+            252,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "knowledge_academic"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "知识拆解 · 第 08 讲",
+          "topic": "三分钟讲透核心原理",
+          "hero_title": "费曼学习法精髓",
+          "hero_eyebrow": "知识拆解 · 第 08 讲",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "KEY POINT 01",
+              "title": "以教代学闭环",
+              "bullets": [
+                "用通俗语言复述复杂概念",
+                "卡壳处即是最核心的知识盲区",
+                "类比简化完成长期记忆编码"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.5
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 2.9,
+              "text": "判断你是否真正掌握一个知识点，最好的标准就是能否讲给外行听懂。"
+            },
+            {
+              "start_sec": 2.9,
+              "end_sec": 5.7,
+              "text": "用知识蓝卡把核心原理拆成可视化要点，让观众一眼抓重点。"
+            },
+            {
+              "start_sec": 5.7,
+              "end_sec": 8.5,
+              "text": "理性克制的深蓝视觉体系，瞬间拉升专业讲师的信任背书。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/knowledge_blue_card.png",
+      "demo_video": "output/templates/demos/knowledge_blue_card.mp4"
+    },
+    {
+      "id": "hero_depth_title",
+      "code": "TPL-010",
+      "name": "人物压字开场大标",
+      "category": "live_talking",
+      "category_label": "真人口播",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "glass_star_orbit",
+      "supports_rmbg": true,
+      "recommended_avatar": "output/avatars/avatar_02_fitness_coach.png",
+      "tags": [
+        "压头大字",
+        "RMBG抠像",
+        "黄金前3秒",
+        "高冲击开场"
+      ],
+      "description": "专注黄金前 3 秒视觉冲击：通过 RMBG 人物前景抠像实现超大粗体标题藏于主播头肩之后，配右上角霓虹期号胶囊与克制底部白字字幕，拒绝画面杂乱。",
+      "visual_style": "电影海报级人物压字构图 + 珊瑚红微标 + 大面积呼吸留白",
+      "sample_eyebrow": "体态精讲 · EP12",
+      "sample_title": "体态 | 重塑",
+      "sample_points": [],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "每天久坐八小时肩颈僵硬？睡前花三分钟就能打开胸腔。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "开场人物压字瞬间抓住视线，把舞台完整留给讲师动作演示。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "glass_star_orbit",
+        "layout_mode": "hero_depth_title",
+        "palette": {
+          "accent": [
+            244,
+            63,
+            94,
+            255
+          ],
+          "secondary": [
+            255,
+            255,
+            255,
+            245
+          ],
+          "card_bg": [
+            20,
+            20,
+            26,
+            175
+          ],
+          "card_border": [
+            255,
+            255,
+            255,
+            110
+          ],
+          "sub_bg": null,
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "hero_depth"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "体态精讲 · EP12",
+          "topic": "告别圆肩驼背",
+          "hero_title": "体态 | 重塑",
+          "hero_eyebrow": "体态精讲 · EP12",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "每天久坐八小时肩颈僵硬？睡前花三分钟就能打开胸腔。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "开场人物压字瞬间抓住视线，把舞台完整留给讲师动作演示。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/hero_depth_title.png",
+      "demo_video": null
+    },
+    {
+      "id": "three_step_capsule",
+      "code": "TPL-011",
+      "name": "三步方法论胶囊",
+      "category": "live_talking",
+      "category_label": "真人口播",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "knowledge_blue_card",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_02_fitness_coach.png",
+      "tags": [
+        "三步法",
+        "翠绿胶囊",
+        "步骤拆解",
+        "教程口播"
+      ],
+      "description": "顶部 01/02/03 翠绿渐变三步胶囊进度条，明确告知观众当前所处步骤，搭配右侧清透步骤行动卡与底部简洁圆角字幕，最适合实操教学与健身/效率教程。",
+      "visual_style": "活力薄荷翡翠绿 + 三段式胶囊导航 + 极简行动卡片",
+      "sample_eyebrow": "3-STEP METHOD",
+      "sample_title": "高效燃脂三步法",
+      "sample_points": [
+        {
+          "side": "right",
+          "badge": "STEP 02 · 进行中",
+          "title": "心率黄金区间",
+          "bullets": [
+            "保持最大心率 65%-75%",
+            "每组间歇严格控制 30 秒",
+            "呼吸节奏与发力点同步"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "新手居家训练不用猛冲大重量，按热身、燃脂、拉伸三步稳步推进。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "第二步将心率稳在燃脂区间，效率直接翻倍且不易膝盖代偿。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "knowledge_blue_card",
+        "layout_mode": "three_step_capsule",
+        "palette": {
+          "accent": [
+            16,
+            185,
+            129,
+            255
+          ],
+          "secondary": [
+            110,
+            231,
+            183,
+            220
+          ],
+          "card_bg": [
+            10,
+            32,
+            28,
+            206
+          ],
+          "card_border": [
+            52,
+            211,
+            153,
+            155
+          ],
+          "sub_bg": [
+            8,
+            24,
+            22,
+            212
+          ],
+          "text": [
+            236,
+            253,
+            245,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "three_step_capsule"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "stages": [
+            "01 热身激活",
+            "02 核心燃脂",
+            "03 拉伸放松"
+          ]
+        },
+        "media_worker_config": {
+          "eyebrow": "3-STEP METHOD",
+          "topic": "零基础居家跟练",
+          "hero_title": "高效燃脂三步法",
+          "hero_eyebrow": "3-STEP METHOD",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "right",
+              "badge": "STEP 02 · 进行中",
+              "title": "心率黄金区间",
+              "bullets": [
+                "保持最大心率 65%-75%",
+                "每组间歇严格控制 30 秒",
+                "呼吸节奏与发力点同步"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "新手居家训练不用猛冲大重量，按热身、燃脂、拉伸三步稳步推进。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "第二步将心率稳在燃脂区间，效率直接翻倍且不易膝盖代偿。"
+            }
+          ],
+          "stages": [
+            "01 热身激活",
+            "02 核心燃脂",
+            "03 拉伸放松"
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/three_step_capsule.png",
+      "demo_video": null
+    },
+    {
+      "id": "interview_qa",
+      "code": "TPL-012",
+      "name": "访谈问答 Q&A",
+      "category": "live_talking",
+      "category_label": "真人口播",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_03_finance_blogger.png",
+      "tags": [
+        "人物访谈",
+        "问答切片",
+        "Q&A横幅",
+        "嘉宾铭牌"
+      ],
+      "description": "顶部悬浮琥珀金 Q 问题胶囊横幅让划入观众瞬间明白背景，左下角优雅嘉宾头衔铭牌 + 右侧 A 核心观点卡片 + 稳定青白访谈字幕。",
+      "visual_style": "专业演播室访谈级排版 + 顶部提问条 + 嘉宾权威角标",
+      "sample_eyebrow": "Q · 粉丝高频提问",
+      "sample_title": "普通人做副业，第一桶金怎么起步？",
+      "sample_points": [
+        {
+          "side": "right",
+          "badge": "A · 核心回答",
+          "title": "先卖服务再做产品",
+          "bullets": [
+            "零库存验证真实付费意愿",
+            "前十个客户打磨标准交付",
+            "用真实案例沉淀口碑漏斗"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "千万不要一上来就花半年闷头开发产品，先用最小服务跑通收款。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "服务好前十个付费客户，你的爆款产品形态自然就长出来了。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "talking_notes",
+        "layout_mode": "interview_qa",
+        "palette": {
+          "accent": [
+            245,
+            158,
+            11,
+            255
+          ],
+          "secondary": [
+            148,
+            163,
+            184,
+            220
+          ],
+          "card_bg": [
+            22,
+            26,
+            36,
+            214
+          ],
+          "card_border": [
+            245,
+            158,
+            11,
+            150
+          ],
+          "sub_bg": [
+            14,
+            18,
+            26,
+            218
+          ],
+          "text": [
+            248,
+            250,
+            252,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "interview_qa"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "guest_badge": "林知夏 · 商业增长顾问"
+        },
+        "media_worker_config": {
+          "eyebrow": "Q · 粉丝高频提问",
+          "topic": "深度访谈精华",
+          "hero_title": "普通人做副业，第一桶金怎么起步？",
+          "hero_eyebrow": "Q · 粉丝高频提问",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "right",
+              "badge": "A · 核心回答",
+              "title": "先卖服务再做产品",
+              "bullets": [
+                "零库存验证真实付费意愿",
+                "前十个客户打磨标准交付",
+                "用真实案例沉淀口碑漏斗"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "千万不要一上来就花半年闷头开发产品，先用最小服务跑通收款。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "服务好前十个付费客户，你的爆款产品形态自然就长出来了。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/interview_qa.png",
+      "demo_video": null
+    },
+    {
+      "id": "startup_highlight_bar",
+      "code": "TPL-013",
+      "name": "创业干货高亮条",
+      "category": "live_talking",
+      "category_label": "真人口播",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_06_tech_reviewer.png",
+      "tags": [
+        "创业实战",
+        "顶栏金句条",
+        "亮橙强调",
+        "高完播"
+      ],
+      "description": "顶部常驻高对比核心金句高亮横条，帮助静音浏览用户一眼锁定主题，配合左侧数据实证小卡与黄白关键词高能量字幕，极度契合一人公司与商业实战账号。",
+      "visual_style": "高转化商业亮橙 + 顶栏核心观点摘要 + 关键词荧光高亮",
+      "sample_eyebrow": "OPC 创业实战",
+      "sample_title": "别用战术勤奋，掩盖商业模式懒惰",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "实操铁律",
+          "title": "先验需求再扩产",
+          "bullets": [
+            "48小时做出最小演示页",
+            "获客成本低于客单价 20%"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "创业最贵的成本不是服务器，而是把半年时间砸在没人买单的功能上。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "顶部金句条直击痛点，让同频创业者三秒内决定点赞收藏。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "talking_notes",
+        "layout_mode": "startup_highlight_bar",
+        "palette": {
+          "accent": [
+            249,
+            115,
+            22,
+            255
+          ],
+          "secondary": [
+            250,
+            204,
+            21,
+            255
+          ],
+          "card_bg": [
+            20,
+            20,
+            24,
+            215
+          ],
+          "card_border": [
+            249,
+            115,
+            22,
+            165
+          ],
+          "sub_bg": [
+            16,
+            16,
+            20,
+            220
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "startup_highlight"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "OPC 创业实战",
+          "topic": "一人公司增长模型",
+          "hero_title": "别用战术勤奋，掩盖商业模式懒惰",
+          "hero_eyebrow": "OPC 创业实战",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "实操铁律",
+              "title": "先验需求再扩产",
+              "bullets": [
+                "48小时做出最小演示页",
+                "获客成本低于客单价 20%"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "创业最贵的成本不是服务器，而是把半年时间砸在没人买单的功能上。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "顶部金句条直击痛点，让同频创业者三秒内决定点赞收藏。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/startup_highlight_bar.png",
+      "demo_video": null
+    },
+    {
+      "id": "booklist_immersive",
+      "code": "TPL-014",
+      "name": "书单沉浸导读",
+      "category": "live_talking",
+      "category_label": "真人口播",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 24,
+      "base_preset": "knowledge_blue_card",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_07_tea_master.png",
+      "tags": [
+        "深度书单",
+        "纸面摘录",
+        "宋体文艺",
+        "沉浸阅读"
+      ],
+      "description": "温润米色纸面书摘浮卡搭配古铜金书签线，左侧展示书名、作者与章节标注，底部雅致宋体导读字幕，营造静谧高质量的深度读书分享体验。",
+      "visual_style": "温暖羊皮纸质感 + 墨绿书签强调 + 雅致宋体排版",
+      "sample_eyebrow": "深度书单 · 好书共读",
+      "sample_title": "《纳瓦尔宝典》精读",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "书摘 · 第 03 章",
+          "title": "打造专长与杠杆",
+          "bullets": [
+            "追求财富而非仅仅赚钱",
+            "学会代码与媒体无许可杠杆",
+            "用长期复利替代线性售卖时间"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "真正改变普通人命运的，不是埋头加班，而是找到属于你的专长杠杆。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "纸面书摘卡片搭配温润宋体，让每一次好书导读都极具珍藏感。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "knowledge_blue_card",
+        "layout_mode": "booklist_immersive",
+        "palette": {
+          "accent": [
+            45,
+            106,
+            79,
+            255
+          ],
+          "secondary": [
+            180,
+            138,
+            86,
+            235
+          ],
+          "card_bg": [
+            250,
+            246,
+            238,
+            226
+          ],
+          "card_border": [
+            180,
+            155,
+            118,
+            175
+          ],
+          "sub_bg": [
+            24,
+            30,
+            26,
+            200
+          ],
+          "text": [
+            36,
+            42,
+            38,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Songti SC Bold",
+          "style": "booklist_paper"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "深度书单 · 好书共读",
+          "topic": "财富与幸福的底层逻辑",
+          "hero_title": "《纳瓦尔宝典》精读",
+          "hero_eyebrow": "深度书单 · 好书共读",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "书摘 · 第 03 章",
+              "title": "打造专长与杠杆",
+              "bullets": [
+                "追求财富而非仅仅赚钱",
+                "学会代码与媒体无许可杠杆",
+                "用长期复利替代线性售卖时间"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "真正改变普通人命运的，不是埋头加班，而是找到属于你的专长杠杆。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "纸面书摘卡片搭配温润宋体，让每一次好书导读都极具珍藏感。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/booklist_immersive.png",
+      "demo_video": null
+    },
+    {
+      "id": "minimal_subtitle",
+      "code": "TPL-015",
+      "name": "极简字幕",
+      "category": "basic_pack",
+      "category_label": "基础包装",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "minimal_subtitle",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_04_home_blogger.png",
+      "tags": [
+        "极简无干扰",
+        "高对比描边",
+        "百搭通用",
+        "清爽口播"
+      ],
+      "description": "极致克制的零干扰基础包装：左上角极细透明感频道微标 + 底部高对比双行精描边硬字幕，将 95% 画面完整留给主播表情与真实场景。",
+      "visual_style": "无边框纯净画布 + 细腻黑描边纯白无衬线字幕",
+      "sample_eyebrow": "MINIMAL TALK",
+      "sample_title": "极简日常口播",
+      "sample_points": [],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 2.9,
+          "text": "很多时候好内容不需要花哨特效，真实真诚的表达本身就有力量。"
+        },
+        {
+          "start_sec": 2.9,
+          "end_sec": 5.7,
+          "text": "极简字幕用克制描边保证清晰可读，不遮挡主播每一个自然微表情。"
+        },
+        {
+          "start_sec": 5.7,
+          "end_sec": 8.4,
+          "text": "百搭各种居家与日常分享场景，轻松打造耐看高级的个人 IP。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "minimal_subtitle",
+        "layout_mode": "minimal_subtitle",
+        "palette": {
+          "accent": [
+            226,
+            232,
+            240,
+            255
+          ],
+          "secondary": [
+            203,
+            213,
+            225,
+            220
+          ],
+          "card_bg": null,
+          "card_border": null,
+          "sub_bg": null,
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "minimal_clean"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "MINIMAL TALK",
+          "topic": "AI-OPC · 极简口播",
+          "hero_title": "极简日常口播",
+          "hero_eyebrow": "MINIMAL TALK",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 2.9,
+              "text": "很多时候好内容不需要花哨特效，真实真诚的表达本身就有力量。"
+            },
+            {
+              "start_sec": 2.9,
+              "end_sec": 5.7,
+              "text": "极简字幕用克制描边保证清晰可读，不遮挡主播每一个自然微表情。"
+            },
+            {
+              "start_sec": 5.7,
+              "end_sec": 8.4,
+              "text": "百搭各种居家与日常分享场景，轻松打造耐看高级的个人 IP。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/minimal_subtitle.png",
+      "demo_video": "output/templates/demos/minimal_subtitle.mp4"
+    },
+    {
+      "id": "cinema_margin",
+      "code": "TPL-016",
+      "name": "电影宽银幕留白",
+      "category": "basic_pack",
+      "category_label": "基础包装",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 24,
+      "base_preset": "cinema_margin",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_07_tea_master.png",
+      "tags": [
+        "2.35:1遮幅",
+        "电影质感",
+        "24fps",
+        "香槟金眉标"
+      ],
+      "description": "经典 2.35:1 宽银幕上下纯黑电影遮幅留白，顶部黑边居中呈现香槟金英文/中文片名眉标，底部留白区优雅呈现居中字幕，一键赋予口播纪录片级质感。",
+      "visual_style": "院线级上下遮幅 + 香槟金片名眉标 + 底部留白区字幕",
+      "sample_eyebrow": "CINEMA EDITION · 24FPS",
+      "sample_title": "器物与时光 · 纪录片式口播",
+      "sample_points": [],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 2.9,
+          "text": "放慢镜头的节奏，把声音与画面交给经典的宽银幕比例。"
+        },
+        {
+          "start_sec": 2.9,
+          "end_sec": 5.7,
+          "text": "上下遮幅天然过滤杂乱边缘，让字幕在黑色留白区优雅呼吸。"
+        },
+        {
+          "start_sec": 5.7,
+          "end_sec": 8.5,
+          "text": "适合深度叙事、品牌故事与个人美学独白，帧帧皆如电影。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "cinema_margin",
+        "layout_mode": "cinema_margin",
+        "palette": {
+          "accent": [
+            229,
+            214,
+            184,
+            255
+          ],
+          "secondary": [
+            186,
+            168,
+            134,
+            220
+          ],
+          "card_bg": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "card_border": null,
+          "sub_bg": null,
+          "text": [
+            248,
+            244,
+            236,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Songti SC Bold",
+          "style": "cinema_letterbox"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "CINEMA EDITION · 24FPS",
+          "topic": "CINEMA · 器物与时光",
+          "hero_title": "器物与时光 · 纪录片式口播",
+          "hero_eyebrow": "CINEMA EDITION · 24FPS",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 2.9,
+              "text": "放慢镜头的节奏，把声音与画面交给经典的宽银幕比例。"
+            },
+            {
+              "start_sec": 2.9,
+              "end_sec": 5.7,
+              "text": "上下遮幅天然过滤杂乱边缘，让字幕在黑色留白区优雅呼吸。"
+            },
+            {
+              "start_sec": 5.7,
+              "end_sec": 8.5,
+              "text": "适合深度叙事、品牌故事与个人美学独白，帧帧皆如电影。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/cinema_margin.png",
+      "demo_video": "output/templates/demos/cinema_margin.mp4"
+    },
+    {
+      "id": "bilingual_caption",
+      "code": "TPL-017",
+      "name": "双语中英对照",
+      "category": "basic_pack",
+      "category_label": "基础包装",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "minimal_subtitle",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_08_bilingual_founder.png",
+      "tags": [
+        "中英双语",
+        "出海营销",
+        "国际视野",
+        "双层字幕"
+      ],
+      "description": "专为出海创始人、双语教学与全球化品牌打造：左上角极简「CN / EN」双语徽章，底部大号中文粗体配紧贴其下的雅致英文小字精准同步对照。",
+      "visual_style": "国际化极简双语排版 + 深雾半透衬底 + 清晰字号层级",
+      "sample_eyebrow": "CN / EN · BILINGUAL",
+      "sample_title": "全球化产品叙事",
+      "sample_points": [],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "真正的好产品，能够跨越语言边界直接触达全球用户心智。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "中英双语对照字幕让出海发声与知识分享一步到位。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "minimal_subtitle",
+        "layout_mode": "bilingual_caption",
+        "palette": {
+          "accent": [
+            99,
+            102,
+            241,
+            255
+          ],
+          "secondary": [
+            199,
+            210,
+            254,
+            235
+          ],
+          "card_bg": [
+            15,
+            23,
+            42,
+            188
+          ],
+          "card_border": [
+            129,
+            140,
+            248,
+            130
+          ],
+          "sub_bg": [
+            12,
+            16,
+            28,
+            198
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "bilingual_stack"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "bilingual_en": "Great products speak a universal language across every market."
+        },
+        "media_worker_config": {
+          "eyebrow": "CN / EN · BILINGUAL",
+          "topic": "Build for the World",
+          "hero_title": "全球化产品叙事",
+          "hero_eyebrow": "CN / EN · BILINGUAL",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "真正的好产品，能够跨越语言边界直接触达全球用户心智。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "中英双语对照字幕让出海发声与知识分享一步到位。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/bilingual_caption.png",
+      "demo_video": null
+    },
+    {
+      "id": "warm_vlog_diary",
+      "code": "TPL-018",
+      "name": "暖光 Vlog 日记",
+      "category": "basic_pack",
+      "category_label": "基础包装",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "minimal_subtitle",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_04_home_blogger.png",
+      "tags": [
+        "生活Vlog",
+        "奶油暖调",
+        "胶片日期",
+        "治愈系"
+      ],
+      "description": "温柔治愈系生活方式包装：左上角极简胶片时间戳与天气地点标签、轻柔暖杏暗角滤镜感、底部奶油半透柔和圆角字幕，打造日系居家氛围感。",
+      "visual_style": "奶油焦糖暖色 + 轻胶片时间戳 + 圆润柔和字幕框",
+      "sample_eyebrow": "2026.12 · SUNNY MORNING",
+      "sample_title": "周日清晨的慢生活",
+      "sample_points": [],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "把周末的第一个小时留给自己，冲一杯热咖啡整理一周灵感。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "奶油暖光与胶片日期戳，把平凡日常记录成温柔发光的日记。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "minimal_subtitle",
+        "layout_mode": "warm_vlog_diary",
+        "palette": {
+          "accent": [
+            217,
+            119,
+            6,
+            255
+          ],
+          "secondary": [
+            254,
+            243,
+            199,
+            235
+          ],
+          "card_bg": [
+            46,
+            34,
+            24,
+            175
+          ],
+          "card_border": [
+            253,
+            230,
+            138,
+            150
+          ],
+          "sub_bg": [
+            42,
+            30,
+            20,
+            188
+          ],
+          "text": [
+            255,
+            251,
+            235,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W3",
+          "style": "warm_vlog"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "2026.12 · SUNNY MORNING",
+          "topic": "Vlog #28 · 居家仪式感",
+          "hero_title": "周日清晨的慢生活",
+          "hero_eyebrow": "2026.12 · SUNNY MORNING",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "把周末的第一个小时留给自己，冲一杯热咖啡整理一周灵感。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "奶油暖光与胶片日期戳，把平凡日常记录成温柔发光的日记。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/warm_vlog_diary.png",
+      "demo_video": null
+    },
+    {
+      "id": "legal_biz_lower_third",
+      "code": "TPL-019",
+      "name": "专业法务商务条",
+      "category": "basic_pack",
+      "category_label": "基础包装",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "knowledge_blue_card",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_03_finance_blogger.png",
+      "tags": [
+        "法务财税",
+        "权威铭牌",
+        "下三分之一条",
+        "商务严谨"
+      ],
+      "description": "专为律师、财税顾问、企业高管与医疗科普设计：左下角深藏青烫金权威身份下三分之一铭牌（Lower-Third）+ 右上角合规免责微标 + 端庄高对比字幕。",
+      "visual_style": "广播级藏青烫金下三分之一铭牌 + 严谨秩序感排版",
+      "sample_eyebrow": "合规实务 · 企业法务",
+      "sample_title": "股权代持的三大风险红线",
+      "sample_points": [],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "签股权协议前务必核清出资凭证与回购条款，避免口头约定留隐患。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "严谨藏青烫金铭牌第一时间建立专业信任，提升高客单咨询转化。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "knowledge_blue_card",
+        "layout_mode": "legal_biz_lower_third",
+        "palette": {
+          "accent": [
+            212,
+            175,
+            55,
+            255
+          ],
+          "secondary": [
+            148,
+            163,
+            184,
+            230
+          ],
+          "card_bg": [
+            15,
+            23,
+            42,
+            232
+          ],
+          "card_border": [
+            212,
+            175,
+            55,
+            185
+          ],
+          "sub_bg": [
+            12,
+            19,
+            34,
+            224
+          ],
+          "text": [
+            248,
+            250,
+            252,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "legal_lower_third"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "speaker_name": "陈清晏 律师",
+          "speaker_title": "商事合规合伙人 · 执业 12 年"
+        },
+        "media_worker_config": {
+          "eyebrow": "合规实务 · 企业法务",
+          "topic": "律师实务专栏",
+          "hero_title": "股权代持的三大风险红线",
+          "hero_eyebrow": "合规实务 · 企业法务",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "签股权协议前务必核清出资凭证与回购条款，避免口头约定留隐患。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "严谨藏青烫金铭牌第一时间建立专业信任，提升高客单咨询转化。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/legal_biz_lower_third.png",
+      "demo_video": null
+    },
+    {
+      "id": "ecommerce_countdown",
+      "code": "TPL-020",
+      "name": "爆款带货倒计时",
+      "category": "basic_pack",
+      "category_label": "基础包装",
+      "aspect_ratio": "16:9",
+      "resolution": {
+        "width": 1280,
+        "height": 720
+      },
+      "target_fps": 30,
+      "base_preset": "beauty_fast",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_01_beauty_host.png",
+      "tags": [
+        "电商带货",
+        "限时倒计时",
+        "卖点价签",
+        "高转化"
+      ],
+      "description": "高转化内容电商口播包装：右上角烈焰红实时倒计时胶囊 + 左侧醒目核心卖点与限时福利价签卡 + 亮黄描边爆款强调字幕，迅速促成点击转化。",
+      "visual_style": "烈焰红与高光金强冲击 + 利益点价签 + 倒计时紧迫感",
+      "sample_eyebrow": "限时闪购 · 仅剩 00:02:59",
+      "sample_title": "年度口碑精华 · 买一送正装",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "限时机制",
+          "title": "买 30ml 送 30ml",
+          "bullets": [
+            "权威实测 14 天焕亮提气色",
+            "顺丰包邮 7 天无理由安心购"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 8.0
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "熬夜肌救星今天直接破价机制，到手双倍正装还加赠两片修护面膜。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "倒计时最后三分钟，库存不多，点击左下角小黄车直接锁单！"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "beauty_fast",
+        "layout_mode": "ecommerce_countdown",
+        "palette": {
+          "accent": [
+            239,
+            68,
+            68,
+            255
+          ],
+          "secondary": [
+            250,
+            204,
+            21,
+            255
+          ],
+          "card_bg": [
+            38,
+            12,
+            16,
+            218
+          ],
+          "card_border": [
+            250,
+            204,
+            21,
+            185
+          ],
+          "sub_bg": [
+            26,
+            10,
+            14,
+            216
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "ecommerce_promo"
+        },
+        "safe_zone": "horizontal_broadcast_90pct",
+        "decorations": {
+          "price_tag": "¥199",
+          "orig_price": "日常 ¥369"
+        },
+        "media_worker_config": {
+          "eyebrow": "限时闪购 · 仅剩 00:02:59",
+          "topic": "直播间专属福利",
+          "hero_title": "年度口碑精华 · 买一送正装",
+          "hero_eyebrow": "限时闪购 · 仅剩 00:02:59",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "限时机制",
+              "title": "买 30ml 送 30ml",
+              "bullets": [
+                "权威实测 14 天焕亮提气色",
+                "顺丰包邮 7 天无理由安心购"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 8.0
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "熬夜肌救星今天直接破价机制，到手双倍正装还加赠两片修护面膜。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "倒计时最后三分钟，库存不多，点击左下角小黄车直接锁单！"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/ecommerce_countdown.png",
+      "demo_video": null
+    },
+    {
+      "id": "vertical_quote_card",
+      "code": "TPL-021",
+      "name": "竖屏知识金句卡",
+      "category": "short_ops",
+      "category_label": "短视频运营",
+      "aspect_ratio": "9:16",
+      "resolution": {
+        "width": 720,
+        "height": 1280
+      },
+      "target_fps": 30,
+      "base_preset": "knowledge_blue_card",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_05_education_blogger.png",
+      "tags": [
+        "9:16竖屏",
+        "知识金句",
+        "顶部标题卡",
+        "安全区适配"
+      ],
+      "description": "原生 9:16 抖音/小红书/视频号竖屏知识模板：顶部深蓝磨砂金句双行大标题卡（严守中心 60% 安全框，避开底部文案与右侧交互栏）+ 中下方高对比字幕 + 底部纤细进度条。",
+      "visual_style": "竖屏原生安全区排版 + 顶部靛蓝金句卡 + 荧光青关键词高亮",
+      "sample_eyebrow": "每天一条认知升级",
+      "sample_title": "高手都在用的\n结构化表达公式",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "黄金公式",
+          "title": "结论先行 · 三点支撑",
+          "bullets": [
+            "第一句直接抛出核心答案",
+            "用真实案例替代空洞说教"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 7.5
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "竖屏滑屏只有一点五秒决策期，标题金句必须直接放在视觉焦点的正上方。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "严守中心安全框，绝不让平台点赞按钮遮住你的干货重点。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "knowledge_blue_card",
+        "layout_mode": "vertical_quote_card",
+        "palette": {
+          "accent": [
+            99,
+            102,
+            241,
+            255
+          ],
+          "secondary": [
+            56,
+            189,
+            248,
+            255
+          ],
+          "card_bg": [
+            15,
+            23,
+            52,
+            218
+          ],
+          "card_border": [
+            129,
+            140,
+            248,
+            175
+          ],
+          "sub_bg": [
+            12,
+            18,
+            40,
+            216
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "vertical_quote"
+        },
+        "safe_zone": "vertical_center_60pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "每天一条认知升级",
+          "topic": "竖屏知识金句",
+          "hero_title": "高手都在用的 结构化表达公式",
+          "hero_eyebrow": "每天一条认知升级",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "黄金公式",
+              "title": "结论先行 · 三点支撑",
+              "bullets": [
+                "第一句直接抛出核心答案",
+                "用真实案例替代空洞说教"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 7.5
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "竖屏滑屏只有一点五秒决策期，标题金句必须直接放在视觉焦点的正上方。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "严守中心安全框，绝不让平台点赞按钮遮住你的干货重点。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/vertical_quote_card.png",
+      "demo_video": null
+    },
+    {
+      "id": "vertical_breaking_news",
+      "code": "TPL-022",
+      "name": "竖屏新闻快讯条",
+      "category": "short_ops",
+      "category_label": "短视频运营",
+      "aspect_ratio": "9:16",
+      "resolution": {
+        "width": 720,
+        "height": 1280
+      },
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_06_tech_reviewer.png",
+      "tags": [
+        "9:16竖屏",
+        "热点快讯",
+        "突发栏头",
+        "行业播报"
+      ],
+      "description": "面向 AI/科技/财经每日热点快讯：顶部醒目赤红「热点快讯 BREAKING」栏头配日期编号 + 中下方高密度蓝黑快讯要点条 + 醒目黄白新闻头条字幕。",
+      "visual_style": "演播室新闻播报视觉 + 赤红快讯标 + 黄白高亮字幕",
+      "sample_eyebrow": "BREAKING · AI 行业快讯",
+      "sample_title": "国产多模态推理成本\n再降 60%",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "核心影响",
+          "title": "中小企业迎来爆发窗",
+          "bullets": [
+            "私有化部署门槛大幅降低",
+            "视频生成进入秒级响应期"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 7.5
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "最新行业快讯，端侧与云端多模态推理成本本季度再度腰斩。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "内容团队现在用一台本地服务器就能跑起全自动短视频产线。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "talking_notes",
+        "layout_mode": "vertical_breaking_news",
+        "palette": {
+          "accent": [
+            220,
+            38,
+            38,
+            255
+          ],
+          "secondary": [
+            250,
+            204,
+            21,
+            255
+          ],
+          "card_bg": [
+            15,
+            20,
+            32,
+            224
+          ],
+          "card_border": [
+            239,
+            68,
+            68,
+            175
+          ],
+          "sub_bg": [
+            10,
+            14,
+            24,
+            226
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "vertical_news"
+        },
+        "safe_zone": "vertical_center_60pct",
+        "decorations": {},
+        "media_worker_config": {
+          "eyebrow": "BREAKING · AI 行业快讯",
+          "topic": "每日科技速递",
+          "hero_title": "国产多模态推理成本 再降 60%",
+          "hero_eyebrow": "BREAKING · AI 行业快讯",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "核心影响",
+              "title": "中小企业迎来爆发窗",
+              "bullets": [
+                "私有化部署门槛大幅降低",
+                "视频生成进入秒级响应期"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 7.5
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "最新行业快讯，端侧与云端多模态推理成本本季度再度腰斩。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "内容团队现在用一台本地服务器就能跑起全自动短视频产线。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/vertical_breaking_news.png",
+      "demo_video": null
+    },
+    {
+      "id": "vertical_review_card",
+      "code": "TPL-023",
+      "name": "竖屏种草测评卡",
+      "category": "short_ops",
+      "category_label": "短视频运营",
+      "aspect_ratio": "9:16",
+      "resolution": {
+        "width": 720,
+        "height": 1280
+      },
+      "target_fps": 30,
+      "base_preset": "beauty_fast",
+      "supports_rmbg": true,
+      "recommended_avatar": "output/avatars/avatar_01_beauty_host.png",
+      "tags": [
+        "9:16竖屏",
+        "好物种草",
+        "五星实测",
+        "红黑榜"
+      ],
+      "description": "小红书/抖音高赞好物测评专属竖屏模板：顶部柔和玫粉星级评分徽章 + 中下方毛玻璃实测打勾优缺点浮卡 + 温柔高对比种草双行字幕。",
+      "visual_style": "清甜杂志种草风 + 实测星级评分 + 磨砂打勾优缺点卡",
+      "sample_eyebrow": "真实空瓶测评 · 推荐指数 4.9★",
+      "sample_title": "换季敏感肌修护面霜\n真实红黑榜",
+      "sample_points": [
+        {
+          "side": "right",
+          "badge": "28天实测打勾",
+          "title": "肤感与修护力双在线",
+          "bullets": [
+            "轻乳酪质地一抹化水不搓泥",
+            "泛红干痒隔夜舒缓肉眼可见",
+            "无酒精香精敏感肌安心冲"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 7.5
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "换季脸颊泛红起皮别乱叠精华，这瓶我连空三罐真的挑不出毛病。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "测评打勾卡一眼看懂真实肤感，帮姐妹们直接避坑不花冤枉钱。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "beauty_fast",
+        "layout_mode": "vertical_review_card",
+        "palette": {
+          "accent": [
+            244,
+            114,
+            182,
+            255
+          ],
+          "secondary": [
+            251,
+            207,
+            232,
+            235
+          ],
+          "card_bg": [
+            36,
+            18,
+            30,
+            208
+          ],
+          "card_border": [
+            249,
+            168,
+            212,
+            175
+          ],
+          "sub_bg": [
+            28,
+            14,
+            24,
+            208
+          ],
+          "text": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "vertical_review"
+        },
+        "safe_zone": "vertical_center_60pct",
+        "decorations": {
+          "rating_score": "4.9 ★"
+        },
+        "media_worker_config": {
+          "eyebrow": "真实空瓶测评 · 推荐指数 4.9★",
+          "topic": "护肤实测种草",
+          "hero_title": "换季敏感肌修护面霜 真实红黑榜",
+          "hero_eyebrow": "真实空瓶测评 · 推荐指数 4.9★",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "right",
+              "badge": "28天实测打勾",
+              "title": "肤感与修护力双在线",
+              "bullets": [
+                "轻乳酪质地一抹化水不搓泥",
+                "泛红干痒隔夜舒缓肉眼可见",
+                "无酒精香精敏感肌安心冲"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 7.5
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "换季脸颊泛红起皮别乱叠精华，这瓶我连空三罐真的挑不出毛病。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "测评打勾卡一眼看懂真实肤感，帮姐妹们直接避坑不花冤枉钱。"
+            }
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/vertical_review_card.png",
+      "demo_video": null
+    },
+    {
+      "id": "vertical_numbered_tips",
+      "code": "TPL-024",
+      "name": "竖屏干货编号条",
+      "category": "short_ops",
+      "category_label": "短视频运营",
+      "aspect_ratio": "9:16",
+      "resolution": {
+        "width": 720,
+        "height": 1280
+      },
+      "target_fps": 30,
+      "base_preset": "glass_star_orbit",
+      "supports_rmbg": false,
+      "recommended_avatar": "output/avatars/avatar_02_fitness_coach.png",
+      "tags": [
+        "9:16竖屏",
+        "编号干货",
+        "分段胶囊",
+        "高收藏率"
+      ],
+      "description": "面向高收藏率干货清单短视频：顶部 01/02/03 荧光青分段编号进度胶囊 + 左侧竖向极简编号要点条 + 节奏高亮双行字幕，提升完播与收藏双指标。",
+      "visual_style": "极客荧光薄荷青 + 清晰数字编号阶梯 + 强节奏感排版",
+      "sample_eyebrow": "干货合集 · 建议收藏",
+      "sample_title": "3 个立刻见效的\n高效习惯微调",
+      "sample_points": [
+        {
+          "side": "left",
+          "badge": "TIP 01 / 03",
+          "title": "先做最重要一件事",
+          "bullets": [
+            "开机前 45 分钟禁刷消息流",
+            "用番茄钟锁定深度心流窗口",
+            "每晚三行清单清空大脑缓存"
+          ],
+          "start_sec": 0.2,
+          "end_sec": 7.5
+        }
+      ],
+      "sample_cues": [
+        {
+          "start_sec": 0.2,
+          "end_sec": 3.0,
+          "text": "想要告别整天忙碌却毫无成就感，先从这三个编号小习惯改起。"
+        },
+        {
+          "start_sec": 3.0,
+          "end_sec": 6.0,
+          "text": "清晰的分段胶囊和编号要点条，让观众边看边点头顺手点亮收藏。"
+        }
+      ],
+      "render_spec": {
+        "base_preset": "glass_star_orbit",
+        "layout_mode": "vertical_numbered_tips",
+        "palette": {
+          "accent": [
+            20,
+            184,
+            166,
+            255
+          ],
+          "secondary": [
+            94,
+            234,
+            212,
+            235
+          ],
+          "card_bg": [
+            10,
+            28,
+            32,
+            212
+          ],
+          "card_border": [
+            45,
+            212,
+            191,
+            175
+          ],
+          "sub_bg": [
+            8,
+            22,
+            26,
+            218
+          ],
+          "text": [
+            240,
+            253,
+            250,
+            255
+          ]
+        },
+        "typography": {
+          "font_family": "Hiragino Sans GB W6",
+          "style": "vertical_numbered"
+        },
+        "safe_zone": "vertical_center_60pct",
+        "decorations": {
+          "stages": [
+            "01 晨间",
+            "02 专注",
+            "03 复盘"
+          ]
+        },
+        "media_worker_config": {
+          "eyebrow": "干货合集 · 建议收藏",
+          "topic": "每日干货编号",
+          "hero_title": "3 个立刻见效的 高效习惯微调",
+          "hero_eyebrow": "干货合集 · 建议收藏",
+          "hero_duration_sec": 2.4,
+          "enable_orbit": false,
+          "cards": [
+            {
+              "side": "left",
+              "badge": "TIP 01 / 03",
+              "title": "先做最重要一件事",
+              "bullets": [
+                "开机前 45 分钟禁刷消息流",
+                "用番茄钟锁定深度心流窗口",
+                "每晚三行清单清空大脑缓存"
+              ],
+              "start_sec": 0.2,
+              "end_sec": 7.5
+            }
+          ],
+          "subtitles": [
+            {
+              "start_sec": 0.2,
+              "end_sec": 3.0,
+              "text": "想要告别整天忙碌却毫无成就感，先从这三个编号小习惯改起。"
+            },
+            {
+              "start_sec": 3.0,
+              "end_sec": 6.0,
+              "text": "清晰的分段胶囊和编号要点条，让观众边看边点头顺手点亮收藏。"
+            }
+          ],
+          "stages": [
+            "01 晨间",
+            "02 专注",
+            "03 复盘"
+          ]
+        }
+      },
+      "preview_image": "output/templates/previews/vertical_numbered_tips.png",
+      "demo_video": null
+    }
+  ]
+}

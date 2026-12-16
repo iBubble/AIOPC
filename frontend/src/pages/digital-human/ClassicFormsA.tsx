@@ -1,0 +1,183 @@
+import React, { useEffect, useState } from 'react';
+import { Loader2, Sparkles } from 'lucide-react';
+import { api } from '@/lib/api';
+import { MediaUploadField, type UploadedRef } from './MediaUploadField';
+import { LANGUAGES_8, type VoiceItem } from './types';
+
+interface FormProps {
+  voices: VoiceItem[];
+  reuseSeed?: Record<string, unknown> | null;
+  onSubmitted: () => void;
+}
+
+export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmitted }) => {
+  const [portrait, setPortrait] = useState<UploadedRef | null>(null);
+  const [scriptText, setScriptText] = useState('');
+  const [voiceMode, setVoiceMode] = useState<'shared' | 'system' | 'temp'>('shared');
+  const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
+  const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
+  const [language, setLanguage] = useState('zh');
+  const [engine, setEngine] = useState<'ditto_liveportrait' | 'h3_ref2va'>('ditto_liveportrait');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
+  }, [voices, voiceId]);
+
+  useEffect(() => {
+    if (reuseSeed && typeof reuseSeed.text === 'string') setScriptText(reuseSeed.text);
+  }, [reuseSeed]);
+
+  const charCount = scriptText.trim().length;
+  const recommendedSec = Math.max(3, Math.ceil(charCount / 4.2));
+
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!portrait) return setError('请先上传清晰正面半身人像图');
+    if (!charCount || charCount > 200) return setError('口播台词需在 1–200 字之间');
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.post('/api/v1/digital-human/text-avatar', {
+        image_asset_id: portrait.assetId,
+        script: scriptText.trim(),
+        text: scriptText.trim(),
+        voice_source: voiceMode,
+        voice_id: voiceMode === 'temp' ? undefined : voiceId,
+        temp_audio_asset_id: voiceMode === 'temp' ? tempAudio?.assetId : undefined,
+        language,
+        driver_engine: engine,
+        duration_sec: recommendedSec,
+      });
+      onSubmitted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '提交文字口播任务失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+      <MediaUploadField label="主理人正面人像（口部无遮挡）" accept="image/*" kind="image" maxMb={20} value={portrait} onChange={setPortrait} />
+
+      <div>
+        <div className="mb-1.5 flex items-center justify-between text-xs">
+          <label className="font-medium text-[var(--text-secondary)]">口播台词（≤200 字）</label>
+          <span className={`font-mono text-[11px] ${charCount > 200 ? 'text-[var(--status-err)]' : 'text-[var(--text-muted)]'}`}>
+            {charCount}/200 字 · 推荐时长 ≈ {recommendedSec}s
+          </span>
+        </div>
+        <textarea
+          rows={4}
+          value={scriptText}
+          onChange={(e) => setScriptText(e.target.value)}
+          placeholder="输入清晰口播台词，选择外语时将自动经 Qwen3.8 润色翻译并配音..."
+          className="studio-input w-full rounded-xl px-3 py-2 text-xs leading-relaxed"
+        />
+      </div>
+
+      <div className="grid grid-cols-3 gap-1.5">
+        {([['shared', '共享音色库'], ['system', '系统预置'], ['temp', '临时 3-15s 参考']] as const).map(([k, lbl]) => (
+          <button key={k} type="button" onClick={() => setVoiceMode(k)} className={`rounded-lg border py-1.5 text-xs font-medium ${voiceMode === k ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'}`}>
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      {voiceMode === 'temp' ? (
+        <MediaUploadField label="临时参考音频（3–15s 清晰人声）" accept="audio/*" kind="audio" maxMb={20} value={tempAudio} onChange={setTempAudio} />
+      ) : (
+        <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
+          {voices.length === 0 && <option value="default_zh_female">甜美知性女声（默认）</option>}
+          {voices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
+        </select>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input rounded-xl px-3 py-2 text-xs">
+          {LANGUAGES_8.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+        </select>
+        <select value={engine} onChange={(e) => setEngine(e.target.value as 'ditto_liveportrait' | 'h3_ref2va')} className="studio-input rounded-xl px-3 py-2 text-xs">
+          <option value="ditto_liveportrait">Ditto LivePortrait（精准口型）</option>
+          <option value="h3_ref2va">MiniMax-H3 ref2va（自然大幅动作）</option>
+        </select>
+      </div>
+
+      {error && <div className="rounded-xl bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{error}</div>}
+      <button type="submit" disabled={submitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
+        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+        <span>生成文字口播数字人</span>
+      </button>
+    </form>
+  );
+};
+
+export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted }) => {
+  const [portrait, setPortrait] = useState<UploadedRef | null>(null);
+  const [audio, setAudio] = useState<UploadedRef | null>(null);
+  const [style, setStyle] = useState<'calm' | 'passionate'>('calm');
+  const [fixedCam, setFixedCam] = useState(true);
+  const [quality, setQuality] = useState<'balanced' | 'detail'>('detail');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!portrait || !audio) return setError('请同时上传半身人像图与完整口播录音');
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.post('/api/v1/digital-human/long-audio', {
+        image_asset_id: portrait.assetId,
+        audio_asset_id: audio.assetId,
+        performance_style: style,
+        fixed_camera: fixedCam,
+        quality,
+      });
+      onSubmitted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '提交长音频分段任务失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+      <MediaUploadField label="半身人像图片" accept="image/*" kind="image" maxMb={20} value={portrait} onChange={setPortrait} />
+      <MediaUploadField label="完整长音频录音（WAV/MP3/M4A）" hint="≤150MB · 100% 保留原声" accept="audio/*" kind="audio" maxMb={150} value={audio} onChange={setAudio} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="mb-1 block text-xs text-[var(--text-secondary)]">表演风格</label>
+          <select value={style} onChange={(e) => setStyle(e.target.value as 'calm' | 'passionate')} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
+            <option value="calm">自然沉稳口播讲解</option>
+            <option value="passionate">热情带货表达</option>
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-[var(--text-secondary)]">渲染画质档位</label>
+          <select value={quality} onChange={(e) => setQuality(e.target.value as 'balanced' | 'detail')} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
+            <option value="detail">细节精绘（Ditto 强口型）</option>
+            <option value="balanced">高速均衡（MuseTalk 极速）</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs">
+        <label className="flex items-center gap-2 text-[var(--text-primary)]">
+          <input type="checkbox" checked={fixedCam} onChange={(e) => setFixedCam(e.target.checked)} className="accent-[var(--accent)]" />
+          <span>锁定固定机位防止背景抖动（默认保留完整原声）</span>
+        </label>
+      </div>
+
+      {error && <div className="rounded-xl bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{error}</div>}
+      <button type="submit" disabled={submitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
+        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+        <span>启动智能切段与无缝原声合成</span>
+      </button>
+    </form>
+  );
+};

@@ -1,0 +1,263 @@
+package queue
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/ai-opc/opc-server/internal/sse"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// 异步任务状态机标准枚举。
+const (
+	StatusQueued        = "queued"
+	StatusRunning       = "running"
+	StatusSegmented     = "segmented"
+	StatusPendingReview = "pending_review"
+	StatusCompleted     = "completed"
+	StatusCancelled     = "cancelled"
+	StatusFailed        = "failed"
+)
+
+// Task 描述统一的异步生成任务实体。
+type Task struct {
+	ID                 string         `json:"id"`
+	WorkspaceID        string         `json:"workspace_id"`
+	UserID             string         `json:"user_id"`
+	Module             string         `json:"module"`
+	SubMode            string         `json:"sub_mode"`
+	Engine             string         `json:"engine"`
+	RemoteTaskID       string         `json:"remote_task_id"`
+	Title              string         `json:"title"`
+	Status             string         `json:"status"`
+	Progress           int            `json:"progress"`
+	SegIdx             int            `json:"seg_idx"`
+	SegTotal           int            `json:"seg_total"`
+	Stage              string         `json:"stage"`
+	ErrorMessage       string         `json:"error_message"`
+	ParamsSnapshot     map[string]any `json:"params_snapshot"`
+	ResultPayload      map[string]any `json:"result_payload"`
+	OutputAssetID      string         `json:"output_asset_id"`
+	WatermarkConfirmed bool           `json:"watermark_confirmed"`
+	CreatedAt          time.Time      `json:"created_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
+}
+
+// ErrTaskNotFoundOrForbidden 表示任务不存在或当前工作空间无权访问/操作该任务。
+var ErrTaskNotFoundOrForbidden = errors.New("任务不存在或无权操作")
+
+type cancelEntry struct {
+	workspaceID string
+	cancel      context.CancelFunc
+}
+
+// Manager 维护任务状态持久化、租户隔离取消句柄注册与 SSE 实时广播。
+type Manager struct {
+	pool       *pgxpool.Pool
+	broker     *sse.Broker
+	mu         sync.Mutex
+	cancels    map[string]cancelEntry
+	taskOwners map[string]string
+}
+
+// NewManager 初始化异步任务管理器。
+func NewManager(pool *pgxpool.Pool, broker *sse.Broker) *Manager {
+	return &Manager{
+		pool:       pool,
+		broker:     broker,
+		cancels:    make(map[string]cancelEntry),
+		taskOwners: make(map[string]string),
+	}
+}
+
+// Create 在数据库中新建 queued 状态任务并发布 task.created 事件。
+func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
+	if m.pool == nil {
+		return nil, errors.New("数据库连接池未初始化")
+	}
+	if t.ID == "" {
+		t.ID = "tsk_" + uuid.NewString()[:12]
+	}
+	if t.Status == "" {
+		t.Status = StatusQueued
+	}
+	if t.Engine == "" {
+		t.Engine = "srvor_local"
+	}
+	paramsBytes, _ := json.Marshal(nonNilMap(t.ParamsSnapshot))
+	resBytes, _ := json.Marshal(nonNilMap(t.ResultPayload))
+	now := time.Now()
+	t.CreatedAt, t.UpdatedAt = now, now
+
+	_, err := m.pool.Exec(ctx, `
+		INSERT INTO generation_tasks(id, workspace_id, user_id, module, sub_mode, engine, title, status, progress, seg_idx, seg_total, stage, params_snapshot, result_payload)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb)
+	`, t.ID, t.WorkspaceID, t.UserID, t.Module, t.SubMode, t.Engine, t.Title, t.Status, t.Progress, t.SegIdx, t.SegTotal, t.Stage, string(paramsBytes), string(resBytes))
+	if err != nil {
+		return nil, fmt.Errorf("创建任务失败: %w", err)
+	}
+	m.mu.Lock()
+	m.taskOwners[t.ID] = t.WorkspaceID
+	m.mu.Unlock()
+	m.broadcast(ctx, t.WorkspaceID, t.ID, "task.created", t)
+	return t, nil
+}
+
+// RegisterWorkspaceCancel 注册带工作空间强绑定的运行中任务取消句柄。
+func (m *Manager) RegisterWorkspaceCancel(workspaceID, taskID string, cancel context.CancelFunc) {
+	m.mu.Lock()
+	m.cancels[taskID] = cancelEntry{workspaceID: workspaceID, cancel: cancel}
+	if workspaceID != "" {
+		m.taskOwners[taskID] = workspaceID
+	}
+	m.mu.Unlock()
+}
+
+// RegisterCancel 兼容旧签名注册运行中任务取消句柄，并自动关联 Create 时登记的工作空间。
+func (m *Manager) RegisterCancel(taskID string, cancel context.CancelFunc) {
+	m.mu.Lock()
+	wsID := m.taskOwners[taskID]
+	m.cancels[taskID] = cancelEntry{workspaceID: wsID, cancel: cancel}
+	m.mu.Unlock()
+}
+
+// UnregisterCancel 释放已完成任务的取消句柄与归属缓存。
+func (m *Manager) UnregisterCancel(taskID string) {
+	m.mu.Lock()
+	delete(m.cancels, taskID)
+	delete(m.taskOwners, taskID)
+	m.mu.Unlock()
+}
+
+// BelongsToWorkspace 校验指定任务是否归属于目标工作空间（供 SSE 订阅与状态控制防 IDOR）。
+func (m *Manager) BelongsToWorkspace(ctx context.Context, workspaceID, taskID string) (bool, error) {
+	if workspaceID == "" || taskID == "" {
+		return false, nil
+	}
+	if m.pool != nil {
+		var exists bool
+		err := m.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM generation_tasks WHERE id=$1 AND workspace_id=$2)`, taskID, workspaceID).Scan(&exists)
+		return exists, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if owner, ok := m.taskOwners[taskID]; ok {
+		return owner == workspaceID, nil
+	}
+	if entry, ok := m.cancels[taskID]; ok && entry.workspaceID != "" {
+		return entry.workspaceID == workspaceID, nil
+	}
+	return false, nil
+}
+
+// UpdateProgress 更新任务状态、百分比、分段进度与产出（强制按 workspace_id 租户隔离），并实时向 SSE 推送。
+func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, status string, progress, segIdx, segTotal int, stage, errMsg, outputAssetID string, result map[string]any) error {
+	if workspaceID == "" || taskID == "" {
+		return ErrTaskNotFoundOrForbidden
+	}
+	if m.pool != nil {
+		resBytes, _ := json.Marshal(nonNilMap(result))
+		var finishedAt any
+		if status == StatusCompleted || status == StatusFailed || status == StatusCancelled {
+			finishedAt = time.Now()
+		}
+		var outPtr any
+		if outputAssetID != "" {
+			outPtr = outputAssetID
+		}
+		tag, err := m.pool.Exec(ctx, `
+			UPDATE generation_tasks
+			SET status=$3, progress=$4, seg_idx=$5, seg_total=$6, stage=$7, error_message=$8,
+			    output_asset_id=COALESCE($9, output_asset_id),
+			    result_payload=CASE WHEN $10::text='{}' THEN result_payload ELSE $10::jsonb END,
+			    started_at=COALESCE(started_at, CASE WHEN $3 IN ('running','segmented') THEN NOW() ELSE NULL END),
+			    finished_at=COALESCE($11, finished_at),
+			    updated_at=NOW()
+			WHERE id=$1 AND workspace_id=$2
+		`, taskID, workspaceID, status, progress, segIdx, segTotal, stage, errMsg, outPtr, string(resBytes), finishedAt)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrTaskNotFoundOrForbidden
+		}
+	}
+	evType := "task.progress"
+	switch status {
+	case StatusCompleted:
+		evType = "task.completed"
+	case StatusFailed:
+		evType = "task.failed"
+	case StatusCancelled:
+		evType = "task.cancelled"
+	}
+	m.broadcast(ctx, workspaceID, taskID, evType, map[string]any{
+		"task_id": taskID, "status": status, "progress": progress,
+		"seg_idx": segIdx, "seg_total": segTotal, "stage": stage,
+		"error_message": errMsg, "output_asset_id": outputAssetID, "updated_at": time.Now(),
+	})
+	return nil
+}
+
+// Cancel 按工作空间强隔离中止运行中任务并标记 cancelled，严防跨租户越权取消。
+func (m *Manager) Cancel(ctx context.Context, workspaceID, taskID string) error {
+	if workspaceID == "" || taskID == "" {
+		return ErrTaskNotFoundOrForbidden
+	}
+	// 先检查内存记录的工作空间归属，防止跨租户直接触发他人取消句柄
+	m.mu.Lock()
+	entry, hasCancel := m.cancels[taskID]
+	owner := entry.workspaceID
+	if owner == "" {
+		owner = m.taskOwners[taskID]
+	}
+	m.mu.Unlock()
+	if owner != "" && owner != workspaceID {
+		return ErrTaskNotFoundOrForbidden
+	}
+	if m.pool == nil && owner == "" {
+		return ErrTaskNotFoundOrForbidden
+	}
+
+	// 数据库侧先执行带 workspace_id 过滤的原子状态更新，确认归属后再触发上下文取消
+	if err := m.UpdateProgress(ctx, workspaceID, taskID, StatusCancelled, 0, 0, 0, "用户已取消", "", "", nil); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	if cur, ok := m.cancels[taskID]; ok && (cur.workspaceID == "" || cur.workspaceID == workspaceID) {
+		delete(m.cancels, taskID)
+		delete(m.taskOwners, taskID)
+		m.mu.Unlock()
+		if cur.cancel != nil {
+			cur.cancel()
+		}
+		return nil
+	}
+	delete(m.taskOwners, taskID)
+	m.mu.Unlock()
+	if hasCancel && entry.cancel != nil && (entry.workspaceID == "" || entry.workspaceID == workspaceID) {
+		entry.cancel()
+	}
+	return nil
+}
+
+func (m *Manager) broadcast(ctx context.Context, workspaceID, taskID, evType string, payload any) {
+	if m.broker == nil {
+		return
+	}
+	ev := sse.Event{Type: evType, Data: payload}
+	_ = m.broker.Publish(ctx, sse.WorkspaceChannel(workspaceID), ev)
+	_ = m.broker.Publish(ctx, sse.TaskChannel(taskID), ev)
+}
+
+func nonNilMap(in map[string]any) map[string]any {
+	if in == nil {
+		return map[string]any{}
+	}
+	return in
+}

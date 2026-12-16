@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 640" width="512" height="640">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070D16"/><stop offset="100%" stop-color="#132234"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E334B" stroke-width="0.8" opacity="0.55"/>
+    </pattern>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="640" rx="16" fill="url(#bg)"/>
+  <rect x="16" y="64" width="480" height="496" rx="12" fill="url(#grid)" stroke="#243B55" stroke-width="1"/>
+  <line x1="262" y1="72" x2="262" y2="554" stroke="#D7FF45" stroke-width="1" stroke-dasharray="5,6" opacity="0.32"/>
+  <rect x="16" y="16" width="108" height="30" rx="8" fill="#D7FF45"/>
+  <text x="70" y="36" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" font-weight="700" fill="#0A0F14">POSE-031</text>
+  <rect x="134" y="16" width="84" height="30" rx="8" fill="#17283D" stroke="#3B82F6" stroke-width="1"/>
+  <text x="176" y="36" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" fill="#E2E8F0">斜侧 · 七分身</text>
+  <rect x="228" y="16" width="114" height="30" rx="8" fill="#17283D" stroke="#2D4663" stroke-width="1"/>
+  <text x="285" y="36" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" fill="#94A3B8">国风身段</text>
+  <rect x="424" y="16" width="72" height="30" rx="8" fill="#0F1B2B" stroke="#2D4663" stroke-width="1"/>
+  <text x="460" y="36" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#C4ED65">85mm</text>
+  <circle cx="248" cy="124" r="28" fill="none" stroke="#94B3D6" stroke-width="1.5" stroke-dasharray="4,4" opacity="0.45"/>
+  <g filter="url(#glow)">
+    <line x1="232" y1="356" x2="294" y2="356" stroke="#4A6B8C" stroke-width="4" stroke-dasharray="6,4" opacity="0.65"/>
+    <line x1="262" y1="178" x2="212" y2="192" stroke="#FF3B30" stroke-width="7" stroke-linecap="round"/>
+    <line x1="212" y1="192" x2="168" y2="266" stroke="#FF6B2B" stroke-width="7" stroke-linecap="round"/>
+    <line x1="168" y1="266" x2="204" y2="186" stroke="#FFA02B" stroke-width="7" stroke-linecap="round"/>
+    <line x1="262" y1="178" x2="308" y2="192" stroke="#34C759" stroke-width="7" stroke-linecap="round"/>
+    <line x1="308" y1="192" x2="326" y2="282" stroke="#2ED98A" stroke-width="7" stroke-linecap="round"/>
+    <line x1="326" y1="282" x2="286" y2="348" stroke="#2EE5C8" stroke-width="7" stroke-linecap="round"/>
+    <line x1="262" y1="178" x2="232" y2="356" stroke="#00C7E5" stroke-width="7" stroke-linecap="round"/>
+    <line x1="232" y1="356" x2="226" y2="496" stroke="#0088FF" stroke-width="7" stroke-linecap="round"/>
+    <line x1="262" y1="178" x2="294" y2="356" stroke="#5E5CE6" stroke-width="7" stroke-linecap="round"/>
+    <line x1="294" y1="356" x2="302" y2="498" stroke="#9A4DFF" stroke-width="7" stroke-linecap="round"/>
+    <line x1="262" y1="178" x2="248" y2="128" stroke="#FF2D87" stroke-width="7" stroke-linecap="round"/>
+    <line x1="248" y1="128" x2="236" y2="116" stroke="#FF4DA6" stroke-width="7" stroke-linecap="round"/>
+    <line x1="248" y1="128" x2="262" y2="116" stroke="#FF7043" stroke-width="7" stroke-linecap="round"/>
+    <line x1="262" y1="116" x2="280" y2="124" stroke="#FFCA28" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <g>
+    <circle cx="248" cy="128" r="6.5" fill="#FF2D87" stroke="#060A10" stroke-width="2"/>
+    <circle cx="262" cy="178" r="6.5" fill="#FFFFFF" stroke="#060A10" stroke-width="2"/>
+    <circle cx="212" cy="192" r="6.5" fill="#FF3B30" stroke="#060A10" stroke-width="2"/>
+    <circle cx="168" cy="266" r="6.5" fill="#FF6B2B" stroke="#060A10" stroke-width="2"/>
+    <circle cx="204" cy="186" r="6.5" fill="#FFA02B" stroke="#060A10" stroke-width="2"/>
+    <circle cx="308" cy="192" r="6.5" fill="#34C759" stroke="#060A10" stroke-width="2"/>
+    <circle cx="326" cy="282" r="6.5" fill="#2ED98A" stroke="#060A10" stroke-width="2"/>
+    <circle cx="286" cy="348" r="6.5" fill="#2EE5C8" stroke="#060A10" stroke-width="2"/>
+    <circle cx="232" cy="356" r="6.5" fill="#00C7E5" stroke="#060A10" stroke-width="2"/>
+    <circle cx="226" cy="496" r="6.5" fill="#0088FF" stroke="#060A10" stroke-width="2"/>
+    <circle cx="294" cy="356" r="6.5" fill="#5E5CE6" stroke="#060A10" stroke-width="2"/>
+    <circle cx="302" cy="498" r="6.5" fill="#9A4DFF" stroke="#060A10" stroke-width="2"/>
+    <circle cx="236" cy="116" r="4.5" fill="#FF4DA6" stroke="#060A10" stroke-width="2"/>
+    <circle cx="262" cy="116" r="4.5" fill="#FF7043" stroke="#060A10" stroke-width="2"/>
+    <circle cx="280" cy="124" r="4.5" fill="#FFCA28" stroke="#060A10" stroke-width="2"/>
+  </g>
+  <rect x="16" y="572" width="480" height="52" rx="10" fill="#0C1622" stroke="#233850" stroke-width="1"/>
+  <text x="32" y="596" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="15" font-weight="600" fill="#F7F9FD">斜侧45度执团扇半掩回眸身段</text>
+  <text x="32" y="615" font-family="ui-monospace,monospace" font-size="11" fill="#94A3B8">OPENPOSE COCO-18 SKELETON · AI-OPC CREATIVE ASSET LIBRARY</text>
+</svg>

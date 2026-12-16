@@ -1,0 +1,892 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17",
+  "source_grounding": "KUNGONG 服务器 /mnt/data/srvor/weights/loras/catalog.json 实测同步 + 全网 GitHub/HuggingFace 开源许可核验",
+  "summary": {
+    "peft_lora_count": 19,
+    "verified_peft_lora_count": 15,
+    "turbo_accelerator_count": 2,
+    "open_source_model_count": 17,
+    "open_motion_dataset_count": 6,
+    "engines_covered": [
+      "Z-Image-Turbo",
+      "Qwen-Image-Edit-2511",
+      "MiniMax-H3-Image",
+      "MiniMax-H3"
+    ]
+  },
+  "peft_loras": [
+    {
+      "id": "zit-detail-slider",
+      "name": "zit-detail-slider",
+      "display_name": "Detail Slider（细节强度滑块）",
+      "engine": "Z-Image-Turbo",
+      "target": "t2i",
+      "category": "画质与细节调节",
+      "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider",
+      "default_scale": 0.8,
+      "min_scale": -2.0,
+      "max_scale": 2.0,
+      "recommended_steps": 9,
+      "tasks": [
+        "t2i"
+      ],
+      "size_mb": 40.6,
+      "verified": true,
+      "verify_note": "Z-Image-Turbo(:29103) NPU实测通过：num_modules=240, r=8, 耗时1.91s, 还原150层正常",
+      "description_zh": "通过正负权重连续调节画面微纹理、边缘锐度与材质细节，负值偏向柔焦平滑，正值增强清晰度与立体肌理，适合人像精修与电商商品材质强化。",
+      "trigger_prompts": [
+        "ultra detailed texture",
+        "crisp micro-details",
+        "sharp focus"
+      ],
+      "recommended_use": "商业人像肌肤纹理调优、珠宝/数码微距商品主图锐化（推荐权重 0.6~1.0；柔焦胶片感可用 -0.5）。",
+      "source_url": "https://civitai.com/api/download/models/2515203"
+    },
+    {
+      "id": "zit-light-slider",
+      "name": "zit-light-slider",
+      "display_name": "Light Slider（光影明暗滑块）",
+      "engine": "Z-Image-Turbo",
+      "target": "t2i",
+      "category": "光影与氛围控制",
+      "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider",
+      "default_scale": 1.0,
+      "min_scale": -2.0,
+      "max_scale": 2.0,
+      "recommended_steps": 9,
+      "tasks": [
+        "t2i"
+      ],
+      "size_mb": 1.67,
+      "verified": true,
+      "verify_note": "Z-Image-Turbo(:29103) NPU实测通过：num_modules=7, r=8, 耗时1.20s, 还原150层正常",
+      "description_zh": "超轻量级调制块适配器（仅作用于后期 7 层），正值提升高光对比与戏剧性布光层次，负值呈现柔和漫射暗调，几乎不改变主体构图。",
+      "trigger_prompts": [
+        "dramatic chiaroscuro lighting",
+        "volumetric rim light",
+        "soft diffused glow"
+      ],
+      "recommended_use": "保持原构图快速切换亮调商业棚拍与暗调高级感氛围（正值 +0.8~1.2 提对比，负值 -0.6~-1.0 降噪柔光）。",
+      "source_url": "https://civitai.com/api/download/models/2546755"
+    },
+    {
+      "id": "zit-photobox-angle",
+      "name": "zit-photobox-angle",
+      "display_name": "PhotoBOX 镜头视角控制",
+      "engine": "Z-Image-Turbo",
+      "target": "t2i",
+      "category": "机位与透视构图",
+      "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle",
+      "default_scale": 0.85,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 9,
+      "tasks": [
+        "t2i"
+      ],
+      "size_mb": 40.6,
+      "verified": true,
+      "verify_note": "Z-Image-Turbo(:29103) NPU实测通过：num_modules=240, r=8, 耗时2.20s, 还原150层正常",
+      "description_zh": "强化相机透视几何、低角度仰拍、高空俯拍与广角纵深表达，精准响应机位和镜头焦段提示词，适合分镜草图与商业多视角海报。",
+      "trigger_prompts": [
+        "low-angle hero shot",
+        "bird's-eye top-down view",
+        "wide-angle 24mm dynamic perspective"
+      ],
+      "recommended_use": "影视分镜多机位定帧、电商俯拍桌面陈列、潮流穿搭低角度大长腿仰拍。",
+      "source_url": "https://civitai.com/api/download/models/2662887"
+    },
+    {
+      "id": "zit-filmstill-cinematic",
+      "name": "zit-filmstill-cinematic",
+      "display_name": "Cinematic Film Still（电影剧照质感）",
+      "engine": "Z-Image-Turbo",
+      "target": "t2i",
+      "category": "影视风格与胶片色调",
+      "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic",
+      "default_scale": 0.8,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 9,
+      "tasks": [
+        "t2i"
+      ],
+      "size_mb": 81.15,
+      "verified": true,
+      "verify_note": "Z-Image-Turbo(:29103) NPU实测通过：num_modules=240, r=16, 耗时2.15s, 还原150层正常",
+      "description_zh": "赋予画面电影胶片色调、变形宽银幕（Anamorphic）光晕、自然银盐颗粒与强叙事性景深构图，必须配合触发词获得最佳剧照氛围。",
+      "trigger_prompts": [
+        "CINEMATIC",
+        "FILM STILL",
+        "35mm anamorphic lens flare"
+      ],
+      "recommended_use": "AI 短剧概念定帧、品牌 TVC 宣传片首帧生成、悬疑/文艺剧情分镜底图。",
+      "source_url": "https://civitai.com/api/download/models/2705505"
+    },
+    {
+      "id": "zit-realism",
+      "name": "zit-realism",
+      "display_name": "Z-Image-Turbo Realism（写实摄影增强）",
+      "engine": "Z-Image-Turbo",
+      "target": "t2i",
+      "category": "写实摄影增强",
+      "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism",
+      "default_scale": 0.8,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 9,
+      "tasks": [
+        "t2i"
+      ],
+      "size_mb": 81.15,
+      "verified": true,
+      "verify_note": "Z-Image-Turbo(:29103) NPU实测通过：num_modules=240, r=16, 耗时2.12s, 还原150层正常",
+      "description_zh": "显著抑制 AI 塑料感与过度磨皮，还原真实皮肤毛孔、织物经纬与单反光学散景，让 9 步极速文生图达到商业纪实人像水准。",
+      "trigger_prompts": [
+        "candid DSLR photography",
+        "natural skin pores",
+        "authentic ambient light"
+      ],
+      "recommended_use": "数字人主播底图生成、电商 AI 买家秀场景图、真实探店美食与人物纪实肖像。",
+      "source_url": "https://huggingface.co/suayptalha/Z-Image-Turbo-Realism-LoRA/resolve/main/pytorch_lora_weights.safetensors"
+    },
+    {
+      "id": "zit-classic-painting",
+      "name": "zit-classic-painting",
+      "display_name": "Classic Painting（古典油画艺术）",
+      "engine": "Z-Image-Turbo",
+      "target": "t2i",
+      "category": "艺术绘画风格",
+      "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-classic-painting",
+      "default_scale": 0.85,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 9,
+      "tasks": [
+        "t2i"
+      ],
+      "size_mb": 162.24,
+      "verified": true,
+      "verify_note": "Z-Image-Turbo(:29103) NPU实测通过：num_modules=240, r=32, 耗时2.27s, 还原150层正常",
+      "description_zh": "模拟古典学院派油画厚涂笔触、亚麻画布肌理与伦勃朗明暗调色，适合高端文化品牌视觉、美学海报与艺术化人物肖像。",
+      "trigger_prompts": [
+        "classical oil painting",
+        "visible impasto brushstrokes",
+        "Rembrandt chiaroscuro"
+      ],
+      "recommended_use": "文化艺术展览海报、轻奢品牌故事插画、史诗氛围音乐封面创作。",
+      "source_url": "https://huggingface.co/renderartist/Classic-Painting-Z-Image-Turbo-LoRA/resolve/main/Classic_Painting_Z_Image_Turbo_v1_renderartist_1750.safetensors"
+    },
+    {
+      "id": "qwen2511-multi-angles",
+      "name": "qwen2511-multi-angles",
+      "display_name": "Multiple Angles（96机位多视角相机控制）",
+      "engine": "Qwen-Image-Edit-2511",
+      "target": "i2i",
+      "category": "多视角与角色三视图",
+      "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles",
+      "default_scale": 0.9,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "i2i"
+      ],
+      "size_mb": 280.14,
+      "verified": true,
+      "verify_note": "Qwen-Image-Edit-2511(:29105, layerwise-offload) NPU实测通过：num_modules=836, r=16, 耗时9.03s, 还原597层正常",
+      "description_zh": "围绕参考图主体按水平方位角、俯仰角与景别推拉进行可控视角旋转重绘，高度锁定人物五官与商品几何结构。",
+      "trigger_prompts": [
+        "Rotate camera 45 degrees to the right",
+        "side profile view keeping exact character identity",
+        "rear three-quarter angle view"
+      ],
+      "recommended_use": "角色资源库正面/侧面/背面三视图生成、电商商品多角度差异化主图、MiniMax-H3 首尾帧起止视角制备。",
+      "source_url": "https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors"
+    },
+    {
+      "id": "qwen2511-upscale-2k",
+      "name": "qwen2511-upscale-2k",
+      "display_name": "Upscale 2K（高清无损放大修复）",
+      "engine": "Qwen-Image-Edit-2511",
+      "target": "i2i",
+      "category": "超分辨率与画质精修",
+      "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k",
+      "default_scale": 0.9,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "i2i"
+      ],
+      "size_mb": 560.07,
+      "verified": true,
+      "verify_note": "Qwen-Image-Edit-2511(:29105, layerwise-offload) NPU实测通过：num_modules=836, r=32, 耗时8.99s, 还原597层正常",
+      "description_zh": "在严守原构图与主体身份前提下消除模糊与压缩伪影，补充发丝、面料、商标等高清微纹理，无损放大修复至 2K 级别。",
+      "trigger_prompts": [
+        "Upscale this picture to 4K resolution"
+      ],
+      "recommended_use": "电商旗舰套图 2K 交付精修、旧图/截图清晰度修复、数字人高清固定镜头底图强化。",
+      "source_url": "https://civitai.com/api/download/models/2601236"
+    },
+    {
+      "id": "qwen2511-light-transfer",
+      "name": "qwen2511-light-transfer",
+      "display_name": "Blender Light Transfer（双图光照迁移）",
+      "engine": "Qwen-Image-Edit-2511",
+      "target": "i2i",
+      "category": "光影迁移与合成",
+      "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-light-transfer",
+      "default_scale": 0.9,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "i2i"
+      ],
+      "size_mb": 280.14,
+      "verified": true,
+      "verify_note": "Qwen-Image-Edit-2511(:29105, layerwise-offload) NPU实测通过：num_modules=836, r=16, 耗时8.68s, 还原597层正常",
+      "description_zh": "面向双图编辑的光影迁移适配器，保持图 1 主体结构不变，将图 2 的环境光源方向、色温与明暗氛围自然投射到图 1。",
+      "trigger_prompts": [
+        "Apply the lighting from image 2 to image 1."
+      ],
+      "recommended_use": "电商换背景后消除贴图违和感、将摄影棚白底人像无缝融入电影夜景或黄金时刻实景光影。",
+      "source_url": "https://civitai.com/api/download/models/2695466"
+    },
+    {
+      "id": "qwen2511-material-preview",
+      "name": "qwen2511-material-preview",
+      "display_name": "Material Preview（3D 材质预览渲染）",
+      "engine": "Qwen-Image-Edit-2511",
+      "target": "i2i",
+      "category": "工业设计与材质渲染",
+      "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-material-preview",
+      "default_scale": 0.9,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "i2i"
+      ],
+      "size_mb": 280.14,
+      "verified": true,
+      "verify_note": "Qwen-Image-Edit-2511(:29105, layerwise-offload) NPU实测通过：num_modules=836, r=16, 耗时8.68s, 还原597层正常",
+      "description_zh": "将平铺纹理或实拍面料重绘为标准 3D 材质球或物理渲染（PBR）预览图，直观展示粗糙度、反射与织物立体感。",
+      "trigger_prompts": [
+        "Turn the image into a preview render."
+      ],
+      "recommended_use": "服装面料详情页材质放大展示、家居建材/工业产品包装工艺可视化呈现。",
+      "source_url": "https://civitai.com/api/download/models/2639695"
+    },
+    {
+      "id": "qwen2511-extract-texture",
+      "name": "qwen2511-extract-texture",
+      "display_name": "Extract Texture（物体材质贴图提取）",
+      "engine": "Qwen-Image-Edit-2511",
+      "target": "i2i",
+      "category": "材质贴图提取",
+      "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-extract-texture",
+      "default_scale": 0.9,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "i2i"
+      ],
+      "size_mb": 560.07,
+      "verified": true,
+      "verify_note": "Qwen-Image-Edit-2511(:29105, layerwise-offload) NPU实测通过：num_modules=836, r=32, 耗时9.32s, 还原597层正常",
+      "description_zh": "从复杂光影与三维物体照片中剥离透视形变与高光，输出平整、可无缝平铺的表面材质贴图。",
+      "trigger_prompts": [
+        "Extract a flat seamless surface texture map from the object"
+      ],
+      "recommended_use": "服装印花/织锦图案提取复刻、包装礼盒底纹制作、3D 商品渲染贴图资产沉淀。",
+      "source_url": "https://huggingface.co/tarn59/extract_texture_qwen_image_edit_2511/resolve/main/extract_texture_qwen_2511_000001250.safetensors"
+    },
+    {
+      "id": "h3img-super-detail",
+      "name": "h3img-super-detail",
+      "display_name": "Super-Detail 4MP（4K 微纹理锐化）",
+      "engine": "MiniMax-H3-Image",
+      "target": "image",
+      "category": "4K 微纹理锐化",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3-image/h3img-super-detail",
+      "default_scale": 0.8,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2i",
+        "edit"
+      ],
+      "size_mb": 64.76,
+      "verified": false,
+      "verify_note": "已通过模型层名与张量维度静态校验，待 NPU 5 按需切换 h3-image-4k 模式时实测",
+      "description_zh": "作用于后期 Block 34–49 的高频细节增强器，大幅强化 4K 出图下的发丝、面料经纬与表面肌理且几乎不改变原始构图。",
+      "trigger_prompts": [
+        "4K macro surface texture",
+        "fine hair strands",
+        "razor-sharp fabric weave"
+      ],
+      "recommended_use": "品牌大屏海报 4K 精绘、高定服饰/腕表/珠宝主视觉超清交付（需先切换 NPU 5 至 h3-image-4k）。",
+      "source_url": "https://civitai.com/api/download/models/3494800"
+    },
+    {
+      "id": "h3img-ref-fidelity",
+      "name": "h3img-ref-fidelity",
+      "display_name": "Reference Fidelity（多图参考主体保真）",
+      "engine": "MiniMax-H3-Image",
+      "target": "image",
+      "category": "多图主体一致性",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3-image/h3img-ref-fidelity",
+      "default_scale": 1.0,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2i",
+        "edit"
+      ],
+      "size_mb": 142.23,
+      "verified": false,
+      "verify_note": "已通过模型层名与张量维度静态校验，待 NPU 5 按需切换 h3-image-4k 模式时实测",
+      "description_zh": "增强 MiniMax-H3-Image 多图编辑与换姿任务中的主体身份锁存，显著减少跨姿态重绘时的五官漂移与服饰细节丢失。",
+      "trigger_prompts": [
+        "preserve exact facial identity and outfit details from reference images"
+      ],
+      "recommended_use": "多图（最多16图）角色跨场景精绘、IP 形象一致性系列海报与短剧人物定妆照。",
+      "source_url": "https://civitai.com/api/download/models/3502897"
+    },
+    {
+      "id": "h3img-outpaint",
+      "name": "h3img-outpaint",
+      "display_name": "Outpaint（无缝扩图与补边）",
+      "engine": "MiniMax-H3-Image",
+      "target": "image",
+      "category": "画幅延展与智能补边",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3-image/h3img-outpaint",
+      "default_scale": 1.0,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2i",
+        "edit"
+      ],
+      "size_mb": 147.92,
+      "verified": false,
+      "verify_note": "已通过模型层名与张量维度静态校验，待 NPU 5 按需切换 h3-image-4k 模式时实测",
+      "description_zh": "针对纯灰（#808080）扩边垫底图实现无缝画幅延展与透视补全，使用标准触发句式保持中心画面零偏移。",
+      "trigger_prompts": [
+        "Outpaint <Picture 1>: replace the solid gray areas with a seamless continuation of the scene, keeping the existing picture unchanged. Scene:"
+      ],
+      "recommended_use": "竖屏 9:16 主图无损扩画幅为横屏 16:9 官网 Banner 或公众号封面图。",
+      "source_url": "https://civitai.com/api/download/models/3488977"
+    },
+    {
+      "id": "h3img-realmforge-anime",
+      "name": "h3img-realmforge-anime",
+      "display_name": "Realmforge Fantasy Anime（奇幻动漫风格）",
+      "engine": "MiniMax-H3-Image",
+      "target": "image",
+      "category": "二次元与奇幻插画",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3-image/h3img-realmforge-anime",
+      "default_scale": 0.85,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2i",
+        "edit"
+      ],
+      "size_mb": 142.23,
+      "verified": false,
+      "verify_note": "已通过模型层名与张量维度静态校验，待 NPU 5 按需切换 h3-image-4k 模式时实测",
+      "description_zh": "以鲜明线条、戏剧化魔法光影与奇幻二次元色彩表现重塑图像风格，使用触发词 r3alm 可获得更纯正的动漫插画效果。",
+      "trigger_prompts": [
+        "r3alm"
+      ],
+      "recommended_use": "国漫/奇幻 AI 漫剧角色设定、游戏联名视觉封面、虚拟偶像单曲海报。",
+      "source_url": "https://civitai.com/api/download/models/3479543"
+    },
+    {
+      "id": "h3-realism-slider",
+      "name": "h3-realism-slider",
+      "display_name": "Realism Slider（皮肤自然质感滑块）",
+      "engine": "MiniMax-H3",
+      "target": "video",
+      "category": "视频人物写实增强",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider",
+      "default_scale": 1.2,
+      "min_scale": 0.25,
+      "max_scale": 2.0,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2va",
+        "fl2va",
+        "ref2va"
+      ],
+      "size_mb": 2.57,
+      "verified": true,
+      "verify_note": "MiniMax-H3(:29102, INT8+DLO+2P) NPU实测通过：SP0/SP1 num_modules=50, r=1, 耗时71.31s, 还原416层正常",
+      "description_zh": "作用于后期 Block 25–49 MLP 层的轻量级滑块，抑制视频生成中人物皮肤过曝与蜡像油腻感，大幅提升真实肤质与自然微表情。",
+      "trigger_prompts": [
+        "natural matte skin texture",
+        "realistic facial micro-expressions",
+        "authentic camera sensor grain"
+      ],
+      "recommended_use": "数字人口播（Ref2VA）、人物纪录片特写、美妆护肤电商实证视频（推荐 scale 1.0~1.3）。",
+      "source_url": "https://civitai.com/api/download/models/3421124"
+    },
+    {
+      "id": "h3-locked-stab",
+      "name": "h3-locked-stab",
+      "display_name": "Locked Stabilization（主体锁定防抖运镜）",
+      "engine": "MiniMax-H3",
+      "target": "video",
+      "category": "视频防抖与锁定跟拍",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab",
+      "default_scale": 0.85,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2va",
+        "fl2va",
+        "ref2va"
+      ],
+      "size_mb": 62.6,
+      "verified": true,
+      "verify_note": "MiniMax-H3(:29102, INT8+DLO+2P) NPU实测通过：SP0/SP1 num_modules=176, r=8, 耗时76.02s, 还原416层正常",
+      "description_zh": "稳定动态镜头跟拍轨迹并抑制背景晃动与边缘闪烁，搭配触发词可获得好莱坞斯泰迪康级别的锁定跟拍稳定性。",
+      "trigger_prompts": [
+        "the camera is centred on",
+        "lockstab"
+      ],
+      "recommended_use": "运动跟拍、街拍走秀、汽车/骑行平行追踪、电商单品居中稳定推进。",
+      "source_url": "https://civitai.com/api/download/models/3372549"
+    },
+    {
+      "id": "h3-bullet-time",
+      "name": "h3-bullet-time",
+      "display_name": "Bullet Time（子弹时间环绕特效）",
+      "engine": "MiniMax-H3",
+      "target": "video",
+      "category": "电影特效与环绕运镜",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time",
+      "default_scale": 0.9,
+      "min_scale": 0.0,
+      "max_scale": 1.5,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2va",
+        "fl2va",
+        "ref2va"
+      ],
+      "size_mb": 48.14,
+      "verified": true,
+      "verify_note": "MiniMax-H3(:29102, INT8+DLO+2P) NPU实测通过：SP0/SP1 num_modules=80, r=16, 耗时73.00s, 还原416层正常",
+      "description_zh": "生成主体动作瞬间凝滞而摄影机高速弧线/360°环绕推进的“子弹时间”大片特效，适合高燃开场与液滴飞溅瞬间。",
+      "trigger_prompts": [
+        "bullet-time"
+      ],
+      "recommended_use": "科技/运动品牌 TVC 高潮镜、饮品飞溅/香水雾化慢动作环绕、AI 短剧打斗高光定格。",
+      "source_url": "https://civitai.com/api/download/models/3321093"
+    },
+    {
+      "id": "h3-age-slider",
+      "name": "h3-age-slider",
+      "display_name": "Video Age Slider（视频年龄控制滑块）",
+      "engine": "MiniMax-H3",
+      "target": "video",
+      "category": "角色年龄时空演变",
+      "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-age-slider",
+      "default_scale": 1.0,
+      "min_scale": -2.0,
+      "max_scale": 2.0,
+      "recommended_steps": 0,
+      "tasks": [
+        "t2va",
+        "fl2va",
+        "ref2va"
+      ],
+      "size_mb": 146.79,
+      "verified": true,
+      "verify_note": "MiniMax-H3(:29102, INT8+DLO+2P) NPU实测通过：SP0/SP1 num_modules=61, r=64, 耗时72.45s, 还原416层正常",
+      "description_zh": "双向连续调节视频人物外观年龄特征：正权重显著增加皱纹、霜鬓与成熟沧桑感，负权重平滑面部轮廓呈现更年轻态。",
+      "trigger_prompts": [
+        "aged weathered face with fine wrinkles",
+        "youthful smooth complexion"
+      ],
+      "recommended_use": "泰式情感反转跨年代叙事、抗衰护肤品前后对比短片、同一角色青年与老年双时空分镜。",
+      "source_url": "https://civitai.com/api/download/models/3329985"
+    }
+  ],
+  "turbo_accelerators": [
+    {
+      "id": "minimax-h3-fl2v-turbo4",
+      "name": "turbo4",
+      "display_name": "MiniMax-H3 FL2V 4步极速加速权重",
+      "engine": "MiniMax-H3",
+      "target": "video",
+      "local_path": "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_fl2v_turbo_4step_v1.0_768p_bf16.safetensors",
+      "recommended_steps": 4,
+      "tasks": [
+        "fl2va"
+      ],
+      "verified": true,
+      "notes_zh": "启用 Turbo LoRA 时 extra_params 必须省略 sampler_mode，适用于首帧/首尾帧快速成片预览与高并发队列。"
+    },
+    {
+      "id": "minimax-h3-ref2v-turbo8",
+      "name": "turbo8",
+      "display_name": "MiniMax-H3 Ref2V 8步主体参考加速权重",
+      "engine": "MiniMax-H3",
+      "target": "video",
+      "local_path": "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
+      "recommended_steps": 8,
+      "tasks": [
+        "ref2va"
+      ],
+      "verified": true,
+      "notes_zh": "启用 Turbo LoRA 时 extra_params 必须省略 sampler_mode，适用于数字人文字口播与多图参考角色视频快速生成。"
+    }
+  ],
+  "open_source_models": [
+    {
+      "id": "dwpose",
+      "name": "DWPose (Effective Whole-body Pose Estimation)",
+      "category": "人体姿态估计",
+      "organization": "IDEA-Research",
+      "repo_url": "https://github.com/IDEA-Research/DWPose",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "参考/可接入",
+      "capability_zh": "基于两阶段蒸馏的高精度全身（身体+手部+面部 133 点）实时姿态提取，是 OpenPose 的工业级替代方案。",
+      "recommended_modules": [
+        "角色资源库·姿态库",
+        "视频分析·提取深度/白模",
+        "视频复刻"
+      ]
+    },
+    {
+      "id": "smpl-x",
+      "name": "SMPL-X (Expressive Body Capture)",
+      "category": "3D 人体参数化白模",
+      "organization": "Max Planck Institute for Intelligent Systems",
+      "repo_url": "https://github.com/vchoutas/smplx",
+      "license": "SMPL-X Academic / Non-Commercial License",
+      "commercial_allowed": false,
+      "deployment_status_kungong": "开源白模协议参考",
+      "capability_zh": "统一表达人体体态、双手手指关节与面部微表情的 3D 参数化网格白模标准，广泛用于动作迁移和 3D 白模驱动。",
+      "recommended_modules": [
+        "角色资源库·视频模板库",
+        "视频分析·提取深度/白模"
+      ]
+    },
+    {
+      "id": "musetalk-v15",
+      "name": "MuseTalk v1.5",
+      "category": "数字人口型驱动",
+      "organization": "Tencent Music Lyra Lab",
+      "repo_url": "https://github.com/TMElyralab/MuseTalk",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "已在线部署（NPU 3, :29198 light 模式）",
+      "capability_zh": "潜空间实时高清音频驱动唇形同步引擎，在保持原视频光影与肤质的前提下精准对齐中英多语种口型。",
+      "recommended_modules": [
+        "数字人·长音频数字人",
+        "数字人·视频人物口播",
+        "MTV合成"
+      ]
+    },
+    {
+      "id": "liveportrait",
+      "name": "LivePortrait & Ditto LivePortrait",
+      "category": "肖像动画与头部表情驱动",
+      "organization": "KwaiVGI / AntGroup Ditto",
+      "repo_url": "https://github.com/KwaiVGI/LivePortrait",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "已在线部署（NPU 3, :29198 strong 模式）",
+      "capability_zh": "结合隐式关键点拼接与音频扩散驱动，支持自然眨眼、头部微动、视线控制与大幅度情绪表现力数字人驱动。",
+      "recommended_modules": [
+        "数字人·强表情驱动",
+        "角色资源库·人像库"
+      ]
+    },
+    {
+      "id": "wan2-1",
+      "name": "Wan2.1 (通义万相 2.1)",
+      "category": "开源视频生成底座",
+      "organization": "Alibaba Wan-Video",
+      "repo_url": "https://github.com/Wan-Video/Wan2.1",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "开源生态参考/支持外部API接入",
+      "capability_zh": "支持文生视频、图生视频与中英文原生画面文字渲染的大规模扩散 Transformer（DiT）视频基座。",
+      "recommended_modules": [
+        "视频生成·全功能导演台",
+        "视频复刻"
+      ]
+    },
+    {
+      "id": "wan2-2",
+      "name": "Wan2.2 (通义万相 2.2 MoE)",
+      "category": "开源视频生成底座",
+      "organization": "Alibaba Wan-Video",
+      "repo_url": "https://github.com/Wan-Video/Wan2.2",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "开源生态参考/支持外部API接入",
+      "capability_zh": "采用混合专家架构（MoE）分离高低噪阶段推理，显著提升复杂人体动作一致性、电影级布光与 720P 流畅度。",
+      "recommended_modules": [
+        "视频生成·全功能导演台",
+        "视频分析·原片动作复刻"
+      ]
+    },
+    {
+      "id": "scail-2",
+      "name": "SCAIL / SCAIL-2 (Studio-Grade Character Animation)",
+      "category": "角色动作迁移与换角",
+      "organization": "Z.ai / Tsinghua",
+      "repo_url": "https://github.com/zai-org/SCAIL",
+      "license": "Apache-2.0 (代码；权重遵循各自模型条款)",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "视频分析·原片动作复刻标准方案",
+      "capability_zh": "面向影视级角色动画的上下文学习框架，SCAIL-2 统一了 3D 深度感知姿态驱动与保留原背景的角色替换。",
+      "recommended_modules": [
+        "视频分析·原片动作复刻",
+        "视频复刻·白模动作迁移"
+      ]
+    },
+    {
+      "id": "wan-animate",
+      "name": "Wan-Animate (单图角色驱动与替换)",
+      "category": "单图角色动画",
+      "organization": "Alibaba Wan-Video",
+      "repo_url": "https://github.com/Wan-Video/Wan2.2",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "视频分析·单图驱动方案",
+      "capability_zh": "基于参考单图与源视频骨骼/表情信号实现人物动作复刻及环境光照融合，适用于电商模特走秀与达人换脸换角。",
+      "recommended_modules": [
+        "视频分析·原片动作复刻",
+        "视频复刻·原视频复刻"
+      ]
+    },
+    {
+      "id": "yue2-3b",
+      "name": "YuE / YuE2-3B + SheetSage2",
+      "category": "全曲音乐生成与扒谱",
+      "organization": "M-A-P (Multimodal Art Projection) / HKUST",
+      "repo_url": "https://github.com/multimodal-art-projection/YuE",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "已在线部署（NPU 3, :29109）",
+      "capability_zh": "支持 ABC 乐谱思维链规划（CoT）与双轨人声/伴奏生成的全曲 AI 音乐大模型，配套 SheetSage2 实现音频旋律和弦扒谱。",
+      "recommended_modules": [
+        "音乐创作",
+        "智能剪辑·配乐与MTV"
+      ]
+    },
+    {
+      "id": "cosyvoice3",
+      "name": "Fun-CosyVoice3-0.5B-2512",
+      "category": "多方言语音合成与零样本克隆",
+      "organization": "Alibaba FunAudioLLM",
+      "repo_url": "https://github.com/FunAudioLLM/CosyVoice",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "已在线部署（NPU 3, :29111，17种中文方言）",
+      "capability_zh": "支持四川/粤语/闽南/上海/东北/陕西等 17 种中文方言及细粒度情感指令控制的零样本高拟真语音合成模型。",
+      "recommended_modules": [
+        "语音实验室",
+        "数字人·文字口播",
+        "微信智能客服·短视频运营"
+      ]
+    },
+    {
+      "id": "seed-vc",
+      "name": "Seed-VC",
+      "category": "零样本音色转换与歌声变声",
+      "organization": "Plachtaa",
+      "repo_url": "https://github.com/Plachtaa/seed-vc",
+      "license": "GPL-3.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "已在线部署（NPU 3, :29110）",
+      "capability_zh": "仅需 3~15 秒参考人声即可实现高保真普通话/台湾话语音克隆、歌声翻唱音色转换与自动伴奏分离混回。",
+      "recommended_modules": [
+        "语音实验室·声音克隆",
+        "数字人·共享音色库"
+      ]
+    },
+    {
+      "id": "video-depth-anything",
+      "name": "Video Depth Anything",
+      "category": "时序一致视频深度估计",
+      "organization": "ByteDance Depth Anything Team",
+      "repo_url": "https://github.com/DepthAnything/Video-Depth-Anything",
+      "license": "Apache-2.0 (V2-Small) / CC-BY-NC-4.0 (V2-Base/Large)",
+      "commercial_allowed": false,
+      "deployment_status_kungong": "视频分析·时序黑白深度提取参考引擎",
+      "capability_zh": "面向超长视频的时序一致深度估计模型，大幅消除逐帧估计导致的深度闪烁，适合作为视频复刻结构引导图。",
+      "recommended_modules": [
+        "视频分析·提取深度/白模",
+        "视频生成·深度控制"
+      ]
+    },
+    {
+      "id": "depthcrafter",
+      "name": "DepthCrafter",
+      "category": "扩散式长视频深度估计",
+      "organization": "Tencent AI Lab",
+      "repo_url": "https://github.com/Tencent/DepthCrafter",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "视频分析·时序深度参考引擎",
+      "capability_zh": "无需相机位姿与光流，直接对开放世界复杂镜头输出精细且时序平滑的高清深度序列。",
+      "recommended_modules": [
+        "视频分析·提取深度/白模"
+      ]
+    },
+    {
+      "id": "gvhmr",
+      "name": "GVHMR (Gravity-View Human Motion Recovery)",
+      "category": "单目视频 3D 人体动作重建",
+      "organization": "ZJU3DV",
+      "repo_url": "https://github.com/zju3dv/GVHMR",
+      "license": "Academic / Research-Only License",
+      "commercial_allowed": false,
+      "deployment_status_kungong": "视频分析·3D白模重建参考",
+      "capability_zh": "在重力坐标系下从单目彩色视频稳定恢复全局 3D 人体位移与 SMPL 姿态轨迹，抑制滑步与穿模。",
+      "recommended_modules": [
+        "角色资源库·视频模板库",
+        "视频分析·提取深度/白模"
+      ]
+    },
+    {
+      "id": "sam2",
+      "name": "SAM 2 (Segment Anything Model 2)",
+      "category": "视频人物分割与追踪",
+      "organization": "Meta AI Research",
+      "repo_url": "https://github.com/facebookresearch/sam2",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "视频复刻·蓝色人物分割叠加标准方案",
+      "capability_zh": "支持单点/框选提示的实时视频多目标追踪分割，精确输出人物前景 Mask 供原视频单人角色替换使用。",
+      "recommended_modules": [
+        "视频复刻·原视频复刻",
+        "智能剪辑·人像压头文字遮罩"
+      ]
+    },
+    {
+      "id": "rmbg-2",
+      "name": "RMBG-2.0 (Background Removal)",
+      "category": "高精度发丝级智能抠图",
+      "organization": "BRIA AI",
+      "repo_url": "https://huggingface.co/briaai/RMBG-2.0",
+      "license": "CC-BY-NC-4.0 (商业使用需官方授权)",
+      "commercial_allowed": false,
+      "deployment_status_kungong": "已在线部署 RMBG 服务（CPU, :29196/v1/image/rmbg）",
+      "capability_zh": "面向电商商品、人像发丝与半透明边缘的前景剥离模型，支持透明通道与纯色背景一键替换。",
+      "recommended_modules": [
+        "图片生成·电商制图",
+        "360度商品展示",
+        "角色资源库"
+      ]
+    },
+    {
+      "id": "faster-whisper",
+      "name": "Faster-Whisper (CTranslate2)",
+      "category": "高精度多语种 ASR 语音转写",
+      "organization": "SYSTRAN / OpenAI Whisper",
+      "repo_url": "https://github.com/SYSTRAN/faster-whisper",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "deployment_status_kungong": "已在线部署 Faster-Whisper-Small（CPU, :29196）",
+      "capability_zh": "较原版 Whisper 提速 4 倍的高效离线语音识别引擎，支持词级时间戳提取、多语种识别与字幕纠错导出。",
+      "recommended_modules": [
+        "智能剪辑·自动剪辑",
+        "语音实验室·F1语音转文字",
+        "短剧复刻工坊"
+      ]
+    }
+  ],
+  "open_motion_datasets": [
+    {
+      "id": "humanml3d",
+      "name": "HumanML3D",
+      "category": "文本-3D人体动作配对数据集",
+      "scale": "14,616 条 3D 动作序列 / 44,970 条自然语言描述（约 28.6 小时）",
+      "format": "3D 关键点坐标 + SMPL 参数 + 英文动作描述",
+      "license": "MIT（脚本代码）；动作数据遵循 AMASS/KIT 学术非商业许可",
+      "commercial_allowed": false,
+      "source_url": "https://github.com/EricGuo5513/HumanML3D",
+      "description_zh": "目前使用最广泛的文本到 3D 人体动作基准数据集，覆盖日常站立、行走、手势、舞蹈与体育动作。",
+      "use_in_opc": "角色资源库·公开动作检索基准与动作描述语义对齐参考。"
+    },
+    {
+      "id": "amass",
+      "name": "AMASS (Archive of Motion Capture As Surface Shapes)",
+      "category": "统一 SMPL 光学动捕大库",
+      "scale": "40+ 小时光学动捕，涵盖 300+ 受试者、11,000+ 动作片段",
+      "format": "统一 SMPL / SMPL+H / SMPL-X 3D 网格参数",
+      "license": "AMASS Academic / Research-Only License（严格限学术非商用）",
+      "commercial_allowed": false,
+      "source_url": "https://amass.is.tue.mpg.de/",
+      "description_zh": "将 CMU、BMLrub、ACCAD 等 15+ 个光学动捕子库统一参数化至 SMPL 表面形态的权威基础动捕档案。",
+      "use_in_opc": "视频模板库·3D 白模姿态标准与公开白模评测规范。"
+    },
+    {
+      "id": "motion-x",
+      "name": "Motion-X",
+      "category": "大规模全身表情+手势+肢体 3D 动作库",
+      "scale": "81,100 条动作序列 / 1,560 万帧 3D 全身 SMPL-X 标注",
+      "format": "SMPL-X 全身参数 + 细粒度动作/表情文本标注",
+      "license": "CC-BY-NC-SA-4.0（标注数据限非商业署名相同方式共享）",
+      "commercial_allowed": false,
+      "source_url": "https://github.com/IDEA-Research/motion-x",
+      "description_zh": "涵盖武术、国风舞蹈、日常口播手势、健身与表演的全身高表现力 3D 动作与微表情数据集。",
+      "use_in_opc": "数字人全身手势表演参考、动作白模分类体系建设。"
+    },
+    {
+      "id": "babel",
+      "name": "BABEL (Bodies, Action and Behavior with English Labels)",
+      "category": "帧级语义动作行为标签库",
+      "scale": "约 43 小时 AMASS 动捕序列，含 28,000+ 序列标签与 63,000+ 帧级切片标签",
+      "format": "JSON 帧级动作类别索引 + AMASS 映射",
+      "license": "Non-Commercial Scientific Research License",
+      "commercial_allowed": false,
+      "source_url": "https://babel.is.tue.mpg.de/",
+      "description_zh": "对长动作序列逐帧切分标注具体动作语义与起止过渡，是动作时间轴编排的黄金参考。",
+      "use_in_opc": "全驱数字人自定义整秒动作时间轴词汇表与切分规范。"
+    },
+    {
+      "id": "sa-v",
+      "name": "SA-V (Segment Anything Video Dataset)",
+      "category": "开放世界视频目标分割数据集",
+      "scale": "50,900 段多样化实拍视频 / 642,600 条时空 Masklet 轨迹",
+      "format": "MP4 视频 + RLE 逐帧掩码标注",
+      "license": "CC-BY-4.0（署名即可合法商用与二次开发）",
+      "commercial_allowed": true,
+      "source_url": "https://ai.meta.com/datasets/segment-anything-video/",
+      "description_zh": "Meta 开源的大规模高质量视频目标分割数据集，覆盖遮挡、快速运镜与复杂光照场景。",
+      "use_in_opc": "视频复刻·人物分割质量基准与多镜头切点评测。"
+    },
+    {
+      "id": "aist-plus-plus",
+      "name": "AIST++ Dance Motion Dataset",
+      "category": "音乐同步多视角 3D 舞蹈动作库",
+      "scale": "1,408 条 3D 舞蹈动作序列（10 种舞种，9 机位同步，总时长 5.2 小时）",
+      "format": "SMPL 3D 姿态 + 9 机位高清实拍 + 节拍音乐配对",
+      "license": "CC-BY-4.0（音乐音频遵循原 AIST 许可条款）",
+      "commercial_allowed": true,
+      "source_url": "https://google.github.io/aistplusplus_dataset/",
+      "description_zh": "与节拍精准对齐的多视角高动态舞蹈动作数据集，适合验证动作迁移防拖影与卡点剪辑。",
+      "use_in_opc": "视频复刻·高动态白模动作压测、MTV 卡点转场测试。"
+    }
+  ]
+}

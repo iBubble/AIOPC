@@ -1,0 +1,236 @@
+import React, { useMemo, useState } from 'react';
+import { BookmarkPlus, CheckCircle2, Clapperboard, Loader2, Plus } from 'lucide-react';
+import { api } from '@/lib/api';
+import type { MentionOption, TaskRecord } from '@/types/api';
+import { CommonAssetsBar } from './CommonAssetsBar';
+import { createDefaultSegment } from './constants';
+import { DirectorSegmentCard } from './DirectorSegmentCard';
+import { DirectorToolbarCard } from './DirectorToolbarCard';
+import { SaveDirectorPackModal } from './SaveDirectorPackModal';
+import type {
+  CommonAssetsState,
+  DirectorEnhancements,
+  DirectorMode,
+  DirectorSegment,
+  DirectorWorkflowId,
+} from './types';
+
+interface DirectorConsoleTabProps {
+  title: string;
+  mode: DirectorMode;
+  workflowId: DirectorWorkflowId;
+  aspectRatio: string;
+  segments: DirectorSegment[];
+  baseMentions: MentionOption[];
+  onTitleChange: (v: string) => void;
+  onModeChange: (m: DirectorMode) => void;
+  onWorkflowChange: (w: DirectorWorkflowId) => void;
+  onAspectRatioChange: (r: string) => void;
+  onSegmentsChange: (next: DirectorSegment[]) => void;
+  onSubmitted: (task: TaskRecord) => void;
+}
+
+/** 全功能导演台：6 模式 + 公共多模态素材 + 分段 ≤10s 红框校验 + 24fps 帧数统计 + 导演包保存 */
+export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
+  title,
+  mode,
+  workflowId,
+  aspectRatio,
+  segments,
+  baseMentions,
+  onTitleChange,
+  onModeChange,
+  onWorkflowChange,
+  onAspectRatioChange,
+  onSegmentsChange,
+  onSubmitted,
+}) => {
+  const [assets, setAssets] = useState<CommonAssetsState>({ images: [], videos: [], audios: [] });
+  const [enhancements, setEnhancements] = useState<DirectorEnhancements>({
+    qualityEnhance: true,
+    audioSync: true,
+    deflicker: true,
+    antiCrop: false,
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [packModalOpen, setPackModalOpen] = useState(false);
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const combinedMentions = useMemo<MentionOption[]>(() => {
+    const commonOpts: MentionOption[] = [
+      ...assets.images.map((a, i) => ({ id: a.assetId || a.id, type: 'asset' as const, label: `公共图${i + 1}·${a.name}`, subtitle: '导演台共享图' })),
+      ...assets.videos.map((a, i) => ({ id: a.assetId || a.id, type: 'motion' as const, label: `参考视频${i + 1}·${a.name}`, subtitle: '导演台共享视频' })),
+      ...assets.audios.map((a, i) => ({ id: a.assetId || a.id, type: 'voice' as const, label: `参考音频${i + 1}·${a.name}`, subtitle: '导演台共享音频' })),
+    ];
+    return [...commonOpts, ...baseMentions];
+  }, [assets, baseMentions]);
+
+  const activeSegments = useMemo(() => segments.filter((s) => s.enabled), [segments]);
+  const hasInvalidDuration = useMemo(() => activeSegments.some((s) => s.durationSec > 10 || s.durationSec < 1), [activeSegments]);
+  const totalSec = useMemo(() => activeSegments.reduce((acc, s) => acc + Math.max(0, s.durationSec), 0), [activeSegments]);
+  const totalFrames = Math.round(totalSec * 24);
+
+  const moveSegment = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= segments.length) return;
+    const next = [...segments];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    onSegmentsChange(next);
+  };
+
+  const handleSubmit = async () => {
+    if (activeSegments.length === 0 || hasInvalidDuration) return;
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      const payload = {
+        title: title.trim() || `导演台多段工程 (${activeSegments.length} 段)`,
+        workflow_id: workflowId,
+        common_params: {
+          image_asset_ids: assets.images.map((a) => a.assetId).filter(Boolean),
+          video_asset_ids: assets.videos.map((a) => a.assetId).filter(Boolean),
+          audio_asset_ids: assets.audios.map((a) => a.assetId).filter(Boolean),
+          aspect_ratio: aspectRatio,
+          fps: 24,
+          sound_mode: enhancements.audioSync ? 'generate' : 'mute',
+          self_lift: enhancements.qualityEnhance,
+          semantic_bridge: enhancements.deflicker ? 0.5 : 0,
+          face_refine: enhancements.qualityEnhance,
+          clean_vram: true,
+        },
+        segments: activeSegments.map((s, idx) => ({
+          index: idx + 1,
+          enabled: true,
+          mode,
+          duration_sec: s.durationSec,
+          prompt: [s.shotSize, s.cameraMovement, s.prompt.trim()].filter(Boolean).join('，'),
+          chain_last_frame: idx > 0,
+        })),
+      };
+      const res = await api.post<{ task?: TaskRecord; task_id?: string }>('/api/v1/videos/director/submit', payload);
+      onSubmitted(
+        res.task ?? {
+          id: res.task_id || `tsk_dir_${Date.now()}`,
+          module: 'director',
+          title: payload.title,
+          status: 'segmented',
+          progress: 5,
+          seg_idx: 1,
+          seg_total: activeSegments.length,
+          stage: `${workflowId} 多段导演流水线已提交`,
+          params_snapshot: payload,
+        },
+      );
+      setNotice({ kind: 'ok', text: `已提交 ${activeSegments.length} 段导演台渲染任务（总计 ${totalSec}s / ${totalFrames} 帧）` });
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : '提交导演台任务失败' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <DirectorToolbarCard
+        title={title}
+        mode={mode}
+        workflowId={workflowId}
+        aspectRatio={aspectRatio}
+        enhancements={enhancements}
+        onTitleChange={onTitleChange}
+        onModeChange={onModeChange}
+        onWorkflowChange={onWorkflowChange}
+        onAspectRatioChange={onAspectRatioChange}
+        onEnhancementsChange={(patch) => setEnhancements((p) => ({ ...p, ...patch }))}
+      />
+
+      <CommonAssetsBar assets={assets} onChange={setAssets} />
+
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            分段分镜轨道（单段强制 ≤10s · 24fps）
+          </h3>
+          <button
+            type="button"
+            onClick={() => onSegmentsChange([...segments, createDefaultSegment(segments.length + 1)])}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>新增分段</span>
+          </button>
+        </div>
+
+        {segments.map((seg, idx) => (
+          <DirectorSegmentCard
+            key={seg.id}
+            segment={seg}
+            index={idx}
+            total={segments.length}
+            mentionOptions={combinedMentions}
+            onChange={(patch) => onSegmentsChange(segments.map((s) => (s.id === seg.id ? { ...s, ...patch } : s)))}
+            onMove={(delta) => moveSegment(idx, delta)}
+            onDelete={() => onSegmentsChange(segments.filter((s) => s.id !== seg.id))}
+          />
+        ))}
+      </div>
+
+      {/* 吸底统计与提交栏 */}
+      <div className="studio-card sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <span className="font-mono text-[var(--text-primary)]">
+            启用分段 <strong>{activeSegments.length}</strong>/{segments.length}
+          </span>
+          <span className="font-mono text-[var(--text-primary)]">
+            总时长 <strong>{totalSec}s</strong>
+          </span>
+          <span className="font-mono text-[var(--accent)]">
+            总帧数 <strong>{totalFrames}</strong> 帧 (24fps)
+          </span>
+          {hasInvalidDuration && (
+            <span className="font-medium text-[var(--status-err)]">存在超 10s 分段，请修正后提交</span>
+          )}
+          {notice && (
+            <span className={`inline-flex items-center gap-1 font-medium ${notice.kind === 'ok' ? 'text-[var(--status-ok)]' : 'text-[var(--status-err)]'}`}>
+              {notice.kind === 'ok' && <CheckCircle2 className="h-3.5 w-3.5" />}
+              <span>{notice.text}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPackModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
+          >
+            <BookmarkPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>保存为导演包</span>
+          </button>
+          <button
+            type="button"
+            disabled={submitting || activeSegments.length === 0 || hasInvalidDuration}
+            onClick={() => void handleSubmit()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-45"
+          >
+            {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
+            <span>提交全功能导演台渲染</span>
+          </button>
+        </div>
+      </div>
+
+      <SaveDirectorPackModal
+        open={packModalOpen}
+        defaultName={title || '未命名导演包'}
+        mode={mode}
+        workflowId={workflowId}
+        aspectRatio={aspectRatio}
+        enhancements={enhancements}
+        assets={assets}
+        segments={segments}
+        onClose={() => setPackModalOpen(false)}
+        onSaved={(name) => setNotice({ kind: 'ok', text: `导演包「${name}」已保存至提示词库` })}
+      />
+    </div>
+  );
+};

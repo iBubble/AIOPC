@@ -1,0 +1,143 @@
+// 全量 API 协议基础类型定义（与 docs/API_SPEC.md 严格一致）
+
+export interface ApiEnvelope<T = unknown> {
+  code: number;
+  data: T;
+  message: string;
+}
+
+export interface PaginatedData<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ComputeStatus {
+  online: boolean;
+  label?: string;
+  npu_count?: number;
+  active_models?: number;
+  gateway_ok?: boolean;
+}
+
+export interface BootstrapData {
+  brand_name: string;
+  brand_subtitle: string;
+  copyright_text: string;
+  version?: string;
+  compute_status?: ComputeStatus;
+  nav_switches?: Record<string, boolean>;
+}
+
+export interface WorkspaceInfo {
+  id: string;
+  name: string;
+  role?: string;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  nickname: string;
+  email?: string;
+  avatar_url?: string;
+  role: 'admin' | 'creator' | string;
+  workspace_id?: string;
+  workspace?: WorkspaceInfo;
+  plan_name?: string;
+  credits?: number;
+}
+
+export interface AuthLoginResult {
+  token: string;
+  access_token?: string;
+  user: AuthUser;
+}
+
+export type TaskStatus =
+  | 'queued'
+  | 'running'
+  | 'segmented'
+  | 'pending_review'
+  | 'completed'
+  | 'cancelled'
+  | 'failed';
+
+export interface TaskSegment {
+  index: number;
+  status: TaskStatus;
+  progress?: number;
+  message?: string;
+}
+
+export interface TaskRecord {
+  id: string;
+  task_id?: string;
+  module: string;
+  title?: string;
+  status: TaskStatus;
+  progress: number;
+  seg_idx?: number;
+  seg_total?: number;
+  stage?: string;
+  message?: string;
+  output_asset_id?: string;
+  output_url?: string;
+  segments?: TaskSegment[];
+  params_snapshot?: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type SseEventType =
+  | 'task.created'
+  | 'task.progress'
+  | 'task.completed'
+  | 'task.failed'
+  | 'task.cancelled'
+  | 'system.telemetry'
+  | 'chat.delta'
+  | 'kf.message';
+
+export interface TaskProgressEvent {
+  task_id: string;
+  module: string;
+  status: TaskStatus;
+  progress: number;
+  seg_idx?: number;
+  seg_total?: number;
+  stage?: string;
+  message?: string;
+  output_asset_id?: string;
+  updated_at?: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  filename: string;
+  category: string;
+  mime_type: string;
+  size: number;
+  width?: number;
+  height?: number;
+  duration?: number;
+  url?: string;
+  thumbnail_url?: string;
+  created_at?: string;
+}
+
+export interface UploadInitResponse {
+  upload_id: string;
+  chunk_size: number;
+  total_chunks: number;
+  uploaded_chunks: number[];
+}
+
+export interface MentionOption {
+  id: string;
+  type: 'character' | 'asset' | 'motion' | 'voice';
+  label: string;
+  subtitle?: string;
+  thumbnail_url?: string;
+}

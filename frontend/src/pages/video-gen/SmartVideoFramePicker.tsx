@@ -1,0 +1,164 @@
+import React, { useRef } from 'react';
+import { ImagePlus, X } from 'lucide-react';
+import { uploadFileDirect } from '@/lib/uploader';
+import type { SmartVideoMode, UploadedMediaSlot } from './types';
+
+interface SmartVideoFramePickerProps {
+  mode: SmartVideoMode;
+  firstFrame: UploadedMediaSlot | null;
+  lastFrame: UploadedMediaSlot | null;
+  refImages: UploadedMediaSlot[];
+  onFirstFrame: (slot: UploadedMediaSlot | null) => void;
+  onLastFrame: (slot: UploadedMediaSlot | null) => void;
+  onRefImages: (slots: UploadedMediaSlot[]) => void;
+}
+
+/** 智能视频首帧/尾帧/多图参考上传区 */
+export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
+  mode,
+  firstFrame,
+  lastFrame,
+  refImages,
+  onFirstFrame,
+  onLastFrame,
+  onRefImages,
+}) => {
+  const firstRef = useRef<HTMLInputElement | null>(null);
+  const lastRef = useRef<HTMLInputElement | null>(null);
+  const multiRef = useRef<HTMLInputElement | null>(null);
+
+  if (mode === 't2va') return null;
+
+  const uploadSingle = async (file: File, setter: (s: UploadedMediaSlot | null) => void) => {
+    const temp: UploadedMediaSlot = {
+      id: `f_${Date.now()}`,
+      assetId: '',
+      name: file.name,
+      url: URL.createObjectURL(file),
+      kind: 'image',
+      uploading: true,
+    };
+    setter(temp);
+    try {
+      const asset = await uploadFileDirect(file, 'video_frame');
+      setter({ ...temp, assetId: asset.id, url: asset.url || temp.url, uploading: false });
+    } catch {
+      setter({ ...temp, uploading: false });
+    }
+  };
+
+  const uploadMulti = async (files: FileList) => {
+    const batch = Array.from(files).slice(0, Math.max(0, 6 - refImages.length));
+    let current = [...refImages];
+    for (const file of batch) {
+      const slot: UploadedMediaSlot = {
+        id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        assetId: '',
+        name: file.name,
+        url: URL.createObjectURL(file),
+        kind: 'image',
+        uploading: true,
+      };
+      current = [...current, slot];
+      onRefImages(current);
+      try {
+        const asset = await uploadFileDirect(file, 'video_ref');
+        current = current.map((it) =>
+          it.id === slot.id ? { ...it, assetId: asset.id, url: asset.url || it.url, uploading: false } : it,
+        );
+      } catch {
+        current = current.map((it) => (it.id === slot.id ? { ...it, uploading: false } : it));
+      }
+      onRefImages(current);
+    }
+  };
+
+  if (mode === 'fl2va') {
+    const renderBox = (label: string, slot: UploadedMediaSlot | null, ref: React.RefObject<HTMLInputElement>, setter: (s: UploadedMediaSlot | null) => void) => (
+      <div className="space-y-1">
+        <span className="text-[11px] font-medium text-[var(--text-secondary)]">{label}</span>
+        <input
+          ref={ref}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void uploadSingle(f, setter);
+            e.target.value = '';
+          }}
+        />
+        {slot ? (
+          <div className="relative h-24 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+            <img src={slot.url} alt={slot.name} className="h-full w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => setter(null)}
+              className="absolute right-1.5 top-1.5 rounded-full bg-[var(--bg-overlay)] p-1 text-[var(--accent-fg)]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => ref.current?.click()}
+            className="flex h-24 w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] text-xs text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            <ImagePlus className="h-4 w-4" />
+            <span>点击上传{label}</span>
+          </button>
+        )}
+      </div>
+    );
+
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        {renderBox('首帧图像 *', firstFrame, firstRef, onFirstFrame)}
+        {renderBox('尾帧图像（可选）', lastFrame, lastRef, onLastFrame)}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[11px]">
+        <span className="font-medium text-[var(--text-secondary)]">多图参考主体 / 场景（最多 6 张）</span>
+        <span className="font-mono text-[var(--text-muted)]">{refImages.length}/6</span>
+      </div>
+      <input
+        ref={multiRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files) void uploadMulti(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => multiRef.current?.click()}
+          className="flex h-16 w-20 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[11px] text-[var(--text-muted)] hover:border-[var(--accent)]"
+        >
+          <ImagePlus className="h-4 w-4" />
+          <span>添加</span>
+        </button>
+        {refImages.map((img) => (
+          <div key={img.id} className="relative h-16 w-16 overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+            <img src={img.url} alt={img.name} className="h-full w-full object-cover" />
+            <button
+              type="button"
+              onClick={() => onRefImages(refImages.filter((r) => r.id !== img.id))}
+              className="absolute right-0.5 top-0.5 rounded-full bg-[var(--bg-overlay)] p-0.5 text-[var(--accent-fg)]"
+            >
+              <X className="h-2.5 w-2.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};

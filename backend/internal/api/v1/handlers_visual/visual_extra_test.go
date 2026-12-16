@@ -1,0 +1,198 @@
+package handlers_visual
+
+import (
+	"bytes"
+	"context"
+	"image/png"
+	"net/http"
+	"testing"
+)
+
+func TestVideoDirector360HDAndCharactersModules(t *testing.T) {
+	env := newVisualTestEnv(t)
+	defer env.closeFn()
+
+	ctx := context.Background()
+	imgA, _ := saveAndRegisterAsset(ctx, env.deps, "ws_test", "usr_test", "image", "upload", "a.png", "image/png", "", "", makeTestPNGBytes(t, 120, 60), nil)
+	imgB, _ := saveAndRegisterAsset(ctx, env.deps, "ws_test", "usr_test", "image", "upload", "b.png", "image/png", "", "", makeTestPNGBytes(t, 60, 120), nil)
+	vidSrc, _ := saveAndRegisterAsset(ctx, env.deps, "ws_test", "usr_test", "video", "upload", "src.mp4", "video/mp4", "", "", []byte("mock-mp4"), nil)
+
+	// 1. 视频生成 fl2va 双图首尾帧 + Turbo4 校验 + AI 写作 + 长视频拆分
+	rec, _ := env.doJSON(t, http.MethodPost, "/api/v1/videos/generate", map[string]any{
+		"prompt": "镜头从首帧平滑过渡到尾帧", "task": "fl2va", "duration_sec": 6,
+		"turbo_mode": "fl2v_turbo4", "reference_asset_ids": []string{imgA.ID, imgB.ID}, "sync": true,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /videos/generate fl2va 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	if recW, _ := env.doJSON(t, http.MethodPost, "/api/v1/videos/ai-write", map[string]any{"idea": "赛博汽车飞驰", "reference_asset_ids": []string{imgA.ID}}); recW.Code != http.StatusOK {
+		t.Fatalf("POST /videos/ai-write 失败: %d %s", recW.Code, recW.Body.String())
+	}
+	if recL, _ := env.doJSON(t, http.MethodPost, "/api/v1/videos/long-write", map[string]any{"story": "创业者逆袭", "segment_count": 2, "segment_duration": 20}); recL.Code != http.StatusOK {
+		t.Fatalf("POST /videos/long-write 失败: %d %s", recL.Code, recL.Body.String())
+	}
+
+	// 2. 宫格分镜拆格 + 静音硬切合成
+	recSplit, envSplit := env.doJSON(t, http.MethodPost, "/api/v1/videos/grid-storyboard/split", map[string]any{
+		"asset_id": imgA.ID, "grid_count": 9, "crop_margin": 0.05, "clear_corner_ratio": 0.12,
+	})
+	if recSplit.Code != http.StatusOK {
+		t.Fatalf("宫格拆格失败: %d %s", recSplit.Code, recSplit.Body.String())
+	}
+	cells := envSplit.Data.(map[string]any)["cells"].([]any)
+	if len(cells) != 9 {
+		t.Fatalf("9 宫格拆格期望 9 格，实际 %d", len(cells))
+	}
+	firstCellID := cells[0].(map[string]any)["asset_id"].(string)
+	recComp, _ := env.doJSON(t, http.MethodPost, "/api/v1/videos/grid-storyboard/compose", map[string]any{
+		"title": "宫格成片", "sync": true,
+		"shots": []map[string]any{{"index": 1, "asset_id": firstCellID, "inpaint_prompt": "修复边角", "duration_sec": 2}},
+	})
+	if recComp.Code != http.StatusOK {
+		t.Fatalf("宫格合成失败: %d %s", recComp.Code, recComp.Body.String())
+	}
+
+	// 3. 全功能导演台：拒绝 15s 单段，通过 2x6s 拼接 + 保存导演包
+	recBadDir, _ := env.doJSON(t, http.MethodPost, "/api/v1/videos/director/submit", map[string]any{
+		"title": "超长拒绝测试", "workflow_id": "DIRECTOR_TESTED8",
+		"segments": []map[string]any{{"mode": "t2v", "duration_sec": 15, "prompt": "太长了"}},
+	})
+	if recBadDir.Code != http.StatusBadRequest {
+		t.Fatalf("导演台 15s 单段必须返回 400，实际 %d", recBadDir.Code)
+	}
+	recDir, envDir := env.doJSON(t, http.MethodPost, "/api/v1/videos/director/submit", map[string]any{
+		"title": "品牌两段式", "workflow_id": "DIRECTOR_TESTED8", "save_as_pack": true, "pack_name": "品牌开场包", "sync": true,
+		"common_params": map[string]any{"common_prompt": "高清电影感", "aspect_ratio": "16:9", "face_refine": true, "semantic_bridge": 0.6},
+		"segments": []map[string]any{
+			{"mode": "t2v", "duration_sec": 6, "prompt": "第一镜"},
+			{"mode": "fl2v", "duration_sec": 6, "prompt": "第二镜", "chain_last_frame": true},
+		},
+	})
+	if recDir.Code != http.StatusOK || envDir.Data.(map[string]any)["pack_id"] == "" {
+		t.Fatalf("导演台提交失败: %d %s", recDir.Code, recDir.Body.String())
+	}
+
+	// 4. 360度商品展示：验证非方图等比白底补方 + multi-angles + bullet-time 环绕 MP4
+	sqBytes, err := padImageToWhiteSquare(makeTestPNGBytes(t, 120, 60), 512)
+	if err != nil {
+		t.Fatalf("补白正方形失败: %v", err)
+	}
+	cfgImg, err := png.DecodeConfig(bytes.NewReader(sqBytes))
+	if err != nil || cfgImg.Width != 512 || cfgImg.Height != 512 {
+		t.Fatalf("补白尺寸期望 512x512，实际 %dx%d", cfgImg.Width, cfgImg.Height)
+	}
+	rec360, _ := env.doJSON(t, http.MethodPost, "/api/v1/product-360/generate", map[string]any{
+		"asset_id": imgA.ID, "product_name": "智能咖啡杯", "steps": 8, "duration_sec": 5, "output_size": 512, "sync": true,
+	})
+	if rec360.Code != http.StatusOK {
+		t.Fatalf("360°生成失败: %d %s", rec360.Code, rec360.Body.String())
+	}
+	if rec360List, env360List := env.doJSON(t, http.MethodGet, "/api/v1/product-360/tasks", nil); rec360List.Code != http.StatusOK || toInt(env360List.Data.(map[string]any)["total"]) < 1 {
+		t.Fatalf("360°任务查询失败: %d %s", rec360List.Code, rec360List.Body.String())
+	}
+
+	// 5. AI 影视导演分镜系统（生成/模板/作品/导出）
+	recDS, envDS := env.doJSON(t, http.MethodPost, "/api/v1/director/generate", map[string]any{
+		"title": "新品发布片", "creative_brief": "展示产品核心卖点", "total_duration_sec": 20, "segment_duration_sec": 10,
+	})
+	if recDS.Code != http.StatusOK {
+		t.Fatalf("导演分镜生成失败: %d %s", recDS.Code, recDS.Body.String())
+	}
+	scriptID := envDS.Data.(map[string]any)["id"].(string)
+	if recDT, envDT := env.doJSON(t, http.MethodGet, "/api/v1/director/templates", nil); recDT.Code != http.StatusOK || toInt(envDT.Data.(map[string]any)["scripts_total"]) < 30 {
+		t.Fatalf("导演模板库期望 >=30 套，实际 %s", recDT.Body.String())
+	}
+	if recDW, envDW := env.doJSON(t, http.MethodGet, "/api/v1/director/works", nil); recDW.Code != http.StatusOK || len(envDW.Data.(map[string]any)["works"].([]any)) != 8 {
+		t.Fatalf("导演标杆作品期望 8 套，实际 %s", recDW.Body.String())
+	}
+	if recExp, _ := env.doJSON(t, http.MethodGet, "/api/v1/director/scripts/"+scriptID+"/export", nil); recExp.Code != http.StatusOK {
+		t.Fatalf("导演脚本导出失败: %d", recExp.Code)
+	}
+
+	// 6. 视频高清处理：强制 pending_review -> confirm 无水印门禁
+	recHD, envHD := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/upscale", map[string]any{
+		"asset_id": vidSrc.ID, "target_resolution": "1080p", "keyframe_enhance": true, "sync": true,
+	})
+	if recHD.Code != http.StatusOK || envHD.Data.(map[string]any)["status"] != "pending_review" {
+		t.Fatalf("视频高清处理必须停在 pending_review，实际: %d %s", recHD.Code, recHD.Body.String())
+	}
+	hdTaskID := envHD.Data.(map[string]any)["task_id"].(string)
+	recConf, envConf := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/"+hdTaskID+"/confirm", map[string]any{
+		"watermark_free": true, "note": "已逐帧回放无水印",
+	})
+	if recConf.Code != http.StatusOK || envConf.Data.(map[string]any)["status"] != "completed" || envConf.Data.(map[string]any)["source_tag"] != "upscale_hd" {
+		t.Fatalf("无水印确认解锁失败: %d %s", recConf.Code, recConf.Body.String())
+	}
+
+	// 7. 角色资源库（多维检索 + 私有增删 + 禁删公共）& 视频模板库（白模提取 + 强制验收 + 开源数据集）
+	recChars, envChars := env.doJSON(t, http.MethodGet, "/api/v1/characters?kind=pose&view_angle=正面", nil)
+	if recChars.Code != http.StatusOK || toInt(envChars.Data.(map[string]any)["total"]) == 0 {
+		t.Fatalf("角色姿态正面检索失败: %d %s", recChars.Code, recChars.Body.String())
+	}
+	recAddChar, envAddChar := env.doJSON(t, http.MethodPost, "/api/v1/characters", map[string]any{
+		"kind": "portrait", "name": "自建专属主播", "region": "华东", "hairstyle": "短发",
+	})
+	if recAddChar.Code != http.StatusOK {
+		t.Fatalf("新增私有角色失败: %d", recAddChar.Code)
+	}
+	privID := envAddChar.Data.(map[string]any)["id"].(string)
+	if recDelPub, _ := env.doJSON(t, http.MethodDelete, "/api/v1/characters/exec_male", nil); recDelPub.Code != http.StatusForbidden {
+		t.Fatalf("删除公共角色期望 403，实际 %d", recDelPub.Code)
+	}
+	if recDelPriv, _ := env.doJSON(t, http.MethodDelete, "/api/v1/characters/"+privID, nil); recDelPriv.Code != http.StatusOK {
+		t.Fatalf("删除私有角色失败: %d", recDelPriv.Code)
+	}
+
+	recWM, envWM := env.doJSON(t, http.MethodPost, "/api/v1/motion-templates/from-video", map[string]any{
+		"name": "口播手势白模", "video_asset_id": vidSrc.ID, "long_side": 512, "window_sec": 5, "sync": true,
+	})
+	if recWM.Code != http.StatusOK || env.wmCalls.Load() != 1 {
+		t.Fatalf("彩色原片制作白模失败: %d %s", recWM.Code, recWM.Body.String())
+	}
+	motID := envWM.Data.(map[string]any)["items"].([]any)[0].(map[string]any)["template"].(map[string]any)["id"].(string)
+	// 未传 checklist 必须拒批
+	if recNoChk, _ := env.doJSON(t, http.MethodPost, "/api/v1/motion-templates/"+motID+"/approve", map[string]any{"approved": true}); recNoChk.Code != http.StatusBadRequest {
+		t.Fatalf("缺少检查项验收期望 400，实际 %d", recNoChk.Code)
+	}
+	recApp, envApp := env.doJSON(t, http.MethodPost, "/api/v1/motion-templates/"+motID+"/approve", map[string]any{
+		"approved": true, "checklist": map[string]bool{"motion_accuracy": true, "limb_integrity": true},
+	})
+	if recApp.Code != http.StatusOK || envApp.Data.(map[string]any)["review_status"] != "approved" {
+		t.Fatalf("白模验收失败: %d %s", recApp.Code, recApp.Body.String())
+	}
+	recDSets, envDSets := env.doJSON(t, http.MethodGet, "/api/v1/motion-templates/open-datasets", nil)
+	if recDSets.Code != http.StatusOK || toInt(envDSets.Data.(map[string]any)["datasets_total"]) < 6 {
+		t.Fatalf("开源动作数据集期望 >=6 套，实际 %s", recDSets.Body.String())
+	}
+
+	// 8. 额外边界验收：导入已有白模、服饰色系/人像分区检索、视频高清报告有水印阻断下载、电商仅重试失败项
+	recImp, envImp := env.doJSON(t, http.MethodPost, "/api/v1/motion-templates/import", map[string]any{
+		"name": "导入外部白模", "asset_id": vidSrc.ID, "source_video_asset_id": vidSrc.ID,
+	})
+	if recImp.Code != http.StatusOK || envImp.Data.(map[string]any)["review_status"] != "pending_review" {
+		t.Fatalf("导入已有白模失败: %d %s", recImp.Code, recImp.Body.String())
+	}
+	if recML, envML := env.doJSON(t, http.MethodGet, "/api/v1/motion-templates", nil); recML.Code != http.StatusOK || toInt(envML.Data.(map[string]any)["total"]) < 2 {
+		t.Fatalf("白模模板列表期望 >=2，实际 %s", recML.Body.String())
+	}
+	if recOutfit, envOutfit := env.doJSON(t, http.MethodGet, "/api/v1/characters?kind=outfit&category=商务正装&color_tone=炭黑色", nil); recOutfit.Code != http.StatusOK || toInt(envOutfit.Data.(map[string]any)["total"]) == 0 {
+		t.Fatalf("服饰品类+色系组合检索失败: %d %s", recOutfit.Code, recOutfit.Body.String())
+	}
+	if recPort, envPort := env.doJSON(t, http.MethodGet, "/api/v1/characters?kind=portrait&region=华东都市", nil); recPort.Code != http.StatusOK || toInt(envPort.Data.(map[string]any)["total"]) == 0 {
+		t.Fatalf("人像分区检索失败: %d %s", recPort.Code, recPort.Body.String())
+	}
+	// 视频高清报告有水印必须拦截下载解锁
+	recHD2, envHD2 := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/upscale", map[string]any{
+		"asset_id": vidSrc.ID, "target_resolution": "4k", "sync": true,
+	})
+	if recHD2.Code != http.StatusOK {
+		t.Fatalf("4K 超分失败: %d", recHD2.Code)
+	}
+	hdTask2 := envHD2.Data.(map[string]any)["task_id"].(string)
+	recRej, envRej := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/"+hdTask2+"/confirm", map[string]any{
+		"watermark_free": false, "note": "右下角发现残余标识",
+	})
+	if recRej.Code != http.StatusOK || envRej.Data.(map[string]any)["status"] != "failed" || envRej.Data.(map[string]any)["download_unlocked"] != false {
+		t.Fatalf("有水印驳回逻辑异常: %d %s", recRej.Code, recRej.Body.String())
+	}
+}

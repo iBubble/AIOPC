@@ -1,0 +1,200 @@
+package srvor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ai-opc/opc-server/internal/config"
+)
+
+const (
+	TurboFL2V4StepPath  = "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_fl2v_turbo_4step_v1.0_768p_bf16.safetensors"
+	TurboRef2V8StepPath = "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors"
+	LoRAUpscale2KPath   = "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k"
+	LoRAMultiAnglesPath = "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+	LoRABulletTimePath  = "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+)
+
+// Client 封装 KUNGONG 本机 SRVOR 全模态推理服务与外部自定义 API 适配器。
+type Client struct {
+	cfg          config.SRVORConfig
+	httpClient   *http.Client
+	streamClient *http.Client
+	videoClient  *http.Client
+}
+
+// NewClient 初始化 SRVOR 强类型客户端（含长耗时视频超时与无超时 SSE 客户端）。
+func NewClient(cfg config.SRVORConfig) *Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 60 * time.Second}
+	baseTransport := &http.Transport{
+		DialContext:           dialer.DialContext,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		ResponseHeaderTimeout: 10 * time.Minute,
+	}
+	videoTransport := baseTransport.Clone()
+	videoTransport.ResponseHeaderTimeout = 35 * time.Minute
+
+	return &Client{
+		cfg: cfg,
+		httpClient: &http.Client{
+			Transport: baseTransport,
+			Timeout:   10 * time.Minute,
+		},
+		streamClient: &http.Client{
+			Transport: baseTransport,
+			Timeout:   0, // SSE 长流不设整体超时，由 context 控制取消
+		},
+		videoClient: &http.Client{
+			Transport: videoTransport,
+			Timeout:   35 * time.Minute,
+		},
+	}
+}
+
+// doWithRetry 对瞬时网络错误或 502/503/504 执行指数退避重试（最多 3 次）。
+func (c *Client) doWithRetry(ctx context.Context, cli *http.Client, makeReq func() (*http.Request, error), maxAttempts int) (*http.Response, error) {
+	if maxAttempts <= 0 {
+		maxAttempts = 3
+	}
+	var lastErr error
+	backoff := 400 * time.Millisecond
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		req, err := makeReq()
+		if err != nil {
+			return nil, err
+		}
+		resp, err := cli.Do(req)
+		if err == nil && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
+			return resp, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			bodySnippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("上游服务状态码 %d: %s", resp.StatusCode, strings.TrimSpace(string(bodySnippet)))
+			if resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
+				return nil, lastErr
+			}
+		}
+		if attempt == maxAttempts {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(backoff):
+			backoff *= 2
+		}
+	}
+	return nil, lastErr
+}
+
+// HealthSnapshot 并发探活本机全部 SRVOR 全模态推理节点状态，供系统中心和顶栏徽标使用。
+func (c *Client) HealthSnapshot(ctx context.Context) map[string]any {
+	targets := map[string]string{
+		"gateway":    c.cfg.GatewayURL + "/healthz",
+		"llm_qwen":   c.cfg.LLMURL + "/v1/models",
+		"t2i_zimage": c.cfg.T2IURL + "/v1/models",
+		"i2i_qwen":   c.cfg.I2IURL + "/v1/models",
+		"video_h3":   c.cfg.VideoURL + "/v1/models",
+		"music_yue2": c.cfg.MusicURL + "/healthz",
+		"voiceclone": c.cfg.VoiceCloneURL + "/healthz",
+		"cosyvoice3": c.cfg.CosyVoiceURL + "/healthz",
+		"subtitle":   c.cfg.SubtitleURL + "/healthz",
+		"lipsync":    c.cfg.LipsyncURL + "/health",
+	}
+	result := make(map[string]any, len(targets))
+	probeCli := &http.Client{Timeout: 3 * time.Second}
+	var (
+		wg          sync.WaitGroup
+		mu          sync.Mutex
+		onlineCount int
+	)
+	for name, endpoint := range targets {
+		wg.Add(1)
+		go func(svcName, url string) {
+			defer wg.Done()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+			if err != nil {
+				mu.Lock()
+				result[svcName] = map[string]any{"online": false, "error": err.Error()}
+				mu.Unlock()
+				return
+			}
+			resp, err := probeCli.Do(req)
+			if err != nil {
+				mu.Lock()
+				result[svcName] = map[string]any{"online": false, "error": err.Error()}
+				mu.Unlock()
+				return
+			}
+			_ = resp.Body.Close()
+			ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+			mu.Lock()
+			if ok {
+				onlineCount++
+			}
+			result[svcName] = map[string]any{"online": ok, "status_code": resp.StatusCode, "endpoint": url}
+			mu.Unlock()
+		}(name, endpoint)
+	}
+	wg.Wait()
+	return map[string]any{
+		"online_count": onlineCount,
+		"total_count":  len(targets),
+		"services":     result,
+	}
+}
+
+func writeFilePart(mw *multipart.Writer, fieldName string, part FilePart) error {
+	name := part.Filename
+	if name == "" {
+		name = "upload.bin"
+	}
+	fw, err := mw.CreateFormFile(fieldName, name)
+	if err != nil {
+		return err
+	}
+	if part.Reader != nil {
+		_, err = io.Copy(fw, part.Reader)
+		return err
+	}
+	_, err = io.Copy(fw, bytes.NewReader(part.Data))
+	return err
+}
+
+func decodeBinaryOrJSON(resp *http.Response, maxBytes int64) (*BinaryOrJSONResult, error) {
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("SRVOR 服务返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	headers := map[string]string{}
+	for k, v := range resp.Header {
+		if len(v) > 0 {
+			headers[k] = v[0]
+		}
+	}
+	if strings.Contains(ct, "application/json") {
+		var payload map[string]any
+		_ = json.Unmarshal(raw, &payload)
+		return &BinaryOrJSONResult{ContentType: ct, IsBinary: false, JSONPayload: payload, Headers: headers}, nil
+	}
+	return &BinaryOrJSONResult{ContentType: ct, IsBinary: true, BinaryData: raw, Headers: headers}, nil
+}

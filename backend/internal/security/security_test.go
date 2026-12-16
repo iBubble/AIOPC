@@ -1,0 +1,91 @@
+package security
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAES256GCMAndMasking(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	c, err := NewCipher(key)
+	if err != nil {
+		t.Fatalf("NewCipher 失败: %v", err)
+	}
+
+	secret := "sk-live-secret-api-key-9876543210"
+	enc, err := c.Encrypt(secret)
+	if err != nil {
+		t.Fatalf("Encrypt 失败: %v", err)
+	}
+	if strings.Contains(enc, secret) || !strings.HasPrefix(enc, "v1:") {
+		t.Fatalf("密文格式不符合要求: %s", enc)
+	}
+
+	plain, err := c.Decrypt(enc)
+	if err != nil || plain != secret {
+		t.Fatalf("Decrypt 失败: plain=%q err=%v", plain, err)
+	}
+
+	// 留空更新必须保留原加密值与原掩码
+	masked := MaskAPIKey(secret)
+	if masked != "sk-l****3210" {
+		t.Fatalf("掩码结果错误: %s", masked)
+	}
+	keptEnc, keptMask, err := c.ResolveSecretUpdate("   ", enc, masked)
+	if err != nil || keptEnc != enc || keptMask != masked {
+		t.Fatalf("留空更新未保留原值: enc=%q mask=%q err=%v", keptEnc, keptMask, err)
+	}
+
+	// 篡改密文必须解密失败
+	tampered := enc[:len(enc)-2] + "AA"
+	if _, err := c.Decrypt(tampered); err == nil {
+		t.Fatalf("篡改密文未被检测到")
+	}
+}
+
+func TestPasswordPolicyAndBcrypt(t *testing.T) {
+	if _, err := HashPassword("short12345"); err == nil {
+		t.Fatalf("短于 12 位的密码应被拒绝")
+	}
+	if _, err := HashPassword(strings.Repeat("a", 129)); err == nil {
+		t.Fatalf("超过 128 位的密码应被拒绝")
+	}
+	okPwd := "OpcSecurePass#2026"
+	h, err := HashPassword(okPwd)
+	if err != nil {
+		t.Fatalf("合法密码哈希失败: %v", err)
+	}
+	if !VerifyPassword(okPwd, h) || VerifyPassword("wrong-password-123", h) {
+		t.Fatalf("密码核验逻辑异常")
+	}
+}
+
+func TestJWTAndRBACMiddleware(t *testing.T) {
+	sm := NewSessionManager("test-secret-32-bytes-minimum-key!", time.Hour, nil)
+	tok, _, _, err := sm.IssueToken("u1", "ws1", "alice", "creator", 1)
+	if err != nil {
+		t.Fatalf("签发 JWT 失败: %v", err)
+	}
+
+	claims, err := sm.VerifyToken(context.Background(), tok)
+	if err != nil || claims.UserID != "u1" || claims.Role != "creator" {
+		t.Fatalf("校验 JWT 失败: claims=%+v err=%v", claims, err)
+	}
+
+	// 验证 RBAC 阻止 creator 访问 admin 路由
+	adminHandler := AuthMiddleware(sm)(RequireRole("admin")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+
+	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rec := httptest.NewRecorder()
+	adminHandler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("creator 访问 admin 接口期望 403，实际 %d", rec.Code)
+	}
+}

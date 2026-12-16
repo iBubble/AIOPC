@@ -1,0 +1,3905 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17",
+  "summary": {
+    "total_prompts": 88,
+    "modality_distribution": {
+      "t2i": 28,
+      "i2i": 16,
+      "video": 22,
+      "digital_human": 11,
+      "music": 11
+    },
+    "sub_categories_by_modality": {
+      "t2i": {
+        "电商主图": 6,
+        "电商详情场景": 4,
+        "封面大字构图": 4,
+        "人像摄影": 4,
+        "国风美学": 4,
+        "赛博未来": 3,
+        "产品微距": 3
+      },
+      "i2i": {
+        "精准换装": 4,
+        "智能换背景": 3,
+        "多视角三视图": 3,
+        "光照迁移": 2,
+        "2K超分精修": 2,
+        "3D材质与贴图": 2
+      },
+      "video": {
+        "运镜控制": 6,
+        "电影质感": 5,
+        "360°环绕展示": 4,
+        "子弹时间特效": 4,
+        "口播与人物表演": 3
+      },
+      "digital_human": {
+        "文字口播数字人": 2,
+        "长音频数字人": 2,
+        "视频人物口播·测试版": 2,
+        "不露脸视频·配音解说": 2,
+        "高清固定镜头·试用": 1,
+        "全驱数字人·API": 2
+      },
+      "music": {
+        "国风流行歌曲": 1,
+        "品牌燃向主题曲": 1,
+        "都市深夜R&B": 1,
+        "英文时尚走秀": 1,
+        "民谣探店生活": 1,
+        "潮流说唱文旅": 1,
+        "纯音乐BGM·科技发布": 1,
+        "纯音乐BGM·知识口播": 1,
+        "纯音乐BGM·情感反转": 1,
+        "纯音乐BGM·电商爆品": 1,
+        "纯音乐BGM·赛博短剧": 1
+      }
+    }
+  },
+  "categories": {
+    "t2i": [
+      {
+        "id": "t2i_001",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商主图",
+        "title": "极简洞石台面护肤精华主视觉",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.75,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "高端商业护肤品电商主图，一瓶哑光磨砂琥珀玻璃精华液端正矗立在温润米白洞石几何展台中央，底部点缀几颗晶莹透明水珠与一片鲜嫩绿叶，左侧柔光箱勾勒玻璃剔透边缘，干净高级浅米背景留足上方卖点排版区，商业棚拍8K锐利细节",
+        "prompt_en": "High-end commercial e-commerce hero shot of a frosted amber glass skincare serum bottle centered on a warm beige travertine stone pedestal, luminous clear water droplets and a fresh green leaf at base, crisp studio rim light on glass edges, clean uncluttered upper negative space for typography, sharp commercial product photography",
+        "tags": [
+          "电商主图",
+          "护肤品",
+          "洞石台面",
+          "留白排版"
+        ]
+      },
+      {
+        "id": "t2i_002",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商主图",
+        "title": "暗黑悬浮数码耳机爆款主图",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-light-slider",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "爆款数码电商主图，一副哑光黑钛金属头戴式降噪耳机45度微倾斜悬浮于深邃暗夜炭黑空间中央，一束锐利酸橙绿与冰蓝双色轮廓光勾勒精密金属转轴与柔软蛋白皮耳罩，下方暗黑水波纹微弱倒影，极具点击率的京东天猫科技主图视觉",
+        "prompt_en": "Bestselling tech e-commerce hero visual: matte-black titanium over-ear ANC headphones levitating at a dynamic 45-degree angle in a sleek obsidian studio, razor-sharp cyan and lime rim highlights tracing anodized hinges and plush leather earcups, subtle dark glossy floor reflection, dramatic commercial product lighting",
+        "tags": [
+          "电商主图",
+          "数码3C",
+          "悬浮构图",
+          "京东天猫"
+        ]
+      },
+      {
+        "id": "t2i_003",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商主图",
+        "title": "爆汁生鲜果饮清凉飞溅主图",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "高转化食品饮料电商主图，一瓶挂满细密冰镇冷凝水珠的新鲜冷榨青柠气泡饮立于晶莹碎冰堆中，鲜切多汁青柠片与薄荷叶在透明清澈水花飞溅中凌空定格，清爽明快浅青渐变摄影棚背光，高速快门凝固瞬间极具夏日食欲",
+        "prompt_en": "High-converting beverage e-commerce hero shot: chilled sparkling lime drink bottle covered in crisp condensation beads nestled in crystalline crushed ice, fresh juicy lime slices and mint leaves suspended in frozen clear water splashes, bright refreshing aqua studio backlight, ultra-crisp 1/4000s shutter photography",
+        "tags": [
+          "电商主图",
+          "饮料生鲜",
+          "冰镇飞溅",
+          "高点击率"
+        ]
+      },
+      {
+        "id": "t2i_004",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商主图",
+        "title": "高定真皮女包建筑光影主图",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "轻奢女包电商差异化主图，一只焦糖色细腻粒面牛皮手提托特包正立于暖灰微水泥几何台阶上，做工精良的香槟金金属锁扣熠熠生辉，午后斜阳透过百叶窗在墙面投下优雅建筑光影条纹，高级法式极简杂志质感",
+        "prompt_en": "Accessible-luxury handbag e-commerce hero photo: structured caramel grained calfskin tote bag standing upright on warm gray micro-cement architectural steps, polished champagne-gold hardware gleaming softly, afternoon Venetian-blind sunlight stripes across neutral plaster wall, refined editorial look",
+        "tags": [
+          "电商主图",
+          "箱包配饰",
+          "百叶窗光影",
+          "轻奢"
+        ]
+      },
+      {
+        "id": "t2i_005",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商主图",
+        "title": "智能小家电奶油风厨房主图",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "小红书抖音爆款小家电场景主图，一台奶油白极简复古半自动意式咖啡机摆放在浅原木岛台上，正在萃取浓郁金黄油脂的浓缩咖啡流，旁配陶瓷杯与牛角包，温柔明亮晨光洒满治愈系极简厨房，亲切种草质感",
+        "prompt_en": "Viral lifestyle small-appliance e-commerce shot: cream-white retro minimalist espresso machine on a warm pale oak kitchen island pulling a rich tiger-striped golden espresso shot into a ceramic cup beside a flaky croissant, airy sunlit modern Scandinavian kitchen, inviting authentic photography",
+        "tags": [
+          "电商主图",
+          "小家电",
+          "奶油风",
+          "种草"
+        ]
+      },
+      {
+        "id": "t2i_006",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商主图",
+        "title": "国潮礼盒中式节日礼赠主图",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "节庆高端国潮茶叶礼盒电商主图，朱砂红烫金暗纹翻盖礼盒半开启呈45度展示内嵌青瓷罐与鎏金茶匙，置于深胡桃木圆盘之上，背景点缀一枝盛开红梅与朦胧暖金圆月光晕，高端礼赠氛围拉满",
+        "prompt_en": "Festive neo-Chinese luxury tea gift box e-commerce shot: vermilion-red embossed gold-foil rigid gift box opened at 45 degrees revealing celadon tea canisters and brass scoop on dark walnut tray, graceful plum blossom branch and glowing warm golden full-moon backdrop halo, regal commercial lighting",
+        "tags": [
+          "电商主图",
+          "国潮礼盒",
+          "节日送礼",
+          "茶礼"
+        ]
+      },
+      {
+        "id": "t2i_007",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商详情场景",
+        "title": "家居床品清晨阳光卧室场景页",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "高端水洗棉四件套电商详情场景图，清晨柔和金色阳光斜洒在铺着浅燕麦灰与月白拼色纯棉床品的极简主卧大床上，面料呈现自然蓬松呼吸褶皱感，木质床头柜放着玻璃花瓶与翻开杂志，画面顶部30%干净白墙方便写卖点文案",
+        "prompt_en": "E-commerce detail-page bedroom lifestyle scene showcasing washed organic cotton bedding in soft oat-gray and ivory tones, crisp natural fabric folds glowing in gentle golden morning window light, wooden nightstand with ceramic vase, clean upper 30% plaster wall left open for Chinese copywriting",
+        "tags": [
+          "详情场景",
+          "家纺床品",
+          "顶部留白",
+          "自然光"
+        ]
+      },
+      {
+        "id": "t2i_008",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商详情场景",
+        "title": "户外露营装备山谷营地详情页",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-photobox-angle",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "户外露营天幕与折叠椅电商详情场景图，松林溪畔草坪上搭建沙色轻量化黑胶防晒天幕，整齐摆放铝木折叠露营椅、便携户外电源与手冲咖啡器具，傍晚暖黄营地串灯初亮，远方雪山晚霞壮美，强代入感生活向往",
+        "prompt_en": "Outdoor camping gear detail-page lifestyle scene: sand-beige lightweight tarp pitched beside a clear mountain pine stream with sleek folding wood-aluminum camp chairs, portable power station and coffee kit, warm string lights glowing at twilight against distant alpine peaks, aspirational outdoor photography",
+        "tags": [
+          "详情场景",
+          "户外露营",
+          "场景种草",
+          "氛围感"
+        ]
+      },
+      {
+        "id": "t2i_009",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商详情场景",
+        "title": "母婴辅食餐具极简安全桌面场景",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "母婴食品级硅胶餐盘详情页场景图，浅奶杏色圆润防摔分格吸盘餐碗与软勺整齐摆放在干净浅枫木餐桌上，碗内盛放色彩鲜艳的蒸南瓜、西兰花与果泥，明亮柔和治愈系自然窗光，传递绝对洁净安全信赖感",
+        "prompt_en": "Clean mother-and-baby e-commerce detail scene: pastel apricot food-grade silicone suction divided plate and soft toddler spoon neatly arranged on a spotless pale maple table filled with colorful steamed pumpkin, broccoli and fruit puree, bright airy soft daylight, trustworthy hygienic look",
+        "tags": [
+          "详情场景",
+          "母婴辅食",
+          "安全洁净",
+          "温暖治愈"
+        ]
+      },
+      {
+        "id": "t2i_010",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "电商详情场景",
+        "title": "办公桌面效率神器俯拍平铺清单",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-photobox-angle",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "90度垂直俯拍极简数码配件详情页平铺图，深胡桃木桌面几何网格对齐摆放铝镁合金机械键盘、氮化镓磁吸充电底座、无线人体工学鼠标与真皮桌垫，均匀柔光消除生硬阴影，极客桌搭高级秩序感",
+        "prompt_en": "90-degree top-down flat-lay knolling detail photo on dark walnut desk: CNC aluminum mechanical keyboard, GaN magnetic charging stand, ergonomic wireless mouse and leather desk mat aligned in clean geometric grid, diffused overhead studio softbox lighting, ultra-tidy tech EDC aesthetic",
+        "tags": [
+          "详情场景",
+          "桌搭平铺",
+          "俯拍几何",
+          "数码配件"
+        ]
+      },
+      {
+        "id": "t2i_011",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "封面大字构图",
+        "title": "知识口播爆款封面（左侧人物+右侧深色大字区）",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "16:9爆款知识博主横屏视频封面底图，画面左三分之一处一位穿深色西装的自信男导师微侧身竖指看向镜头，眼神极具洞察力，画面右侧三分之二自然过渡为极简深海蓝暗调柔焦科技空间并彻底留空便于后期排版醒目荧光绿与纯白大标题，高反差边缘轮廓光",
+        "prompt_en": "16:9 viral YouTube/Bilibili knowledge creator thumbnail layout: confident sharp-dressed male mentor positioned cleanly on the left third pointing upward with insightful expression, right two-thirds seamlessly dark deep-navy softly blurred tech studio negative space reserved for bold headline typography, dramatic lime-cyan rim lighting",
+        "tags": [
+          "封面大字",
+          "知识口播",
+          "16:9横屏",
+          "三分留白"
+        ]
+      },
+      {
+        "id": "t2i_012",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "封面大字构图",
+        "title": "小红书竖屏3:4干货杂志风大字留白封面",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-filmstill-cinematic",
+          "scale": 0.75,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "小红书高点击率3:4竖屏美学封面底图，精致明亮极简工作台一角摆放翻开的笔记本、冰美式与银色笔记本电脑位于画面下半区，上半区占据整张画幅45%的纯净柔和暖灰米白光影墙面完全留空，预留杂志感超大中文粗体标题排版区，清透自然窗光",
+        "prompt_en": "3:4 vertical editorial Xiaohongshu cover background: stylish minimalist desk vignette with open journal, iced americano and sleek silver laptop arranged cleanly in the lower half while the upper 45% features an uncluttered sunlit warm-beige plaster wall with subtle leaf shadows reserved for bold magazine-style title typography",
+        "tags": [
+          "封面大字",
+          "小红书3:4",
+          "顶部大留白",
+          "杂志风"
+        ]
+      },
+      {
+        "id": "t2i_013",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "封面大字构图",
+        "title": "抖音竖屏9:16压头景深大字口播开场封面",
+        "aspect_ratio": "9:16",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "768x1344"
+        },
+        "prompt_zh": "抖音9:16竖屏口播开场压头大字封面底图，半身人物端坐于画面中下三分之二处（头顶留出足量30%深蓝磨砂演播室背景空间），主体穿亮白针织衫与暗色背景形成极高分离度，方便抠图制作立体压头荧光绿超级大字，清晰自然棚拍人像",
+        "prompt_en": "9:16 vertical Douyin talking-head intro thumbnail: waist-up charismatic host in crisp white knit sweater positioned in lower two-thirds with generous 30% clean dark-slate studio headroom above for behind-the-head giant typography masking, crisp hair separation rim light, sharp commercial portrait",
+        "tags": [
+          "封面大字",
+          "抖音9:16",
+          "压头大字",
+          "高主体分离"
+        ]
+      },
+      {
+        "id": "t2i_014",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "封面大字构图",
+        "title": "中文原生海报直出（水墨创业发布会主视觉）",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-light-slider",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "高端新中式科技峰会海报，深邃暗夜墨蓝宣纸底纹上流动着一抹莹润酸橙荧光绿与青金水墨云龙气韵，海报顶部居中清晰工整呈现大号白色极简无衬线中文主标题“AI-OPC 创业谷”，下方配细小银灰副标题“超级个体全模态工作台”，极简留白大师级平面设计构图",
+        "prompt_en": "High-end neo-Chinese tech summit poster on deep midnight-indigo textured backdrop with flowing ink-wash dragon mist illuminated by subtle neon lime-green and teal light ribbons, crisp centered white minimalist Chinese title text 'AI-OPC 创业谷' at top with refined silver subtitle below, museum-grade graphic design balance",
+        "tags": [
+          "中文原生排版",
+          "发布会海报",
+          "水墨科技",
+          "Z-Image原生字"
+        ]
+      },
+      {
+        "id": "t2i_015",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "人像摄影",
+        "title": "数字人专用正面无遮挡高清半身主播照",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "768x1024"
+        },
+        "prompt_zh": "专业数字人训练级正面半身人像，28岁优雅知性亚洲女主播端坐于现代书房直播间正中央，穿浅米色精裁针织衫配精致领夹麦，头部端正眼睛平视镜头自然微笑，嘴唇清晰完整绝无任何头发或手部遮挡，真实皮肤毛孔质感，85mm单反柔光棚拍",
+        "prompt_en": "Digital-human-ready front waist-up portrait of a poised 28-year-old East Asian female presenter seated squarely facing camera in a clean modern study studio, soft beige knit top with subtle lapel mic, relaxed natural smile with completely unobstructed mouth and clear lighting across face, realistic skin texture, 85mm DSLR f/2.0",
+        "tags": [
+          "商业人像",
+          "数字人底图",
+          "正面无遮挡",
+          "写实皮肤"
+        ]
+      },
+      {
+        "id": "t2i_016",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "人像摄影",
+        "title": "电影感伦勃朗光人物纪录片深度肖像",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-filmstill-cinematic",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "CINEMATIC FILM STILL，院线人物纪录片特写肖像，52岁充满阅历的手工制琴师站在微暗木作工坊窗旁，经典伦勃朗三角侧光在眼睑下方投出温润高光，眼角细纹与两鬓霜发真实动人，35mm柯达电影胶片细腻银盐颗粒与温暖暗部层次",
+        "prompt_en": "CINEMATIC FILM STILL documentary close-up portrait of a weathered 52-year-old master violin maker beside a dusty wooden workshop window, classic Rembrandt triangular key light illuminating authentic crow's feet and silver-streaked hair, warm shadows, subtle 35mm Kodak film grain and soul-deep catchlight",
+        "tags": [
+          "人像摄影",
+          "伦勃朗光",
+          "纪录片",
+          "电影剧照"
+        ]
+      },
+      {
+        "id": "t2i_017",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "人像摄影",
+        "title": "海边黄金时刻逆光情绪氛围人像",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "日落黄金时刻海滨情绪写实人像，24岁清新亚裔女孩穿浅白亚麻连衣裙立于微风吹拂的沙滩边斜侧回眸微笑，夕阳橘金低角度逆光穿透飞扬发丝勾勒出梦幻金色发光轮廓，远方海面波光粼粼呈柔美奶油散景，85mm f/1.4人像定焦实拍",
+        "prompt_en": "Golden-hour beach candid portrait of a fresh 24-year-old East Asian woman in flowing white linen dress turning gently back toward camera with warm windblown smile, low sunset backlighting igniting glowing amber hair halo, shimmering blurred ocean waves, authentic 85mm f/1.4 shallow depth of field",
+        "tags": [
+          "人像摄影",
+          "黄金时刻",
+          "逆光发丝",
+          "治愈氛围"
+        ]
+      },
+      {
+        "id": "t2i_018",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "人像摄影",
+        "title": "古典学院派油画感企业品牌艺术肖像",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-classic-painting",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-classic-painting"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "古典学院派油画艺术肖像，优雅端庄的当代文化策展人身穿深墨绿丝绒立领礼服半侧身静坐于暖暗调画室，厚涂油画笔触细腻刻画丝绒光泽与温润面庞，亚麻画布肌理若隐若现，典雅博物馆典藏艺术气质",
+        "prompt_en": "Classical fine-art oil painting portrait of a dignified contemporary art curator seated three-quarter view in a deep emerald velvet collar dress inside a moody atelier, visible impasto brushstrokes and linen canvas grain, rich Rembrandt chiaroscuro palette, timeless gallery masterpiece aesthetic",
+        "tags": [
+          "人像摄影",
+          "古典油画",
+          "艺术肖像",
+          "品牌视觉"
+        ]
+      },
+      {
+        "id": "t2i_019",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "国风美学",
+        "title": "暗夜水墨云龙与白衣仙韵视觉底图",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-light-slider",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "暗夜东方新国风水墨数字艺术全景，深邃墨蓝青灰夜空中翻涌流动的淡墨云海，一条飘逸写意的水墨银白飞龙蜿蜒盘旋于远山薄雾之间，低饱和高级暗调中隐约透出一丝月白与极淡荧光青辉，画面左侧留出深沉素雅水墨留白适合UI叠层，大师级东方美学",
+        "prompt_en": "Midnight neo-Chinese ink-wash digital panorama: ethereal misty charcoal-indigo night sky with swirling ink clouds and a graceful translucent silver-white ink dragon gliding over distant mountain silhouettes, low-saturation dark atmospheric elegance with faint moonlight cyan glow, quiet negative space on left for UI overlay",
+        "tags": [
+          "国风美学",
+          "暗夜水墨",
+          "云龙背景",
+          "UI氛围底图"
+        ]
+      },
+      {
+        "id": "t2i_020",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "国风美学",
+        "title": "宋代美学青瓷冰裂纹静物茶席",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "极简宋代风雅茶道静物商业摄影，天青色汝窑开片冰裂纹茶壶与品茗杯静置于深褐老榆木茶案，一缕极细热气随清晨斜阳透过纸窗竹影袅袅飘散，旁置一枚苔藓枯石与斜插一枝清雅白梅，极致留白静谧东方韵味",
+        "prompt_en": "Minimalist Song-dynasty still-life photography: sky-blue Ru-ware celadon teapot and teacup with fine crackle glaze resting on weathered dark elm tea table, delicate rising steam catching lattice-window bamboo shadows, single mossy stone and delicate white plum twig, poetic negative space",
+        "tags": [
+          "国风美学",
+          "宋代茶席",
+          "青瓷静物",
+          "极简留白"
+        ]
+      },
+      {
+        "id": "t2i_021",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "国风美学",
+        "title": "大唐盛世上元灯会盛景电影定帧",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-filmstill-cinematic",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "CINEMATIC FILM STILL，盛唐长安上元灯会宏大夜景电影画面，朱红飞檐古楼层叠耸立，万盏璀璨鎏金宫灯与巨型琉璃走马灯照亮青石长街，身着绮丽齐胸襦裙与锦袍的游人穿梭于朦胧暖金灯火薄雾中，广角变形宽银幕史诗影视美术质感",
+        "prompt_en": "CINEMATIC FILM STILL epic Tang-dynasty Chang'an Lantern Festival night panorama: towering crimson curved-eave wooden pagodas glowing with thousands of ornate golden silk lanterns and giant glowing carousel towers along stone avenues, crowds in rich silk Tang robes drifting through warm misty lantern light, anamorphic cinema grandeur",
+        "tags": [
+          "国风美学",
+          "盛唐夜景",
+          "电影定帧",
+          "文旅大片"
+        ]
+      },
+      {
+        "id": "t2i_022",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "国风美学",
+        "title": "新中式改良马面裙园林实拍穿搭",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "新中式高级服装写实人像，温婉气质东方女模特身穿月白暗纹宋锦立领短衫搭配朱砂红织金凤凰纹马面裙，优雅立于苏州园林月洞门前微侧身轻执团扇，丝绸织锦金线光泽与精致裙褶真实立体，柔和阴天江南散射自然光",
+        "prompt_en": "Photorealistic neo-Chinese fashion editorial portrait: graceful East Asian model wearing an ivory Song-brocade mandarin-collar blouse paired with a vermilion gold-woven phoenix Mamian pleated skirt, poised three-quarter stance beside a Suzhou garden moon gate holding a silk fan, crisp metallic brocade texture, soft overcast daylight",
+        "tags": [
+          "国风美学",
+          "新中式穿搭",
+          "马面裙",
+          "苏州园林"
+        ]
+      },
+      {
+        "id": "t2i_023",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "赛博未来",
+        "title": "雨夜新重庆赛博立体都市航拍",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-filmstill-cinematic",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "CINEMATIC FILM STILL，2088年赛博朋克魔幻立体山城雨夜大远景，层叠错落的摩天巨塔与悬空磁悬浮轻轨穿梭于霓虹全息中文巨幅看板与湿润雾霭之间，冷青、洋红与酸橙绿光影倒映在潮湿高架桥面，极致科幻电影视觉美学",
+        "prompt_en": "CINEMATIC FILM STILL sprawling 2088 cyberpunk vertical megacity in pouring rain: multi-tiered brutalist skyscrapers and glowing elevated maglev tracks weaving past towering holographic Chinese neon billboards through dense volumetric mist, vibrant teal, magenta and lime reflections on wet skybridges, epic sci-fi concept cinematography",
+        "tags": [
+          "赛博未来",
+          "科幻都市",
+          "霓虹雨夜",
+          "概念场景"
+        ]
+      },
+      {
+        "id": "t2i_024",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "赛博未来",
+        "title": "未来机能风女战士雨夜霓虹特写",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "超写实赛博机能风人物肖像，酷飒短发女青年身穿带暗纹碳纤维护肩与微光光纤镶边的哑光黑未来机能夹克，细密雨滴挂在微湿发梢与防风高领上，面颊被左侧霓虹青蓝光与右侧暖洋红灯牌勾勒出极具张力的赛博冷暖色调，50mm f/1.4电影特写",
+        "prompt_en": "Hyper-realistic cyberpunk techwear portrait of an edgy short-haired young woman wearing a matte-black tactical jacket with carbon-fiber shoulder accents and subtle glowing fiber-optic seams, glistening raindrops on collar and hair tips, dramatic dual cyan and magenta neon rim light, 50mm f/1.4 cinematic close-up",
+        "tags": [
+          "赛博未来",
+          "机能穿搭",
+          "角色设定",
+          "双色霓虹"
+        ]
+      },
+      {
+        "id": "t2i_025",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "赛博未来",
+        "title": "深海玻璃舱AI算力数据中心概念艺术",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-photobox-angle",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "广角24mm超低角度仰拍未来感AI超级算力中心大厅，通透圆柱形全景玻璃穹顶外是幽蓝深海与缓缓游弋的光点水母，室内整齐阵列着泛着温润荧光绿与冰蓝呼吸灯的液冷量子服务器塔，极简冷冽建筑对称几何美学",
+        "prompt_en": "Wide-angle 24mm low-angle upward architectural view inside a futuristic underwater AI supercomputing hall: symmetrical columns of liquid-cooled quantum server monoliths pulsing with soft neon-lime and ice-blue status lights beneath a massive curved glass dome revealing deep indigo ocean water outside, ultra-clean sci-fi minimalism",
+        "tags": [
+          "赛博未来",
+          "算力中心",
+          "广角仰拍",
+          "科技背景"
+        ]
+      },
+      {
+        "id": "t2i_026",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "产品微距",
+        "title": "高奢瑞士陀飞轮机械机芯超微距摄影",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "100mm百微镜头极致商业产品微距，精密瑞士镂空陀飞轮机械腕表内部机芯特写，黄金微齿轮、烤蓝钢螺丝、红宝石轴承与日内瓦波纹拉丝夹板纤毫毕现，极浅景深与冷暖双色柔和聚焦点光，奢侈品画册级质感",
+        "prompt_en": "100mm extreme macro luxury watchmaking photography focusing on an intricate Swiss skeleton tourbillon movement: gleaming micro brass gears, heat-blued steel screws, ruby jewels and Geneva-striped rhodium bridges rendered in razor-sharp metallic fidelity, ultra-shallow depth of field, controlled studio specular highlights",
+        "tags": [
+          "产品微距",
+          "机械腕表",
+          "金属质感",
+          "奢华细节"
+        ]
+      },
+      {
+        "id": "t2i_027",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "产品微距",
+        "title": "天然翡翠玉雕冰种透光微距鉴赏",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "高级珠宝翡翠玉石超微距摄影，一枚高冰阳绿天然翡翠平安扣静卧于暗纹黑曜石绒布展台，精准背部透射光穿玉而过展现出水润起胶的通透翠绿荧光感与温润油脂光泽，极致干净无杂光商业珠宝棚拍",
+        "prompt_en": "High-jewelry extreme macro studio photo of a translucent icy-emerald natural jadeite pendant resting on dark matte obsidian velvet, precision back-illumination revealing glowing liquid-like emerald translucency and silky vitreous luster, immaculate dust-free luxury jewelry lighting",
+        "tags": [
+          "产品微距",
+          "珠宝翡翠",
+          "透射打光",
+          "高端工艺"
+        ]
+      },
+      {
+        "id": "t2i_028",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "产品微距",
+        "title": "羊绒针织高定面料纤维质感超微距",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1024x1024"
+        },
+        "prompt_zh": "高定服装电商材质细节页超微距摄影，温暖驼色顶级阿拉善双面山羊绒针织面料呈优雅自然波浪褶皱铺陈，低角度暖色掠射光清晰照亮每一根细腻绵软绒毛纤维与紧致均匀针织纹理，令人一眼感知柔软亲肤奢华品质",
+        "prompt_en": "Ultra-macro luxury textile detail shot for fashion detail page: warm camel-toned pure cashmere knit fabric draped in soft sculptural waves, low grazing warm raking light illuminating ultra-fine downy fibers and immaculate uniform knit gauge, tactile opulent softness",
+        "tags": [
+          "产品微距",
+          "服装面料",
+          "掠射光",
+          "品质实证"
+        ]
+      }
+    ],
+    "i2i": [
+      {
+        "id": "i2i_001",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "精准换装",
+        "title": "单图人物无痕更换高定商务西装",
+        "aspect_ratio": "auto",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "将图1中人物身上的日常休闲服装精准更换为剪裁利落的深炭黑双排扣商务西装套装，内搭纯白挺括衬衫与简约丝绸领带，西装自然贴合肩颈与手臂姿态形成真实面料褶皱。严格保持人物的原始五官长相、发型、表情、手势、身材比例、背景环境及整体光线完全不变。",
+        "prompt_en": "Replace the casual outfit on the person in image 1 with a razor-sharp tailored charcoal double-breasted business suit over a crisp white dress shirt with realistic fabric drape matching their exact pose. Keep the person's facial identity, hairstyle, expression, hands, body proportions, background and lighting completely unchanged.",
+        "tags": [
+          "精准换装",
+          "商务西装",
+          "身份锁存"
+        ]
+      },
+      {
+        "id": "i2i_002",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "精准换装",
+        "title": "双图参考换装（穿上图2同款新中式套装）",
+        "aspect_ratio": "auto",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "让图1中的人物穿上与图2完全一致的新中式月白宋锦立领套装与提花下装，完整保留图2服装的盘扣细节、暗纹织锦图案、袖口滚边与色彩材质。严格保持图1人物的面部身份特征、发型、站姿动作、手部自然结构与拍摄环境光照不变。",
+        "prompt_en": "Dress the person from image 1 in the exact neo-Chinese moon-white Song-brocade mandarin-collar outfit shown in image 2, faithfully preserving the frog buttons, jacquard pattern, trim piping and silk texture. Keep image 1's exact face, hair, body pose, natural hands and original ambient lighting unchanged.",
+        "tags": [
+          "双图换装",
+          "新中式",
+          "虚拟试穿"
+        ]
+      },
+      {
+        "id": "i2i_003",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "精准换装",
+        "title": "电商模特服饰季节切换（夏装转焦糖风衣）",
+        "aspect_ratio": "auto",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "将图1模特的夏季轻薄穿搭替换为法式高级焦糖色长款系带双排扣风衣，内搭米白高领修身针织打底与浅卡其阔腿西裤，衣摆随身姿自然垂坠。严格保持模特面容、发丝、姿态与背景建筑光线丝毫不改。",
+        "prompt_en": "Change the model's summer outfit in image 1 to an elegant French caramel belted long trench coat layered over an ivory turtleneck knit and light khaki wide-leg trousers with natural drape. Preserve exact facial identity, hair, pose and surrounding architectural daylight unchanged.",
+        "tags": [
+          "精准换装",
+          "秋冬上新",
+          "法式风衣"
+        ]
+      },
+      {
+        "id": "i2i_004",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "精准换装",
+        "title": "局部配饰增改（添加黑框眼镜与领夹麦）",
+        "aspect_ratio": "auto",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "仅为图1中的主播佩戴一副极简纤细钛金属黑框平光眼镜（镜片通透无反光遮眼），并在左侧衣领边缘自然夹上一枚黑色极简无线领夹麦克风。严格保持其余五官、肤质、服装款式、发型与背景完全不变。",
+        "prompt_en": "Add sleek thin matte-black titanium eyeglasses with clear reflection-free lenses to the host in image 1 and clip a minimalist black wireless lavalier microphone neatly onto their left collar. Keep face, skin texture, clothing, hair and studio background completely identical.",
+        "tags": [
+          "局部精修",
+          "配饰添加",
+          "主播造型"
+        ]
+      },
+      {
+        "id": "i2i_005",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "智能换背景",
+        "title": "白底商品母图一键植入极简洞石商业影棚",
+        "aspect_ratio": "1:1",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "1024x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "保持图1中的核心商品外观、几何比例、材质色彩与瓶身商标文字100%原样不变，将原始纯白背景无缝替换为高级浅米色天然洞石阶梯展台与柔和午后百叶窗斜阳背景，在商品底部生成物理真实柔和接触阴影与轻微倒影。",
+        "prompt_en": "Keep the exact product geometry, colors, material and printed brand logo from image 1 100% unchanged; replace the plain white background seamlessly with a warm cream travertine architectural pedestal bathed in soft afternoon Venetian-blind sunlight, casting physically accurate soft contact shadows beneath the product.",
+        "tags": [
+          "智能换背景",
+          "电商制图",
+          "商标锁存"
+        ]
+      },
+      {
+        "id": "i2i_006",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "智能换背景",
+        "title": "居家杂乱背景一键升级高端财经书房直播间",
+        "aspect_ratio": "3:4",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "768x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "完整保留图1人物主体、衣着、发丝边缘与原始面部表情，将背后杂乱室内背景无缝替换为高端现代知性书房直播间：后方为带柔和暖色嵌入灯带的胡桃木整墙书架、一盆优雅绿植与浅景深柔和虚化，并让人物边缘自然融合书房温暖轮廓光。",
+        "prompt_en": "Keep the exact subject, clothing, fine hair edges and facial expression from image 1 intact; replace the cluttered background with an upscale modern study livestream studio featuring warm LED-lit walnut bookshelves and tasteful greenery in creamy f/2.0 bokeh, blending subtle warm rim light onto subject edges.",
+        "tags": [
+          "智能换背景",
+          "直播间升级",
+          "数字人场景"
+        ]
+      },
+      {
+        "id": "i2i_007",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "智能换背景",
+        "title": "棚拍模特无缝置入巴黎日落街拍外景",
+        "aspect_ratio": "3:4",
+        "recommended_lora": null,
+        "inference_params": {
+          "size": "896x1152",
+          "output_format": "png"
+        },
+        "prompt_zh": "保持图1人物身份、服装版型细节与全身站姿丝毫不变，将纯灰影棚背景替换为黄金日落时分的巴黎奥斯曼风格优雅石阶街头，背景自然浅景深虚化，鞋底与石砖地面接触自然生成夕阳长阴影，整体色调温暖通透。",
+        "prompt_en": "Preserve the model's exact face, garment tailoring and full-body stance from image 1 unchanged; replace the studio backdrop with a golden-hour Parisian Haussmann stone street corner in creamy bokeh, grounding the model's shoes naturally onto cobblestones with soft sunset cast shadows.",
+        "tags": [
+          "智能换背景",
+          "服装外拍",
+          "省去外景费"
+        ]
+      },
+      {
+        "id": "i2i_008",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "多视角三视图",
+        "title": "角色正面图转标准90度纯侧面视图",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "qwen2511-multi-angles",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+        },
+        "inference_params": {
+          "size": "768x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "将图1中人物的拍摄机位水平旋转至标准90度左侧面全身视图，人物面朝左方平视前方。严格锁定并保持与图1完全一致的人物面部轮廓特征、发型发色、服装款式材质、配色细节及干净浅灰棚拍背景光影，供角色三视图与动作复刻参考。",
+        "prompt_en": "Rotate the camera 90 degrees horizontally to generate a pure left side-profile full-body view of the exact character from image 1 looking straight ahead. Strictly preserve identical facial likeness, hairstyle, outfit structure, fabric colors and clean neutral gray studio lighting.",
+        "tags": [
+          "多视角三视图",
+          "纯侧面",
+          "角色一致性"
+        ]
+      },
+      {
+        "id": "i2i_009",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "多视角三视图",
+        "title": "角色正面图转标准180度纯背面视图",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "qwen2511-multi-angles",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+        },
+        "inference_params": {
+          "size": "768x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "将图1中人物的拍摄机位水平旋转180度生成标准背面全身视图，完整合理呈现后脑勺发型纹理、服装背部剪裁收省、后领与下摆结构。严格沿用图1的服装面料色泽、身形比例及纯色影棚光线，绝不更改款式风格。",
+        "prompt_en": "Rotate the camera 180 degrees around the subject in image 1 to generate an exact rear full-body turnaround view showing consistent back hairstyle, garment rear tailoring, seam lines and hemline. Strictly match original fabrics, colors, proportions and neutral studio lighting.",
+        "tags": [
+          "多视角三视图",
+          "纯背面",
+          "原片复刻参考"
+        ]
+      },
+      {
+        "id": "i2i_010",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "多视角三视图",
+        "title": "电商商品正面转斜45度高位俯拍视角",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "qwen2511-multi-angles",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+        },
+        "inference_params": {
+          "size": "1024x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "将图1中的商品机位向右侧水平旋转45度并抬升至30度斜俯拍视角，立体展示商品顶盖、侧面厚度与三维倒角工艺，严格保持图1商品的品牌标志、配色、按键/纹理细节及商业棚拍背景完全统一，适配360°环绕或差异化主图。",
+        "prompt_en": "Orbit the camera 45 degrees horizontally to the right and elevate 30 degrees into a three-quarter high-angle product view of the exact item in image 1, revealing top contours and side depth while keeping every logo, color, material and studio backdrop strictly consistent.",
+        "tags": [
+          "多视角三视图",
+          "商品多角度",
+          "首尾帧制备"
+        ]
+      },
+      {
+        "id": "i2i_011",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "光照迁移",
+        "title": "双图光影融合（棚拍主体迁入电影霓虹夜色）",
+        "aspect_ratio": "auto",
+        "recommended_lora": {
+          "name": "qwen2511-light-transfer",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-light-transfer"
+        },
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "Apply the lighting from image 2 to image 1. 保持图1人物五官身份、发型、衣物结构与构图完全不变，将图2的冷青与暖洋红赛博夜景光照方向、环境反射色温与明暗阴影反差自然投射到图1人物皮肤和服装表面，彻底消除贴图感。",
+        "prompt_en": "Apply the lighting from image 2 to image 1. Keep the exact subject identity, hair, clothing geometry and composition of image 1 completely unchanged while accurately transferring the directional cyan-magenta night neon key light, color temperature and shadow falloff from image 2 onto skin and fabric.",
+        "tags": [
+          "光照迁移",
+          "双图融合",
+          "电影氛围"
+        ]
+      },
+      {
+        "id": "i2i_012",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "光照迁移",
+        "title": "双图暖阳重布光（阴天废片拯救为黄金日落光）",
+        "aspect_ratio": "auto",
+        "recommended_lora": {
+          "name": "qwen2511-light-transfer",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-light-transfer"
+        },
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "Apply the lighting from image 2 to image 1. 严格维持图1主体人物与场景内容不变，把图2温暖低角度黄金时刻夕阳的琥珀侧逆光、发丝金边与柔和暖色调完整迁移至图1，让平淡阴天照片焕发电影级高质感。",
+        "prompt_en": "Apply the lighting from image 2 to image 1. Preserve every detail of image 1's subject and scene while transferring the warm golden-hour sunset sidelighting, glowing amber rim highlights and cinematic warm shadow depth from image 2.",
+        "tags": [
+          "光照迁移",
+          "废片拯救",
+          "黄金时刻"
+        ]
+      },
+      {
+        "id": "i2i_013",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "2K超分精修",
+        "title": "人像与数字人底图无损放大修复至2K超清",
+        "aspect_ratio": "auto",
+        "recommended_lora": {
+          "name": "qwen2511-upscale-2k",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k"
+        },
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "Upscale this picture to 4K resolution. 在100%严格保持原图人物五官长相、表情、发型与构图不变的前提下，彻底消除模糊与JPEG压缩伪影，精细修复发丝、瞳孔眼神光、自然皮肤纹理与服装针织细节，达到2K超清商业人像交付标准。",
+        "prompt_en": "Upscale this picture to 4K resolution. Faithfully preserve exact facial identity, expression, hairstyle and framing while removing compression artifacts and restoring crisp individual hair strands, luminous eyes, natural skin pores and fine garment weave to ultra-sharp 2K commercial quality.",
+        "tags": [
+          "2K超分",
+          "画质精修",
+          "人像修复"
+        ]
+      },
+      {
+        "id": "i2i_014",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "2K超分精修",
+        "title": "电商商品主图锐化去噪与商标边缘超清精修",
+        "aspect_ratio": "auto",
+        "recommended_lora": {
+          "name": "qwen2511-upscale-2k",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k"
+        },
+        "inference_params": {
+          "size": "auto",
+          "output_format": "png"
+        },
+        "prompt_zh": "Upscale this picture to 4K resolution. 严守原图商品外形、颜色与文字排版丝毫不变，极致增强玻璃反光、金属拉丝、木纹肌理与瓶身印刷字体的边缘锐度，消除涂抹感与噪点，输出电商旗舰级超清主图。",
+        "prompt_en": "Upscale this picture to 4K resolution. Strictly preserve product contours, exact brand lettering and colors while dramatically sharpening glass reflections, brushed metal grain, natural textures and crisp label edges for flagship e-commerce delivery.",
+        "tags": [
+          "2K超分",
+          "电商精修",
+          "商标锐化"
+        ]
+      },
+      {
+        "id": "i2i_015",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "3D材质与贴图",
+        "title": "服装/包装面料一键生成工业级3D材质球预览",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "qwen2511-material-preview",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-material-preview"
+        },
+        "inference_params": {
+          "size": "1024x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "Turn the image into a preview render. 将图1中的织物或表面材质转换为标准工业设计3D PBR物理材质球预览渲染图，置于柔和中性灰摄影棚底座上，精准展示表面凹凸质感、漫反射高光与织物经纬立体层次。",
+        "prompt_en": "Turn the image into a preview render. Convert the surface fabric or material in image 1 into a studio-grade 3D PBR shader material preview sphere on a clean neutral gray pedestal, showcasing authentic micro-bump relief, specular sheen and physical weave depth.",
+        "tags": [
+          "3D材质球",
+          "工业设计",
+          "面料展示"
+        ]
+      },
+      {
+        "id": "i2i_016",
+        "modality": "i2i",
+        "engine": "Qwen-Image-Edit-2511",
+        "sub_category": "3D材质与贴图",
+        "title": "实拍织锦/石材物体无透视提取平整表面贴图",
+        "aspect_ratio": "1:1",
+        "recommended_lora": {
+          "name": "qwen2511-extract-texture",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-extract-texture"
+        },
+        "inference_params": {
+          "size": "1024x1024",
+          "output_format": "png"
+        },
+        "prompt_zh": "从图1三维物体实拍照片中完全剥离透视形变、褶皱阴影与环境高光，精准提取出一张正交平整、光线绝对均匀、细节清晰且可直接用于3D贴图或礼盒底纹设计的无缝表面纹理图。",
+        "prompt_en": "Extract a completely flat, orthographic, evenly lit seamless surface texture map from the object in image 1, removing all 3D perspective distortion, cloth folds, cast shadows and uneven specular glare while preserving authentic fine pattern and grain.",
+        "tags": [
+          "贴图提取",
+          "无缝纹理",
+          "设计资产"
+        ]
+      }
+    ],
+    "video": [
+      {
+        "id": "vid_001",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "运镜控制",
+        "title": "经典推进 Dolly-in（人物情绪聚焦揭示）",
+        "aspect_ratio": "16:9",
+        "h3_mode": "fl2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-realism-slider",
+          "scale": 1.1,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+        },
+        "prompt_zh": "从稳定中景以丝滑匀速缓慢前推（Slow Dolly-in）至紧致眼神特写，保持单一流畅运镜轨迹不摇晃；雨夜车窗内年轻主角注视窗外霓虹缓缓皱眉随即眼神转为笃定，自然雨滴滑落玻璃，细微车内低频雨声。",
+        "prompt_en": "Slow continuous dolly-in from a stable medium shot to a tight emotional eye close-up with smooth parallax shift; inside a rain-streaked car at night, a young protagonist gazes out at blurred city neon lights as their expression deepens into quiet resolve, natural skin pores, soft rain tapping glass.",
+        "tags": [
+          "Dolly-in推进",
+          "情绪聚焦",
+          "单主运镜"
+        ]
+      },
+      {
+        "id": "vid_002",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "运镜控制",
+        "title": "宏大拉远 Dolly-out（空间尺度反转震撼）",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 10,
+        "recommended_lora": null,
+        "prompt_zh": "从悬崖边独行旅人的背影近景起幅，摄影机持续平稳高速向后拉远升空（Continuous Pull-back Dolly-out），逐渐展开脚下万丈云海峡谷与金色日照金山的壮丽全景，高原劲风掠过衣摆，史诗低音弦乐渐强。",
+        "prompt_en": "Continuous smooth pull-back dolly-out starting tight behind a lone hiker on a mossy ridge and expanding steadily backward into an awe-inspiring wide aerial panorama of sunlit snow-capped alpine peaks emerging above a rolling sea of clouds, crisp mountain wind audio and soaring cinematic strings.",
+        "tags": [
+          "Dolly-out拉远",
+          "空间揭示",
+          "文旅航拍"
+        ]
+      },
+      {
+        "id": "vid_003",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "运镜控制",
+        "title": "主体锁定平行跟拍 Tracking（斯泰迪康防抖）",
+        "aspect_ratio": "9:16",
+        "h3_mode": "t2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "the camera is centred on，lockstab；侧面等速平行跟拍镜头紧锁画面中央迎着朝阳奔跑的运动跑者，背景城市林荫道与斑驳晨光平滑向后流动，画面零晃动零边缘闪烁，清晰脚步节拍与清晨微风。",
+        "prompt_en": "the camera is centred on a runner sprinting along a tree-lined urban boulevard at sunrise, lockstab smooth lateral tracking shot moving at matching speed keeping the athlete rock-steady in frame center while golden sunlit trees glide past in creamy parallax, rhythmic footsteps and crisp morning breeze.",
+        "tags": [
+          "平行跟拍",
+          "锁定防抖",
+          "h3-locked-stab"
+        ]
+      },
+      {
+        "id": "vid_004",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "运镜控制",
+        "title": "希区柯克式滑动变焦 Dolly Zoom（心理冲击）",
+        "aspect_ratio": "16:9",
+        "h3_mode": "fl2va",
+        "duration_s": 6,
+        "recommended_lora": null,
+        "prompt_zh": "经典希区柯克式滑动变焦（Vertigo Dolly Zoom）：主体人物保持在画面中央尺度不变，身后长长的霓虹地铁走廊背景急速向远处拉伸压缩变形，强化瞬间顿悟或惊悚悬疑心理压迫感，低沉心跳嗡鸣递增。",
+        "prompt_en": "Classic Hitchcock dolly-zoom vertigo effect centered on a stunned character standing motionless in a dimly lit subway corridor: subject scale stays constant while the deep architectural background dramatically compresses and warps behind them, high-contrast thriller lighting, rising sub-bass tension hum.",
+        "tags": [
+          "滑动变焦",
+          "悬疑短剧",
+          "视觉冲击"
+        ]
+      },
+      {
+        "id": "vid_005",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "运镜控制",
+        "title": "第一视角低空无人机穿梭 FPV Fly-through",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 10,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.8,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "流畅平稳的低空穿梭航拍运镜（Smooth FPV Fly-through），镜头贴着清澈青绿溪面掠过古石拱桥洞，优雅滑入雾气缭绕的红叶深谷与木质茶亭之间，自然穿梭气流微声，丝滑一镜到底。",
+        "prompt_en": "Smooth continuous low-altitude FPV drone fly-through gliding gracefully inches above a crystal emerald mountain creek, passing cleanly beneath a mossy stone arch bridge into an autumn mist-filled maple valley, crisp rushing water and gentle wind audio, natural golden daylight.",
+        "tags": [
+          "穿梭航拍",
+          "一镜到底",
+          "风景文旅"
+        ]
+      },
+      {
+        "id": "vid_006",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "运镜控制",
+        "title": "垂直仰摇揭示 Vertical Tilt-up（高大建筑与地标）",
+        "aspect_ratio": "9:16",
+        "h3_mode": "t2va",
+        "duration_s": 8,
+        "recommended_lora": null,
+        "prompt_zh": "缓慢流畅垂直向上仰摇（Slow Smooth Vertical Tilt-up），从湿润倒映金光的青石地面起幅，匀速向上掠过飞檐斗拱与点亮万盏灯火的古楼塔身，最终定格在繁星闪烁的蓝调苍穹，古钟悠扬轻响。",
+        "prompt_en": "Slow smooth vertical tilt-up vertical 9:16 shot starting from rain-slicked courtyard cobblestones reflecting warm gold, ascending steadily along intricate illuminated carved wooden eaves of a towering ancient Chinese pagoda up into a starry indigo twilight sky, distant soft bronze bell chime.",
+        "tags": [
+          "垂直仰摇",
+          "竖屏建筑",
+          "地标揭示"
+        ]
+      },
+      {
+        "id": "vid_007",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影质感",
+        "title": "王家卫式霓虹雨夜微慢动作抽帧文艺片",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-realism-slider",
+          "scale": 1.15,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+        },
+        "prompt_zh": "香港九十年代胶片文艺电影质感，慢速微推手持镜头，复古翡翠绿与暖琥珀霓虹雨夜小吃摊雾气氤氲，穿复古花衬衫的青年靠墙轻晃玻璃汽水瓶，35mm变形宽银幕光斑、细腻胶片颗粒与绵绵夜雨声。",
+        "prompt_en": "Slow intimate handheld 16:9 Wong Kar-wai 1990s cinema aesthetic at a steamy midnight neon noodle stall: emerald green and warm amber street reflections glowing through light drizzle as a contemplative young man leans casually against tiled wall, 35mm Kodak film grain, soft anamorphic flare, melancholic rain ambiance.",
+        "tags": [
+          "电影质感",
+          "胶片文艺",
+          "港风霓虹"
+        ]
+      },
+      {
+        "id": "vid_008",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影质感",
+        "title": "诺兰式冷峻科幻宏大巨构镜头",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 10,
+        "recommended_lora": null,
+        "prompt_zh": "IMAX 70mm 史诗冷峻硬科幻电影构图，极慢右移广角镜头，银白色极简宇航员静立在黑沙荒原海岸前，远方百米高的巨型潮汐水墙与云层中的巨大行星环清晰矗立，低沉轰鸣深海潮汐声与时钟滴答节奏。",
+        "prompt_en": "Ultra-slow lateral wide 16:9 IMAX 70mm hard sci-fi cinematography: a lone astronaut in sleek weathered white suit stands motionless on a dark volcanic black-sand shore facing a colossal looming ocean wave wall under pale ringed planetary clouds, crisp natural overcast contrast, deep ominous rumble and resonant ticking audio.",
+        "tags": [
+          "电影质感",
+          "硬科幻",
+          "IMAX构图"
+        ]
+      },
+      {
+        "id": "vid_009",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影质感",
+        "title": "黄金时刻田野奔跑治愈系日系胶片",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "the camera is centred on，温柔治愈系青春电影平滑跟拍，夕阳金色逆光穿过无边微风起伏的绿色麦田，白衬衫少女张开双臂笑着跑过金色光斑，柔和镜头炫光与沙沙麦浪风声，纯粹青春治愈氛围。",
+        "prompt_en": "the camera is centred on a joyful young woman in a breezy white cotton shirt running freely through a vast sunlit green wheat field at golden hour, lockstab smooth tracking shot, warm sun flare dancing across tall stalks, soft rustling wind and distant nostalgic piano chord.",
+        "tags": [
+          "电影质感",
+          "治愈青春",
+          "黄金逆光"
+        ]
+      },
+      {
+        "id": "vid_010",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影质感",
+        "title": "新黑色 Neo-Noir 侦探百叶窗光影独白",
+        "aspect_ratio": "16:9",
+        "h3_mode": "fl2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-realism-slider",
+          "scale": 1.2,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+        },
+        "prompt_zh": "经典新黑色悬疑电影高反差明暗布光，固定微推中近景，百叶窗斜影横切昏暗老式侦探办公室桌面，温热咖啡微烟在单束强烈冷白光柱中缓慢盘旋升腾，主角低头翻阅泛黄档案袋，静谧挂钟滴答与雨打窗棂声。",
+        "prompt_en": "Slow subtle push-in 16:9 Neo-Noir detective thriller shot inside a shadowy vintage office: sharp Venetian-blind light bars slice across a wooden desk as wisps of coffee steam drift upward through volumetric dust, protagonist thoughtfully turning yellowed case files, chiaroscuro shadows, rhythmic clock tick and night rain.",
+        "tags": [
+          "电影质感",
+          "新黑色",
+          "百叶窗阴影"
+        ]
+      },
+      {
+        "id": "vid_011",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影质感",
+        "title": "岁月流转跨年龄人物同一构图渐变",
+        "aspect_ratio": "9:16",
+        "h3_mode": "ref2va",
+        "duration_s": 10,
+        "recommended_lora": {
+          "name": "h3-age-slider",
+          "scale": 1.1,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-age-slider"
+        },
+        "prompt_zh": "固定电影人像特写机位，柔和窗边自然光下，人物平视镜头神情从容微笑，随着柔和光线微移自然呈现岁月沉淀的成熟纹路与沧桑霜鬓，保留眼神中一如既往的清澈光芒，极简温暖大提琴独奏。",
+        "prompt_en": "Static intimate vertical 9:16 cinema portrait under soft window daylight: subject gazes warmly into camera with authentic weathered lines and silver-touched temples reflecting quiet maturity while preserving deep bright eyes, realistic skin micro-texture, poignant solo cello melody.",
+        "tags": [
+          "电影质感",
+          "年龄演绎",
+          "h3-age-slider"
+        ]
+      },
+      {
+        "id": "vid_012",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "360°环绕展示",
+        "title": "电商商品无影棚 360° 匀速环绕旋转展示",
+        "aspect_ratio": "1:1",
+        "h3_mode": "fl2va",
+        "duration_s": 6,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "the camera is centred on，lockstab；绝对平稳丝滑的 360° 水平圆周环绕镜头（Smooth 360-degree Orbit），以参考图商品为中心匀速旋转一周完整呈现正面、侧面与背面结构，商品保持居中静止无形变，纯白无缝影棚均匀商业柔光，静音干净输出。",
+        "prompt_en": "the camera is centred on the hero product from the reference image, lockstab smooth constant-speed 360-degree horizontal orbital camera rotation around the stationary product revealing front, side and rear geometry seamlessly without distortion, pure white cyclorama commercial studio softbox lighting, clean silent showcase.",
+        "tags": [
+          "360°环绕",
+          "电商展示",
+          "无形变"
+        ]
+      },
+      {
+        "id": "vid_013",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "360°环绕展示",
+        "title": "暗奢珠宝/腕表 360° 黑曜石展台环绕",
+        "aspect_ratio": "1:1",
+        "h3_mode": "fl2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "the camera is centred on，奢华暗调摄影棚 360° 慢速环绕展示，商品端坐于深黑微磨砂旋转底座中央，顶部线性柔光条在金属与宝石切面上平稳滑过形成高级流动反光，严守商品造型与品牌标志零畸变。",
+        "prompt_en": "the camera is centred on the luxury jewelry timepiece resting on a matte obsidian pedestal, slow silky 360-degree orbital product showcase as overhead linear studio softboxes glide smoothly across brushed metal and faceted crystal creating opulent specular shimmer, rock-steady geometry.",
+        "tags": [
+          "360°环绕",
+          "暗奢珠宝",
+          "高光流动"
+        ]
+      },
+      {
+        "id": "vid_014",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "360°环绕展示",
+        "title": "潮流球鞋/潮玩手办 360° 赛博展柜环绕",
+        "aspect_ratio": "1:1",
+        "h3_mode": "fl2va",
+        "duration_s": 6,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "the camera is centred on，lockstab；微低角度 360° 平滑环绕限量版潮流运动鞋，深蓝灰工业风展台配柔和冷青与酸橙绿边缘轮廓光，清晰展示鞋面网眼、车线、中底纹理与后跟徽标，无跳帧无闪烁。",
+        "prompt_en": "the camera is centred on the limited-edition streetwear sneaker on a dark industrial concrete pedestal, lockstab slightly low-angle smooth 360-degree orbital rotation highlighting knit mesh, precision stitching and sculpted midsole under crisp teal and lime rim lights, zero flicker.",
+        "tags": [
+          "360°环绕",
+          "潮鞋手办",
+          "轮廓光"
+        ]
+      },
+      {
+        "id": "vid_015",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "360°环绕展示",
+        "title": "时尚模特全身穿搭 360° 棚拍环绕 Lookbook",
+        "aspect_ratio": "9:16",
+        "h3_mode": "ref2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-locked-stab",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+        },
+        "prompt_zh": "the camera is centred on，lockstab；极简浅灰摄影棚内，模特保持优雅挺拔自然站姿，摄影机平稳匀速进行 360° 全身环绕拍摄，完整清晰展示服装正面剪裁、侧面收腰轮廓与背面设计细节，柔和均匀商业棚拍光。",
+        "prompt_en": "the camera is centred on the poised fashion model standing naturally upright in a minimalist neutral-gray studio, lockstab smooth constant-speed 360-degree full-body orbital showcase clearly displaying front tailoring, side drape and rear garment construction, soft even editorial studio lighting.",
+        "tags": [
+          "360°环绕",
+          "服装穿搭",
+          "全视角Lookbook"
+        ]
+      },
+      {
+        "id": "vid_016",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "子弹时间特效",
+        "title": "饮品爆裂冰块水花子弹时间环绕大片",
+        "aspect_ratio": "9:16",
+        "h3_mode": "t2va",
+        "duration_s": 6,
+        "recommended_lora": {
+          "name": "h3-bullet-time",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+        },
+        "prompt_zh": "bullet-time 子弹时间特效，高速平稳 180° 弧线环绕定格在半空中的高奢冰镇果茶玻璃杯，晶莹冰块、鲜红莓果与无数透明液体水珠彻底凝固悬浮在时间静止的瞬间，强穿透逆光勾勒水晶质感，高速风声与清脆微冰裂音。",
+        "prompt_en": "bullet-time dramatic frozen-motion 180-degree high-speed arc orbit around a crystal glass of iced berry tea suspended mid-splash: sparkling ice cubes, fresh raspberries and hundreds of shimmering liquid droplets frozen motionless in mid-air, brilliant commercial studio backlighting, stylized whoosh and crisp ice chime.",
+        "tags": [
+          "子弹时间",
+          "饮品广告",
+          "h3-bullet-time"
+        ]
+      },
+      {
+        "id": "vid_017",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "子弹时间特效",
+        "title": "国风武侠雨滴悬停出剑子弹时间",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-bullet-time",
+          "scale": 0.95,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+        },
+        "prompt_zh": "bullet-time 电影级子弹时间环绕镜头，暴雨竹林古亭中白衣剑客凌空拔剑劈斩瞬间时间骤然凝固，漫天细密银色雨珠与飘飞绿竹叶全部悬停于空中，摄影机围绕剑锋高速平滑弧线掠过，剑身寒光闪烁，震撼低音鼓点。",
+        "prompt_en": "bullet-time epic martial-arts cinema 180-degree orbital sweep inside a rain-soaked bamboo courtyard: a white-robed swordsman leaps mid-strike as time completely freezes, thousands of silver raindrops and swirling emerald bamboo leaves suspended motionless around the gleaming blade, dramatic overcast rim light, resonant deep percussion.",
+        "tags": [
+          "子弹时间",
+          "国风武侠",
+          "雨滴悬停"
+        ]
+      },
+      {
+        "id": "vid_018",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "子弹时间特效",
+        "title": "球场凌空扣篮瞬间子弹时间体育 TVC",
+        "aspect_ratio": "16:9",
+        "h3_mode": "t2va",
+        "duration_s": 6,
+        "recommended_lora": {
+          "name": "h3-bullet-time",
+          "scale": 0.9,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+        },
+        "prompt_zh": "bullet-time 体育品牌大片子弹时间特效，炫目体育馆逆光聚光灯下，篮球运动员跃起至最高点单手扣篮前0.01秒时间凝滞，飘扬球衣褶皱与飞溅汗珠定格半空，摄影机流畅弧线穿梭环绕，恢弘现场欢呼化为深沉低频慢放。",
+        "prompt_en": "bullet-time high-impact sports commercial arc orbit inside a dimly lit arena with blazing volumetric spotlights: a basketball player hovers frozen at peak altitude inches from the rim mid-dunk, sweat droplets and jersey ripples suspended in time as camera sweeps smoothly around the action, slowed-down stadium roar.",
+        "tags": [
+          "子弹时间",
+          "体育广告",
+          "凌空定格"
+        ]
+      },
+      {
+        "id": "vid_019",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "子弹时间特效",
+        "title": "奢华香水雾化金粉星云子弹时间",
+        "aspect_ratio": "9:16",
+        "h3_mode": "fl2va",
+        "duration_s": 6,
+        "recommended_lora": {
+          "name": "h3-bullet-time",
+          "scale": 0.85,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+        },
+        "prompt_zh": "bullet-time 高定美妆子弹时间微距环绕，切面水晶香水瓶喷头喷出一团璀璨细腻的香槟金微观雾化液滴在空气中彻底静止如银河星云，摄影机环绕晶莹香雾丝滑推进，梦幻奢华暖金逆光与空灵音符。",
+        "prompt_en": "bullet-time luxury fragrance macro orbit vertical 9:16: a faceted crystal perfume bottle releases a dense shimmering cloud of microscopic champagne-gold mist droplets suspended motionless like stardust in dark velvet air as camera orbits smoothly around the glowing plume, ethereal harp shimmer.",
+        "tags": [
+          "子弹时间",
+          "高奢香水",
+          "雾化微距"
+        ]
+      },
+      {
+        "id": "vid_020",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "口播与人物表演",
+        "title": "自然沉稳口播（Ref2VA 主体严格锁存）",
+        "aspect_ratio": "9:16",
+        "h3_mode": "ref2va",
+        "duration_s": 10,
+        "recommended_lora": {
+          "name": "h3-realism-slider",
+          "scale": 1.15,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+        },
+        "prompt_zh": "固定专业演播室机位，绝不推拉变焦不切镜；参考人物保持原始五官、发型、衣着与现代书房背景完全不变，眼神温和真诚平视镜头自然开口说话，眨眼节奏真实自然，伴有克制轻微点头与小幅胸前开放手势，口型随语音精准开合停顿自然闭口。",
+        "prompt_en": "Rock-steady fixed tripod studio camera with zero zoom or cuts; strictly preserve the reference speaker's exact facial likeness, hair, outfit and modern study background, speaking calmly and warmly directly into camera with natural blinking, subtle measured head nods and restrained chest-level hand gestures, matte natural skin, crisp synced speech.",
+        "tags": [
+          "口播表演",
+          "Ref2VA锁脸",
+          "自然沉稳"
+        ]
+      },
+      {
+        "id": "vid_021",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "口播与人物表演",
+        "title": "热情观点讲解（强感染力直播种草口播）",
+        "aspect_ratio": "9:16",
+        "h3_mode": "ref2va",
+        "duration_s": 10,
+        "recommended_lora": {
+          "name": "h3-realism-slider",
+          "scale": 1.1,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+        },
+        "prompt_zh": "固定演播室半身机位不晃动；参考人物保持身份与装扮一致，以充满热情与感染力的节奏面向镜头讲解核心观点，眉眼生动含笑、身体微前倾拉近距离，双手在胸前清晰做出强调、摊开与计数手势且全程不遮挡嘴部与脸颊。",
+        "prompt_en": "Static waist-up studio camera; preserving exact reference identity and wardrobe, the presenter delivers an energetic charismatic pitch directly to camera with lively animated eyebrows, warm engaging forward lean and expressive emphatic hand gestures strictly below chin level keeping face and lips completely unobstructed, crisp commercial studio light.",
+        "tags": [
+          "口播表演",
+          "热情讲解",
+          "带货感染力"
+        ]
+      },
+      {
+        "id": "vid_022",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "口播与人物表演",
+        "title": "双人访谈倾听反应自然微表情镜头",
+        "aspect_ratio": "16:9",
+        "h3_mode": "ref2va",
+        "duration_s": 8,
+        "recommended_lora": {
+          "name": "h3-realism-slider",
+          "scale": 1.2,
+          "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+        },
+        "prompt_zh": "电影感播客访谈斜侧45度稳定中近景，参考人物坐于复古单人沙发微微侧身看向镜头侧方主持人，专注倾听时自然微微颔首、眼神流露会心赞同笑意，偶有轻扶茶杯或自然眨眼细节，真实皮肤肌理与演播室暖光。",
+        "prompt_en": "Steady three-quarter 45-degree podcast interview medium close-up: preserving exact reference likeness, the guest sits comfortably in a leather armchair angled toward off-camera host, listening attentively with genuine subtle nods, warm knowing smile and natural eye blinks, authentic skin texture, moody warm studio key light.",
+        "tags": [
+          "口播表演",
+          "访谈反应",
+          "真实微表情"
+        ]
+      }
+    ],
+    "digital_human": [
+      {
+        "id": "dh_001",
+        "modality": "digital_human",
+        "engine": "MiniMax-H3 Ref2VA",
+        "sub_category": "文字口播数字人",
+        "title": "文字口播 · 自然沉稳官方防飘移基准模板",
+        "dh_mode": "text_avatar",
+        "style_label": "自然沉稳（官方基准模板）",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "以参考人物为唯一身份依据，保持面部、发型、服装、背景、光线及原始构图，全程单一固定镜头，不推拉变焦、不切镜，不改变人物尺度或裁掉头顶与手部。放松克制、自然眨眼，减少点头和手势。嘴唇和下颌跟随口播语音同步，停顿时自然闭口，动作仅在原画面可见范围内进行，不添加字幕、水印或其他人物。以下口播台词和音频为唯一说话内容，不把表演要求读出。",
+        "prompt_en": "Use the reference portrait as the sole identity anchor, strictly preserving facial features, hairstyle, clothing, background, lighting and original framing on a single rock-steady fixed camera with zero zoom, cuts or cropping. Calm composed demeanor with natural blinking and minimal subtle gestures; lips and jaw sync tightly to speech and close naturally during pauses; no subtitles, watermarks or extra people.",
+        "tags": [
+          "文字口播",
+          "自然沉稳",
+          "防飘移基准"
+        ]
+      },
+      {
+        "id": "dh_002",
+        "modality": "digital_human",
+        "engine": "MiniMax-H3 Ref2VA",
+        "sub_category": "文字口播数字人",
+        "title": "文字口播 · 热情观点讲解高感染力模板",
+        "dh_mode": "text_avatar",
+        "style_label": "热情观点讲解",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "严格锁定参考人物五官、衣着与明亮直播间背景，单一固定中近景机位不晃动。人物精神饱满、眼神发亮且具感染力，上身随重点台词微幅前倾强调，单手或双手在胸口下方区域做出自然切分、竖指与摊掌手势，严禁手部抬高遮挡下颌与嘴唇；句末停顿微笑自然闭口，严禁读出表演指令。",
+        "prompt_en": "Strictly lock reference face, outfit and bright studio backdrop on a static medium close-up camera. Energetic passionate delivery with bright engaging eyes, subtle forward lean on key words, clear emphatic gestures confined strictly below chest level leaving chin and mouth completely unobstructed; natural closed-mouth smile on pauses.",
+        "tags": [
+          "文字口播",
+          "热情讲解",
+          "知识爆款"
+        ]
+      },
+      {
+        "id": "dh_003",
+        "modality": "digital_human",
+        "engine": "MuseTalk v1.5 / Ditto LivePortrait",
+        "sub_category": "长音频数字人",
+        "title": "长音频数字人 · 财经知性分段无痕口播",
+        "dh_mode": "long_audio_avatar",
+        "style_label": "财经知性长口播（分段无痕延续）",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "固定人物镜头全程开启，严格保持参考人像肩线、桌面笔记本前景与大理石演播室背景在所有分段间绝对连贯无跳变。人物展现理性沉稳的财经专家气质，语调平稳处双手轻交握于桌面，数据强调处右手小幅轻抬示意，呼吸节奏自然平稳，唇形与长录音原声毫秒对齐，静音换气处柔和闭唇。",
+        "prompt_en": "Fixed-camera lock enabled across all audio segments preserving exact shoulder line, foreground desk props and marble studio backdrop with seamless cross-segment continuity. Calm analytical finance expert presence: steady breathing, subtle right-hand emphasis on key figures, precise lip synchronization to full native audio with relaxed closed lips during breaths.",
+        "tags": [
+          "长音频数字人",
+          "分段连贯",
+          "财经博主"
+        ]
+      },
+      {
+        "id": "dh_004",
+        "modality": "digital_human",
+        "engine": "MuseTalk v1.5 / Ditto LivePortrait",
+        "sub_category": "长音频数字人",
+        "title": "长音频数字人 · 居家亲和治愈横屏长播",
+        "dh_mode": "long_audio_avatar",
+        "style_label": "居家亲和聊天治愈长播",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "固定横屏中景机位，温暖米色居家客厅背景稳定不变。人物姿态松弛亲切，如老友促膝长谈般柔和微笑、轻柔眨眼，伴随自然小幅倾头共情微表情与轻缓手部摆动，全程保持光线柔和无闪烁，完整保留原录音人声情感起伏。",
+        "prompt_en": "Fixed horizontal 16:9 medium shot preserving warm beige home living room backdrop across segments. Relaxed friendly conversational warmth, gentle empathetic head tilts, authentic blinking and soft natural hand rhythm synced cleanly to long-form native audio without lighting flicker.",
+        "tags": [
+          "长音频数字人",
+          "居家博主",
+          "横屏口播笔记"
+        ]
+      },
+      {
+        "id": "dh_005",
+        "modality": "digital_human",
+        "engine": "MiniMax-H3 / Ditto LivePortrait",
+        "sub_category": "视频人物口播·测试版",
+        "title": "视频人物口播 · 原视频动作参考热情种草",
+        "dh_mode": "video_avatar_beta",
+        "style_label": "原视频动作参考·热情种草",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "忠实延续上传源视频中人物的真实肢体律动、身体重心摆动与服装垂坠动态，仅同步重构嘴唇、下颌与面颊肌肉以精准匹配新配音台词的发音口型与热情情绪，保持人物身份、肤质纹理与环境光影自然融为一体，不产生贴面割裂边缘。",
+        "prompt_en": "Preserve the source video's authentic torso movement, natural shoulder sway and clothing dynamics while seamlessly re-rendering lips, jaw and cheek muscles to match the new enthusiastic speech audio with realistic facial blending and identical ambient lighting.",
+        "tags": [
+          "视频人物口播",
+          "动作保留",
+          "美妆种草"
+        ]
+      },
+      {
+        "id": "dh_006",
+        "modality": "digital_human",
+        "engine": "MiniMax-H3 / MuseTalk v1.5",
+        "sub_category": "视频人物口播·测试版",
+        "title": "视频人物口播 · 视频首帧分段教育讲解",
+        "dh_mode": "video_avatar_beta",
+        "style_label": "视频首帧提取·教育课堂长讲解",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "以源视频清晰正脸首帧为身份与构图锚点，按完整长配音自动分段生成。人物保持教师般温和笃定目光直视镜头，手势稳重有条理（摊掌解释、轻点要点），头顶与双肩留白稳定，便于后续在智能剪辑中叠加纸面知识卡与玻璃星轨字幕。",
+        "prompt_en": "Anchor identity and framing to the crisp front-facing first frame of the uploaded video for segmented long-audio generation. Warm authoritative educator presence with steady direct gaze, structured restrained hand cues below chin and clean headroom for downstream educational motion graphics.",
+        "tags": [
+          "视频人物口播",
+          "首帧分段",
+          "教育博主"
+        ]
+      },
+      {
+        "id": "dh_007",
+        "modality": "digital_human",
+        "engine": "FFmpeg + VoiceClone/CosyVoice3",
+        "sub_category": "不露脸视频·配音解说",
+        "title": "不露脸配音解说 · 软件录屏与SaaS精准对齐",
+        "dh_mode": "faceless_dubbing",
+        "style_label": "软件录屏/SaaS产品解说（节奏精准对齐）",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "不重画口型，严格保留原录屏/产品演示画面的清晰像素与操作流畅度；配音采用清晰干练、吐字利落的科技评测男/女声（语速+5%），句间停顿干脆（0.25秒），画面短于旁白时平滑循环补足、长于旁白时精准在句末截短淡出。",
+        "prompt_en": "No lip re-rendering; preserve crisp original screen-recording and product-demo pixels intact while replacing soundtrack with articulate clear tech narrator voiceover (+5% pace, crisp 0.25s pauses), automatically looping or cleanly trimming video length to match narration duration.",
+        "tags": [
+          "不露脸解说",
+          "录屏配音",
+          "自动对齐"
+        ]
+      },
+      {
+        "id": "dh_008",
+        "modality": "digital_human",
+        "engine": "FFmpeg + Fun-CosyVoice3 方言",
+        "sub_category": "不露脸视频·配音解说",
+        "title": "不露脸配音解说 · 17种地道方言美食探店旁白",
+        "dh_mode": "faceless_dubbing",
+        "style_label": "地道方言烟火气美食/探店旁白",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "保留探店实拍美食画面原声微弱滋啦环境音（-18dB混音），叠加地道四川话/粤语/东北话生动接地气旁白解说，语调带生活化幽默起伏与热情感染力，无需人物露脸即可快速批量产出本地生活高转化短视频。",
+        "prompt_en": "Retain subtle original culinary sizzle ambient audio at -18dB beneath lively regional Chinese dialect narration (Sichuan/Cantonese/Dongbei) with humorous warm cadence, ideal for rapid high-conversion local lifestyle food videos without on-camera talent.",
+        "tags": [
+          "不露脸解说",
+          "17种方言",
+          "本地生活"
+        ]
+      },
+      {
+        "id": "dh_009",
+        "modality": "digital_human",
+        "engine": "MiniMax-H3 FL2VA Fixed-HD",
+        "sub_category": "高清固定镜头·试用",
+        "title": "高清固定镜头 · 首尾帧锁构图3~12秒金句钩子",
+        "dh_mode": "hd_fixed_camera_trial",
+        "style_label": "首尾帧锁构图超清精播（3~12秒金句钩子）",
+        "aspect_ratio": "2:3",
+        "prompt_zh": "以人物主图同时严格约束首帧与尾帧构图（24fps帧数自动对齐3~12秒短口播），零相机漂移零背景变形；极致还原发丝、睫毛、眼镜反光与织物精细纹理，眼神直击镜头以高爆发力吐出黄金3秒开场金句，结束后丝滑回归原始微笑定帧。",
+        "prompt_en": "Lock both start and end frames identically to the master portrait at 24fps aligned to 3-12s punchy hook audio with zero camera drift or background warp; ultra-sharp micro-detail on eyelashes, hair and fabric weave while delivering a magnetic opening hook before returning cleanly to poised smile.",
+        "tags": [
+          "高清固定镜头",
+          "黄金3秒钩子",
+          "24fps对齐"
+        ]
+      },
+      {
+        "id": "dh_010",
+        "modality": "digital_human",
+        "engine": "Full-Drive Avatar Studio API",
+        "sub_category": "全驱数字人·API",
+        "title": "全驱数字人API · 上半身双手入镜整秒时间轴",
+        "dh_mode": "full_drive_api",
+        "style_label": "全身/半身双手入镜·自定义整秒时间轴剧本",
+        "aspect_ratio": "9:16",
+        "prompt_zh": "可见部位设为【上半身和双手清楚入镜】，1080P/2K高清输出。整秒动作时间轴模板（间隔≥5s）：[0s-5s] 面向镜头灿烂微笑、右手轻抬挥手打招呼并引出痛点；[5s-12s] 双手掌心向上摊开于胸前拆解核心方法，身体微前倾；[12s-18s] 右手竖起食指重点强调转化利益点，表情坚定自信；[18s-24s] 双手自然合拢微颔首微笑引导点赞关注。",
+        "prompt_en": "Visible body setting: Upper body with both hands clearly in frame, 1080P/2K output. Integer-second action timeline (>=5s gaps): [0-5s] Bright direct smile with warm right-hand welcome wave introducing hook; [5-12s] Both palms open upward at chest explaining core logic with slight lean; [12-18s] Confident right index-finger emphasis on key benefit; [18-24s] Relaxed clasped hands with warm nod for CTA.",
+        "tags": [
+          "全驱数字人",
+          "自定义时间轴",
+          "双手入镜"
+        ]
+      },
+      {
+        "id": "dh_011",
+        "modality": "digital_human",
+        "engine": "Full-Drive Avatar Studio API",
+        "sub_category": "全驱数字人·API",
+        "title": "全驱数字人API · 跨境8语种自动动作播报",
+        "dh_mode": "full_drive_api",
+        "style_label": "跨境多语种双语主理人自动动作模板",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "可见部位设为【上半身，手部未入镜】或【头肩】，开启【AI 自动匹配动作】，支持中/英/日/韩/法/俄/阿多语种按行混读口播。人物保持国际化干练专业微笑，眼神自然跟随多语言语调重音微幅扬眉与轻点头，确保外语爆破音与齿唇音口型高度自然准确。",
+        "prompt_en": "Visible body setting: Head-and-shoulders or upper torso with AI Auto-Motion enabled, tailored for multilingual line-by-line delivery (ZH/EN/JA/KO/FR/RU/AR). Cosmopolitan polished executive presence with subtle eyebrow lifts and natural cadence nods aligned accurately to multilingual bilabial and dental phonemes.",
+        "tags": [
+          "全驱数字人",
+          "跨境多语种",
+          "AI自动动作"
+        ]
+      }
+    ],
+    "music": [
+      {
+        "id": "mus_001",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "国风流行歌曲",
+        "title": "烟雨江南｜新中式国风治愈女声单曲",
+        "duration_preset": "2分钟",
+        "cot": "full",
+        "style": "Mandarin, neo-Chinese guofeng pop, airy clear female vocal, 84 BPM, guzheng, bamboo dizi flute, warm acoustic piano, soft strings, poetic, serene, nostalgic",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse 1]\n青石巷口微雨落下来\n纸伞轻转晕开一抹白\n茶烟绕过旧窗台\n把远山雾色轻轻剪裁\n\n[Chorus]\n听风拂过江南的眉黛\n一盏清茶敬岁月留白\n万千灯火慢慢摇曳开\n心安处自有花开\n\n[Verse 2]\n竹影摇晃写几行诗篇\n古桥流水载不动流年\n回首仍是初见那双眼\n温柔了漫长人间\n\n[Chorus]\n听风拂过江南的眉黛\n一盏清茶敬岁月留白\n万千灯火慢慢摇曳开\n心安处自有花开\n\n[Outro]\n纸伞微凉 轻舟入画来\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "国风女声",
+          "文旅主题曲"
+        ]
+      },
+      {
+        "id": "mus_002",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "品牌燃向主题曲",
+        "title": "破晓星火｜超级个体创业燃向流行摇滚",
+        "duration_preset": "2分钟",
+        "cot": "full",
+        "style": "Mandarin, uplifting pop rock, energetic passionate male vocal, 124 BPM, crisp electric guitar, driving bassline, punchy acoustic drums, anthemic synth pad, inspiring, cinematic",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse 1]\n深夜屏幕微光映在眼底\n一个人也要把世界点起\n把所有的质疑踩在脚底\n用代码和光影写下奇迹\n\n[Pre-Chorus]\n听见心跳在倒数计时\n破晓前夜最滚烫的坚持\n\n[Chorus]\n燃起属于我们的星火\n穿越风暴从未退缩\n单枪匹马也能成银河\n让明天听见我的脉搏\n\n[Bridge]\n不再等待谁来定义规则\n这一刻由我亲手改写颜色\n\n[Chorus]\n燃起属于我们的星火\n穿越风暴从未退缩\n单枪匹马也能成银河\n让明天听见我的脉搏\n\n[Outro]\n破晓已来 光芒全开\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "品牌主题曲",
+          "燃向摇滚"
+        ]
+      },
+      {
+        "id": "mus_003",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "都市深夜R&B",
+        "title": "凌晨两点的霓虹｜都市治愈慵懒R&B",
+        "duration_preset": "2分钟",
+        "cot": "full",
+        "style": "Mandarin, smooth contemporary R&B, soulful warm female vocal, 92 BPM, Rhodes electric piano, mellow deep bass, crisp finger snaps, lo-fi vinyl texture, intimate, dreamy",
+        "lyrics": "[Verse 1]\n雨刷器在玻璃上慢慢摇摆\n街角咖啡还留着微弱余温在\n耳机里循环着老派节拍\n把白天的疲惫全都关在门外\n\n[Chorus]\n凌晨两点的霓虹为谁发呆\n慢一点吧不必着急赶往未来\n在晚风里轻轻拥抱自己坦白\n这一秒只属于自由与自在\n\n[Verse 2]\n高楼窗口还亮着几盏灯火\n像散落在城市海面的星朵\n没说出口的心事交给夜色\n明天醒来又是一场崭新生活\n\n[Chorus]\n凌晨两点的霓虹为谁发呆\n慢一点吧不必着急赶往未来\n在晚风里轻轻拥抱自己坦白\n这一秒只属于自由与自在\n\n[Outro]\n晚安霓虹 晚安此刻\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "深夜R&B",
+          "情绪短片配乐"
+        ]
+      },
+      {
+        "id": "mus_004",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "英文时尚走秀",
+        "title": "Velvet Neon｜跨境高定时尚电子流行英文歌",
+        "duration_preset": "2分钟",
+        "cot": "full",
+        "style": "English, chic synth-pop, sleek breathy female vocal, 118 BPM, glossy analog synthesizer, tight disco bass, crisp four-on-the-floor kick, stylish, confident, modern",
+        "lyrics": "[Verse 1]\nMirror lights flashing on the midnight floor\nStepping out bold like never before\nVelvet silhouette under city gold\nWriting our story fearless and bold\n\n[Chorus]\nWe glow like velvet neon in the dark\nEvery single move ignites a spark\nTurn the volume up let the rhythm run\nTonight the whole skyline has just begun\n\n[Bridge]\nHold the frame feel the beat align\nEvery shadow turning into shine\n\n[Chorus]\nWe glow like velvet neon in the dark\nEvery single move ignites a spark\nTurn the volume up let the rhythm run\nTonight the whole skyline has just begun\n\n[Outro]\nVelvet neon shining bright\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "英文电子流行",
+          "跨境时尚大片"
+        ]
+      },
+      {
+        "id": "mus_005",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "民谣探店生活",
+        "title": "慢烘焙早晨｜清新咖啡探店治愈民谣",
+        "duration_preset": "60s",
+        "cot": "full",
+        "style": "Mandarin, warm indie folk, gentle sunny male vocal, 98 BPM, fingerpicked acoustic guitar, light shaker, subtle glockenspiel, upright bass, cozy, uplifting, organic",
+        "lyrics": "[Verse 1]\n阳光透过梧桐落在木桌角\n刚磨好的豆子香气刚刚好\n风铃轻轻摇 烦恼都忘掉\n这间小店藏着城市的微笑\n\n[Chorus]\n慢慢品尝清晨的第一口暖\n生活不必总是急着去赶\n把好心情装进牛皮纸袋里面\n今天也要温柔闪闪发亮\n\n[Outro]\n啦啦啦 阳光刚刚好\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "治愈民谣",
+          "美食探店"
+        ]
+      },
+      {
+        "id": "mus_006",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "潮流说唱文旅",
+        "title": "立体山城夜｜国潮轻说唱城市活力单曲",
+        "duration_preset": "60s",
+        "cot": "full",
+        "style": "Mandarin, modern melodic hip-hop trap, charismatic rhythmic male vocal, 102 BPM, deep 808 bass, crisp hi-hats, sampled Chinese pipa plucks, energetic, trendy, urban",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse 1]\n轻轨穿过高楼灯火连成片\n老巷红油香气飘过九重天\n左手是千年古城青石阶\n右手是赛博霓虹倒映江面\n\n[Chorus]\n欢迎来到这不夜的立体城\n每一步都是最炸裂的风景线\n跟着鼓点别停下镜头转动\n把最鲜活的烟火装进你视野\n\n[Outro]\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "国潮说唱",
+          "城市活力卡点"
+        ]
+      },
+      {
+        "id": "mus_007",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "纯音乐BGM·科技发布",
+        "title": "Quantum Horizon｜科技发布会大气极简电子纯音乐",
+        "duration_preset": "60s",
+        "cot": "full",
+        "style": "Instrumental, futuristic minimalist electronic, cinematic tech keynote, 116 BPM, pulsing analog arpeggio, deep warm sub-bass, atmospheric string swells, crisp modern percussion, sleek, visionary, no vocals",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "纯音乐BGM",
+          "科技发布会"
+        ]
+      },
+      {
+        "id": "mus_008",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "纯音乐BGM·知识口播",
+        "title": "Focus Flow｜知识口播百搭清爽 Lo-Fi 纯音乐",
+        "duration_preset": "2分钟",
+        "cot": "full",
+        "style": "Instrumental, clean chill lo-fi hip-hop, study beats, 86 BPM, warm muted electric piano, soft dusty boom-bap drums, gentle jazzy guitar chords, unobtrusive, calm, focused, no vocals",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "纯音乐BGM",
+          "口播垫乐"
+        ]
+      },
+      {
+        "id": "mus_009",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "纯音乐BGM·情感反转",
+        "title": "Warm Echo｜泰式情感反转催泪钢琴大提琴纯音乐",
+        "duration_preset": "60s",
+        "cot": "full",
+        "style": "Instrumental, emotional cinematic neo-classical, 72 BPM, tender solo felt piano, expressive warm cello melody, gentle swelling string orchestra, heartfelt, touching, hopeful, no vocals",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "纯音乐BGM",
+          "情感反转催泪"
+        ]
+      },
+      {
+        "id": "mus_010",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "纯音乐BGM·电商爆品",
+        "title": "Pop Spark｜高转化电商带货轻快放克Funk纯音乐",
+        "duration_preset": "30s",
+        "cot": "full",
+        "style": "Instrumental, upbeat commercial funk pop, 122 BPM, groovy slap bass, bright rhythmic muted electric guitar, snappy claps, crisp brass stabs, cheerful, trendy, high-energy, no vocals",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "纯音乐BGM",
+          "电商带货快节奏"
+        ]
+      },
+      {
+        "id": "mus_011",
+        "modality": "music",
+        "engine": "YuE2-3B",
+        "sub_category": "纯音乐BGM·赛博短剧",
+        "title": "Midnight Protocol｜悬疑赛博暗潮Synthwave纯音乐",
+        "duration_preset": "60s",
+        "cot": "full",
+        "style": "Instrumental, dark cyberpunk synthwave thriller, 108 BPM, brooding pulsing analog bassline, tense ticking metallic percussion, atmospheric noir synth pads, mysterious, suspenseful, cinematic, no vocals",
+        "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Bridge]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+        "tags": [
+          "YuE2-3B",
+          "纯音乐BGM",
+          "悬疑短剧"
+        ]
+      }
+    ]
+  },
+  "items": [
+    {
+      "id": "t2i_001",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商主图",
+      "title": "极简洞石台面护肤精华主视觉",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.75,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "高端商业护肤品电商主图，一瓶哑光磨砂琥珀玻璃精华液端正矗立在温润米白洞石几何展台中央，底部点缀几颗晶莹透明水珠与一片鲜嫩绿叶，左侧柔光箱勾勒玻璃剔透边缘，干净高级浅米背景留足上方卖点排版区，商业棚拍8K锐利细节",
+      "prompt_en": "High-end commercial e-commerce hero shot of a frosted amber glass skincare serum bottle centered on a warm beige travertine stone pedestal, luminous clear water droplets and a fresh green leaf at base, crisp studio rim light on glass edges, clean uncluttered upper negative space for typography, sharp commercial product photography",
+      "tags": [
+        "电商主图",
+        "护肤品",
+        "洞石台面",
+        "留白排版"
+      ]
+    },
+    {
+      "id": "t2i_002",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商主图",
+      "title": "暗黑悬浮数码耳机爆款主图",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-light-slider",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "爆款数码电商主图，一副哑光黑钛金属头戴式降噪耳机45度微倾斜悬浮于深邃暗夜炭黑空间中央，一束锐利酸橙绿与冰蓝双色轮廓光勾勒精密金属转轴与柔软蛋白皮耳罩，下方暗黑水波纹微弱倒影，极具点击率的京东天猫科技主图视觉",
+      "prompt_en": "Bestselling tech e-commerce hero visual: matte-black titanium over-ear ANC headphones levitating at a dynamic 45-degree angle in a sleek obsidian studio, razor-sharp cyan and lime rim highlights tracing anodized hinges and plush leather earcups, subtle dark glossy floor reflection, dramatic commercial product lighting",
+      "tags": [
+        "电商主图",
+        "数码3C",
+        "悬浮构图",
+        "京东天猫"
+      ]
+    },
+    {
+      "id": "t2i_003",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商主图",
+      "title": "爆汁生鲜果饮清凉飞溅主图",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "高转化食品饮料电商主图，一瓶挂满细密冰镇冷凝水珠的新鲜冷榨青柠气泡饮立于晶莹碎冰堆中，鲜切多汁青柠片与薄荷叶在透明清澈水花飞溅中凌空定格，清爽明快浅青渐变摄影棚背光，高速快门凝固瞬间极具夏日食欲",
+      "prompt_en": "High-converting beverage e-commerce hero shot: chilled sparkling lime drink bottle covered in crisp condensation beads nestled in crystalline crushed ice, fresh juicy lime slices and mint leaves suspended in frozen clear water splashes, bright refreshing aqua studio backlight, ultra-crisp 1/4000s shutter photography",
+      "tags": [
+        "电商主图",
+        "饮料生鲜",
+        "冰镇飞溅",
+        "高点击率"
+      ]
+    },
+    {
+      "id": "t2i_004",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商主图",
+      "title": "高定真皮女包建筑光影主图",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "轻奢女包电商差异化主图，一只焦糖色细腻粒面牛皮手提托特包正立于暖灰微水泥几何台阶上，做工精良的香槟金金属锁扣熠熠生辉，午后斜阳透过百叶窗在墙面投下优雅建筑光影条纹，高级法式极简杂志质感",
+      "prompt_en": "Accessible-luxury handbag e-commerce hero photo: structured caramel grained calfskin tote bag standing upright on warm gray micro-cement architectural steps, polished champagne-gold hardware gleaming softly, afternoon Venetian-blind sunlight stripes across neutral plaster wall, refined editorial look",
+      "tags": [
+        "电商主图",
+        "箱包配饰",
+        "百叶窗光影",
+        "轻奢"
+      ]
+    },
+    {
+      "id": "t2i_005",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商主图",
+      "title": "智能小家电奶油风厨房主图",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "小红书抖音爆款小家电场景主图，一台奶油白极简复古半自动意式咖啡机摆放在浅原木岛台上，正在萃取浓郁金黄油脂的浓缩咖啡流，旁配陶瓷杯与牛角包，温柔明亮晨光洒满治愈系极简厨房，亲切种草质感",
+      "prompt_en": "Viral lifestyle small-appliance e-commerce shot: cream-white retro minimalist espresso machine on a warm pale oak kitchen island pulling a rich tiger-striped golden espresso shot into a ceramic cup beside a flaky croissant, airy sunlit modern Scandinavian kitchen, inviting authentic photography",
+      "tags": [
+        "电商主图",
+        "小家电",
+        "奶油风",
+        "种草"
+      ]
+    },
+    {
+      "id": "t2i_006",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商主图",
+      "title": "国潮礼盒中式节日礼赠主图",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "节庆高端国潮茶叶礼盒电商主图，朱砂红烫金暗纹翻盖礼盒半开启呈45度展示内嵌青瓷罐与鎏金茶匙，置于深胡桃木圆盘之上，背景点缀一枝盛开红梅与朦胧暖金圆月光晕，高端礼赠氛围拉满",
+      "prompt_en": "Festive neo-Chinese luxury tea gift box e-commerce shot: vermilion-red embossed gold-foil rigid gift box opened at 45 degrees revealing celadon tea canisters and brass scoop on dark walnut tray, graceful plum blossom branch and glowing warm golden full-moon backdrop halo, regal commercial lighting",
+      "tags": [
+        "电商主图",
+        "国潮礼盒",
+        "节日送礼",
+        "茶礼"
+      ]
+    },
+    {
+      "id": "t2i_007",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商详情场景",
+      "title": "家居床品清晨阳光卧室场景页",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "高端水洗棉四件套电商详情场景图，清晨柔和金色阳光斜洒在铺着浅燕麦灰与月白拼色纯棉床品的极简主卧大床上，面料呈现自然蓬松呼吸褶皱感，木质床头柜放着玻璃花瓶与翻开杂志，画面顶部30%干净白墙方便写卖点文案",
+      "prompt_en": "E-commerce detail-page bedroom lifestyle scene showcasing washed organic cotton bedding in soft oat-gray and ivory tones, crisp natural fabric folds glowing in gentle golden morning window light, wooden nightstand with ceramic vase, clean upper 30% plaster wall left open for Chinese copywriting",
+      "tags": [
+        "详情场景",
+        "家纺床品",
+        "顶部留白",
+        "自然光"
+      ]
+    },
+    {
+      "id": "t2i_008",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商详情场景",
+      "title": "户外露营装备山谷营地详情页",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-photobox-angle",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "户外露营天幕与折叠椅电商详情场景图，松林溪畔草坪上搭建沙色轻量化黑胶防晒天幕，整齐摆放铝木折叠露营椅、便携户外电源与手冲咖啡器具，傍晚暖黄营地串灯初亮，远方雪山晚霞壮美，强代入感生活向往",
+      "prompt_en": "Outdoor camping gear detail-page lifestyle scene: sand-beige lightweight tarp pitched beside a clear mountain pine stream with sleek folding wood-aluminum camp chairs, portable power station and coffee kit, warm string lights glowing at twilight against distant alpine peaks, aspirational outdoor photography",
+      "tags": [
+        "详情场景",
+        "户外露营",
+        "场景种草",
+        "氛围感"
+      ]
+    },
+    {
+      "id": "t2i_009",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商详情场景",
+      "title": "母婴辅食餐具极简安全桌面场景",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "母婴食品级硅胶餐盘详情页场景图，浅奶杏色圆润防摔分格吸盘餐碗与软勺整齐摆放在干净浅枫木餐桌上，碗内盛放色彩鲜艳的蒸南瓜、西兰花与果泥，明亮柔和治愈系自然窗光，传递绝对洁净安全信赖感",
+      "prompt_en": "Clean mother-and-baby e-commerce detail scene: pastel apricot food-grade silicone suction divided plate and soft toddler spoon neatly arranged on a spotless pale maple table filled with colorful steamed pumpkin, broccoli and fruit puree, bright airy soft daylight, trustworthy hygienic look",
+      "tags": [
+        "详情场景",
+        "母婴辅食",
+        "安全洁净",
+        "温暖治愈"
+      ]
+    },
+    {
+      "id": "t2i_010",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "电商详情场景",
+      "title": "办公桌面效率神器俯拍平铺清单",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-photobox-angle",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "90度垂直俯拍极简数码配件详情页平铺图，深胡桃木桌面几何网格对齐摆放铝镁合金机械键盘、氮化镓磁吸充电底座、无线人体工学鼠标与真皮桌垫，均匀柔光消除生硬阴影，极客桌搭高级秩序感",
+      "prompt_en": "90-degree top-down flat-lay knolling detail photo on dark walnut desk: CNC aluminum mechanical keyboard, GaN magnetic charging stand, ergonomic wireless mouse and leather desk mat aligned in clean geometric grid, diffused overhead studio softbox lighting, ultra-tidy tech EDC aesthetic",
+      "tags": [
+        "详情场景",
+        "桌搭平铺",
+        "俯拍几何",
+        "数码配件"
+      ]
+    },
+    {
+      "id": "t2i_011",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "封面大字构图",
+      "title": "知识口播爆款封面（左侧人物+右侧深色大字区）",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "16:9爆款知识博主横屏视频封面底图，画面左三分之一处一位穿深色西装的自信男导师微侧身竖指看向镜头，眼神极具洞察力，画面右侧三分之二自然过渡为极简深海蓝暗调柔焦科技空间并彻底留空便于后期排版醒目荧光绿与纯白大标题，高反差边缘轮廓光",
+      "prompt_en": "16:9 viral YouTube/Bilibili knowledge creator thumbnail layout: confident sharp-dressed male mentor positioned cleanly on the left third pointing upward with insightful expression, right two-thirds seamlessly dark deep-navy softly blurred tech studio negative space reserved for bold headline typography, dramatic lime-cyan rim lighting",
+      "tags": [
+        "封面大字",
+        "知识口播",
+        "16:9横屏",
+        "三分留白"
+      ]
+    },
+    {
+      "id": "t2i_012",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "封面大字构图",
+      "title": "小红书竖屏3:4干货杂志风大字留白封面",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-filmstill-cinematic",
+        "scale": 0.75,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "小红书高点击率3:4竖屏美学封面底图，精致明亮极简工作台一角摆放翻开的笔记本、冰美式与银色笔记本电脑位于画面下半区，上半区占据整张画幅45%的纯净柔和暖灰米白光影墙面完全留空，预留杂志感超大中文粗体标题排版区，清透自然窗光",
+      "prompt_en": "3:4 vertical editorial Xiaohongshu cover background: stylish minimalist desk vignette with open journal, iced americano and sleek silver laptop arranged cleanly in the lower half while the upper 45% features an uncluttered sunlit warm-beige plaster wall with subtle leaf shadows reserved for bold magazine-style title typography",
+      "tags": [
+        "封面大字",
+        "小红书3:4",
+        "顶部大留白",
+        "杂志风"
+      ]
+    },
+    {
+      "id": "t2i_013",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "封面大字构图",
+      "title": "抖音竖屏9:16压头景深大字口播开场封面",
+      "aspect_ratio": "9:16",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "768x1344"
+      },
+      "prompt_zh": "抖音9:16竖屏口播开场压头大字封面底图，半身人物端坐于画面中下三分之二处（头顶留出足量30%深蓝磨砂演播室背景空间），主体穿亮白针织衫与暗色背景形成极高分离度，方便抠图制作立体压头荧光绿超级大字，清晰自然棚拍人像",
+      "prompt_en": "9:16 vertical Douyin talking-head intro thumbnail: waist-up charismatic host in crisp white knit sweater positioned in lower two-thirds with generous 30% clean dark-slate studio headroom above for behind-the-head giant typography masking, crisp hair separation rim light, sharp commercial portrait",
+      "tags": [
+        "封面大字",
+        "抖音9:16",
+        "压头大字",
+        "高主体分离"
+      ]
+    },
+    {
+      "id": "t2i_014",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "封面大字构图",
+      "title": "中文原生海报直出（水墨创业发布会主视觉）",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-light-slider",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "高端新中式科技峰会海报，深邃暗夜墨蓝宣纸底纹上流动着一抹莹润酸橙荧光绿与青金水墨云龙气韵，海报顶部居中清晰工整呈现大号白色极简无衬线中文主标题“AI-OPC 创业谷”，下方配细小银灰副标题“超级个体全模态工作台”，极简留白大师级平面设计构图",
+      "prompt_en": "High-end neo-Chinese tech summit poster on deep midnight-indigo textured backdrop with flowing ink-wash dragon mist illuminated by subtle neon lime-green and teal light ribbons, crisp centered white minimalist Chinese title text 'AI-OPC 创业谷' at top with refined silver subtitle below, museum-grade graphic design balance",
+      "tags": [
+        "中文原生排版",
+        "发布会海报",
+        "水墨科技",
+        "Z-Image原生字"
+      ]
+    },
+    {
+      "id": "t2i_015",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "人像摄影",
+      "title": "数字人专用正面无遮挡高清半身主播照",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "768x1024"
+      },
+      "prompt_zh": "专业数字人训练级正面半身人像，28岁优雅知性亚洲女主播端坐于现代书房直播间正中央，穿浅米色精裁针织衫配精致领夹麦，头部端正眼睛平视镜头自然微笑，嘴唇清晰完整绝无任何头发或手部遮挡，真实皮肤毛孔质感，85mm单反柔光棚拍",
+      "prompt_en": "Digital-human-ready front waist-up portrait of a poised 28-year-old East Asian female presenter seated squarely facing camera in a clean modern study studio, soft beige knit top with subtle lapel mic, relaxed natural smile with completely unobstructed mouth and clear lighting across face, realistic skin texture, 85mm DSLR f/2.0",
+      "tags": [
+        "商业人像",
+        "数字人底图",
+        "正面无遮挡",
+        "写实皮肤"
+      ]
+    },
+    {
+      "id": "t2i_016",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "人像摄影",
+      "title": "电影感伦勃朗光人物纪录片深度肖像",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-filmstill-cinematic",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "CINEMATIC FILM STILL，院线人物纪录片特写肖像，52岁充满阅历的手工制琴师站在微暗木作工坊窗旁，经典伦勃朗三角侧光在眼睑下方投出温润高光，眼角细纹与两鬓霜发真实动人，35mm柯达电影胶片细腻银盐颗粒与温暖暗部层次",
+      "prompt_en": "CINEMATIC FILM STILL documentary close-up portrait of a weathered 52-year-old master violin maker beside a dusty wooden workshop window, classic Rembrandt triangular key light illuminating authentic crow's feet and silver-streaked hair, warm shadows, subtle 35mm Kodak film grain and soul-deep catchlight",
+      "tags": [
+        "人像摄影",
+        "伦勃朗光",
+        "纪录片",
+        "电影剧照"
+      ]
+    },
+    {
+      "id": "t2i_017",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "人像摄影",
+      "title": "海边黄金时刻逆光情绪氛围人像",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "日落黄金时刻海滨情绪写实人像，24岁清新亚裔女孩穿浅白亚麻连衣裙立于微风吹拂的沙滩边斜侧回眸微笑，夕阳橘金低角度逆光穿透飞扬发丝勾勒出梦幻金色发光轮廓，远方海面波光粼粼呈柔美奶油散景，85mm f/1.4人像定焦实拍",
+      "prompt_en": "Golden-hour beach candid portrait of a fresh 24-year-old East Asian woman in flowing white linen dress turning gently back toward camera with warm windblown smile, low sunset backlighting igniting glowing amber hair halo, shimmering blurred ocean waves, authentic 85mm f/1.4 shallow depth of field",
+      "tags": [
+        "人像摄影",
+        "黄金时刻",
+        "逆光发丝",
+        "治愈氛围"
+      ]
+    },
+    {
+      "id": "t2i_018",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "人像摄影",
+      "title": "古典学院派油画感企业品牌艺术肖像",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-classic-painting",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-classic-painting"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "古典学院派油画艺术肖像，优雅端庄的当代文化策展人身穿深墨绿丝绒立领礼服半侧身静坐于暖暗调画室，厚涂油画笔触细腻刻画丝绒光泽与温润面庞，亚麻画布肌理若隐若现，典雅博物馆典藏艺术气质",
+      "prompt_en": "Classical fine-art oil painting portrait of a dignified contemporary art curator seated three-quarter view in a deep emerald velvet collar dress inside a moody atelier, visible impasto brushstrokes and linen canvas grain, rich Rembrandt chiaroscuro palette, timeless gallery masterpiece aesthetic",
+      "tags": [
+        "人像摄影",
+        "古典油画",
+        "艺术肖像",
+        "品牌视觉"
+      ]
+    },
+    {
+      "id": "t2i_019",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "国风美学",
+      "title": "暗夜水墨云龙与白衣仙韵视觉底图",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-light-slider",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-light-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "暗夜东方新国风水墨数字艺术全景，深邃墨蓝青灰夜空中翻涌流动的淡墨云海，一条飘逸写意的水墨银白飞龙蜿蜒盘旋于远山薄雾之间，低饱和高级暗调中隐约透出一丝月白与极淡荧光青辉，画面左侧留出深沉素雅水墨留白适合UI叠层，大师级东方美学",
+      "prompt_en": "Midnight neo-Chinese ink-wash digital panorama: ethereal misty charcoal-indigo night sky with swirling ink clouds and a graceful translucent silver-white ink dragon gliding over distant mountain silhouettes, low-saturation dark atmospheric elegance with faint moonlight cyan glow, quiet negative space on left for UI overlay",
+      "tags": [
+        "国风美学",
+        "暗夜水墨",
+        "云龙背景",
+        "UI氛围底图"
+      ]
+    },
+    {
+      "id": "t2i_020",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "国风美学",
+      "title": "宋代美学青瓷冰裂纹静物茶席",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "极简宋代风雅茶道静物商业摄影，天青色汝窑开片冰裂纹茶壶与品茗杯静置于深褐老榆木茶案，一缕极细热气随清晨斜阳透过纸窗竹影袅袅飘散，旁置一枚苔藓枯石与斜插一枝清雅白梅，极致留白静谧东方韵味",
+      "prompt_en": "Minimalist Song-dynasty still-life photography: sky-blue Ru-ware celadon teapot and teacup with fine crackle glaze resting on weathered dark elm tea table, delicate rising steam catching lattice-window bamboo shadows, single mossy stone and delicate white plum twig, poetic negative space",
+      "tags": [
+        "国风美学",
+        "宋代茶席",
+        "青瓷静物",
+        "极简留白"
+      ]
+    },
+    {
+      "id": "t2i_021",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "国风美学",
+      "title": "大唐盛世上元灯会盛景电影定帧",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-filmstill-cinematic",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "CINEMATIC FILM STILL，盛唐长安上元灯会宏大夜景电影画面，朱红飞檐古楼层叠耸立，万盏璀璨鎏金宫灯与巨型琉璃走马灯照亮青石长街，身着绮丽齐胸襦裙与锦袍的游人穿梭于朦胧暖金灯火薄雾中，广角变形宽银幕史诗影视美术质感",
+      "prompt_en": "CINEMATIC FILM STILL epic Tang-dynasty Chang'an Lantern Festival night panorama: towering crimson curved-eave wooden pagodas glowing with thousands of ornate golden silk lanterns and giant glowing carousel towers along stone avenues, crowds in rich silk Tang robes drifting through warm misty lantern light, anamorphic cinema grandeur",
+      "tags": [
+        "国风美学",
+        "盛唐夜景",
+        "电影定帧",
+        "文旅大片"
+      ]
+    },
+    {
+      "id": "t2i_022",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "国风美学",
+      "title": "新中式改良马面裙园林实拍穿搭",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "新中式高级服装写实人像，温婉气质东方女模特身穿月白暗纹宋锦立领短衫搭配朱砂红织金凤凰纹马面裙，优雅立于苏州园林月洞门前微侧身轻执团扇，丝绸织锦金线光泽与精致裙褶真实立体，柔和阴天江南散射自然光",
+      "prompt_en": "Photorealistic neo-Chinese fashion editorial portrait: graceful East Asian model wearing an ivory Song-brocade mandarin-collar blouse paired with a vermilion gold-woven phoenix Mamian pleated skirt, poised three-quarter stance beside a Suzhou garden moon gate holding a silk fan, crisp metallic brocade texture, soft overcast daylight",
+      "tags": [
+        "国风美学",
+        "新中式穿搭",
+        "马面裙",
+        "苏州园林"
+      ]
+    },
+    {
+      "id": "t2i_023",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "赛博未来",
+      "title": "雨夜新重庆赛博立体都市航拍",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-filmstill-cinematic",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-filmstill-cinematic"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "CINEMATIC FILM STILL，2088年赛博朋克魔幻立体山城雨夜大远景，层叠错落的摩天巨塔与悬空磁悬浮轻轨穿梭于霓虹全息中文巨幅看板与湿润雾霭之间，冷青、洋红与酸橙绿光影倒映在潮湿高架桥面，极致科幻电影视觉美学",
+      "prompt_en": "CINEMATIC FILM STILL sprawling 2088 cyberpunk vertical megacity in pouring rain: multi-tiered brutalist skyscrapers and glowing elevated maglev tracks weaving past towering holographic Chinese neon billboards through dense volumetric mist, vibrant teal, magenta and lime reflections on wet skybridges, epic sci-fi concept cinematography",
+      "tags": [
+        "赛博未来",
+        "科幻都市",
+        "霓虹雨夜",
+        "概念场景"
+      ]
+    },
+    {
+      "id": "t2i_024",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "赛博未来",
+      "title": "未来机能风女战士雨夜霓虹特写",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-realism"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "超写实赛博机能风人物肖像，酷飒短发女青年身穿带暗纹碳纤维护肩与微光光纤镶边的哑光黑未来机能夹克，细密雨滴挂在微湿发梢与防风高领上，面颊被左侧霓虹青蓝光与右侧暖洋红灯牌勾勒出极具张力的赛博冷暖色调，50mm f/1.4电影特写",
+      "prompt_en": "Hyper-realistic cyberpunk techwear portrait of an edgy short-haired young woman wearing a matte-black tactical jacket with carbon-fiber shoulder accents and subtle glowing fiber-optic seams, glistening raindrops on collar and hair tips, dramatic dual cyan and magenta neon rim light, 50mm f/1.4 cinematic close-up",
+      "tags": [
+        "赛博未来",
+        "机能穿搭",
+        "角色设定",
+        "双色霓虹"
+      ]
+    },
+    {
+      "id": "t2i_025",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "赛博未来",
+      "title": "深海玻璃舱AI算力数据中心概念艺术",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-photobox-angle",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-photobox-angle"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "广角24mm超低角度仰拍未来感AI超级算力中心大厅，通透圆柱形全景玻璃穹顶外是幽蓝深海与缓缓游弋的光点水母，室内整齐阵列着泛着温润荧光绿与冰蓝呼吸灯的液冷量子服务器塔，极简冷冽建筑对称几何美学",
+      "prompt_en": "Wide-angle 24mm low-angle upward architectural view inside a futuristic underwater AI supercomputing hall: symmetrical columns of liquid-cooled quantum server monoliths pulsing with soft neon-lime and ice-blue status lights beneath a massive curved glass dome revealing deep indigo ocean water outside, ultra-clean sci-fi minimalism",
+      "tags": [
+        "赛博未来",
+        "算力中心",
+        "广角仰拍",
+        "科技背景"
+      ]
+    },
+    {
+      "id": "t2i_026",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "产品微距",
+      "title": "高奢瑞士陀飞轮机械机芯超微距摄影",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "100mm百微镜头极致商业产品微距，精密瑞士镂空陀飞轮机械腕表内部机芯特写，黄金微齿轮、烤蓝钢螺丝、红宝石轴承与日内瓦波纹拉丝夹板纤毫毕现，极浅景深与冷暖双色柔和聚焦点光，奢侈品画册级质感",
+      "prompt_en": "100mm extreme macro luxury watchmaking photography focusing on an intricate Swiss skeleton tourbillon movement: gleaming micro brass gears, heat-blued steel screws, ruby jewels and Geneva-striped rhodium bridges rendered in razor-sharp metallic fidelity, ultra-shallow depth of field, controlled studio specular highlights",
+      "tags": [
+        "产品微距",
+        "机械腕表",
+        "金属质感",
+        "奢华细节"
+      ]
+    },
+    {
+      "id": "t2i_027",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "产品微距",
+      "title": "天然翡翠玉雕冰种透光微距鉴赏",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "高级珠宝翡翠玉石超微距摄影，一枚高冰阳绿天然翡翠平安扣静卧于暗纹黑曜石绒布展台，精准背部透射光穿玉而过展现出水润起胶的通透翠绿荧光感与温润油脂光泽，极致干净无杂光商业珠宝棚拍",
+      "prompt_en": "High-jewelry extreme macro studio photo of a translucent icy-emerald natural jadeite pendant resting on dark matte obsidian velvet, precision back-illumination revealing glowing liquid-like emerald translucency and silky vitreous luster, immaculate dust-free luxury jewelry lighting",
+      "tags": [
+        "产品微距",
+        "珠宝翡翠",
+        "透射打光",
+        "高端工艺"
+      ]
+    },
+    {
+      "id": "t2i_028",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "产品微距",
+      "title": "羊绒针织高定面料纤维质感超微距",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/z-image/zit-detail-slider"
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1024x1024"
+      },
+      "prompt_zh": "高定服装电商材质细节页超微距摄影，温暖驼色顶级阿拉善双面山羊绒针织面料呈优雅自然波浪褶皱铺陈，低角度暖色掠射光清晰照亮每一根细腻绵软绒毛纤维与紧致均匀针织纹理，令人一眼感知柔软亲肤奢华品质",
+      "prompt_en": "Ultra-macro luxury textile detail shot for fashion detail page: warm camel-toned pure cashmere knit fabric draped in soft sculptural waves, low grazing warm raking light illuminating ultra-fine downy fibers and immaculate uniform knit gauge, tactile opulent softness",
+      "tags": [
+        "产品微距",
+        "服装面料",
+        "掠射光",
+        "品质实证"
+      ]
+    },
+    {
+      "id": "i2i_001",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "精准换装",
+      "title": "单图人物无痕更换高定商务西装",
+      "aspect_ratio": "auto",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "将图1中人物身上的日常休闲服装精准更换为剪裁利落的深炭黑双排扣商务西装套装，内搭纯白挺括衬衫与简约丝绸领带，西装自然贴合肩颈与手臂姿态形成真实面料褶皱。严格保持人物的原始五官长相、发型、表情、手势、身材比例、背景环境及整体光线完全不变。",
+      "prompt_en": "Replace the casual outfit on the person in image 1 with a razor-sharp tailored charcoal double-breasted business suit over a crisp white dress shirt with realistic fabric drape matching their exact pose. Keep the person's facial identity, hairstyle, expression, hands, body proportions, background and lighting completely unchanged.",
+      "tags": [
+        "精准换装",
+        "商务西装",
+        "身份锁存"
+      ]
+    },
+    {
+      "id": "i2i_002",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "精准换装",
+      "title": "双图参考换装（穿上图2同款新中式套装）",
+      "aspect_ratio": "auto",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "让图1中的人物穿上与图2完全一致的新中式月白宋锦立领套装与提花下装，完整保留图2服装的盘扣细节、暗纹织锦图案、袖口滚边与色彩材质。严格保持图1人物的面部身份特征、发型、站姿动作、手部自然结构与拍摄环境光照不变。",
+      "prompt_en": "Dress the person from image 1 in the exact neo-Chinese moon-white Song-brocade mandarin-collar outfit shown in image 2, faithfully preserving the frog buttons, jacquard pattern, trim piping and silk texture. Keep image 1's exact face, hair, body pose, natural hands and original ambient lighting unchanged.",
+      "tags": [
+        "双图换装",
+        "新中式",
+        "虚拟试穿"
+      ]
+    },
+    {
+      "id": "i2i_003",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "精准换装",
+      "title": "电商模特服饰季节切换（夏装转焦糖风衣）",
+      "aspect_ratio": "auto",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "将图1模特的夏季轻薄穿搭替换为法式高级焦糖色长款系带双排扣风衣，内搭米白高领修身针织打底与浅卡其阔腿西裤，衣摆随身姿自然垂坠。严格保持模特面容、发丝、姿态与背景建筑光线丝毫不改。",
+      "prompt_en": "Change the model's summer outfit in image 1 to an elegant French caramel belted long trench coat layered over an ivory turtleneck knit and light khaki wide-leg trousers with natural drape. Preserve exact facial identity, hair, pose and surrounding architectural daylight unchanged.",
+      "tags": [
+        "精准换装",
+        "秋冬上新",
+        "法式风衣"
+      ]
+    },
+    {
+      "id": "i2i_004",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "精准换装",
+      "title": "局部配饰增改（添加黑框眼镜与领夹麦）",
+      "aspect_ratio": "auto",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "仅为图1中的主播佩戴一副极简纤细钛金属黑框平光眼镜（镜片通透无反光遮眼），并在左侧衣领边缘自然夹上一枚黑色极简无线领夹麦克风。严格保持其余五官、肤质、服装款式、发型与背景完全不变。",
+      "prompt_en": "Add sleek thin matte-black titanium eyeglasses with clear reflection-free lenses to the host in image 1 and clip a minimalist black wireless lavalier microphone neatly onto their left collar. Keep face, skin texture, clothing, hair and studio background completely identical.",
+      "tags": [
+        "局部精修",
+        "配饰添加",
+        "主播造型"
+      ]
+    },
+    {
+      "id": "i2i_005",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "智能换背景",
+      "title": "白底商品母图一键植入极简洞石商业影棚",
+      "aspect_ratio": "1:1",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "1024x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "保持图1中的核心商品外观、几何比例、材质色彩与瓶身商标文字100%原样不变，将原始纯白背景无缝替换为高级浅米色天然洞石阶梯展台与柔和午后百叶窗斜阳背景，在商品底部生成物理真实柔和接触阴影与轻微倒影。",
+      "prompt_en": "Keep the exact product geometry, colors, material and printed brand logo from image 1 100% unchanged; replace the plain white background seamlessly with a warm cream travertine architectural pedestal bathed in soft afternoon Venetian-blind sunlight, casting physically accurate soft contact shadows beneath the product.",
+      "tags": [
+        "智能换背景",
+        "电商制图",
+        "商标锁存"
+      ]
+    },
+    {
+      "id": "i2i_006",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "智能换背景",
+      "title": "居家杂乱背景一键升级高端财经书房直播间",
+      "aspect_ratio": "3:4",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "768x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "完整保留图1人物主体、衣着、发丝边缘与原始面部表情，将背后杂乱室内背景无缝替换为高端现代知性书房直播间：后方为带柔和暖色嵌入灯带的胡桃木整墙书架、一盆优雅绿植与浅景深柔和虚化，并让人物边缘自然融合书房温暖轮廓光。",
+      "prompt_en": "Keep the exact subject, clothing, fine hair edges and facial expression from image 1 intact; replace the cluttered background with an upscale modern study livestream studio featuring warm LED-lit walnut bookshelves and tasteful greenery in creamy f/2.0 bokeh, blending subtle warm rim light onto subject edges.",
+      "tags": [
+        "智能换背景",
+        "直播间升级",
+        "数字人场景"
+      ]
+    },
+    {
+      "id": "i2i_007",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "智能换背景",
+      "title": "棚拍模特无缝置入巴黎日落街拍外景",
+      "aspect_ratio": "3:4",
+      "recommended_lora": null,
+      "inference_params": {
+        "size": "896x1152",
+        "output_format": "png"
+      },
+      "prompt_zh": "保持图1人物身份、服装版型细节与全身站姿丝毫不变，将纯灰影棚背景替换为黄金日落时分的巴黎奥斯曼风格优雅石阶街头，背景自然浅景深虚化，鞋底与石砖地面接触自然生成夕阳长阴影，整体色调温暖通透。",
+      "prompt_en": "Preserve the model's exact face, garment tailoring and full-body stance from image 1 unchanged; replace the studio backdrop with a golden-hour Parisian Haussmann stone street corner in creamy bokeh, grounding the model's shoes naturally onto cobblestones with soft sunset cast shadows.",
+      "tags": [
+        "智能换背景",
+        "服装外拍",
+        "省去外景费"
+      ]
+    },
+    {
+      "id": "i2i_008",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "多视角三视图",
+      "title": "角色正面图转标准90度纯侧面视图",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "qwen2511-multi-angles",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+      },
+      "inference_params": {
+        "size": "768x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "将图1中人物的拍摄机位水平旋转至标准90度左侧面全身视图，人物面朝左方平视前方。严格锁定并保持与图1完全一致的人物面部轮廓特征、发型发色、服装款式材质、配色细节及干净浅灰棚拍背景光影，供角色三视图与动作复刻参考。",
+      "prompt_en": "Rotate the camera 90 degrees horizontally to generate a pure left side-profile full-body view of the exact character from image 1 looking straight ahead. Strictly preserve identical facial likeness, hairstyle, outfit structure, fabric colors and clean neutral gray studio lighting.",
+      "tags": [
+        "多视角三视图",
+        "纯侧面",
+        "角色一致性"
+      ]
+    },
+    {
+      "id": "i2i_009",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "多视角三视图",
+      "title": "角色正面图转标准180度纯背面视图",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "qwen2511-multi-angles",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+      },
+      "inference_params": {
+        "size": "768x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "将图1中人物的拍摄机位水平旋转180度生成标准背面全身视图，完整合理呈现后脑勺发型纹理、服装背部剪裁收省、后领与下摆结构。严格沿用图1的服装面料色泽、身形比例及纯色影棚光线，绝不更改款式风格。",
+      "prompt_en": "Rotate the camera 180 degrees around the subject in image 1 to generate an exact rear full-body turnaround view showing consistent back hairstyle, garment rear tailoring, seam lines and hemline. Strictly match original fabrics, colors, proportions and neutral studio lighting.",
+      "tags": [
+        "多视角三视图",
+        "纯背面",
+        "原片复刻参考"
+      ]
+    },
+    {
+      "id": "i2i_010",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "多视角三视图",
+      "title": "电商商品正面转斜45度高位俯拍视角",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "qwen2511-multi-angles",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
+      },
+      "inference_params": {
+        "size": "1024x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "将图1中的商品机位向右侧水平旋转45度并抬升至30度斜俯拍视角，立体展示商品顶盖、侧面厚度与三维倒角工艺，严格保持图1商品的品牌标志、配色、按键/纹理细节及商业棚拍背景完全统一，适配360°环绕或差异化主图。",
+      "prompt_en": "Orbit the camera 45 degrees horizontally to the right and elevate 30 degrees into a three-quarter high-angle product view of the exact item in image 1, revealing top contours and side depth while keeping every logo, color, material and studio backdrop strictly consistent.",
+      "tags": [
+        "多视角三视图",
+        "商品多角度",
+        "首尾帧制备"
+      ]
+    },
+    {
+      "id": "i2i_011",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "光照迁移",
+      "title": "双图光影融合（棚拍主体迁入电影霓虹夜色）",
+      "aspect_ratio": "auto",
+      "recommended_lora": {
+        "name": "qwen2511-light-transfer",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-light-transfer"
+      },
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "Apply the lighting from image 2 to image 1. 保持图1人物五官身份、发型、衣物结构与构图完全不变，将图2的冷青与暖洋红赛博夜景光照方向、环境反射色温与明暗阴影反差自然投射到图1人物皮肤和服装表面，彻底消除贴图感。",
+      "prompt_en": "Apply the lighting from image 2 to image 1. Keep the exact subject identity, hair, clothing geometry and composition of image 1 completely unchanged while accurately transferring the directional cyan-magenta night neon key light, color temperature and shadow falloff from image 2 onto skin and fabric.",
+      "tags": [
+        "光照迁移",
+        "双图融合",
+        "电影氛围"
+      ]
+    },
+    {
+      "id": "i2i_012",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "光照迁移",
+      "title": "双图暖阳重布光（阴天废片拯救为黄金日落光）",
+      "aspect_ratio": "auto",
+      "recommended_lora": {
+        "name": "qwen2511-light-transfer",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-light-transfer"
+      },
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "Apply the lighting from image 2 to image 1. 严格维持图1主体人物与场景内容不变，把图2温暖低角度黄金时刻夕阳的琥珀侧逆光、发丝金边与柔和暖色调完整迁移至图1，让平淡阴天照片焕发电影级高质感。",
+      "prompt_en": "Apply the lighting from image 2 to image 1. Preserve every detail of image 1's subject and scene while transferring the warm golden-hour sunset sidelighting, glowing amber rim highlights and cinematic warm shadow depth from image 2.",
+      "tags": [
+        "光照迁移",
+        "废片拯救",
+        "黄金时刻"
+      ]
+    },
+    {
+      "id": "i2i_013",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "2K超分精修",
+      "title": "人像与数字人底图无损放大修复至2K超清",
+      "aspect_ratio": "auto",
+      "recommended_lora": {
+        "name": "qwen2511-upscale-2k",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k"
+      },
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "Upscale this picture to 4K resolution. 在100%严格保持原图人物五官长相、表情、发型与构图不变的前提下，彻底消除模糊与JPEG压缩伪影，精细修复发丝、瞳孔眼神光、自然皮肤纹理与服装针织细节，达到2K超清商业人像交付标准。",
+      "prompt_en": "Upscale this picture to 4K resolution. Faithfully preserve exact facial identity, expression, hairstyle and framing while removing compression artifacts and restoring crisp individual hair strands, luminous eyes, natural skin pores and fine garment weave to ultra-sharp 2K commercial quality.",
+      "tags": [
+        "2K超分",
+        "画质精修",
+        "人像修复"
+      ]
+    },
+    {
+      "id": "i2i_014",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "2K超分精修",
+      "title": "电商商品主图锐化去噪与商标边缘超清精修",
+      "aspect_ratio": "auto",
+      "recommended_lora": {
+        "name": "qwen2511-upscale-2k",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k"
+      },
+      "inference_params": {
+        "size": "auto",
+        "output_format": "png"
+      },
+      "prompt_zh": "Upscale this picture to 4K resolution. 严守原图商品外形、颜色与文字排版丝毫不变，极致增强玻璃反光、金属拉丝、木纹肌理与瓶身印刷字体的边缘锐度，消除涂抹感与噪点，输出电商旗舰级超清主图。",
+      "prompt_en": "Upscale this picture to 4K resolution. Strictly preserve product contours, exact brand lettering and colors while dramatically sharpening glass reflections, brushed metal grain, natural textures and crisp label edges for flagship e-commerce delivery.",
+      "tags": [
+        "2K超分",
+        "电商精修",
+        "商标锐化"
+      ]
+    },
+    {
+      "id": "i2i_015",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "3D材质与贴图",
+      "title": "服装/包装面料一键生成工业级3D材质球预览",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "qwen2511-material-preview",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-material-preview"
+      },
+      "inference_params": {
+        "size": "1024x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "Turn the image into a preview render. 将图1中的织物或表面材质转换为标准工业设计3D PBR物理材质球预览渲染图，置于柔和中性灰摄影棚底座上，精准展示表面凹凸质感、漫反射高光与织物经纬立体层次。",
+      "prompt_en": "Turn the image into a preview render. Convert the surface fabric or material in image 1 into a studio-grade 3D PBR shader material preview sphere on a clean neutral gray pedestal, showcasing authentic micro-bump relief, specular sheen and physical weave depth.",
+      "tags": [
+        "3D材质球",
+        "工业设计",
+        "面料展示"
+      ]
+    },
+    {
+      "id": "i2i_016",
+      "modality": "i2i",
+      "engine": "Qwen-Image-Edit-2511",
+      "sub_category": "3D材质与贴图",
+      "title": "实拍织锦/石材物体无透视提取平整表面贴图",
+      "aspect_ratio": "1:1",
+      "recommended_lora": {
+        "name": "qwen2511-extract-texture",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-extract-texture"
+      },
+      "inference_params": {
+        "size": "1024x1024",
+        "output_format": "png"
+      },
+      "prompt_zh": "从图1三维物体实拍照片中完全剥离透视形变、褶皱阴影与环境高光，精准提取出一张正交平整、光线绝对均匀、细节清晰且可直接用于3D贴图或礼盒底纹设计的无缝表面纹理图。",
+      "prompt_en": "Extract a completely flat, orthographic, evenly lit seamless surface texture map from the object in image 1, removing all 3D perspective distortion, cloth folds, cast shadows and uneven specular glare while preserving authentic fine pattern and grain.",
+      "tags": [
+        "贴图提取",
+        "无缝纹理",
+        "设计资产"
+      ]
+    },
+    {
+      "id": "vid_001",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "运镜控制",
+      "title": "经典推进 Dolly-in（人物情绪聚焦揭示）",
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-realism-slider",
+        "scale": 1.1,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+      },
+      "prompt_zh": "从稳定中景以丝滑匀速缓慢前推（Slow Dolly-in）至紧致眼神特写，保持单一流畅运镜轨迹不摇晃；雨夜车窗内年轻主角注视窗外霓虹缓缓皱眉随即眼神转为笃定，自然雨滴滑落玻璃，细微车内低频雨声。",
+      "prompt_en": "Slow continuous dolly-in from a stable medium shot to a tight emotional eye close-up with smooth parallax shift; inside a rain-streaked car at night, a young protagonist gazes out at blurred city neon lights as their expression deepens into quiet resolve, natural skin pores, soft rain tapping glass.",
+      "tags": [
+        "Dolly-in推进",
+        "情绪聚焦",
+        "单主运镜"
+      ]
+    },
+    {
+      "id": "vid_002",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "运镜控制",
+      "title": "宏大拉远 Dolly-out（空间尺度反转震撼）",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 10,
+      "recommended_lora": null,
+      "prompt_zh": "从悬崖边独行旅人的背影近景起幅，摄影机持续平稳高速向后拉远升空（Continuous Pull-back Dolly-out），逐渐展开脚下万丈云海峡谷与金色日照金山的壮丽全景，高原劲风掠过衣摆，史诗低音弦乐渐强。",
+      "prompt_en": "Continuous smooth pull-back dolly-out starting tight behind a lone hiker on a mossy ridge and expanding steadily backward into an awe-inspiring wide aerial panorama of sunlit snow-capped alpine peaks emerging above a rolling sea of clouds, crisp mountain wind audio and soaring cinematic strings.",
+      "tags": [
+        "Dolly-out拉远",
+        "空间揭示",
+        "文旅航拍"
+      ]
+    },
+    {
+      "id": "vid_003",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "运镜控制",
+      "title": "主体锁定平行跟拍 Tracking（斯泰迪康防抖）",
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "the camera is centred on，lockstab；侧面等速平行跟拍镜头紧锁画面中央迎着朝阳奔跑的运动跑者，背景城市林荫道与斑驳晨光平滑向后流动，画面零晃动零边缘闪烁，清晰脚步节拍与清晨微风。",
+      "prompt_en": "the camera is centred on a runner sprinting along a tree-lined urban boulevard at sunrise, lockstab smooth lateral tracking shot moving at matching speed keeping the athlete rock-steady in frame center while golden sunlit trees glide past in creamy parallax, rhythmic footsteps and crisp morning breeze.",
+      "tags": [
+        "平行跟拍",
+        "锁定防抖",
+        "h3-locked-stab"
+      ]
+    },
+    {
+      "id": "vid_004",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "运镜控制",
+      "title": "希区柯克式滑动变焦 Dolly Zoom（心理冲击）",
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "duration_s": 6,
+      "recommended_lora": null,
+      "prompt_zh": "经典希区柯克式滑动变焦（Vertigo Dolly Zoom）：主体人物保持在画面中央尺度不变，身后长长的霓虹地铁走廊背景急速向远处拉伸压缩变形，强化瞬间顿悟或惊悚悬疑心理压迫感，低沉心跳嗡鸣递增。",
+      "prompt_en": "Classic Hitchcock dolly-zoom vertigo effect centered on a stunned character standing motionless in a dimly lit subway corridor: subject scale stays constant while the deep architectural background dramatically compresses and warps behind them, high-contrast thriller lighting, rising sub-bass tension hum.",
+      "tags": [
+        "滑动变焦",
+        "悬疑短剧",
+        "视觉冲击"
+      ]
+    },
+    {
+      "id": "vid_005",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "运镜控制",
+      "title": "第一视角低空无人机穿梭 FPV Fly-through",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 10,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.8,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "流畅平稳的低空穿梭航拍运镜（Smooth FPV Fly-through），镜头贴着清澈青绿溪面掠过古石拱桥洞，优雅滑入雾气缭绕的红叶深谷与木质茶亭之间，自然穿梭气流微声，丝滑一镜到底。",
+      "prompt_en": "Smooth continuous low-altitude FPV drone fly-through gliding gracefully inches above a crystal emerald mountain creek, passing cleanly beneath a mossy stone arch bridge into an autumn mist-filled maple valley, crisp rushing water and gentle wind audio, natural golden daylight.",
+      "tags": [
+        "穿梭航拍",
+        "一镜到底",
+        "风景文旅"
+      ]
+    },
+    {
+      "id": "vid_006",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "运镜控制",
+      "title": "垂直仰摇揭示 Vertical Tilt-up（高大建筑与地标）",
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "duration_s": 8,
+      "recommended_lora": null,
+      "prompt_zh": "缓慢流畅垂直向上仰摇（Slow Smooth Vertical Tilt-up），从湿润倒映金光的青石地面起幅，匀速向上掠过飞檐斗拱与点亮万盏灯火的古楼塔身，最终定格在繁星闪烁的蓝调苍穹，古钟悠扬轻响。",
+      "prompt_en": "Slow smooth vertical tilt-up vertical 9:16 shot starting from rain-slicked courtyard cobblestones reflecting warm gold, ascending steadily along intricate illuminated carved wooden eaves of a towering ancient Chinese pagoda up into a starry indigo twilight sky, distant soft bronze bell chime.",
+      "tags": [
+        "垂直仰摇",
+        "竖屏建筑",
+        "地标揭示"
+      ]
+    },
+    {
+      "id": "vid_007",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影质感",
+      "title": "王家卫式霓虹雨夜微慢动作抽帧文艺片",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-realism-slider",
+        "scale": 1.15,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+      },
+      "prompt_zh": "香港九十年代胶片文艺电影质感，慢速微推手持镜头，复古翡翠绿与暖琥珀霓虹雨夜小吃摊雾气氤氲，穿复古花衬衫的青年靠墙轻晃玻璃汽水瓶，35mm变形宽银幕光斑、细腻胶片颗粒与绵绵夜雨声。",
+      "prompt_en": "Slow intimate handheld 16:9 Wong Kar-wai 1990s cinema aesthetic at a steamy midnight neon noodle stall: emerald green and warm amber street reflections glowing through light drizzle as a contemplative young man leans casually against tiled wall, 35mm Kodak film grain, soft anamorphic flare, melancholic rain ambiance.",
+      "tags": [
+        "电影质感",
+        "胶片文艺",
+        "港风霓虹"
+      ]
+    },
+    {
+      "id": "vid_008",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影质感",
+      "title": "诺兰式冷峻科幻宏大巨构镜头",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 10,
+      "recommended_lora": null,
+      "prompt_zh": "IMAX 70mm 史诗冷峻硬科幻电影构图，极慢右移广角镜头，银白色极简宇航员静立在黑沙荒原海岸前，远方百米高的巨型潮汐水墙与云层中的巨大行星环清晰矗立，低沉轰鸣深海潮汐声与时钟滴答节奏。",
+      "prompt_en": "Ultra-slow lateral wide 16:9 IMAX 70mm hard sci-fi cinematography: a lone astronaut in sleek weathered white suit stands motionless on a dark volcanic black-sand shore facing a colossal looming ocean wave wall under pale ringed planetary clouds, crisp natural overcast contrast, deep ominous rumble and resonant ticking audio.",
+      "tags": [
+        "电影质感",
+        "硬科幻",
+        "IMAX构图"
+      ]
+    },
+    {
+      "id": "vid_009",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影质感",
+      "title": "黄金时刻田野奔跑治愈系日系胶片",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "the camera is centred on，温柔治愈系青春电影平滑跟拍，夕阳金色逆光穿过无边微风起伏的绿色麦田，白衬衫少女张开双臂笑着跑过金色光斑，柔和镜头炫光与沙沙麦浪风声，纯粹青春治愈氛围。",
+      "prompt_en": "the camera is centred on a joyful young woman in a breezy white cotton shirt running freely through a vast sunlit green wheat field at golden hour, lockstab smooth tracking shot, warm sun flare dancing across tall stalks, soft rustling wind and distant nostalgic piano chord.",
+      "tags": [
+        "电影质感",
+        "治愈青春",
+        "黄金逆光"
+      ]
+    },
+    {
+      "id": "vid_010",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影质感",
+      "title": "新黑色 Neo-Noir 侦探百叶窗光影独白",
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-realism-slider",
+        "scale": 1.2,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+      },
+      "prompt_zh": "经典新黑色悬疑电影高反差明暗布光，固定微推中近景，百叶窗斜影横切昏暗老式侦探办公室桌面，温热咖啡微烟在单束强烈冷白光柱中缓慢盘旋升腾，主角低头翻阅泛黄档案袋，静谧挂钟滴答与雨打窗棂声。",
+      "prompt_en": "Slow subtle push-in 16:9 Neo-Noir detective thriller shot inside a shadowy vintage office: sharp Venetian-blind light bars slice across a wooden desk as wisps of coffee steam drift upward through volumetric dust, protagonist thoughtfully turning yellowed case files, chiaroscuro shadows, rhythmic clock tick and night rain.",
+      "tags": [
+        "电影质感",
+        "新黑色",
+        "百叶窗阴影"
+      ]
+    },
+    {
+      "id": "vid_011",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影质感",
+      "title": "岁月流转跨年龄人物同一构图渐变",
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "duration_s": 10,
+      "recommended_lora": {
+        "name": "h3-age-slider",
+        "scale": 1.1,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-age-slider"
+      },
+      "prompt_zh": "固定电影人像特写机位，柔和窗边自然光下，人物平视镜头神情从容微笑，随着柔和光线微移自然呈现岁月沉淀的成熟纹路与沧桑霜鬓，保留眼神中一如既往的清澈光芒，极简温暖大提琴独奏。",
+      "prompt_en": "Static intimate vertical 9:16 cinema portrait under soft window daylight: subject gazes warmly into camera with authentic weathered lines and silver-touched temples reflecting quiet maturity while preserving deep bright eyes, realistic skin micro-texture, poignant solo cello melody.",
+      "tags": [
+        "电影质感",
+        "年龄演绎",
+        "h3-age-slider"
+      ]
+    },
+    {
+      "id": "vid_012",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "360°环绕展示",
+      "title": "电商商品无影棚 360° 匀速环绕旋转展示",
+      "aspect_ratio": "1:1",
+      "h3_mode": "fl2va",
+      "duration_s": 6,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "the camera is centred on，lockstab；绝对平稳丝滑的 360° 水平圆周环绕镜头（Smooth 360-degree Orbit），以参考图商品为中心匀速旋转一周完整呈现正面、侧面与背面结构，商品保持居中静止无形变，纯白无缝影棚均匀商业柔光，静音干净输出。",
+      "prompt_en": "the camera is centred on the hero product from the reference image, lockstab smooth constant-speed 360-degree horizontal orbital camera rotation around the stationary product revealing front, side and rear geometry seamlessly without distortion, pure white cyclorama commercial studio softbox lighting, clean silent showcase.",
+      "tags": [
+        "360°环绕",
+        "电商展示",
+        "无形变"
+      ]
+    },
+    {
+      "id": "vid_013",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "360°环绕展示",
+      "title": "暗奢珠宝/腕表 360° 黑曜石展台环绕",
+      "aspect_ratio": "1:1",
+      "h3_mode": "fl2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "the camera is centred on，奢华暗调摄影棚 360° 慢速环绕展示，商品端坐于深黑微磨砂旋转底座中央，顶部线性柔光条在金属与宝石切面上平稳滑过形成高级流动反光，严守商品造型与品牌标志零畸变。",
+      "prompt_en": "the camera is centred on the luxury jewelry timepiece resting on a matte obsidian pedestal, slow silky 360-degree orbital product showcase as overhead linear studio softboxes glide smoothly across brushed metal and faceted crystal creating opulent specular shimmer, rock-steady geometry.",
+      "tags": [
+        "360°环绕",
+        "暗奢珠宝",
+        "高光流动"
+      ]
+    },
+    {
+      "id": "vid_014",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "360°环绕展示",
+      "title": "潮流球鞋/潮玩手办 360° 赛博展柜环绕",
+      "aspect_ratio": "1:1",
+      "h3_mode": "fl2va",
+      "duration_s": 6,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "the camera is centred on，lockstab；微低角度 360° 平滑环绕限量版潮流运动鞋，深蓝灰工业风展台配柔和冷青与酸橙绿边缘轮廓光，清晰展示鞋面网眼、车线、中底纹理与后跟徽标，无跳帧无闪烁。",
+      "prompt_en": "the camera is centred on the limited-edition streetwear sneaker on a dark industrial concrete pedestal, lockstab slightly low-angle smooth 360-degree orbital rotation highlighting knit mesh, precision stitching and sculpted midsole under crisp teal and lime rim lights, zero flicker.",
+      "tags": [
+        "360°环绕",
+        "潮鞋手办",
+        "轮廓光"
+      ]
+    },
+    {
+      "id": "vid_015",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "360°环绕展示",
+      "title": "时尚模特全身穿搭 360° 棚拍环绕 Lookbook",
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-locked-stab",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-locked-stab"
+      },
+      "prompt_zh": "the camera is centred on，lockstab；极简浅灰摄影棚内，模特保持优雅挺拔自然站姿，摄影机平稳匀速进行 360° 全身环绕拍摄，完整清晰展示服装正面剪裁、侧面收腰轮廓与背面设计细节，柔和均匀商业棚拍光。",
+      "prompt_en": "the camera is centred on the poised fashion model standing naturally upright in a minimalist neutral-gray studio, lockstab smooth constant-speed 360-degree full-body orbital showcase clearly displaying front tailoring, side drape and rear garment construction, soft even editorial studio lighting.",
+      "tags": [
+        "360°环绕",
+        "服装穿搭",
+        "全视角Lookbook"
+      ]
+    },
+    {
+      "id": "vid_016",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "子弹时间特效",
+      "title": "饮品爆裂冰块水花子弹时间环绕大片",
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "duration_s": 6,
+      "recommended_lora": {
+        "name": "h3-bullet-time",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+      },
+      "prompt_zh": "bullet-time 子弹时间特效，高速平稳 180° 弧线环绕定格在半空中的高奢冰镇果茶玻璃杯，晶莹冰块、鲜红莓果与无数透明液体水珠彻底凝固悬浮在时间静止的瞬间，强穿透逆光勾勒水晶质感，高速风声与清脆微冰裂音。",
+      "prompt_en": "bullet-time dramatic frozen-motion 180-degree high-speed arc orbit around a crystal glass of iced berry tea suspended mid-splash: sparkling ice cubes, fresh raspberries and hundreds of shimmering liquid droplets frozen motionless in mid-air, brilliant commercial studio backlighting, stylized whoosh and crisp ice chime.",
+      "tags": [
+        "子弹时间",
+        "饮品广告",
+        "h3-bullet-time"
+      ]
+    },
+    {
+      "id": "vid_017",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "子弹时间特效",
+      "title": "国风武侠雨滴悬停出剑子弹时间",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-bullet-time",
+        "scale": 0.95,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+      },
+      "prompt_zh": "bullet-time 电影级子弹时间环绕镜头，暴雨竹林古亭中白衣剑客凌空拔剑劈斩瞬间时间骤然凝固，漫天细密银色雨珠与飘飞绿竹叶全部悬停于空中，摄影机围绕剑锋高速平滑弧线掠过，剑身寒光闪烁，震撼低音鼓点。",
+      "prompt_en": "bullet-time epic martial-arts cinema 180-degree orbital sweep inside a rain-soaked bamboo courtyard: a white-robed swordsman leaps mid-strike as time completely freezes, thousands of silver raindrops and swirling emerald bamboo leaves suspended motionless around the gleaming blade, dramatic overcast rim light, resonant deep percussion.",
+      "tags": [
+        "子弹时间",
+        "国风武侠",
+        "雨滴悬停"
+      ]
+    },
+    {
+      "id": "vid_018",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "子弹时间特效",
+      "title": "球场凌空扣篮瞬间子弹时间体育 TVC",
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "duration_s": 6,
+      "recommended_lora": {
+        "name": "h3-bullet-time",
+        "scale": 0.9,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+      },
+      "prompt_zh": "bullet-time 体育品牌大片子弹时间特效，炫目体育馆逆光聚光灯下，篮球运动员跃起至最高点单手扣篮前0.01秒时间凝滞，飘扬球衣褶皱与飞溅汗珠定格半空，摄影机流畅弧线穿梭环绕，恢弘现场欢呼化为深沉低频慢放。",
+      "prompt_en": "bullet-time high-impact sports commercial arc orbit inside a dimly lit arena with blazing volumetric spotlights: a basketball player hovers frozen at peak altitude inches from the rim mid-dunk, sweat droplets and jersey ripples suspended in time as camera sweeps smoothly around the action, slowed-down stadium roar.",
+      "tags": [
+        "子弹时间",
+        "体育广告",
+        "凌空定格"
+      ]
+    },
+    {
+      "id": "vid_019",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "子弹时间特效",
+      "title": "奢华香水雾化金粉星云子弹时间",
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "duration_s": 6,
+      "recommended_lora": {
+        "name": "h3-bullet-time",
+        "scale": 0.85,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
+      },
+      "prompt_zh": "bullet-time 高定美妆子弹时间微距环绕，切面水晶香水瓶喷头喷出一团璀璨细腻的香槟金微观雾化液滴在空气中彻底静止如银河星云，摄影机环绕晶莹香雾丝滑推进，梦幻奢华暖金逆光与空灵音符。",
+      "prompt_en": "bullet-time luxury fragrance macro orbit vertical 9:16: a faceted crystal perfume bottle releases a dense shimmering cloud of microscopic champagne-gold mist droplets suspended motionless like stardust in dark velvet air as camera orbits smoothly around the glowing plume, ethereal harp shimmer.",
+      "tags": [
+        "子弹时间",
+        "高奢香水",
+        "雾化微距"
+      ]
+    },
+    {
+      "id": "vid_020",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "口播与人物表演",
+      "title": "自然沉稳口播（Ref2VA 主体严格锁存）",
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "duration_s": 10,
+      "recommended_lora": {
+        "name": "h3-realism-slider",
+        "scale": 1.15,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+      },
+      "prompt_zh": "固定专业演播室机位，绝不推拉变焦不切镜；参考人物保持原始五官、发型、衣着与现代书房背景完全不变，眼神温和真诚平视镜头自然开口说话，眨眼节奏真实自然，伴有克制轻微点头与小幅胸前开放手势，口型随语音精准开合停顿自然闭口。",
+      "prompt_en": "Rock-steady fixed tripod studio camera with zero zoom or cuts; strictly preserve the reference speaker's exact facial likeness, hair, outfit and modern study background, speaking calmly and warmly directly into camera with natural blinking, subtle measured head nods and restrained chest-level hand gestures, matte natural skin, crisp synced speech.",
+      "tags": [
+        "口播表演",
+        "Ref2VA锁脸",
+        "自然沉稳"
+      ]
+    },
+    {
+      "id": "vid_021",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "口播与人物表演",
+      "title": "热情观点讲解（强感染力直播种草口播）",
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "duration_s": 10,
+      "recommended_lora": {
+        "name": "h3-realism-slider",
+        "scale": 1.1,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+      },
+      "prompt_zh": "固定演播室半身机位不晃动；参考人物保持身份与装扮一致，以充满热情与感染力的节奏面向镜头讲解核心观点，眉眼生动含笑、身体微前倾拉近距离，双手在胸前清晰做出强调、摊开与计数手势且全程不遮挡嘴部与脸颊。",
+      "prompt_en": "Static waist-up studio camera; preserving exact reference identity and wardrobe, the presenter delivers an energetic charismatic pitch directly to camera with lively animated eyebrows, warm engaging forward lean and expressive emphatic hand gestures strictly below chin level keeping face and lips completely unobstructed, crisp commercial studio light.",
+      "tags": [
+        "口播表演",
+        "热情讲解",
+        "带货感染力"
+      ]
+    },
+    {
+      "id": "vid_022",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "口播与人物表演",
+      "title": "双人访谈倾听反应自然微表情镜头",
+      "aspect_ratio": "16:9",
+      "h3_mode": "ref2va",
+      "duration_s": 8,
+      "recommended_lora": {
+        "name": "h3-realism-slider",
+        "scale": 1.2,
+        "local_path": "/mnt/data/srvor/weights/loras/minimax-h3/h3-realism-slider"
+      },
+      "prompt_zh": "电影感播客访谈斜侧45度稳定中近景，参考人物坐于复古单人沙发微微侧身看向镜头侧方主持人，专注倾听时自然微微颔首、眼神流露会心赞同笑意，偶有轻扶茶杯或自然眨眼细节，真实皮肤肌理与演播室暖光。",
+      "prompt_en": "Steady three-quarter 45-degree podcast interview medium close-up: preserving exact reference likeness, the guest sits comfortably in a leather armchair angled toward off-camera host, listening attentively with genuine subtle nods, warm knowing smile and natural eye blinks, authentic skin texture, moody warm studio key light.",
+      "tags": [
+        "口播表演",
+        "访谈反应",
+        "真实微表情"
+      ]
+    },
+    {
+      "id": "dh_001",
+      "modality": "digital_human",
+      "engine": "MiniMax-H3 Ref2VA",
+      "sub_category": "文字口播数字人",
+      "title": "文字口播 · 自然沉稳官方防飘移基准模板",
+      "dh_mode": "text_avatar",
+      "style_label": "自然沉稳（官方基准模板）",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "以参考人物为唯一身份依据，保持面部、发型、服装、背景、光线及原始构图，全程单一固定镜头，不推拉变焦、不切镜，不改变人物尺度或裁掉头顶与手部。放松克制、自然眨眼，减少点头和手势。嘴唇和下颌跟随口播语音同步，停顿时自然闭口，动作仅在原画面可见范围内进行，不添加字幕、水印或其他人物。以下口播台词和音频为唯一说话内容，不把表演要求读出。",
+      "prompt_en": "Use the reference portrait as the sole identity anchor, strictly preserving facial features, hairstyle, clothing, background, lighting and original framing on a single rock-steady fixed camera with zero zoom, cuts or cropping. Calm composed demeanor with natural blinking and minimal subtle gestures; lips and jaw sync tightly to speech and close naturally during pauses; no subtitles, watermarks or extra people.",
+      "tags": [
+        "文字口播",
+        "自然沉稳",
+        "防飘移基准"
+      ]
+    },
+    {
+      "id": "dh_002",
+      "modality": "digital_human",
+      "engine": "MiniMax-H3 Ref2VA",
+      "sub_category": "文字口播数字人",
+      "title": "文字口播 · 热情观点讲解高感染力模板",
+      "dh_mode": "text_avatar",
+      "style_label": "热情观点讲解",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "严格锁定参考人物五官、衣着与明亮直播间背景，单一固定中近景机位不晃动。人物精神饱满、眼神发亮且具感染力，上身随重点台词微幅前倾强调，单手或双手在胸口下方区域做出自然切分、竖指与摊掌手势，严禁手部抬高遮挡下颌与嘴唇；句末停顿微笑自然闭口，严禁读出表演指令。",
+      "prompt_en": "Strictly lock reference face, outfit and bright studio backdrop on a static medium close-up camera. Energetic passionate delivery with bright engaging eyes, subtle forward lean on key words, clear emphatic gestures confined strictly below chest level leaving chin and mouth completely unobstructed; natural closed-mouth smile on pauses.",
+      "tags": [
+        "文字口播",
+        "热情讲解",
+        "知识爆款"
+      ]
+    },
+    {
+      "id": "dh_003",
+      "modality": "digital_human",
+      "engine": "MuseTalk v1.5 / Ditto LivePortrait",
+      "sub_category": "长音频数字人",
+      "title": "长音频数字人 · 财经知性分段无痕口播",
+      "dh_mode": "long_audio_avatar",
+      "style_label": "财经知性长口播（分段无痕延续）",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "固定人物镜头全程开启，严格保持参考人像肩线、桌面笔记本前景与大理石演播室背景在所有分段间绝对连贯无跳变。人物展现理性沉稳的财经专家气质，语调平稳处双手轻交握于桌面，数据强调处右手小幅轻抬示意，呼吸节奏自然平稳，唇形与长录音原声毫秒对齐，静音换气处柔和闭唇。",
+      "prompt_en": "Fixed-camera lock enabled across all audio segments preserving exact shoulder line, foreground desk props and marble studio backdrop with seamless cross-segment continuity. Calm analytical finance expert presence: steady breathing, subtle right-hand emphasis on key figures, precise lip synchronization to full native audio with relaxed closed lips during breaths.",
+      "tags": [
+        "长音频数字人",
+        "分段连贯",
+        "财经博主"
+      ]
+    },
+    {
+      "id": "dh_004",
+      "modality": "digital_human",
+      "engine": "MuseTalk v1.5 / Ditto LivePortrait",
+      "sub_category": "长音频数字人",
+      "title": "长音频数字人 · 居家亲和治愈横屏长播",
+      "dh_mode": "long_audio_avatar",
+      "style_label": "居家亲和聊天治愈长播",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "固定横屏中景机位，温暖米色居家客厅背景稳定不变。人物姿态松弛亲切，如老友促膝长谈般柔和微笑、轻柔眨眼，伴随自然小幅倾头共情微表情与轻缓手部摆动，全程保持光线柔和无闪烁，完整保留原录音人声情感起伏。",
+      "prompt_en": "Fixed horizontal 16:9 medium shot preserving warm beige home living room backdrop across segments. Relaxed friendly conversational warmth, gentle empathetic head tilts, authentic blinking and soft natural hand rhythm synced cleanly to long-form native audio without lighting flicker.",
+      "tags": [
+        "长音频数字人",
+        "居家博主",
+        "横屏口播笔记"
+      ]
+    },
+    {
+      "id": "dh_005",
+      "modality": "digital_human",
+      "engine": "MiniMax-H3 / Ditto LivePortrait",
+      "sub_category": "视频人物口播·测试版",
+      "title": "视频人物口播 · 原视频动作参考热情种草",
+      "dh_mode": "video_avatar_beta",
+      "style_label": "原视频动作参考·热情种草",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "忠实延续上传源视频中人物的真实肢体律动、身体重心摆动与服装垂坠动态，仅同步重构嘴唇、下颌与面颊肌肉以精准匹配新配音台词的发音口型与热情情绪，保持人物身份、肤质纹理与环境光影自然融为一体，不产生贴面割裂边缘。",
+      "prompt_en": "Preserve the source video's authentic torso movement, natural shoulder sway and clothing dynamics while seamlessly re-rendering lips, jaw and cheek muscles to match the new enthusiastic speech audio with realistic facial blending and identical ambient lighting.",
+      "tags": [
+        "视频人物口播",
+        "动作保留",
+        "美妆种草"
+      ]
+    },
+    {
+      "id": "dh_006",
+      "modality": "digital_human",
+      "engine": "MiniMax-H3 / MuseTalk v1.5",
+      "sub_category": "视频人物口播·测试版",
+      "title": "视频人物口播 · 视频首帧分段教育讲解",
+      "dh_mode": "video_avatar_beta",
+      "style_label": "视频首帧提取·教育课堂长讲解",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "以源视频清晰正脸首帧为身份与构图锚点，按完整长配音自动分段生成。人物保持教师般温和笃定目光直视镜头，手势稳重有条理（摊掌解释、轻点要点），头顶与双肩留白稳定，便于后续在智能剪辑中叠加纸面知识卡与玻璃星轨字幕。",
+      "prompt_en": "Anchor identity and framing to the crisp front-facing first frame of the uploaded video for segmented long-audio generation. Warm authoritative educator presence with steady direct gaze, structured restrained hand cues below chin and clean headroom for downstream educational motion graphics.",
+      "tags": [
+        "视频人物口播",
+        "首帧分段",
+        "教育博主"
+      ]
+    },
+    {
+      "id": "dh_007",
+      "modality": "digital_human",
+      "engine": "FFmpeg + VoiceClone/CosyVoice3",
+      "sub_category": "不露脸视频·配音解说",
+      "title": "不露脸配音解说 · 软件录屏与SaaS精准对齐",
+      "dh_mode": "faceless_dubbing",
+      "style_label": "软件录屏/SaaS产品解说（节奏精准对齐）",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "不重画口型，严格保留原录屏/产品演示画面的清晰像素与操作流畅度；配音采用清晰干练、吐字利落的科技评测男/女声（语速+5%），句间停顿干脆（0.25秒），画面短于旁白时平滑循环补足、长于旁白时精准在句末截短淡出。",
+      "prompt_en": "No lip re-rendering; preserve crisp original screen-recording and product-demo pixels intact while replacing soundtrack with articulate clear tech narrator voiceover (+5% pace, crisp 0.25s pauses), automatically looping or cleanly trimming video length to match narration duration.",
+      "tags": [
+        "不露脸解说",
+        "录屏配音",
+        "自动对齐"
+      ]
+    },
+    {
+      "id": "dh_008",
+      "modality": "digital_human",
+      "engine": "FFmpeg + Fun-CosyVoice3 方言",
+      "sub_category": "不露脸视频·配音解说",
+      "title": "不露脸配音解说 · 17种地道方言美食探店旁白",
+      "dh_mode": "faceless_dubbing",
+      "style_label": "地道方言烟火气美食/探店旁白",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "保留探店实拍美食画面原声微弱滋啦环境音（-18dB混音），叠加地道四川话/粤语/东北话生动接地气旁白解说，语调带生活化幽默起伏与热情感染力，无需人物露脸即可快速批量产出本地生活高转化短视频。",
+      "prompt_en": "Retain subtle original culinary sizzle ambient audio at -18dB beneath lively regional Chinese dialect narration (Sichuan/Cantonese/Dongbei) with humorous warm cadence, ideal for rapid high-conversion local lifestyle food videos without on-camera talent.",
+      "tags": [
+        "不露脸解说",
+        "17种方言",
+        "本地生活"
+      ]
+    },
+    {
+      "id": "dh_009",
+      "modality": "digital_human",
+      "engine": "MiniMax-H3 FL2VA Fixed-HD",
+      "sub_category": "高清固定镜头·试用",
+      "title": "高清固定镜头 · 首尾帧锁构图3~12秒金句钩子",
+      "dh_mode": "hd_fixed_camera_trial",
+      "style_label": "首尾帧锁构图超清精播（3~12秒金句钩子）",
+      "aspect_ratio": "2:3",
+      "prompt_zh": "以人物主图同时严格约束首帧与尾帧构图（24fps帧数自动对齐3~12秒短口播），零相机漂移零背景变形；极致还原发丝、睫毛、眼镜反光与织物精细纹理，眼神直击镜头以高爆发力吐出黄金3秒开场金句，结束后丝滑回归原始微笑定帧。",
+      "prompt_en": "Lock both start and end frames identically to the master portrait at 24fps aligned to 3-12s punchy hook audio with zero camera drift or background warp; ultra-sharp micro-detail on eyelashes, hair and fabric weave while delivering a magnetic opening hook before returning cleanly to poised smile.",
+      "tags": [
+        "高清固定镜头",
+        "黄金3秒钩子",
+        "24fps对齐"
+      ]
+    },
+    {
+      "id": "dh_010",
+      "modality": "digital_human",
+      "engine": "Full-Drive Avatar Studio API",
+      "sub_category": "全驱数字人·API",
+      "title": "全驱数字人API · 上半身双手入镜整秒时间轴",
+      "dh_mode": "full_drive_api",
+      "style_label": "全身/半身双手入镜·自定义整秒时间轴剧本",
+      "aspect_ratio": "9:16",
+      "prompt_zh": "可见部位设为【上半身和双手清楚入镜】，1080P/2K高清输出。整秒动作时间轴模板（间隔≥5s）：[0s-5s] 面向镜头灿烂微笑、右手轻抬挥手打招呼并引出痛点；[5s-12s] 双手掌心向上摊开于胸前拆解核心方法，身体微前倾；[12s-18s] 右手竖起食指重点强调转化利益点，表情坚定自信；[18s-24s] 双手自然合拢微颔首微笑引导点赞关注。",
+      "prompt_en": "Visible body setting: Upper body with both hands clearly in frame, 1080P/2K output. Integer-second action timeline (>=5s gaps): [0-5s] Bright direct smile with warm right-hand welcome wave introducing hook; [5-12s] Both palms open upward at chest explaining core logic with slight lean; [12-18s] Confident right index-finger emphasis on key benefit; [18-24s] Relaxed clasped hands with warm nod for CTA.",
+      "tags": [
+        "全驱数字人",
+        "自定义时间轴",
+        "双手入镜"
+      ]
+    },
+    {
+      "id": "dh_011",
+      "modality": "digital_human",
+      "engine": "Full-Drive Avatar Studio API",
+      "sub_category": "全驱数字人·API",
+      "title": "全驱数字人API · 跨境8语种自动动作播报",
+      "dh_mode": "full_drive_api",
+      "style_label": "跨境多语种双语主理人自动动作模板",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "可见部位设为【上半身，手部未入镜】或【头肩】，开启【AI 自动匹配动作】，支持中/英/日/韩/法/俄/阿多语种按行混读口播。人物保持国际化干练专业微笑，眼神自然跟随多语言语调重音微幅扬眉与轻点头，确保外语爆破音与齿唇音口型高度自然准确。",
+      "prompt_en": "Visible body setting: Head-and-shoulders or upper torso with AI Auto-Motion enabled, tailored for multilingual line-by-line delivery (ZH/EN/JA/KO/FR/RU/AR). Cosmopolitan polished executive presence with subtle eyebrow lifts and natural cadence nods aligned accurately to multilingual bilabial and dental phonemes.",
+      "tags": [
+        "全驱数字人",
+        "跨境多语种",
+        "AI自动动作"
+      ]
+    },
+    {
+      "id": "mus_001",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "国风流行歌曲",
+      "title": "烟雨江南｜新中式国风治愈女声单曲",
+      "duration_preset": "2分钟",
+      "cot": "full",
+      "style": "Mandarin, neo-Chinese guofeng pop, airy clear female vocal, 84 BPM, guzheng, bamboo dizi flute, warm acoustic piano, soft strings, poetic, serene, nostalgic",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse 1]\n青石巷口微雨落下来\n纸伞轻转晕开一抹白\n茶烟绕过旧窗台\n把远山雾色轻轻剪裁\n\n[Chorus]\n听风拂过江南的眉黛\n一盏清茶敬岁月留白\n万千灯火慢慢摇曳开\n心安处自有花开\n\n[Verse 2]\n竹影摇晃写几行诗篇\n古桥流水载不动流年\n回首仍是初见那双眼\n温柔了漫长人间\n\n[Chorus]\n听风拂过江南的眉黛\n一盏清茶敬岁月留白\n万千灯火慢慢摇曳开\n心安处自有花开\n\n[Outro]\n纸伞微凉 轻舟入画来\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "国风女声",
+        "文旅主题曲"
+      ]
+    },
+    {
+      "id": "mus_002",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "品牌燃向主题曲",
+      "title": "破晓星火｜超级个体创业燃向流行摇滚",
+      "duration_preset": "2分钟",
+      "cot": "full",
+      "style": "Mandarin, uplifting pop rock, energetic passionate male vocal, 124 BPM, crisp electric guitar, driving bassline, punchy acoustic drums, anthemic synth pad, inspiring, cinematic",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse 1]\n深夜屏幕微光映在眼底\n一个人也要把世界点起\n把所有的质疑踩在脚底\n用代码和光影写下奇迹\n\n[Pre-Chorus]\n听见心跳在倒数计时\n破晓前夜最滚烫的坚持\n\n[Chorus]\n燃起属于我们的星火\n穿越风暴从未退缩\n单枪匹马也能成银河\n让明天听见我的脉搏\n\n[Bridge]\n不再等待谁来定义规则\n这一刻由我亲手改写颜色\n\n[Chorus]\n燃起属于我们的星火\n穿越风暴从未退缩\n单枪匹马也能成银河\n让明天听见我的脉搏\n\n[Outro]\n破晓已来 光芒全开\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "品牌主题曲",
+        "燃向摇滚"
+      ]
+    },
+    {
+      "id": "mus_003",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "都市深夜R&B",
+      "title": "凌晨两点的霓虹｜都市治愈慵懒R&B",
+      "duration_preset": "2分钟",
+      "cot": "full",
+      "style": "Mandarin, smooth contemporary R&B, soulful warm female vocal, 92 BPM, Rhodes electric piano, mellow deep bass, crisp finger snaps, lo-fi vinyl texture, intimate, dreamy",
+      "lyrics": "[Verse 1]\n雨刷器在玻璃上慢慢摇摆\n街角咖啡还留着微弱余温在\n耳机里循环着老派节拍\n把白天的疲惫全都关在门外\n\n[Chorus]\n凌晨两点的霓虹为谁发呆\n慢一点吧不必着急赶往未来\n在晚风里轻轻拥抱自己坦白\n这一秒只属于自由与自在\n\n[Verse 2]\n高楼窗口还亮着几盏灯火\n像散落在城市海面的星朵\n没说出口的心事交给夜色\n明天醒来又是一场崭新生活\n\n[Chorus]\n凌晨两点的霓虹为谁发呆\n慢一点吧不必着急赶往未来\n在晚风里轻轻拥抱自己坦白\n这一秒只属于自由与自在\n\n[Outro]\n晚安霓虹 晚安此刻\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "深夜R&B",
+        "情绪短片配乐"
+      ]
+    },
+    {
+      "id": "mus_004",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "英文时尚走秀",
+      "title": "Velvet Neon｜跨境高定时尚电子流行英文歌",
+      "duration_preset": "2分钟",
+      "cot": "full",
+      "style": "English, chic synth-pop, sleek breathy female vocal, 118 BPM, glossy analog synthesizer, tight disco bass, crisp four-on-the-floor kick, stylish, confident, modern",
+      "lyrics": "[Verse 1]\nMirror lights flashing on the midnight floor\nStepping out bold like never before\nVelvet silhouette under city gold\nWriting our story fearless and bold\n\n[Chorus]\nWe glow like velvet neon in the dark\nEvery single move ignites a spark\nTurn the volume up let the rhythm run\nTonight the whole skyline has just begun\n\n[Bridge]\nHold the frame feel the beat align\nEvery shadow turning into shine\n\n[Chorus]\nWe glow like velvet neon in the dark\nEvery single move ignites a spark\nTurn the volume up let the rhythm run\nTonight the whole skyline has just begun\n\n[Outro]\nVelvet neon shining bright\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "英文电子流行",
+        "跨境时尚大片"
+      ]
+    },
+    {
+      "id": "mus_005",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "民谣探店生活",
+      "title": "慢烘焙早晨｜清新咖啡探店治愈民谣",
+      "duration_preset": "60s",
+      "cot": "full",
+      "style": "Mandarin, warm indie folk, gentle sunny male vocal, 98 BPM, fingerpicked acoustic guitar, light shaker, subtle glockenspiel, upright bass, cozy, uplifting, organic",
+      "lyrics": "[Verse 1]\n阳光透过梧桐落在木桌角\n刚磨好的豆子香气刚刚好\n风铃轻轻摇 烦恼都忘掉\n这间小店藏着城市的微笑\n\n[Chorus]\n慢慢品尝清晨的第一口暖\n生活不必总是急着去赶\n把好心情装进牛皮纸袋里面\n今天也要温柔闪闪发亮\n\n[Outro]\n啦啦啦 阳光刚刚好\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "治愈民谣",
+        "美食探店"
+      ]
+    },
+    {
+      "id": "mus_006",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "潮流说唱文旅",
+      "title": "立体山城夜｜国潮轻说唱城市活力单曲",
+      "duration_preset": "60s",
+      "cot": "full",
+      "style": "Mandarin, modern melodic hip-hop trap, charismatic rhythmic male vocal, 102 BPM, deep 808 bass, crisp hi-hats, sampled Chinese pipa plucks, energetic, trendy, urban",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse 1]\n轻轨穿过高楼灯火连成片\n老巷红油香气飘过九重天\n左手是千年古城青石阶\n右手是赛博霓虹倒映江面\n\n[Chorus]\n欢迎来到这不夜的立体城\n每一步都是最炸裂的风景线\n跟着鼓点别停下镜头转动\n把最鲜活的烟火装进你视野\n\n[Outro]\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "国潮说唱",
+        "城市活力卡点"
+      ]
+    },
+    {
+      "id": "mus_007",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "纯音乐BGM·科技发布",
+      "title": "Quantum Horizon｜科技发布会大气极简电子纯音乐",
+      "duration_preset": "60s",
+      "cot": "full",
+      "style": "Instrumental, futuristic minimalist electronic, cinematic tech keynote, 116 BPM, pulsing analog arpeggio, deep warm sub-bass, atmospheric string swells, crisp modern percussion, sleek, visionary, no vocals",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "纯音乐BGM",
+        "科技发布会"
+      ]
+    },
+    {
+      "id": "mus_008",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "纯音乐BGM·知识口播",
+      "title": "Focus Flow｜知识口播百搭清爽 Lo-Fi 纯音乐",
+      "duration_preset": "2分钟",
+      "cot": "full",
+      "style": "Instrumental, clean chill lo-fi hip-hop, study beats, 86 BPM, warm muted electric piano, soft dusty boom-bap drums, gentle jazzy guitar chords, unobtrusive, calm, focused, no vocals",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "纯音乐BGM",
+        "口播垫乐"
+      ]
+    },
+    {
+      "id": "mus_009",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "纯音乐BGM·情感反转",
+      "title": "Warm Echo｜泰式情感反转催泪钢琴大提琴纯音乐",
+      "duration_preset": "60s",
+      "cot": "full",
+      "style": "Instrumental, emotional cinematic neo-classical, 72 BPM, tender solo felt piano, expressive warm cello melody, gentle swelling string orchestra, heartfelt, touching, hopeful, no vocals",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "纯音乐BGM",
+        "情感反转催泪"
+      ]
+    },
+    {
+      "id": "mus_010",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "纯音乐BGM·电商爆品",
+      "title": "Pop Spark｜高转化电商带货轻快放克Funk纯音乐",
+      "duration_preset": "30s",
+      "cot": "full",
+      "style": "Instrumental, upbeat commercial funk pop, 122 BPM, groovy slap bass, bright rhythmic muted electric guitar, snappy claps, crisp brass stabs, cheerful, trendy, high-energy, no vocals",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Chorus]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "纯音乐BGM",
+        "电商带货快节奏"
+      ]
+    },
+    {
+      "id": "mus_011",
+      "modality": "music",
+      "engine": "YuE2-3B",
+      "sub_category": "纯音乐BGM·赛博短剧",
+      "title": "Midnight Protocol｜悬疑赛博暗潮Synthwave纯音乐",
+      "duration_preset": "60s",
+      "cot": "full",
+      "style": "Instrumental, dark cyberpunk synthwave thriller, 108 BPM, brooding pulsing analog bassline, tense ticking metallic percussion, atmospheric noir synth pads, mysterious, suspenseful, cinematic, no vocals",
+      "lyrics": "[Intro]\n[Instrumental]\n\n[Verse]\n[Instrumental]\n\n[Bridge]\n[Instrumental]\n\n[Outro]\n[Instrumental]",
+      "tags": [
+        "YuE2-3B",
+        "纯音乐BGM",
+        "悬疑短剧"
+      ]
+    }
+  ]
+}

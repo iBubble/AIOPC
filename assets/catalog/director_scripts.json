@@ -1,0 +1,1718 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17",
+  "local_director_note": "所有脚本分段单段时长均<=10秒，100%直接兼容本地 MiniMax-H3 导演台约束，可直接一键送入视频生成。",
+  "summary": {
+    "total_scripts": 32,
+    "total_segments": 89,
+    "categories_distribution": {
+      "品牌宣传": 4,
+      "情感反转": 2,
+      "喜剧反转": 2,
+      "电商爆品": 5,
+      "美食探店": 3,
+      "口播IP": 4,
+      "悬疑短剧": 4,
+      "国风美学": 3,
+      "科技发布": 3,
+      "人物纪录片": 2
+    },
+    "durations_distribution_s": {
+      "5": 2,
+      "8": 2,
+      "10": 2,
+      "15": 5,
+      "20": 8,
+      "30": 8,
+      "40": 1,
+      "60": 4
+    },
+    "h3_modes_distribution": {
+      "t2va": 10,
+      "fl2va": 11,
+      "ref2va": 11
+    },
+    "aspect_ratios_distribution": {
+      "16:9": 9,
+      "9:16": 23
+    }
+  },
+  "scripts": [
+    {
+      "id": "dir_001",
+      "title": "AI-OPC 创业谷｜从一个问题到协同生态",
+      "category": "品牌宣传",
+      "duration_s": 40,
+      "segment_duration_s": 10,
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "hook_strategy": "视觉痛点冷开场：前3秒通过深夜单人创作者被多块混乱剪辑屏与脚本淹没的压迫感，瞬间直击独立创作者效率瓶颈。",
+      "asset_bible": {
+        "characters": "28岁独立内容主理人林晨，穿炭黑简约卫衣，眼神从焦虑转为笃定",
+        "scenes": "深夜微暗创意工作室过渡到通透明亮的未来感数字协同空间",
+        "props": "超宽曲面屏、黑金电容麦、悬浮全息分镜卡片",
+        "lighting": "前段低饱和冷蓝电脑屏反光，中后段引入酸橙荧光绿(#D7FF45)与暖白轮廓光破暗",
+        "sound_rules": "机械键盘敲击与焦虑低频心跳过渡至清脆科技合成音与昂扬弦乐"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中近景转特写",
+          "camera_movement": "缓慢前推 Dolly-in",
+          "action": "深夜桌面堆满凌乱手稿与多个卡顿进度条，林晨揉眉叹气，屏幕冷光映在略显疲惫的侧脸上。",
+          "dialogue": "旁白（低沉克制）：“一个人做内容，最耗命的从来不是创意，而是从脚本到成片之间无穷无尽的重复。”",
+          "audio_bgm": "键盘急促敲击声、鼠标连点声、低沉大提琴单音持续铺底。",
+          "prompt_zh": "电影感中近景缓推，深夜创意工作室里28岁年轻创作者坐在超宽曲面屏前眉头微皱，桌面散落分镜笔记，屏幕幽蓝冷光洒在脸庞，写实电影胶片颗粒质感。",
+          "prompt_en": "Slow continuous dolly-in from medium shot to close-up of a 28-year-old solo creator sitting at a cluttered night studio desk bathed in cool blue monitor glow, tired determined gaze, messy storyboards on desk, subtle film grain, anamorphic 35mm, ambient keyboard clicks and low cello drone."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "过肩中景",
+          "camera_movement": "平滑横移 Truck-right",
+          "action": "林晨轻敲回车键，屏幕上AI导演分镜、角色三视图与数字人口型轨道瞬间有序展开，一束酸橙绿光晕照亮桌面。",
+          "dialogue": "旁白（节奏加快）：“当全模态智能体接管分镜、生图、数字人与剪辑，你的工作台不再是一个人的孤岛。”",
+          "audio_bgm": "清脆玻璃共振解锁音效，明快极简电子脉冲节拍切入。",
+          "prompt_zh": "平滑右移过肩镜头，暗夜毛玻璃深蓝界面上分镜脚本、多视角人像卡与音频波形依次点亮，酸橙荧光绿进度条流畅推进，科技未来感写实光影。",
+          "prompt_en": "Smooth lateral tracking over-the-shoulder shot as the creator presses Enter; sleek dark glassmorphic AI studio interface illuminates with organized storyboards, character sheets and lime-green progress pulses casting crisp glow on desk, futuristic clean commercial lighting, rhythmic soft synth beat."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "多维场景中景",
+          "camera_movement": "稳态推进 Tracking-forward",
+          "action": "画面无缝掠过电商高清棚拍图生成、数字人自然口播与玻璃星轨动效自动渲染画面，林晨起身走向窗边从容端起咖啡。",
+          "dialogue": "旁白（自信昂扬）：“一图成套、一键成片、多端协同，把十人团队的工业产能装进你的单人创业谷。”",
+          "audio_bgm": "紧凑鼓点递进，穿插微弱快门与轨道吸附拟音。",
+          "prompt_zh": "稳定前推跟拍，明亮现代工作室中创作者微笑起身端起手冲咖啡，背景大屏同步呈现高清电商视觉与流畅动效成片预览，清晨阳光穿透落地窗形成金色轮廓光。",
+          "prompt_en": "Steady forward tracking shot in a sunlit modern creative loft, the creator stands smiling with a fresh pour-over coffee while wide displays smoothly render commercial photography and motion graphics behind him, golden morning rim light through tall windows, upbeat cinematic electronic strings."
+        },
+        {
+          "index": 4,
+          "time_range": "00:30-00:40",
+          "duration_s": 10,
+          "shot_size": "全景定格",
+          "camera_movement": "缓慢拉远 Dolly-out 接稳态停帧",
+          "action": "林晨站在落地窗前迎着晨光回眸微笑，画面稳定留出右侧品牌Logo与Slogan后期合成安全区至少2秒。",
+          "dialogue": "旁白（温暖坚定）：“AI-OPC 创业谷，让每一位超级个体，拥有整支影视级创意军团。”",
+          "audio_bgm": "管弦乐与温暖合成器推至高潮后优雅收尾，余韵淡出。",
+          "prompt_zh": "电影级全景缓拉定格，创作者立于高空玻璃落地窗前迎着城市破晓金光从容微笑，画面右侧保留干净深海蓝青空间用于后期品牌标志合成，最后2秒完全静止稳定。",
+          "prompt_en": "Slow continuous pull-back dolly shot revealing the confident creator framed on the left before panoramic city dawn windows, clean open atmospheric space on the right for end-card graphics, warm sunrise flare, final two seconds held rock steady, triumphant orchestral synth crescendo fading cleanly."
+        }
+      ]
+    },
+    {
+      "id": "dir_002",
+      "title": "街角面包房｜清晨第一炉的守候",
+      "category": "品牌宣传",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "hook_strategy": "感官ASMR开场：前3秒面粉在清晨斜阳中飞扬撒落木案的慢动作+酥脆撕裂声，瞬间唤醒嗅觉与食欲记忆。",
+      "asset_bible": {
+        "characters": "35岁手工烘焙主理人周叔，系亚麻卡其围裙，双手沾有薄薄面粉",
+        "scenes": "梧桐树影下的暖木街角手工面包坊",
+        "props": "老酵面团、铸铁烤箱、金黄牛角包、牛皮纸袋",
+        "lighting": "凌晨5:30蓝调微光切入室内2700K暖琥珀烤炉光，最终过渡到7:00清透晨阳",
+        "sound_rules": "揉面声、烤箱定时叮声、牛角包酥皮咔嚓声，轻柔原声木吉他收尾"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "特写",
+          "camera_movement": "慢速俯推 Slow Dolly-in",
+          "action": "晨光微露，周叔手掌在原木案板撒下一把细腻小麦粉，白色粉雾在逆光中缓缓飘浮，熟练折叠发酵饱满的面团。",
+          "dialogue": "无对白（纯手艺声景叙事）",
+          "audio_bgm": "细微筛面粉沙沙声、柔和拍打面团实录声，窗外隐约晨鸟鸣叫。",
+          "prompt_zh": "竖屏9:16微距特写缓推，温暖面包房原木台面上烘焙师沾粉双手轻撒小麦粉，白色面粉颗粒在暖金斜光中慢速飘浮，揉捏松软老酵面团，写实胶片质感。",
+          "prompt_en": "Slow macro dolly-in vertical 9:16 shot of artisan baker hands dusting golden wooden workbench with fine flour floating through warm sunbeams, gently folding pillowy sourdough dough, shallow depth of field 85mm f/1.8, crisp ASMR flour sifting and soft dough sounds."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "近景",
+          "camera_movement": "固定机位微摇 Subtle Pan",
+          "action": "烤箱门打开热浪涌出，一盘金黄酥脆的法式牛角包被稳稳托出，表面焦糖蜂窝层次在灯光下泛着诱人油光。",
+          "dialogue": "周叔（轻声带笑）：“每一炉都在六点半准时醒来。”",
+          "audio_bgm": "烤箱门清脆卡扣声、热气嘶鸣声与酥皮微裂爆裂音，轻柔木吉他单音切入。",
+          "prompt_zh": "竖屏近景微摇，烘焙师戴帆布隔热手套从炽热烤箱拉出满满一盘刚出炉的金黄牛角包，细腻白雾蒸汽缓缓升腾，暖琥珀高光突显酥脆千层纹理。",
+          "prompt_en": "Subtle panning close-up vertical shot as the baker opens a glowing deck oven and slides out a tray of freshly baked golden-brown croissants, delicate rising steam catching warm amber backlight, crisp flaky pastry layers, cozy acoustic guitar chords entering gently."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "中景",
+          "camera_movement": "缓慢后拉 Dolly-out",
+          "action": "门铃清脆响起，第一位上班族推门而入，周叔递出温热牛皮纸袋微笑致意，窗外梧桐晨光洒满整间小店并稳定定格。",
+          "dialogue": "旁白（温暖松弛）：“麦香街角，把清晨的第一口温柔留给赶路的你。”",
+          "audio_bgm": "木门风铃清脆一响，温柔治愈木吉他旋律收束渐弱。",
+          "prompt_zh": "竖屏中景缓拉，清晨阳光洒进温馨木质街角面包店，微笑的烘焙师隔着木柜台把印有极简徽标的温热牛皮纸袋递给第一位年轻顾客，治愈感十足，尾帧稳定停留。",
+          "prompt_en": "Slow dolly-out vertical medium shot inside a cozy neighborhood bakery bathed in golden morning sunlight, smiling baker handing a warm kraft paper bag across wooden counter to the first morning customer, glass door wind chime gently swaying, warm healing acoustic guitar outro."
+        }
+      ]
+    },
+    {
+      "id": "dir_003",
+      "title": "新能源超跑｜破晓风洞美学",
+      "category": "品牌宣传",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "hook_strategy": "视觉奇观钩子：前3秒暗黑空气动力学风洞中激光白烟掠过碳纤维溜背车体的极致流线美感，瞬间锁屏。",
+      "asset_bible": {
+        "characters": "无真人出镜（产品即主角）",
+        "scenes": "极暗科技风洞实验室无缝切换至高海拔盘山破晓公路",
+        "props": "哑光星云银电动超跑、激光白色气流烟线",
+        "lighting": "风洞冰蓝顶灯反射金属漆面，公路段切换低角度破晓金红逆光",
+        "sound_rules": "风洞低频气流呼啸转电机高频科幻加速声，接震撼低音鼓点"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "低角度近景",
+          "camera_movement": "贴地平滑滑轨跟拍 Low Tracking",
+          "action": "全黑风洞室内，三道丝滑白色空气动力学烟流沿星云银超跑前机盖高速贴合滑过溜背尾翼，LED贯穿式矩阵大灯骤然点亮。",
+          "dialogue": "旁白（冷峻磁性）：“风，从不是阻力，而是被精密雕塑的速度曲线。”",
+          "audio_bgm": "低沉气流破空声与矩阵大灯开机充能电流音。",
+          "prompt_zh": "16:9电影感低机位滑轨镜头，暗黑极简风洞实验室里，白色丝滑气流烟线紧密贴合哑光银色未来电动超跑车身曲面高速流过，锐利冰蓝LED前大灯逐一点亮，商业汽车TVC质感。",
+          "prompt_en": "Low-angle smooth tracking shot inside a pitch-black aerodynamic wind tunnel, silky white smoke streamlines gliding tightly over the sculpted matte-silver electric hypercar hood and fastback silhouette as razor-sharp ice-blue LED headlights ignite, ultra-crisp commercial automotive lighting, deep airflow whoosh."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "大远景转跟拍中景",
+          "camera_movement": "无人机贴地高速追拍 High-speed Drone Chase",
+          "action": "超跑疾驰冲出山间隧道驶入金色云海盘山公路，车轮卷起晨雾，尾灯划出利落红弧后稳态留出英雄定帧。",
+          "dialogue": "旁白（铿锵有力）：“以光为驭，破晓而生。”",
+          "audio_bgm": "未来感高能电机啸叫叠加史诗打击乐重音定格。",
+          "prompt_zh": "16:9无人机高速低空跟拍，哑光银电动超跑在破晓云海盘山柏油公路疾驰过弯，车漆折射橘金晨光，卷起轻薄山雾，电影级宽银幕宏大构图，尾帧清晰呈现整车侧前英雄视角。",
+          "prompt_en": "High-speed low-altitude drone tracking shot following a matte-silver electric hypercar carving cleanly through a misty mountain ridge highway at golden sunrise, car bodywork reflecting fiery amber sky, epic anamorphic automotive commercial cinematography, futuristic electric motor hum and dramatic percussive finale."
+        }
+      ]
+    },
+    {
+      "id": "dir_004",
+      "title": "山雾手冲｜十秒一盏风味觉醒",
+      "category": "品牌宣传",
+      "duration_s": 10,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "hook_strategy": "极简动态定帧：首帧即细水流稳定注入深焙咖啡粉层鼓起细腻金黄油脂，十秒一镜到底呈现极致解压感。",
+      "asset_bible": {
+        "characters": "咖啡师单手入镜（稳重无多余干扰）",
+        "scenes": "云雾环绕的深木色极简咖啡吧台",
+        "props": "哑光黑鹤嘴手冲壶、玻璃滤杯、琥珀色分享壶",
+        "lighting": "单侧柔和天窗散射光，背光凸显水流晶体质感与升腾白雾",
+        "sound_rules": "清晰近距热水水流闷蒸冒泡声、琥珀液滴落杯声"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "微距特写接中近景",
+          "camera_movement": "极慢竖直微降 Tilt-down 接稳态英雄帧",
+          "action": "黑金鹤嘴壶倾斜画圆注出晶莹细水柱，咖啡粉层膨胀绽放细密气泡，镜头随琥珀色咖啡液滴入下层玻璃分享壶缓慢下移，最后2秒画面定格在温热升烟的完整器具英雄帧。",
+          "dialogue": "旁白（轻柔沉静）：“山雾慢焙，十秒唤醒清晨本味。”",
+          "audio_bgm": "极高保真近距离手冲水流声、咖啡粉闷蒸滋滋微响、最后一声轻柔钢琴泛音。",
+          "prompt_zh": "竖屏9:16一镜到底微距特写，哑光黑手冲壶匀速细流注入玻璃滤杯中深焙咖啡粉，表面泛起细密金棕泡沫，琥珀色咖啡液缓慢滴落透明分享壶，热雾在单侧柔和自然光中袅袅升起，尾帧稳态定格。",
+          "prompt_en": "Single continuous vertical 9:16 macro shot with subtle slow downward tilt: a matte-black gooseneck kettle pours a silky thin water stream in a spiral over freshly ground coffee blooming in a glass V60 dripper, rich amber coffee dripping steadily into a glass carafe below, delicate steam rising in soft directional window light, ending on a rock-steady product hero frame, hyper-clean ASMR pouring water audio."
+        }
+      ]
+    },
+    {
+      "id": "dir_005",
+      "title": "深夜便利店｜一碗热汤的善意回响",
+      "category": "情感反转",
+      "duration_s": 60,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "泰式认知误导钩子：前3秒冷面店员在暴雨夜冷漠“抢走”外卖小哥手里最便宜的冷饭团，触发观众强烈愤怒与好奇。",
+      "asset_bible": {
+        "characters": "50岁不苟言笑的便利店夜班店长老陈（蓝白制服）；24岁淋湿的外卖骑手小宇（黄雨衣）",
+        "scenes": "凌晨2点暴雨中的社区24小时便利店",
+        "props": "冷饭团、热腾腾的番茄牛腩汤面、贴满零钱的玻璃柜台",
+        "lighting": "冷白便利店日光灯与窗外暴雨霓虹对比，反转处切入温暖微波炉橙黄光晕",
+        "sound_rules": "前30秒纯真实雨声与冰箱嗡鸣无音乐，第40秒情感核验后轻柔钢琴弦乐切入"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "稳定中景",
+          "camera_movement": "固定机位 Static",
+          "action": "暴雨夜，浑身湿透的外卖小哥小宇疲惫地挑了一个最便宜的打折冷饭团放在收银台，老陈面无表情直接伸手一把拿走放回身后。",
+          "dialogue": "小宇（错愕小声）：“叔，我就买这一个，我扫钱了……” 老陈（冷淡）：“这个不卖。”",
+          "audio_bgm": "窗外滂沱大雨敲打玻璃声、便利店自动门叮咚余音，零配乐留白。",
+          "prompt_zh": "竖屏9:16纪实电影中景，暴雨深夜明亮便利店收银台前，穿湿透黄色雨衣的年轻骑手错愕看着表情严肃的中年店员把冷饭团拿走，冷白荧光灯光影，极强泰式情感短片真实感。",
+          "prompt_en": "Static medium vertical 9:16 cinematic realism shot inside a brightly lit 24-hour convenience store during a heavy midnight rainstorm; a drenched young delivery rider in a yellow raincoat watches bewildered as a stern middle-aged clerk abruptly takes back a cheap cold rice ball from the counter, cool fluorescent lighting, authentic rain sound outside, no background music."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "特写转反应近景",
+          "camera_movement": "轻微推近 Subtle Push-in",
+          "action": "特写小宇手里攥皱的十元纸币与微红冻僵的指节，镜头切至小宇低头准备默默转身离开的失落背影。",
+          "dialogue": "小宇（尴尬苦笑）：“不好意思打扰了，我去下家看看。”",
+          "audio_bgm": "塑料雨衣摩擦窸窣声、沉重叹息与持续雨声。",
+          "prompt_zh": "竖屏特写缓推，外卖员冻得微红的手指默默收回皱巴巴的零钱，低头转身欲推开玻璃门走入漆黑暴雨夜，眼神克制失落，电影写实光影。",
+          "prompt_en": "Subtle push-in close-up vertical shot of the young delivery rider's cold damp hands slowly pulling back crumpled change, lowering his head with quiet resignation as he turns toward the rain-streaked glass door, moody fluorescent reflections, natural ambient rain sound."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "手部道具特写",
+          "camera_movement": "小幅跟拍 Micro-track",
+          "action": "收银台后方传来微波炉清脆的“叮”声，老陈粗糙的手端起一碗刚加热滚烫的招牌牛腩汤面与一双拆好的木筷，重重放在靠窗暖气桌位上。",
+          "dialogue": "老陈（依然板着脸）：“站住。冷饭团过期了，这碗报损的汤面不吃也是倒掉，坐下。”",
+          "audio_bgm": "微波炉清脆提示音、瓷碗落木桌沉实声、热汤微沸热气声。",
+          "prompt_zh": "竖屏手部道具特写，中年店员粗糙温暖的双手端着一碗冒着浓郁白雾的热腾腾红烧牛腩面稳稳放在靠窗桌面上，暖色室内灯光映照热汤光泽。",
+          "prompt_en": "Tight tracking close-up vertical shot of the clerk's weathered hands setting a steaming hot bowl of savory braised beef noodle soup and chopsticks firmly onto a window counter table, rich white steam billowing in warm overhead spotlight, crisp microwave chime and ceramic clink."
+        },
+        {
+          "index": 4,
+          "time_range": "00:30-00:40",
+          "duration_s": 10,
+          "shot_size": "近景反应镜",
+          "camera_movement": "极慢推近 Slow Push-in",
+          "action": "小宇僵在门口回头望见热气腾腾的汤面，又瞥见柜台边缘贴着的“今日报损”手写便签其实写着“留给3号雨衣小伙”，眼眶瞬间湿润。",
+          "dialogue": "无对白（以眼神与便签特写完成情感反转揭露）",
+          "audio_bgm": "雨声略微柔化，一缕克制温暖的独奏钢琴旋律悄然进入。",
+          "prompt_zh": "竖屏情感近景缓推，镜头扫过碗边手写便利贴后切至年轻骑手瞬间泛红的眼眶，他摘下滴水头盔微微颤抖，温暖光晕取代冰冷色调，感人电影级演技。",
+          "prompt_en": "Slow emotional push-in vertical close-up revealing a handwritten sticky note tucked beside the hot soup bowl, then capturing the young rider's eyes glistening with sudden tears as he removes his wet helmet, warm amber glow softening the frame, tender minimalist piano melody entering softly."
+        },
+        {
+          "index": 5,
+          "time_range": "00:40-00:50",
+          "duration_s": 10,
+          "shot_size": "双人中景",
+          "camera_movement": "固定观察机位 Static",
+          "action": "小宇坐下大口喝下热汤露出久违笑容，老陈背过身假装整理货架，嘴角却藏不住一抹温柔欣慰的笑意，顺手把毛巾搭在他椅背。",
+          "dialogue": "老陈（背对轻声）：“慢点吃，外面雨小了再走。”",
+          "audio_bgm": "温暖吸面声与轻柔弦乐渐强融合。",
+          "prompt_zh": "竖屏双人温暖中景，靠窗位外卖小哥低头大口吃着热面露出满足笑容，后景中年店员背身假装理货却悄悄勾起温柔嘴角，便利店暖黄灯光在暴雨夜如一座灯塔。",
+          "prompt_en": "Static heartwarming medium vertical two-shot: the young rider warmly eats steaming noodles by the rain-streaked window while in the background the older clerk pretends to tidy shelves with a gentle hidden smile, glowing amber convenience store sanctuary against dark rainy street, heartfelt piano and strings."
+        },
+        {
+          "index": 6,
+          "time_range": "00:50-01:00",
+          "duration_s": 10,
+          "shot_size": "室外隔窗全景",
+          "camera_movement": "缓慢后拉 Dolly-out",
+          "action": "镜头退至暴雨街外隔着起雾的玻璃窗回望明亮温暖的便利店，暖灯照亮整条湿润街角，尾帧稳定停留2秒承接品牌Slogan。",
+          "dialogue": "旁白（沉稳温暖）：“城市很忙，总有一盏灯为你留一碗热气。暖心社区便利，24小时亮着。”",
+          "audio_bgm": "温柔钢琴与大提琴和弦悠长收尾，雨滴轻敲余韵。",
+          "prompt_zh": "竖屏室外隔窗缓拉全景，深夜细雨街道中一间透出温暖橘黄灯光的24小时便利店玻璃窗清晰可见店员与骑手温暖剪影，湿润柏油路倒映暖光，最后2秒稳定停帧。",
+          "prompt_en": "Slow dolly-out vertical wide shot from outside on the rain-slicked dark street looking into the warm golden-lit convenience store window, glowing like a cozy lantern in the midnight rain, wet asphalt reflections, steady final two-second hold, warm orchestral piano resolution."
+        }
+      ]
+    },
+    {
+      "id": "dir_006",
+      "title": "严厉父亲的旧皮鞋｜毕业典礼前的沉默",
+      "category": "情感反转",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "冲突悬念开场：前3秒父亲板着脸收走儿子攒钱买的潮牌球鞋盒，引发代际隔阂错觉，中段揭示他在深夜悄悄擦亮新礼服皮鞋。",
+      "asset_bible": {
+        "characters": "58岁寡言父亲（灰白衬衫、微驼背）；22岁毕业生儿子（学士服内搭白衬衫）",
+        "scenes": "老式居民楼温馨客厅与清晨玄关",
+        "props": "一双崭新手工牛皮正装皮鞋、父亲自己磨破鞋跟的旧鞋、手写贺卡",
+        "lighting": "深夜暖黄台灯与次日清晨明亮走廊自然光对比",
+        "sound_rules": "鞋刷摩擦声、门锁轻响，反转后极简大提琴切入"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中景",
+          "camera_movement": "固定观察机位 Static",
+          "action": "傍晚客厅，父亲皱眉拿起玄关儿子旧球鞋嘀咕一句放进鞋柜，儿子以为父亲又反对自己乱花钱，赌气关上房门。",
+          "dialogue": "父亲（语气生硬）：“明天上台穿这双像什么话。” 儿子（委屈回房）：“行，我啥都听您的。”",
+          "audio_bgm": "卧室门轻轻关上的闷响、墙上挂钟滴答声，零配乐。",
+          "prompt_zh": "竖屏写实家庭剧中景，老式温馨客厅玄关处沉默严肃的父亲低头拿起旧运动鞋眉头紧锁，身旁年轻儿子露出委屈误解神情转身回房，真实生活化柔和顶光。",
+          "prompt_en": "Static realistic domestic drama medium vertical shot in a modest warm apartment hallway; a stern reserved 58-year-old father frowns picking up worn sneakers while his 22-year-old son looks misunderstood and walks quietly into his room, authentic household tungsten lighting, subtle wall clock ticking."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "近景切手部特写",
+          "camera_movement": "缓慢推近 Slow Push-in",
+          "action": "深夜11点，台灯下父亲戴着老花镜仔细用软布擦拭一双刚买的全新黑色牛皮正装皮鞋，并在鞋内塞进亲手剪好的柔软羊皮鞋垫，镜头扫过旁边父亲自己磨偏后跟的旧皮鞋。",
+          "dialogue": "无对白（细节证明父爱）",
+          "audio_bgm": "细微软布擦拭皮面沙沙声，温暖大提琴慢板轻柔响起。",
+          "prompt_zh": "竖屏深夜暖光近景缓推，老父亲戴老花镜在昏黄台灯下用棉布细心擦拭一双崭新黑牛皮礼服皮鞋并放入软鞋垫，画面角落映衬父亲自己陈旧起皱的旧鞋，催泪细腻电影质感。",
+          "prompt_en": "Slow intimate push-in vertical close-up under a warm desk lamp at midnight; the father in reading glasses tenderly polishes a brand-new pair of black leather dress shoes and places soft insoles inside, his own scuffed worn-out shoes resting beside him, tender solo cello swelling gently."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "低角度近景转双人中景",
+          "camera_movement": "向上轻摇 Tilt-up",
+          "action": "次日清晨儿子推门看见整齐摆在门口的新皮鞋与纸条“走稳每一步”，抬头望向阳台静静泡茶的父亲，眼眶含泪笑着换上新鞋走向阳光。",
+          "dialogue": "旁白（温厚克制）：“有些爱从不善言辞，却一直托着你走向更大的世界。”",
+          "audio_bgm": "温暖弦乐与钢琴合奏收尾，阳光清晨鸟鸣淡出。",
+          "prompt_zh": "竖屏清晨明亮玄关由下向上轻摇，年轻人换上擦得锃亮的新黑皮鞋抬头望向阳光阳台里的父亲，父子相视克制微笑，金色晨光充满温暖希望，尾帧平稳定格。",
+          "prompt_en": "Gentle upward tilt vertical shot in sunlit morning doorway: the graduating son slips on the gleaming new black leather shoes beside a small note, looks up with teary grateful smile toward his father drinking tea on the bright balcony, golden morning sunlight, heartfelt string finale."
+        }
+      ]
+    },
+    {
+      "id": "dir_007",
+      "title": "办公室防脱发乌龙｜总监的秘密武器",
+      "category": "喜剧反转",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "泰式一本正经反差钩子：前3秒气场两米八的魔鬼女总监在会议室疯狂捂住头顶大喊“别开窗”，下属以为她要掉假发，结果反转爆笑。",
+      "asset_bible": {
+        "characters": "36岁严厉高冷总监陈姐（精致利落黑西装、浓密蓬松高颅顶黑发）；25岁憨萌实习生小胖",
+        "scenes": "现代玻璃会议室",
+        "props": "控油蓬松洗发水瓶、落地电风扇、文件报告",
+        "lighting": "明亮清透现代写字楼自然光，凸显真实发丝蓬松质感",
+        "sound_rules": "戏剧性紧张定音鼓戛然而止接搞笑清脆气泡音效与轻快爵士"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中景切快速眼神特写",
+          "camera_movement": "固定观察机位接快切推进 Snap Push-in",
+          "action": "会议室里全员噤若寒蝉，小胖顺手打开强力电风扇对准总监，高冷总监脸色骤变伸手护住头顶严肃喝止，全员互换震惊八卦眼神以为总监戴了假发片。",
+          "dialogue": "总监（惊慌压低声音）：“快关掉！别吹我头发！” 实习生内心OS：“天哪，总监的浓密黑发难道是假发？！”",
+          "audio_bgm": "电风扇呼呼风声、戏剧性悬疑弦乐骤停、众人整齐倒吸凉气声。",
+          "prompt_zh": "竖屏9:16办公室喜剧表演中景，高冷干练女总监在明亮玻璃会议室突然神色紧张护住蓬松秀发大喊关风扇，旁边年轻实习生瞪大眼睛一脸震惊八卦表情，泰式喜剧电影构图。",
+          "prompt_en": "Vertical 9:16 deadpan office comedy medium shot in a bright glass conference room; a fierce sharp-suited female director suddenly guards her voluminous glossy hair shouting to stop an electric fan while a wide-eyed intern stares in comical shock, crisp commercial lighting, dramatic suspense stinger cutting abruptly to silence."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "慢动作甩发近景接产品特写",
+          "camera_movement": "环绕慢速微推 Slow Push-in",
+          "action": "狂风骤起，总监一头柔顺蓬松的真发不仅纹丝未掉反而在强风中绽放出广告大片般高颅顶光环，总监淡定甩发从包里掏出控油蓬松洗发水：“我是怕风太小，配不上我刚洗的空气感！”",
+          "dialogue": "总监（傲娇自信微笑）：“开最大档！刚用完氨基酸蓬松洗发露，三天不塌不油，吹给你看！”",
+          "audio_bgm": "清脆搞笑叮咚音效切入欢快放克爵士乐，丝滑微风声收尾。",
+          "prompt_zh": "竖屏喜剧反转特写，强风吹过女总监浓密柔顺的真发反而呈现出高级洗发水广告般的空气蓬松光泽，她淡定挑眉举起极简磨砂洗发露瓶展示给呆住的下属，明快阳光色调。",
+          "prompt_en": "Vertical comedy reveal close-up: strong breeze blows through the director's thick natural hair creating an effortless bouncy shampoo-commercial halo; she smirks proudly holding up a minimalist matte frosted shampoo bottle beside the stunned intern, bright sparkling commercial lighting, playful upbeat funk jazz."
+        }
+      ]
+    },
+    {
+      "id": "dir_008",
+      "title": "健身房硬汉与防滑瑜伽垫",
+      "category": "喜剧反转",
+      "duration_s": 15,
+      "segment_duration_s": 5,
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "hook_strategy": "视觉反差冷开场：前3秒肌肉壮汉在普通光滑地板做波比跳直接“劈叉滑行三米”，极具传播笑点，快速切入产品防滑实证。",
+      "asset_bible": {
+        "characters": "28岁肌肉线条夸张的搞笑健身硬汉阿强（无袖运动背心）",
+        "scenes": "明亮现代健身房木地板区",
+        "props": "深海蓝双面天然橡胶防滑瑜伽垫、汗水喷雾",
+        "lighting": "明亮通透健身房自然光+清脆高光突出地面摩擦细节",
+        "sound_rules": "滑稽滑行哨音、橡胶抓地扎实闷响、轻快动感节拍"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "全景",
+          "camera_movement": "固定机位 Static",
+          "action": "阿强自信满满大吼一声做俯卧撑起跳，结果脚底劣质垫子连人带垫在光滑地板上像冰壶一样优雅横滑出画，一脸呆萌懵圈。",
+          "dialogue": "阿强（气势如虹转破音）：“看我极限核心——哎哟喂滑走了！”",
+          "audio_bgm": "搞笑卡通滑溜音效接清脆停顿。",
+          "prompt_zh": "竖屏9:16健身房搞笑全景，肌肉发达的搞笑健身男做俯卧撑时连同滑溜垫子在光亮木地板上滑行偏离原位，表情夸张呆萌，明亮写实商业喜剧质感。",
+          "prompt_en": "Static vertical 9:16 comedy wide shot inside a bright modern gym: a muscular guy attempts an intense burpee on a cheap slippery mat and comically slides sideways across the glossy hardwood floor with a stunned expression, crisp daylight, playful slide whistle sound effect."
+        },
+        {
+          "index": 2,
+          "time_range": "00:05-00:10",
+          "duration_s": 5,
+          "shot_size": "低角度脚部与垫面特写",
+          "camera_movement": "贴地微推 Macro Push-in",
+          "action": "阿强展开天然橡胶防滑瑜伽垫，故意往垫面喷满水雾，赤脚与手掌用力猛蹬推撑，垫面防滑波浪纹牢牢咬住地面纹丝不动。",
+          "dialogue": "旁白（干脆利落）：“遇水更防滑，天然橡胶防滑纹死死咬地。”",
+          "audio_bgm": "喷雾滋滋声、手掌稳稳拍击垫面厚实防滑闷响。",
+          "prompt_zh": "竖屏低角度微距特写，水珠喷洒在深海蓝天然橡胶防滑瑜伽垫表面，运动员双掌与双脚用力推蹬发力，垫体稳稳贴合地面纹丝不动，清透真实汗水微距质感。",
+          "prompt_en": "Low-angle macro vertical close-up of water mist sprayed onto a deep navy natural rubber yoga mat; athletic hands and bare feet push aggressively yet the textured wave grip stays rock solid without budging a millimeter, crisp commercial lighting, sturdy rubber grip sound."
+        },
+        {
+          "index": 3,
+          "time_range": "00:10-00:15",
+          "duration_s": 5,
+          "shot_size": "中景",
+          "camera_movement": "平稳后拉 Pull-back",
+          "action": "阿强在防滑垫上单手倒立稳如泰山并朝镜头竖起大拇指比赞，下方留出产品购买引导空间。",
+          "dialogue": "阿强（得意大笑）：“这下不管怎么暴汗，绝不社死翻车！”",
+          "audio_bgm": "轻快动感电子鼓点收尾加清脆确认音。",
+          "prompt_zh": "竖屏中景微拉，肌肉硬汉在深海蓝防滑瑜伽垫上轻松完成单手支撑高难度动作并对镜头自信灿笑竖大拇指，背景干净明亮健身房，正能量高转化电商短片。",
+          "prompt_en": "Smooth pull-back vertical medium shot of the muscular guy effortlessly holding an athletic balance pose on the deep navy rubber yoga mat, grinning triumphantly with a thumbs-up at camera, clean sunny gym background, energetic upbeat synth outro."
+        }
+      ]
+    },
+    {
+      "id": "dir_009",
+      "title": "晨雾机械腕表｜四层实证极简发布",
+      "category": "电商爆品",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "hook_strategy": "材质光影微距钩子：前3秒暗黑岩石上拉丝精钢表壳与蓝宝石表镜划过一道锋利冷光，瞬间奠定千元级以上轻奢品质锚点。",
+      "asset_bible": {
+        "characters": "商务男士手腕局部出镜（穿白衬衫与深灰西装袖口）",
+        "scenes": "暗黑板岩微距台面 -> 水滴实测 -> 城市清晨商务街景",
+        "props": "极简银灰机械腕表（雾面表盘、精钢表带、蓝色秒针）",
+        "lighting": "高反差商业柔光箱渐变高光 + 自然晨光",
+        "sound_rules": "清脆机械擒纵机芯滴答声、清澈水珠滑落声、极简现代质感电子弦乐"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "微距特写",
+          "camera_movement": "极慢半弧环绕 Slow Arc",
+          "action": "深灰天然板岩上，精钢表壳拉丝倒角折射流动渐变高光，蓝宝石表镜下蓝色秒针以细腻平滑步频精准扫过刻度。",
+          "dialogue": "旁白（克制高级）：“晨雾极简机械表，316L拉丝精钢与双面防眩蓝宝石表镜，每一毫米经得起放大。”",
+          "audio_bgm": "清脆精密机械机芯28800次/时高频滴答声，深沉低音铺垫。",
+          "prompt_zh": "竖屏9:16商业微距缓速弧线环绕，深色天然板岩上静置一枚极简雾面银灰机械腕表，细腻金属拉丝纹理与清晰蓝宝石表镜反射柔和渐变高光，精致蓝色秒针平滑走动。",
+          "prompt_en": "Ultra-slow macro arc shot vertical 9:16 of a minimalist brushed-steel mechanical wristwatch resting on dark natural slate stone, sweeping softbox specular reflection gliding across sapphire crystal and metallic bezel, crisp blue second hand ticking smoothly, precision watchmaking audio."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "高速微距特写",
+          "camera_movement": "缓慢推近 Slow Dolly-in",
+          "action": "清澈水流垂直淋过表盘与旋入式表冠，晶莹水珠在蓝宝石镜面瞬间聚成圆珠滚落，表内指针分毫不差持续运转，直观实证50米生活防水。",
+          "dialogue": "旁白：“50米深度密闭防水，无惧暴雨与洗手淋溅，精准从不妥协。”",
+          "audio_bgm": "清澈高速水流击打蓝宝石玻璃清脆水声与低音节奏鼓点。",
+          "prompt_zh": "竖屏微距缓推，清澈晶莹水柱淋过精钢机械腕表表盘，饱满水珠沿防眩表镜顺滑滚落不留水渍，表盘内部机械指针依旧精准走动，冷峻高端商业摄影打光。",
+          "prompt_en": "Slow dolly-in high-speed macro vertical shot: crystal-clear water stream splashes cleanly over the stainless-steel mechanical watch face, luminous water droplets beading and rolling cleanly off sapphire glass while hands tick uninterrupted, dramatic backlit water sparkle."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "中近景佩戴展示",
+          "camera_movement": "平稳跟拍接定格 Stabilized Follow",
+          "action": "商务男士轻整白衬衫与深灰西装袖口抬腕看表，晨光洒在温润金属表链上，镜头最终定格在清晰利落的腕间英雄画面。",
+          "dialogue": "旁白：“晨雾腕表，抬腕之间，掌握属于你的从容节拍。”",
+          "audio_bgm": "极简质感现代钢琴和弦收束，清脆表扣锁合声点睛。",
+          "prompt_zh": "竖屏中近景跟拍定格，身穿白衬衫与炭灰西装的精英男士在阳光城市街角优雅抬腕看表，雾面银灰机械腕表在暖金晨光中质感拉满，最后2秒稳定停帧。",
+          "prompt_en": "Stabilized close-medium vertical shot of a tailored executive adjusting crisp white shirt cuff to check the minimalist silver mechanical watch in warm golden morning city light, refined luxury wristwatch gleaming naturally, rock-steady hero frame hold for final two seconds."
+        }
+      ]
+    },
+    {
+      "id": "dir_010",
+      "title": "纳米防水冲锋衣｜暴雨冰水暴力测试",
+      "category": "电商爆品",
+      "duration_s": 15,
+      "segment_duration_s": 5,
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "hook_strategy": "电商暴力实测钩子：前3秒直接将满满一盆冰水夹杂泥浆泼向哑光黑冲锋衣胸口，水珠瞬间如荷叶滚落零渗透，完播率爆表。",
+      "asset_bible": {
+        "characters": "户外测评博主（身穿哑光黑硬壳三合一冲锋衣）",
+        "scenes": "阴雨山野溪边实景评测现场",
+        "props": "透明大水盆、冰水、白色纸巾擦拭验证",
+        "lighting": "冷峻阴天漫射自然光，高清晰呈现荷叶滚珠反光",
+        "sound_rules": "泼水轰鸣声、纸巾摩擦干爽声、紧凑硬核鼓点"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "中近景慢动作",
+          "camera_movement": "固定机位高速抓拍 Static High-speed",
+          "action": "一盆清澈冰水正面狠狠泼在冲锋衣胸前，科技防水膜表面瞬间形成无数晶莹水珠顺滑弹开滚落，面料丝毫未变深湿润。",
+          "dialogue": "博主（语速干脆）：“别听参数吹牛，一盆冰水直接泼上去看真防水！”",
+          "audio_bgm": "澎湃泼水哗啦声、震撼低音炮重击。",
+          "prompt_zh": "竖屏9:16户外实测中近景，一盆清澈水流迎面泼洒在哑光黑户外机能冲锋衣胸口，水花撞击面料后瞬间凝成晶莹水珠如荷叶般彻底弹开滚落，衣服保持干爽黑亮。",
+          "prompt_en": "Static high-speed vertical 9:16 outdoor test medium close-up: a full bucket of clear water splashes directly onto the chest of a matte-black hard-shell waterproof jacket; droplets instantly bead up like lotus leaves and bounce cleanly off without soaking in, overcast mountain daylight, dramatic water splash audio."
+        },
+        {
+          "index": 2,
+          "time_range": "00:05-00:10",
+          "duration_s": 5,
+          "shot_size": "微距特写",
+          "camera_movement": "贴近横移 Micro Pan",
+          "action": "博主拿起一张纯白干纸巾用力擦拭刚刚泼水的衣面并翻转给镜头展示——纸巾依旧洁白干燥无一滴水痕，再拉起防风压胶拉链细节。",
+          "dialogue": "博主：“看这张纸巾，一滴没透！全衣压胶接缝，防风防暴雨一次到位。”",
+          "audio_bgm": "清脆拉链拉合声、硬核节拍紧凑推进。",
+          "prompt_zh": "竖屏微距特写，手拿干爽纯白纸巾擦拭刚经水流冲击的黑色冲锋衣表面并向镜头展示完全干燥无湿痕的纸巾，清晰呈现防水压胶拉链与致密科技面料织纹。",
+          "prompt_en": "Macro vertical close-up of hands wiping a dry white tissue across the matte-black waterproof shell jacket and revealing the tissue completely bone-dry, followed by zipping up a sealed waterproof seam zipper, razor-sharp fabric texture, crisp zipper sound."
+        },
+        {
+          "index": 3,
+          "time_range": "00:10-00:15",
+          "duration_s": 5,
+          "shot_size": "七分身",
+          "camera_movement": "小幅仰拍推近 Slight Low Push-in",
+          "action": "博主潇洒拉高防风帽迎着山间细雨自信站立，版型利落显瘦，画面下方预留购物车价格锚点区。",
+          "dialogue": "博主：“户外徒步城市通勤一件搞定，今天直播间直降百元，点击下方小黄车直接冲！”",
+          "audio_bgm": "激昂现代摇滚电子收尾重拍。",
+          "prompt_zh": "竖屏微仰七分身，户外博主拉上黑色硬壳冲锋衣连帽迎着山野细雨酷飒站立，剪裁立体显肩宽腰窄，远方青翠薄雾山峦，高转化户外服饰电商实拍质感。",
+          "prompt_en": "Slightly low-angle push-in vertical medium-full shot of the outdoor reviewer pulling up the structured hood of the matte-black hardshell jacket in light mountain drizzle, sharp tailored silhouette against misty pine peaks, confident commercial call-to-action vibe."
+        }
+      ]
+    },
+    {
+      "id": "dir_011",
+      "title": "白瓷无火香氛｜十五秒空间情绪重塑",
+      "category": "电商爆品",
+      "duration_s": 15,
+      "segment_duration_s": 5,
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "hook_strategy": "极简疗愈视觉开场：前3秒纤细双手揭开哑光白瓷盖，插入纤细藤条瞬间微风轻拂窗纱，光影由冷白变得温润金黄。",
+      "asset_bible": {
+        "characters": "女性手部局部入镜",
+        "scenes": "侘寂风奶油白极简客厅边几",
+        "props": "景德镇哑光白瓷无火香氛瓶、深棕扩香藤条、亚麻白纱帘",
+        "lighting": "午后柔和漫射窗光随香气扩散转为温暖琥珀光斑",
+        "sound_rules": "白瓷开盖清脆轻响、风吹纱帘微响、空灵治愈风铃与钢琴"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "特写",
+          "camera_movement": "缓慢推近 Slow Dolly-in",
+          "action": "微风轻晃亚麻白纱，纤细修长手指轻旋打开哑光白瓷香氛瓶盖，露出一汪剔透天然植物精油。",
+          "dialogue": "旁白（轻声空灵）：“推门的那一刻，让气味先抱住你。”",
+          "audio_bgm": "温润瓷盖轻启清脆微响，轻柔空灵氛围铺底。",
+          "prompt_zh": "16:9极简侘寂风微距缓推，奶油白微水泥桌面静置哑光景德镇白瓷香氛瓶，优雅女性指尖轻旋开启木质内塞，午后自然窗光透过飘动白纱洒落斑驳光影。",
+          "prompt_en": "Slow macro dolly-in 16:9 wabi-sabi commercial close-up: slender feminine fingers gently twist open a matte-white porcelain reed diffuser bottle on travertine stone desk, soft afternoon sunlight shimmering through billowing white linen sheer curtains, delicate ceramic click."
+        },
+        {
+          "index": 2,
+          "time_range": "00:05-00:10",
+          "duration_s": 5,
+          "shot_size": "近景",
+          "camera_movement": "极慢右移 Slow Truck-right",
+          "action": "五支深棕扩香藤条轻柔插入白瓷瓶口呈优雅扇形散开，柔和金色光晕如无形雪松白茶香气般在室内空间缓缓流淌。",
+          "dialogue": "旁白：“雪松与白茶自然缓释，90天低奢留香不刺鼻。”",
+          "audio_bgm": "藤条轻触瓶壁细微木声，舒缓钢琴高音区柔和流淌。",
+          "prompt_zh": "16:9极慢右移近景，五根精致深棕藤条插入哑光白瓷香氛瓶口如花枝舒展，微尘在午后暖金光束中轻舞，营造沉静治愈高级家居氛围。",
+          "prompt_en": "Slow lateral truck-right close-up 16:9 as five slender dark rattan reeds slide smoothly into the matte-white porcelain diffuser bottle fanning out gracefully, luminous golden dust motes floating through warm sunlit air, serene luxury home fragrance commercial."
+        },
+        {
+          "index": 3,
+          "time_range": "00:10-00:15",
+          "duration_s": 5,
+          "shot_size": "中景定格",
+          "camera_movement": "缓慢拉远接静止英雄帧 Slow Pull-back",
+          "action": "画面稳缓拉出展示白瓷香氛、精装翻开书页与飘动白纱构成的绝美居家一角，最后2秒完全静止方便叠加品牌字标。",
+          "dialogue": "旁白：“白瓷山茶香氛，把酒店大堂级松弛搬回家。”",
+          "audio_bgm": "空灵风铃余韵优雅渐隐。",
+          "prompt_zh": "16:9缓拉定格居家美学中景，哑光白瓷香氛瓶置于米色洞石茶几视觉中心，旁配翻开画册与随风微荡白纱窗帘，温润高级杂志摄影质感，最后2秒绝对稳定。",
+          "prompt_en": "Slow pull-back 16:9 interior lifestyle hero shot framing the matte-white porcelain diffuser centered on a cream travertine side table beside an open art book and softly swaying linen drapes, calm sunlit luxury sanctuary, final two seconds rock steady."
+        }
+      ]
+    },
+    {
+      "id": "dir_012",
+      "title": "爆水玻尿酸精华｜五秒微距吸睛冷开场",
+      "category": "电商爆品",
+      "duration_s": 5,
+      "segment_duration_s": 5,
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "hook_strategy": "黄金3秒爆水视觉奇观：玻璃滴管悬停挤压一滴饱满晶莹凝露坠落水面激起清透水冠涟漪，5秒极速种草信息流首图视频。",
+      "asset_bible": {
+        "characters": "无真人出镜（纯美妆产品微距特效）",
+        "scenes": "冰蓝通透水面与玻璃折射台面",
+        "props": "透明磨砂玻璃精华瓶、玻璃滴管、微气泡水精华液",
+        "lighting": "高通透冷白逆光+青蓝水面焦散折射光斑",
+        "sound_rules": "清脆水滴叮咚声与细腻微气泡爆裂声"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "超微距特写",
+          "camera_movement": "极速微推接超慢速定格 Dolly-in Slow-motion",
+          "action": "透明玻璃滴管悬停于晶莹水面上方，一滴富含微气泡的冰蓝玻尿酸精华缓慢坠落砸开剔透水花皇冠，折射光影中竖立起清晰干净的精华液玻璃瓶英雄帧。",
+          "dialogue": "旁白（清甜灵动）：“一滴爆水，干皮三秒喝饱玻尿酸。”",
+          "audio_bgm": "极具穿透力的清脆水滴声 + 梦幻空灵合成器亮音收尾。",
+          "prompt_zh": "竖屏9:16高奢美妆超微距慢动作，透明玻璃滴管悬于镜面清泉上方滴落一滴饱含晶莹微气泡的透明精华液，砸出剔透水花皇冠，背后磨砂玻璃精华瓶在冰蓝通透逆光下熠熠生辉。",
+          "prompt_en": "Ultra-macro slow-motion vertical 9:16 luxury skincare commercial: a crystal glass dropper suspends above a tranquil mirror water surface and releases one plump micro-bubble hyaluronic serum droplet creating a luminous crystal splash crown, frosted glass serum bottle standing crisp in cool aqua backlit caustics, pure sparkling water droplet chime."
+        }
+      ]
+    },
+    {
+      "id": "dir_013",
+      "title": "云感零压人体工学椅｜久坐打工人救星",
+      "category": "电商爆品",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "痛点场景共鸣钩子：前3秒程序员久坐10小时后扶腰痛苦直不起身的真实画面，立刻圈定办公室久坐人群。",
+      "asset_bible": {
+        "characters": "29岁职场设计师阿凯（简约白T恤配牛仔裤）",
+        "scenes": "清爽极简个人居家书房",
+        "props": "云白色透气网布人体工学椅（分区自适应追腰设计）",
+        "lighting": "明亮通透自然窗光，突出网布呼吸感与腰托精密联动机械结构",
+        "sound_rules": "痛苦揉腰闷哼声切换顺滑精密气杆调节咔哒声与轻松舒缓Lo-Fi节奏"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中景转腰部特写",
+          "camera_movement": "平滑侧移跟拍 Side-track",
+          "action": "阿凯从硬板餐椅上扶着酸痛后腰缓慢起身皱眉摇头，随即推来云感人体工学椅坐下，独立动态追腰模块顺滑贴合脊柱S曲线。",
+          "dialogue": "阿凯（真诚吐槽）：“每天在电脑前坐满十小时，腰酸背痛真的不是你老了，是椅子根本没撑住你的腰！”",
+          "audio_bgm": "清脆精密阻尼调节咔哒声，轻快Lo-Fi鼓点进入。",
+          "prompt_zh": "竖屏9:16居家书房中景侧移，年轻设计师换上云白色透气高弹网布人体工学椅向后靠去，侧面清晰展示分区动态腰托紧紧贴合腰椎曲线并随坐姿自动回弹，明亮洁净自然光。",
+          "prompt_en": "Smooth side-tracking vertical 9:16 home office medium shot: a young designer switches to a cloud-white breathable mesh ergonomic chair and leans back as the split adaptive lumbar support dynamically cradles his lower back curve, bright minimalist sunlit workspace, crisp mechanical click and relaxed lo-fi beat."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "全景侧面演示",
+          "camera_movement": "缓慢后拉 Dolly-out",
+          "action": "阿凯轻拨扶手拨片，椅背丝滑放倒至145度并拉出隐藏伸缩脚托，头枕稳稳承托颈椎，惬意闭目小憩露出舒展微笑。",
+          "dialogue": "阿凯（松弛满足）：“工作撑腰不累，午休145度一键变身头等舱，点击下方体验十天免费试坐！”",
+          "audio_bgm": "丝滑气杆缓冲声，温暖愉悦Lo-Fi旋律收尾。",
+          "prompt_zh": "竖屏侧面全景缓拉，设计师轻拨扶手把云白色人体工学椅丝滑后仰至145度大角度并拉出隐藏脚托，双手枕于脑后惬意舒展微笑，午后暖阳洒在清爽木地板与绿植旁。",
+          "prompt_en": "Slow dolly-out vertical side wide shot as the designer reclines the cloud-white ergonomic chair effortlessly to 145 degrees and extends the hidden footrest, closing his eyes with a blissful relaxed smile in warm afternoon window sunbeams, modern plant-filled study, warm lo-fi outro."
+        }
+      ]
+    },
+    {
+      "id": "dir_014",
+      "title": "成都老巷红油抄手｜深夜碳水暴击探店",
+      "category": "美食探店",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "hook_strategy": "高饱和视觉食欲暴击：前3秒一勺滚烫红亮辣椒油“滋啦”浇在鲜嫩透亮的薄皮抄手与蒜泥葱花上，香气仿佛穿透屏幕。",
+      "asset_bible": {
+        "characters": "26岁热情探店女博主小米（休闲针织衫、自然高马尾）",
+        "scenes": "成都烟火气十足的深夜青砖巷口老字号面馆",
+        "props": "滚沸大汤锅、青花老瓷碗、亮红熟油辣椒、细长竹筷",
+        "lighting": "浓烈暖黄老街白炽灯+蒸汽逆光高光，色彩饱满诱人",
+        "sound_rules": "滚油滋啦炸响、滚水翻腾、爽快嗦粉吃抄手声与轻快川味鼓点"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "超近景美食特写",
+          "camera_movement": "快速俯推 Fast Push-in",
+          "action": "沸腾大锅捞出皮薄馅大的饱满鲜肉抄手，落入装满秘制红油、酥脆花生碎与翠绿葱花的青花碗，一勺滚烫热油迎头泼下白烟四起。",
+          "dialogue": "小米（兴奋诱惑）：“晚上十一点刷到这条对不住了！藏在成都老巷三十年的秘制红油抄手，听这声滋啦！”",
+          "audio_bgm": "清脆热烈滚油滋啦炸响声、锅铲碰撞金属声，欢快节奏鼓点切入。",
+          "prompt_zh": "竖屏9:16深夜美食极致微距俯推，烟火气老面馆中晶莹薄皮饱满抄手落入红亮油润辣椒油与绿葱花碗中，一勺滚烫热油淋下瞬间激起诱人热气白雾，浓郁暖黄夜市灯光高饱和质感。",
+          "prompt_en": "Dynamic vertical 9:16 food macro push-in at a bustling Chengdu midnight alley noodle stall: plump translucent wontons drop into a blue-and-white ceramic bowl of glossy crimson chili oil, crushed peanuts and fresh green scallions as sizzling hot oil pours over creating billowing aromatic steam, warm nostalgic streetlamp glow, crisp sizzling ASMR audio."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "近景人像吃播",
+          "camera_movement": "手持亲切跟拍 Handheld Close",
+          "action": "小米用竹筷夹起一颗裹满亮红辣油的饱满抄手先吹一口热气再大口咬开展示紧实爆汁肉馅，眼神瞬间亮起连连竖大拇指。",
+          "dialogue": "小米（满足感叹）：“麻辣鲜香带一丝甜醋回甘，皮滑得像绸缎！十五块钱一大碗，坐标放左下角快冲！”",
+          "audio_bgm": "真实吸溜咀嚼鲜脆声，轻快川渝特色俏皮弹拨旋律收尾。",
+          "prompt_zh": "竖屏手持美食探店近景，活力笑容女生在烟火气夜宵小桌前夹起裹满红油的抄手吹气咬下一口露出惊艳满足表情，背后老巷暖红灯笼与热闹食客虚化，鲜活真实手机纪实电影感。",
+          "prompt_en": "Intimate handheld vertical close-up at a lively night market wooden table: a cheerful young food vlogger lifts a glossy chili-coated wonton with bamboo chopsticks, blows gently on rising steam, takes a joyful bite and lights up with genuine delight, glowing warm alley lanterns blurred behind, authentic bustling street ambiance."
+        }
+      ]
+    },
+    {
+      "id": "dir_015",
+      "title": "现烤流心芝士蛋挞｜八秒拉丝焦糖诱惑",
+      "category": "美食探店",
+      "duration_s": 8,
+      "segment_duration_s": 8,
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "hook_strategy": "极致解压撕裂拉丝钩子：8秒一镜聚焦双手掰开金黄焦斑酥皮蛋挞，滚烫鹅黄流心芝士缓缓倾泻拉丝，零废话极致种草。",
+      "asset_bible": {
+        "characters": "烘焙探店者双手近景出镜",
+        "scenes": "暖色甜品店原木操作台",
+        "props": "现烤焦糖千层酥皮流心芝士蛋挞、复古防油烘焙纸",
+        "lighting": "强烈暖金侧逆光打亮千层起酥碎屑与丝滑液态流心反光",
+        "sound_rules": "酥皮咔嚓清脆碎裂ASMR原声"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:08",
+          "duration_s": 8,
+          "shot_size": "微距特写",
+          "camera_movement": "极慢微推 Macro Push-in",
+          "action": "刚出炉表皮带着微焦焦糖虎皮斑点的千层酥皮蛋挞在镜头正中被指尖轻柔掰成两半，酥脆起酥皮片片崩裂，丝滑浓郁的暖黄芝士蛋奶流心缓缓拉出诱人丝线倾泻而下。",
+          "dialogue": "旁白（轻声愉悦）：“千层酥皮一口掉渣，热乎流心直击灵魂！”",
+          "audio_bgm": "高灵敏度近距酥皮咔嚓崩裂声与轻柔欢快法式手风琴短句。",
+          "prompt_zh": "竖屏9:16甜品微距超清特写缓推，刚出炉带焦糖斑点的金黄千层酥皮蛋挞被双手缓缓掰开，酥脆多层酥皮簌簌掉渣，滚烫丝滑浓郁芝士流心缓缓拉丝流出并升起细腻白气，暖金背光高级食欲质感。",
+          "prompt_en": "Slow vertical 9:16 ultra-macro dessert commercial shot: fingers gently pull apart a freshly baked caramelized puff-pastry cheese tart, crisp golden flaky layers shattering cleanly as molten velvety custard cheese oozes and stretches slowly with wisps of warm steam, rich golden rim lighting, crisp ASMR crunch audio."
+        }
+      ]
+    },
+    {
+      "id": "dir_016",
+      "title": "云南野生菌土鸡汤｜山野鲜味沸腾仪式",
+      "category": "美食探店",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "hook_strategy": "地域稀缺感钩子：前3秒清晨云南原始松林里徒手拔起一朵带着松针晨露的极品新鲜松茸，从山野直切滚沸瓦罐菌汤。",
+      "asset_bible": {
+        "characters": "云南本土农家主厨阿姐（扎染靛蓝围裙）",
+        "scenes": "昆明雨后松林 -> 炊烟袅袅的纳西庭院土灶瓦罐席",
+        "props": "新鲜松茸/鸡枞/牛肝菌竹篮、黑陶土瓦罐、计时小沙漏",
+        "lighting": "森林清冽丁达尔晨光切换庭院温暖柴火琥珀光",
+        "sound_rules": "踩落松针脚步声、瓦罐咕嘟滚沸声、木勺舀汤清流声、空灵云南竹笛"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "低角度林间特写",
+          "camera_movement": "贴地缓慢前推 Low Macro Push-in",
+          "action": "雨后松林晨光穿透薄雾，带着露珠的厚实野生松茸破土而出，阿姐轻拭松针将其稳稳采入竹篮，展现极致鲜活食材源头。",
+          "dialogue": "旁白（沉醉诗意）：“雨季的云南，把整座森林的精华，藏进这一篮清晨刚冒头的野生菌。”",
+          "audio_bgm": "山林清脆鸟鸣、细微晨露滴落与拨开松针沙沙声，远方竹笛轻起。",
+          "prompt_zh": "竖屏9:16纪录片质感低角度微距缓推，云南雨后翠绿松针铺地的原始森林中，一朵饱满带水珠的新鲜野生松茸被温柔采摘放入手工竹篮，清晨丁达尔阳光穿透山雾。",
+          "prompt_en": "Low-angle macro documentary dolly-in vertical 9:16 inside a misty Yunnan pine forest after rain: gentle hands brush pine needles away to harvest a plump dew-covered wild matsutake mushroom into a woven bamboo basket, ethereal golden volumetric sunbeams through pines, crisp forest birdsong."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "俯视瓦罐近景",
+          "camera_movement": "缓慢俯推 Top-down Push-in",
+          "action": "黑陶大瓦罐揭盖瞬间浓郁白雾冲天而起，金黄澄澈的老母鸡高汤里七种野生菌剧烈翻滚沸腾，桌旁玻璃计时沙漏落下最后一粒细沙。",
+          "dialogue": "阿姐（热情叮嘱）：“沙漏落完刚好十五分钟，现在一筷子都不许客气，先喝头一口汤！”",
+          "audio_bgm": "瓦罐剧烈咕嘟沸腾声、清脆揭陶盖声、欢快西南民族弹拨乐入场。",
+          "prompt_zh": "竖屏俯视近景缓推，木质餐桌上黑陶土锅掀开盖子涌出浓郁白汽，金黄透亮土鸡高汤中松茸鸡枞菌片剧烈翻滚沸腾，一旁复古玻璃沙漏流尽最后细沙，浓郁舌尖纪录片质感。",
+          "prompt_en": "Slow top-down close-up vertical shot of a rustic black clay pot uncovered to release rich fragrant steam; golden chicken broth bubbles vigorously with sliced wild matsutake and porcini mushrooms beside a wooden hourglass finishing its last grains of sand, warm courtyard daylight, rich simmering audio."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "中近景品汤特写",
+          "camera_movement": "平滑微摇 Subtle Pan",
+          "action": "手工青瓷勺缓缓舀起一勺金黄透亮挂着松茸片的鲜汤递至嘴边，热气朦胧中绽放极致鲜甜满足笑容，背后蓝天白云云南老院落。",
+          "dialogue": "旁白：“一口鲜掉眉毛，这才是云南夏天不可错过的山野头等大事。”",
+          "audio_bgm": "轻柔品汤赞叹声，清亮云南竹笛与弦乐悠扬收束。",
+          "prompt_zh": "竖屏中近景微摇，手工木勺从滚烫土锅舀起一勺金黄清亮带着厚切松茸片的野生菌汤缓缓拉近镜头，暖阳照亮剔透汤汁光泽与升腾雾气，云南古镇木院背景。",
+          "prompt_en": "Subtle panning vertical close-up as a handcrafted wooden ladle lifts rich golden clear mushroom soup with a thick slice of matsutake gleaming in warm sunlight, delicate steam curling upward against a sunny traditional Yunnan wooden courtyard backdrop, uplifting bamboo flute finale."
+        }
+      ]
+    },
+    {
+      "id": "dir_017",
+      "title": "创业者必看｜AI一人公司低成本变现三步法",
+      "category": "口播IP",
+      "duration_s": 60,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "身份圈人+反常识利益钩子：前3秒直接点名所有想轻资产创业的普通人，颠覆“开公司必须招十个人”的旧认知。",
+      "asset_bible": {
+        "characters": "32岁科技创业导师陈墨（深蓝精裁针织衫、黑框细眼镜、领夹麦）",
+        "scenes": "现代极简书房直播间（深色木书架+暖色氛围灯+绿植）",
+        "props": "桌面笔记本电脑、无线领夹麦、后期玻璃星轨要点浮卡安全区",
+        "lighting": "干净明亮演播室三点布光（正面柔光主灯+冷青侧轮廓光）",
+        "sound_rules": "清晰干净近场人声口播，轻盈科技感Lo-Fi电子背景乐压低-20dB"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "陈墨身体微前倾，右手抬至锁骨外侧竖指强调，眼神坚定真诚直视镜头，口部完全无遮挡。",
+          "dialogue": "“还在觉得创业必须先租大办公室、招十个员工吗？2026年最稳的轻资产模式，其实是AI一人公司，今天用一分钟把三步实操逻辑彻底讲透。”",
+          "audio_bgm": "开场清脆提示叮音，节奏明快极简科技背景乐轻入。",
+          "prompt_zh": "竖屏9:16专业知识口播正面半身固定机位，32岁干练男创业导师穿深蓝针织衫坐于现代极简书房桌前微前倾，右手自然竖指强调观点，手势远离嘴部，清晰三点柔光。",
+          "prompt_en": "Static front waist-up vertical 9:16 talking-head studio shot: a poised 32-year-old tech founder in a navy knit sweater sits at a sleek minimalist study desk leaning slightly forward, right index finger raised cleanly beside collarbone clear of face and lips, warm bookshelf bokeh, crisp studio three-point lighting."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "双手掌心向上摊开于胸前对比传统重资产成本与AI工作流差异，语速利落有停顿。",
+          "dialogue": "“普通人创业最怕还没赚到第一笔钱，房租和人力先烧掉二十万。而AI一人公司的核心，就是把标准化的内容、客服和交付全交给智能体跑通。”",
+          "audio_bgm": "要点浮卡入场轻柔Whoosh转场音效，背景节奏平稳。",
+          "prompt_zh": "竖屏正面半身固定机位口播，创业导师双手掌心向上在胸前轻柔外摊做拆解对比手势，自然微笑眨眼，嘴型清晰流畅，现代书房暖光层次分明。",
+          "prompt_en": "Static front waist-up vertical talking-head shot: the tech founder opens both palms gently upward at chest height explaining cost leverage with natural micro-expressions and clear lip movement, clean studio background with subtle warm accent lamp."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "正面中近景",
+          "camera_movement": "固定机位 Static",
+          "action": "右手掌做清晰水平切分动作标出“第一步：锁定高频小切口”，表情笃定。",
+          "dialogue": "“第一步，切忌做大而全，专挑一个垂直刚需切口。比如帮本地实体店做AI口播获客，或者帮跨境卖家一键批量生成全套电商视觉图。”",
+          "audio_bgm": "清脆节拍顿点音效配合第一条笔记弹入。",
+          "prompt_zh": "竖屏正面中近景口播，主讲人神情专注右手在胸前右侧做出干脆的切分要点手势，姿态沉稳专业，背景虚化干净利于叠加玻璃星轨要点卡片。",
+          "prompt_en": "Static front medium close-up vertical talking-head shot: the founder performs a crisp vertical slicing hand gesture off to his right side emphasizing step one, focused authoritative expression, clean dark-blue studio bokeh ideal for floating motion-graphic cards."
+        },
+        {
+          "index": 4,
+          "time_range": "00:30-00:40",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "双手比出逻辑框架手势说明“第二步：沉淀可复用工作流”，节奏紧凑。",
+          "dialogue": "“第二步，把你的交付经验沉淀成固定提示词库、分镜模板和数字人资产。同一套SOP跑通之后，接十个客户和接一个客户花的时间几乎一样。”",
+          "audio_bgm": "轻微卡片切换音效，低音量电子律动保持推进感。",
+          "prompt_zh": "竖屏正面半身固定镜头，导师双手掌心相对平行于胸前比出结构框架手势，口播神态从容自信，光线稳定无闪烁。",
+          "prompt_en": "Static front waist-up vertical talking-head shot: the founder frames an invisible box with both palms facing each other at chest level explaining reusable SOP workflows, steady lighting, authentic natural head nods."
+        },
+        {
+          "index": 5,
+          "time_range": "00:40-00:50",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "单手摊开指向镜头方向强调“第三步：用矩阵内容+私域客服做自动复利”。",
+          "dialogue": "“第三步，用数字人矩阵持续产出垂直干货引流，再接入7×24小时微信智能客服承接咨询和筛选高意向客户，真正实现睡后增长。”",
+          "audio_bgm": "清脆确认提示音，背景乐略微上扬提振情绪。",
+          "prompt_zh": "竖屏正面半身口播，主讲人热情而克制地伸出右手掌心向内微收做引导手势，面带鼓励微笑，眼神与观众直接交流。",
+          "prompt_en": "Static front waist-up vertical talking-head shot: the founder makes a warm welcoming open-hand gesture explaining automated growth flywheels, engaging confident smile, consistent studio framing and crisp skin texture."
+        },
+        {
+          "index": 6,
+          "time_range": "00:50-01:00",
+          "duration_s": 10,
+          "shot_size": "正面中近景",
+          "camera_movement": "固定机位 Static",
+          "action": "双臂放松轻放桌面微微点头致意，引导点赞收藏评论区领取工具清单。",
+          "dialogue": "“我已经把这套AI一人公司启动清单整理好了，点个关注，评论区扣666，我直接发你完整实操框架！”",
+          "audio_bgm": "清亮收尾和弦与轻柔互动按钮提示音。",
+          "prompt_zh": "竖屏正面中近景收尾口播，创业导师微笑点头双手轻交握于胸下位置，神态亲切真诚，口型清晰收束，画面留出底部字幕与关注提示安全区。",
+          "prompt_en": "Static front medium close-up vertical outro shot: the founder nods warmly with hands relaxed below chest delivering a clear friendly call to action, consistent warm studio lighting, clean bottom safe zone for subtitles."
+        }
+      ]
+    },
+    {
+      "id": "dir_018",
+      "title": "财经避坑｜90%的人买基金都踩了这三个雷",
+      "category": "口播IP",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "反常识痛点直击钩子：前3秒用“为什么大盘涨了你买的基金还在亏”制造强烈认知共鸣，精准锁住理财受众。",
+      "asset_bible": {
+        "characters": "30岁专业财经女博主苏晴（浅粉知性针织衫、自然齐肩直发、大理石书桌）",
+        "scenes": "高端现代明亮大理石桌直播间（前景虚化笔记本与陶瓷茶杯）",
+        "props": "银色笔记本电脑、素雅白瓷茶杯",
+        "lighting": "通透明亮商业人像柔光+柔和自然窗光",
+        "sound_rules": "清晰知性女声口播，低沉稳重商业极简钢琴垫底"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "苏晴端坐大理石桌前微前倾，右手自然轻敲空气强调痛点问题，表情认真亲切。",
+          "dialogue": "“为什么别人买基金稳稳吃肉，你一买就被套在山顶？听完这三条铁律，至少帮你省下几万块冤枉学费！”",
+          "audio_bgm": "清脆财经警醒提示音，稳重现代钢琴节奏进入。",
+          "prompt_zh": "竖屏9:16财经博主固定机位半身口播，30岁知性女性穿浅粉色针织上衣坐于明亮大理石桌直播间，前景虚化电脑与茶杯，右手轻抬做观点强调手势，眼神锐利亲切，嘴部无遮挡。",
+          "prompt_en": "Static front waist-up vertical 9:16 finance creator portrait: poised 30-year-old female analyst in soft blush knit sweater seated at marble studio desk with softly blurred laptop and ceramic cup in foreground, articulate hand gesture clear of mouth, bright refined commercial lighting."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "左手轻摊、右手逐一数出1、2、3三个避坑要点，表达干脆利落有节奏。",
+          "dialogue": "“第一，别追排行榜第一名，那往往是情绪最高点；第二，别把备用金满仓单押单一行业；第三，看懂申购赎回费率，频繁短炒全在给平台打工。”",
+          "audio_bgm": "三次清脆翻页计数音效配合字幕高亮弹出。",
+          "prompt_zh": "竖屏正面半身固定镜头，财经女主播优雅依次比出清晰数字一二三手势拆解避坑逻辑，仪态端庄专业，柔和明亮摄影棚光影。",
+          "prompt_en": "Static front waist-up vertical shot: the female finance creator counts one-two-three cleanly with graceful fingers beside shoulder while speaking articulately with calm authority, clean bright studio backdrop."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "双手优雅轻合于桌前微笑总结，给出理性资产配置心态与互动引导。",
+          "dialogue": "“投资不是拼手速，而是用纪律对抗贪婪。点赞收藏慢慢看，你买基金踩过最大的坑是什么？评论区聊聊。”",
+          "audio_bgm": "温暖沉稳钢琴和弦优雅收尾。",
+          "prompt_zh": "竖屏正面半身固定镜头，知性财经博主双手自然叠放于胸下方微笑总结，眼神温和笃定，画面简洁通透专业感拉满。",
+          "prompt_en": "Static front waist-up vertical closing shot: the female finance analyst clasps her hands gently below chest offering a warm reassuring smile and steady eye contact, crisp natural skin tones, refined soft piano fade-out."
+        }
+      ]
+    },
+    {
+      "id": "dir_019",
+      "title": "效率工具｜用AI十秒做完一天电商主图",
+      "category": "口播IP",
+      "duration_s": 15,
+      "segment_duration_s": 5,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "极致效率对比钩子：前3秒一句“以前美工做套图要三天，现在一张白底图十秒出25张”，直击电商老板与运营痛点。",
+      "asset_bible": {
+        "characters": "27岁活力电商操盘手林悦（白衬衫配简约胸针）",
+        "scenes": "现代明快电商选品工作室",
+        "props": "手持白底商品实拍图对比手机/屏幕套图展示",
+        "lighting": "明亮通透商业白光，节奏明快充满网感",
+        "sound_rules": "快节奏流行电子节拍与清脆相机快门连拍声"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "林悦神情惊叹地向前微倾，单手比出“一张图”手势快速切入痛点。",
+          "dialogue": "“还在花大几千找外包拍电商详情页？现在只要一张商品母图，十秒直接出整套！”",
+          "audio_bgm": "快节奏清脆抓耳节拍开场音效。",
+          "prompt_zh": "竖屏9:16高能效率工具口播半身固定镜，27岁活力职场女主播穿利落白衬衫在明亮电商工作室微前倾，右手轻比数字一充满惊喜感，口部清晰无遮挡。",
+          "prompt_en": "Static front waist-up energetic vertical 9:16 creator shot: vibrant 27-year-old e-commerce strategist in crisp white shirt leaning slightly forward in a bright studio raising one finger with amazed enthusiastic expression, snappy upbeat electronic beat."
+        },
+        {
+          "index": 2,
+          "time_range": "00:05-00:10",
+          "duration_s": 5,
+          "shot_size": "产品与画面特写",
+          "camera_movement": "快速平推 Quick Push-in",
+          "action": "展示普通白底水杯图瞬间裂变为主图差异化视角、精装详情页、AI买家秀与小红书超长图四分类完整矩阵。",
+          "dialogue": "“差异化主图、独立版式详情、真实买家秀加朋友圈超长图，一次打包25张直接下载！”",
+          "audio_bgm": "四连清脆相机快门声与卡片弹入音效。",
+          "prompt_zh": "竖屏动态展示中近景，明亮桌面上科技感玻璃界面从单张极简保温杯母图流畅展开多张棚拍场景主图与详情版式网格，清晰锐利商业质感。",
+          "prompt_en": "Quick push-in vertical screen-showcase close-up: a sleek dark glassmorphic studio UI transforms a single minimalist product photo into a rich grid of lifestyle hero shots, detail layouts and social posters with crisp glowing transitions, rapid camera shutter clicks."
+        },
+        {
+          "index": 3,
+          "time_range": "00:10-00:15",
+          "duration_s": 5,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "切回林悦自信摊手微笑，引导留言体验。",
+          "dialogue": "“中小商家降本增效就靠这招，想试的老板评论区打【电商套图】！”",
+          "audio_bgm": "利落明快电子和弦定格收尾。",
+          "prompt_zh": "竖屏正面半身收尾口播，活力女主播微笑轻松摊开双手，眼神明亮真诚，明亮清新电商工作室背景。",
+          "prompt_en": "Static front waist-up vertical outro: the smiling e-commerce creator spreads both hands confidently inviting viewers to comment, bright clean modern studio lighting, punchy upbeat synth finish."
+        }
+      ]
+    },
+    {
+      "id": "dir_020",
+      "title": "职场沟通金句｜一句话化解老板临时加需求",
+      "category": "口播IP",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "高压职场代入钩子：前3秒直击“周五下午五点半老板突然丢来紧急需求怎么回”，强情绪共鸣拉满停留。",
+      "asset_bible": {
+        "characters": "34岁高情商职场教练周扬（浅灰西装内搭圆领白T，亲和力强）",
+        "scenes": "温暖质感现代咖啡厅书吧角落",
+        "props": "咖啡杯与黑色签字笔",
+        "lighting": "柔和窗边自然侧光，营造松弛倾诉对话感",
+        "sound_rules": "自然亲和对话人声，轻快治愈木吉他节拍垫底"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "正面半身",
+          "camera_movement": "固定机位 Static",
+          "action": "周扬先轻轻摇头模仿普通人硬怼或默默吞委屈的无奈表情，随后眼神一亮切入高情商解法。",
+          "dialogue": "“周五下午五点半，老板突然丢来一个急活，千万别傻傻回‘我做不完’，更别憋着火硬扛！学会用‘选择题替代拒绝’。”",
+          "audio_bgm": "轻快清脆叮咚转折音，温暖轻松原声吉他律动进入。",
+          "prompt_zh": "竖屏9:16亲切职场口播正面半身固定镜头，34岁亲和高情商男教练穿浅灰休闲西装坐于温暖书吧窗边，微摇摇头后露出从容笃定微笑做切分对比手势，柔和窗光。",
+          "prompt_en": "Static front waist-up vertical 9:16 career coach shot: approachable 34-year-old mentor in light-gray casual blazer seated in a warm sunlit bookstore cafe, shaking his head gently before breaking into a savvy confident smile with clear hand gesture, soft natural window light."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "正面中近景",
+          "camera_movement": "固定机位 Static",
+          "action": "双手掌心向上左右交替摆动演示A/B优先级方案话术，干脆有力，最后真诚微笑收尾。",
+          "dialogue": "“直接这样回：‘收到老板！我手上A方案今晚六点要交，新加的B任务大概需三小时，您看我是先保B把A顺延到明早，还是先交A再做B？’把决策权还给老板，专业又不吃亏，赶紧收藏！”",
+          "audio_bgm": "轻快舒适原声吉他和弦清亮收尾。",
+          "prompt_zh": "竖屏正面中近景口播，职场教练双手掌心向上左右交替轻托演示A方案与B方案的优先级选择，表情温和有边界感，嘴型清晰自然，咖啡书吧温暖焦外光斑。",
+          "prompt_en": "Static front medium close-up vertical shot: the mentor alternates raising his left and right open palms to illustrate Option A versus Option B priority negotiation, warm assertive smile, creamy warm cafe bokeh, gentle acoustic guitar cadence."
+        }
+      ]
+    },
+    {
+      "id": "dir_021",
+      "title": "午夜电梯第14层｜消失的快递单",
+      "category": "悬疑短剧",
+      "duration_s": 60,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "密闭空间悬疑冷开场：前3秒老旧电梯楼层红字猛然卡死在“14”不停闪烁，怀抱匿名黑盒的女主猛然发现楼层面板根本没有14键！",
+      "asset_bible": {
+        "characters": "25岁悬疑女主沈知夏（米白长风衣、黑长发微湿、眼神警觉敏捷）",
+        "scenes": "老旧公寓金属反光密闭电梯 -> 昏暗闪烁14层长走廊",
+        "props": "贴着模糊匿名红印的黑色牛皮纸快递盒、闪烁手机手电筒",
+        "lighting": "高对比冷绿荧光顶灯与血红楼层LED数字、廊道频闪阴影",
+        "sound_rules": "老电梯钢缆吱呀摩擦声、电流滋滋频闪、心跳低频重音与急促悬疑弦乐"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "特写转中近景",
+          "camera_movement": "快速下摇接微推 Quick Tilt-down",
+          "action": "电梯红色LED数字剧烈跳动后骤停在“14”，灯光猛闪两下，怀抱黑色快递盒的沈知夏惊愕抬头，缓缓扫向右侧按键面板——面板上只有13和15，根本没有14。",
+          "dialogue": "沈知夏（呼吸急促压低声）：“怎么停在14楼……这栋楼明明跳过14层！”",
+          "audio_bgm": "刺耳老电梯急停金属顿挫声、电流滋滋频闪声、低沉悬疑大提琴起调。",
+          "prompt_zh": "竖屏9:16悬疑短剧高张力镜头，昏暗老旧不锈钢电梯内顶部冷绿灯管忽明忽暗，红字LED屏幕显示14，穿米白风衣的年轻女子怀抱神秘黑盒惊恐凝视没有14号的楼层按键，电影级暗调悬疑光影。",
+          "prompt_en": "Quick downward tilt into tense vertical 9:16 thriller medium close-up inside an aging metallic elevator with flickering cold-green fluorescent ceiling light; glowing red LED indicator freezes on floor 14 as a young woman in a beige trench coat clutching a black parcel stares wide-eyed at a button panel missing button 14, eerie metallic groan and sharp suspense cello."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "中景",
+          "camera_movement": "缓慢前推 Slow Creeping Dolly-in",
+          "action": "锈蚀电梯门发出刺耳摩擦声缓缓滑开，外面是一条只有尽头一盏暖黄壁灯微亮的无尽长走廊，一只孤零零的红色高跟鞋正摆在电梯门正前方三步处。",
+          "dialogue": "无对白（极强视觉悬念压迫）",
+          "audio_bgm": "电梯门缓慢刮擦尖啸、遥远滴水回声、心跳声逐渐加速。",
+          "prompt_zh": "竖屏缓推恐怖美学中景，金属电梯门缓缓向两侧打开，门外是深邃阴暗的复古花砖长走廊，尽头微弱暖黄壁灯拉出修长阴影，地面诡异孤立摆放一只红色皮鞋，浓重电影悬疑氛围。",
+          "prompt_en": "Slow creeping dolly-in vertical 9:16 shot as scarred elevator doors groan open onto a dimly lit vintage apartment hallway stretching into shadow, a single distant amber wall sconce casting long dramatic shadows across a lone red shoe sitting on the tile floor, echoing water drips and accelerating heartbeat."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "特写",
+          "camera_movement": "手持微晃近距跟拍 Handheld Close",
+          "action": "沈知夏猛按关门键毫无反应，低头拆开怀里黑盒一角，赫然掉出一张泛黄快递单——收件日期竟然是三年前的今晚，签收人笔迹与自己一模一样！",
+          "dialogue": "沈知夏（难以置信低语）：“三年前的今天……怎么会是我的字迹？”",
+          "audio_bgm": "按键急促空响咔咔声、撕开封箱胶带清脆刺耳声、骤升悬疑弦乐。",
+          "prompt_zh": "竖屏手持微晃特写，女子微颤的手指急按失效关门键后撕开黑色包裹，露出一张泛黄折皱的旧快递面单，暗绿闪光下神色剧震，电影级紧凑悬疑剪辑节奏。",
+          "prompt_en": "Tense handheld vertical close-up: trembling fingers mash the unresponsive close-door button then rip open the black box to pull out a yellowed shipping receipt bearing familiar handwriting under harsh flickering elevator light, intense rising violin tremolo."
+        },
+        {
+          "index": 4,
+          "time_range": "00:30-00:40",
+          "duration_s": 10,
+          "shot_size": "过肩跟拍中景",
+          "camera_movement": "稳态过肩慢移 Slow Over-shoulder Track",
+          "action": "她举起打开手电筒的手机谨慎踏出电梯半步，光束扫过走廊墙壁——原本雪白墙面满是斑驳水渍，1402房门虚掩着一条黑缝，里面传出老式收音机沙沙电流声。",
+          "dialogue": "收音机模糊播报声：“……今晚23点14分，江城失踪案迎来新线索……”",
+          "audio_bgm": "老式收音机调频电流沙沙声与低频嗡鸣共振。",
+          "prompt_zh": "竖屏悬疑过肩慢移跟拍，手机手电筒强光束在暗蓝幽深走廊划出清晰丁达尔灰尘柱，光斑照亮斑驳木门1402微开的漆黑门缝，紧张感拉满。",
+          "prompt_en": "Slow over-the-shoulder vertical tracking shot as the woman sweeps her smartphone flashlight beam through dusty dark corridor air, illuminating peeling paint and a half-ajar wooden door numbered 1402 emitting eerie static radio murmur, volumetric flashlight haze."
+        },
+        {
+          "index": 5,
+          "time_range": "00:40-00:50",
+          "duration_s": 10,
+          "shot_size": "正反打近景",
+          "camera_movement": "缓慢侧移推近 Slow Arc Push-in",
+          "action": "沈知夏屏息轻推开1402房门，手电光扫过空荡房间中央的一张书桌，桌上竟整整齐齐摊开着她自己此刻正穿着的风衣照片与一张倒计时日历。",
+          "dialogue": "沈知夏（瞳孔收缩）：“有人一直在这里等我回来……”",
+          "audio_bgm": "老旧木门沉重嘎吱声、急促弦乐推至顶点。",
+          "prompt_zh": "竖屏暗调悬疑近景缓推，手电筒冷白光束扫过尘封木桌上的黑白监视照片与红圈日历，随后反切女主瞳孔骤缩满眼警觉的特写镜头，电影级新黑色（Neo-Noir）惊悚质感。",
+          "prompt_en": "Slow arcing push-in vertical neo-noir shot: flashlight beam sweeps across pinned surveillance photos and a red-circled calendar on a dusty wooden desk, cutting to the heroine's sharp startled eyes catching cool rim reflection, high-tension orchestral swell."
+        },
+        {
+          "index": 6,
+          "time_range": "00:50-01:00",
+          "duration_s": 10,
+          "shot_size": "特写戛然而止",
+          "camera_movement": "极速甩切接骤停 Whip-push Freeze",
+          "action": "身后突然传来电梯门“轰”地闭合重响！沈知夏猛然回头瞬间，手机屏幕亮起一条陌生短信：“欢迎回到14层，游戏开始。”画面黑场断尾留下巨大下集悬念。",
+          "dialogue": "沈知夏（倒吸冷气猛回头）：“谁在那里！”",
+          "audio_bgm": "身后金属重门骤闭巨响接尖锐悬疑重音戛然而止，留1秒惊悚静默。",
+          "prompt_zh": "竖屏悬疑短剧卡点断尾神镜，昏暗房间中女主听见身后巨响瞬间惊觉回眸，手机蓝光映亮她紧绷的半张脸，背后走廊大门轰然关闭陷入漆黑，高能短剧下集悬念卡点。",
+          "prompt_en": "Dramatic fast push-in vertical cliffhanger close-up: as a heavy metallic elevator slams shut behind her in the dark corridor, the woman whips her head around with eyes wide while blue phone screen glow lights half her tense face, abrupt thunderous bass boom cutting to dead silence."
+        }
+      ]
+    },
+    {
+      "id": "dir_022",
+      "title": "豪门归来｜被撕毁的股权转让书",
+      "category": "悬疑短剧",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "极致短剧冲突爽点开场：前3秒气势嚣张的继母当众将股权书撕成两半摔在女主脚下，下一秒女主冷笑亮出真正公证铁证反转打脸。",
+      "asset_bible": {
+        "characters": "26岁冷艳归来千金顾晚舟（剪裁犀利酒红西装）；48岁傲慢继母（华丽珠光礼服）",
+        "scenes": "奢华挑高水晶吊灯董事会宴会厅",
+        "props": "被撕裂的纸质合同、精致漆黑加密U盘与公证函",
+        "lighting": "暖金水晶灯与高对比冷峻眼神轮廓光，突出强戏剧质感",
+        "sound_rules": "纸张清脆撕裂声、全场哗然倒吸气声、高燃短剧交响电音反转爆发"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中景切纸张慢动作",
+          "camera_movement": "快速推近 Fast Push-in",
+          "action": "金碧辉煌宴会厅中央，继母满脸轻蔑一把扯过股权文件当众撕得粉碎高高扬起，碎纸片纷纷扬扬落向顾晚舟精致无畏的脸庞。",
+          "dialogue": "继母（尖刻冷笑）：“顾晚舟，没了这张废纸，你连踏进顾氏大门的资格都没有！”",
+          "audio_bgm": "清脆凌厉纸张撕裂特写音、压抑低音弦乐铺垫冲突。",
+          "prompt_zh": "竖屏9:16豪门短剧强冲突中景快推，奢华水晶吊灯宴会厅内高傲贵妇当众撕碎合同扬洒空中，漫天白纸碎屑缓缓飘过穿酒红西装冷艳年轻女主的镇定双眸，强烈电影戏剧打光。",
+          "prompt_en": "Fast push-in vertical 9:16 high-drama shot inside a grand crystal-chandelier banquet hall: a haughty older woman tears a contract cleanly in half and flings paper scraps fluttering in slow motion past the cool composed face of a sharp young heiress in a tailored burgundy suit, crisp paper rip audio and tense low strings."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "低角度微仰近景",
+          "camera_movement": "缓速弧线侧移 Slow Power Arc",
+          "action": "顾晚舟看都没看地上碎纸一眼，嘴角勾起一抹极具压迫感的冷冽浅笑，纤指缓缓从西装内袋抽出泛着冷光的金属公证密钥稳稳拍在红木长桌上。",
+          "dialogue": "顾晚舟（声音清冷气场全开）：“撕得好。你刚才撕的只是复印件——真正控股51%的托管公证原件，十分钟前已经完成了全球交割。”",
+          "audio_bgm": "金属密钥重重落桌清脆撞击声、全厅瞬间死寂、高燃反转弦乐骤然拉升。",
+          "prompt_zh": "竖屏微仰强势短剧近景缓弧移，酒红西装冷艳女主气场全开勾起一抹淡然冷笑，纤细手指优雅将一枚深黑金属密钥轻拍在抛光会议桌上，背后水晶灯折射璀璨逆光。",
+          "prompt_en": "Low-angle slow arcing power shot vertical 9:16: the poised young heiress in burgundy tailoring ignores the fallen scraps, smirks with icy confidence and places a sleek black encrypted notary key decisively onto the polished mahogany board table, dramatic crystal rim flares, triumphant orchestral bass drop."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "正反打特写",
+          "camera_movement": "快切推近 Snap Push-in",
+          "action": "继母脸色瞬间煞白僵在原地，大厅LED巨幕同时亮起“顾氏集团新任董事长：顾晚舟”，顾晚舟整理袖口冷冷吐出收尾金句卡点留悬念。",
+          "dialogue": "顾晚舟（凌厉注视镜头）：“现在，该清算三年前那笔旧账了。”",
+          "audio_bgm": "震撼史诗管弦打击乐重音一击定格，极致爽感收尾。",
+          "prompt_zh": "竖屏短剧高燃反转收尾特写，冷艳女主微抬下颌锐利直视镜头整理西装袖口，后景失焦奢华宴会厅众人震惊转身，高级暗金电影调色，卡点定格冲击力拉满。",
+          "prompt_en": "Snap push-in vertical climax close-up: the commanding heiress adjusts her crimson blazer cuff and delivers a razor-sharp gaze straight into the camera as stunned executives blur in the glowing golden hall behind her, thunderous cinematic brass and drum impact ending."
+        }
+      ]
+    },
+    {
+      "id": "dir_023",
+      "title": "雨夜监控盲区｜十秒高能倒计时",
+      "category": "悬疑短剧",
+      "duration_s": 10,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "hook_strategy": "极速视听悬疑钩子：10秒单一连续运镜，倾盆大雨的地下车库出口，撑黑伞的神秘背影踏入红色监控扫描光圈前骤然消失，张力拉满。",
+      "asset_bible": {
+        "characters": "穿黑色长风衣持黑伞的神秘人（全程神秘侧背影）",
+        "scenes": "暴雨深夜空旷混凝土地下车库坡道",
+        "props": "闪烁红光的穹顶摄像头、积水反光地面、掉落的一枚银色徽章",
+        "lighting": "湿润冷青蓝荧光管倒影 + 闪烁血红警戒灯光",
+        "sound_rules": "暴雨轰鸣、空旷脚步回声、监控摄像头机械云台转动声与重低音骤停"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中景转低角度地面特写",
+          "camera_movement": "平滑低空跟拍接俯摇 Smooth Low Track + Tilt-down",
+          "action": "暴雨倾盆的午夜车库坡道，穿黑色长风衣的神秘人撑伞疾步走过闪烁红光的监控镜头下方，一道闪电劈亮瞬间人影诡异没入柱后盲区，镜头快速下移定格在积水涟漪中一枚泛光的银色数字徽章。",
+          "dialogue": "无对白（纯声音与光影悬疑叙事）",
+          "audio_bgm": "清脆金属徽章坠落积水叮当声、沉闷远雷滚过、摄像头云台嗡鸣停顿。",
+          "prompt_zh": "竖屏9:16电影级悬疑十秒一镜到底，暴雨夜空旷水泥地下车库坡道，穿黑风衣神秘背影快速掠过红灯闪烁监控盲区，闪电划破瞬间人影隐没暗柱后，镜头俯摇定格于水洼中泛着冷光的神秘银色徽章。",
+          "prompt_en": "Single 10-second vertical 9:16 neo-noir suspense shot: smooth low tracking down a rain-drenched concrete underground garage ramp as a mysterious figure in a black coat passes beneath a blinking red security camera, vanishing into blind-spot shadow during a brief lightning flash while camera tilts down to a gleaming silver insignia dropped in rippling puddle water, thunder rumble and metallic clink."
+        }
+      ]
+    },
+    {
+      "id": "dir_024",
+      "title": "赛博记忆典当行｜最后五秒的记忆删除",
+      "category": "悬疑短剧",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "hook_strategy": "高概念科幻悬疑钩子：2077年霓虹雨夜当铺里，客人用一根装满发光金色童年回忆的玻璃神经胶囊典当换取一张逃离城市的船票。",
+      "asset_bible": {
+        "characters": "29岁疲惫赛博旅人（暗灰机能风衣）；佩戴机械单目镜的冷峻典当师",
+        "scenes": "充满全息中文霓虹招牌与发光玻璃记忆瓶的赛博朋克古董典当行",
+        "props": "发光琥珀金记忆玻璃胶囊、全息倒计时读取仪",
+        "lighting": "青蓝与洋红赛博高反差混合色温 + 记忆胶囊温暖金光对比",
+        "sound_rules": "霓虹灯电流滋滋声、精密机械读取蜂鸣、合成器氛围暗波"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中近景对峙",
+          "camera_movement": "缓慢横移推进 Slow Lateral Dolly-in",
+          "action": "雨夜赛博典当行柜台，典当师戴着发光机械目镜夹起一枚流动着温暖金丝光晕的玻璃记忆胶囊插入读取槽，全息进度条显示“删除倒计时 00:05”。",
+          "dialogue": "典当师（低沉机械感）：“这段十岁夏天的海边记忆，一旦典当，你将彻底忘记她的名字。确定签字吗？”",
+          "audio_bgm": "细雨敲窗声、复古霓虹电流微响、冰冷全息仪表滴答倒计时。",
+          "prompt_zh": "16:9电影宽银幕赛博朋克慢推镜头，雨夜青紫霓虹笼罩的未来复古典当行内，戴精密机械目镜的典当师用镊子夹起一枚流淌温暖金光的玻璃记忆胶囊插入全息仪，雨滴滑落中文霓虹窗玻璃，银翼杀手级质感。",
+          "prompt_en": "Slow lateral dolly-in 16:9 cyberpunk cinema shot inside a rain-streaked neo-noir memory pawnshop: a calm pawnbroker wearing a precision brass-and-neon monocle inserts a glowing amber-gold glass memory vial into a holographic reader while teal and magenta neon signs blur through wet glass outside, atmospheric synth bass and crisp electronic countdown beeps."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "特写转瞳孔微距",
+          "camera_movement": "极慢推进 Macro Push-in",
+          "action": "胶囊内金光瞬间化作漫天荧光微粒熄灭，旅人眼里最后一丝温柔光亮骤然褪去变得冰冷陌生，他拿起船票转身步入漫天霓虹暴雨，留给观众强烈哲学震撼。",
+          "dialogue": "旅人（眼神骤然空洞冷漠）：“……我刚才是来买什么的？”",
+          "audio_bgm": "清脆玻璃充能熄灭音效接宏大深邃赛博合成器尾音渐远。",
+          "prompt_zh": "16:9科幻微距缓推，发光记忆胶囊内温暖金芒在最后瞬间消散熄灭，镜头切至青年旅人眼神由含泪温柔骤然转为陌生冷漠的特写，青蓝霓虹光映照湿润瞳孔，极具余韵的电影收尾。",
+          "prompt_en": "Slow macro push-in 16:9 sci-fi climax: golden light wisps inside the glass capsule dissolve into darkness, cutting to the young traveler's eyes shifting instantaneously from glistening nostalgia to cold detached emptiness under wet cyan neon reflections, haunting Blade-Runner style synth chord fading into midnight rain."
+        }
+      ]
+    },
+    {
+      "id": "dir_025",
+      "title": "宋韵青瓷点茶｜一盏雪沫乳花的千年雅集",
+      "category": "国风美学",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "t2va",
+      "hook_strategy": "东方极简禅意钩子：前3秒翠绿细腻的石磨抹茶粉如翡翠轻烟落入黑釉建盏，竹制茶筅高速击拂激起如雪般绵密乳白茶沫。",
+      "asset_bible": {
+        "characters": "28岁新中式国风茶艺师（月白素雅宋制褙子、低盘木簪发髻）",
+        "scenes": "竹影摇曳的宋式极简枯山水茶室",
+        "props": "曜变黑釉建盏、紫竹百本立茶筅、长嘴青瓷执壶、素白宣纸折扇",
+        "lighting": "清晨窗格斑驳竹影软光+侧逆光照亮茶汤细腻雾气",
+        "sound_rules": "清脆竹筅击拂茶汤沙沙韵律、轻柔泉水注盏声、古琴泛音与尺八"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "微距特写",
+          "camera_movement": "极慢俯推 Slow Macro Push-in",
+          "action": "竹茶匙轻舀翠绿细腻茶末落入温润黑釉建盏，长嘴青瓷壶优雅悬腕高冲注入一线沸水，翠绿茶膏在盏底缓缓晕开。",
+          "dialogue": "旁白（温润雅致）：“一勺绿尘落建盏，宋人的风雅，从这一注活水开始。”",
+          "audio_bgm": "清澈细水流声与古琴一声清越泛音定调。",
+          "prompt_zh": "竖屏9:16新中式宋韵微距缓推，古朴黑釉建盏中翠绿抹茶末遇青瓷长嘴壶纤细沸水缓缓融开，细腻白汽在窗棂斜阳竹影中袅袅上升，极致东方美学电影构图。",
+          "prompt_en": "Slow macro push-in vertical 9:16 Song-dynasty tea aesthetics shot: fine emerald matcha powder rests in a dark Tenmoku ceramic bowl as a slender celadon ewer pours a crystal arc of hot water, delicate steam rising through dappled bamboo-shadow morning window light, serene guqin harmonic."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "特写转近景",
+          "camera_movement": "慢动作微弧环绕 Slow-motion Micro Arc",
+          "action": "茶艺师皓腕轻抖，紫竹茶筅在黑盏中急速画“W”击拂，翠绿茶汤肉眼可见化作厚实洁白如初雪般的“雪沫乳花”，并以细竹针轻点出一枝水墨梅花茶百戏。",
+          "dialogue": "旁白：“七汤点茶，击拂出绵密如雪的乳花，再以茶膏为墨绘一枝冬梅。”",
+          "audio_bgm": "富有韵律的竹筅击拂清脆沙沙声叠加优雅古琴散板。",
+          "prompt_zh": "竖屏微弧特写，优雅国风茶艺师以竹制茶筅轻快击拂建盏内茶汤泛起厚润雪白乳沫，再用茶勺在细腻奶白沫面勾勒出精巧东方梅枝图案，宋代美学高级写实光影。",
+          "prompt_en": "Slow micro-arc vertical close-up of graceful hands whisking briskly with a bamboo chasen inside the dark ceramic bowl until thick snow-white micro-foam crowns the tea, delicately drawing an ink-painting plum blossom across the foam surface, poetic soft sunlight, rhythmic whisking audio."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "侧面半身接全景定格",
+          "camera_movement": "缓慢后拉 Dolly-out",
+          "action": "茶艺师双手恭敬捧盏献于木案中央，窗外青竹随清风轻摇，画面如同一幅缓缓舒展的宋代院体工笔画静谧定格。",
+          "dialogue": "旁白：“喧嚣之外，偷得浮生半盏宋韵清欢。”",
+          "audio_bgm": "古琴悠长滑音与微风拂竹叶声静谧收束。",
+          "prompt_zh": "竖屏缓慢后拉定格，穿月白素雅宋制汉服的茶艺师在静谧竹窗茶室双手轻置点好的雪沫茶盏于原木茶席，清风摇竹影，水墨雅致意境尾帧稳定停留2秒。",
+          "prompt_en": "Slow dolly-out vertical serene shot of the tea master in moon-white Song-style linen robe gently placing the finished whisked tea bowl onto a minimalist wooden table beside swaying green bamboo shadows through lattice windows, tranquil museum-grade Chinese aesthetics, peaceful guqin resonance."
+        }
+      ]
+    },
+    {
+      "id": "dir_026",
+      "title": "云南大理苍山洱海｜风花雪月四季文旅片",
+      "category": "国风美学",
+      "duration_s": 60,
+      "segment_duration_s": 10,
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "hook_strategy": "史诗自然奇观航拍钩子：前3秒无人机穿云破雾从苍山十九峰积雪俯冲直下，金色丁达尔耶稣光瞬间铺满波光粼粼的万里洱海。",
+      "asset_bible": {
+        "characters": "穿白族扎染披肩的年轻旅人（作为画面比例尺点缀，主体为壮美山水人文）",
+        "scenes": "苍山雪峰、洱海S湾晨雾、喜洲金黄麦浪、大理古城青石板夜灯",
+        "props": "复古单车、传统靛蓝扎染布幔、木质渔舟",
+        "lighting": "四季晨昏自然极致光线（日照金山、正午碧蓝、夕阳熔金、古城暖灯）",
+        "sound_rules": "高原清风呼啸、洱海轻浪拍岸、白族三弦弹唱与恢弘交响民乐"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "史诗大远景航拍",
+          "camera_movement": "无人机穿云俯冲推进 Drone Cloud-dive",
+          "action": "镜头穿透苍山洁白晨雾云海，皑皑苍山雪峰倒映在如镜面般湛蓝的洱海湖面，一道耀眼金色朝阳穿透云缝洒满湖面。",
+          "dialogue": "旁白（大气辽阔）：“如果风有颜色，如果云有归处，那一定是云南大理。”",
+          "audio_bgm": "清越高原清风掠过耳畔，宏大民乐竹笛与交响弦乐磅礴启幕。",
+          "prompt_zh": "16:9电影宽银幕无人机穿云航拍，云南大理苍山雪峰巍峨耸立，清晨厚重云雾散开露出一望无际碧蓝洱海，金色丁达尔阳光穿透云层洒出万道波光，国家地理级史诗文旅风光大片。",
+          "prompt_en": "Epic 16:9 cinematic drone dive piercing white morning clouds over snow-dusted Cangshan Mountain peaks in Dali Yunnan, revealing the vast sapphire mirror of Erhai Lake below illuminated by breathtaking golden volumetric crepuscular rays, majestic Chinese flute and symphonic orchestra."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "中景动态跟拍",
+          "camera_movement": "低空平行滑轨跟拍 Smooth Lateral Track",
+          "action": "清晨洱海生态廊道红杉树影婆娑，旅人骑着复古单车迎着微风掠过水杉与白鹭群，白色披肩随湖风轻扬。",
+          "dialogue": "旁白：“在洱海生态廊道的晨风里，骑行穿过水杉林与惊起的白鹭。”",
+          "audio_bgm": "轻脆单车车铃叮当声、柔和湖水拍岸声，轻快吉他节奏进入。",
+          "prompt_zh": "16:9平滑侧面跟拍，大理洱海边清晨生态廊道，身披白族靛蓝扎染围巾的旅人骑行复古自行车穿过红杉树与蓝天白云湖岸，湖面轻波与翱翔白鹭，清新治愈电影调色。",
+          "prompt_en": "Smooth lateral tracking 16:9 shot along Erhai Lake eco-corridor at sunrise: a young traveler wearing a traditional indigo tie-dye scarf cycles a vintage bicycle past golden-red dawn redwoods and skimming white egrets across sparkling blue water, gentle bike bell and bright breezy folk guitar."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "全景接细节中景",
+          "camera_movement": "缓慢上升摇拍 Crane Up + Pan",
+          "action": "喜洲古镇白族青瓦白墙转角楼前，无边无际的金黄稻浪随风起伏翻涌，庭院木架上千匹手工靛蓝扎染棉布迎风如波浪飘舞。",
+          "dialogue": "旁白：“把喜洲的风染进一匹靛蓝粗布，让千年白族手艺在麦浪间呼吸。”",
+          "audio_bgm": "棉布迎风猎猎轻响、麦穗沙沙作响、悠扬白族三弦弹拨乐。",
+          "prompt_zh": "16:9缓慢升格摇拍全景，云南大理喜洲古镇白墙青瓦建筑映衬金黄翻滚稻田，微风吹起庭院高架上无数蓝白渐变手工扎染布幔如云海飘扬，高饱和高原明媚日光。",
+          "prompt_en": "Slow rising crane pan 16:9 shot across Xizhou Ancient Town in Dali: golden ripening wheat fields ripple before iconic whitewashed Bai-ethnic curved-roof architecture while dozens of indigo-and-white handcrafted tie-dye fabrics billow dramatically in the highland breeze, authentic Bai sanxian plucking."
+        },
+        {
+          "index": 4,
+          "time_range": "00:30-00:40",
+          "duration_s": 10,
+          "shot_size": "近景人文特写",
+          "camera_movement": "缓慢前推 Slow Push-in",
+          "action": "大理古城青石板巷口，烤乳扇的炭火微红升腾甜香热气，白族阿婆微笑着将金黄酥脆的玫瑰糖烤乳扇递给远道而来的客人。",
+          "dialogue": "旁白：“烟火气最抚凡人心，一口玫瑰烤乳扇，尝尽苍山脚下的慢时光。”",
+          "audio_bgm": "炭火轻微噼啪声、街巷温和欢笑声、温馨民族笛音延续。",
+          "prompt_zh": "16:9温暖人文纪录片近景缓推，大理古城青石巷暖阳下慈祥白族阿婆用竹签熟练翻烤金黄奶香乳扇并淋上绯红玫瑰蜜，满面温暖笑容，浓郁人间烟火电影感。",
+          "prompt_en": "Slow intimate push-in 16:9 cultural documentary close-up along cobblestone Dali Old Town alley: a warm smiling elderly Bai artisan grills golden milk-fan rolls drizzled with crimson rose-petal syrup over glowing charcoal embers, warm golden hour sunlight, cozy crackling embers."
+        },
+        {
+          "index": 5,
+          "time_range": "00:40-00:50",
+          "duration_s": 10,
+          "shot_size": "大远景延时美学",
+          "camera_movement": "稳态航拍慢推进 Slow Aerial Forward",
+          "action": "黄昏日落将苍山染成震撼紫金与玫瑰粉，渔舟静泊水天一色的玫瑰金镜面湖心，天际云卷云舒如梦似幻。",
+          "dialogue": "旁白：“黄昏时分，苍山披上玫瑰金霞光，每一眼都是无需滤镜的油画。”",
+          "audio_bgm": "史诗弦乐铺陈推向情感高潮，温柔湖浪声衬底。",
+          "prompt_zh": "16:9超宽电影级缓进航拍，大理洱海绝美日落玫瑰金与紫红晚霞倒映在平静如镜的湖水中央，一叶木舟静泊天水交界，苍山雄浑剪影庄严壮丽。",
+          "prompt_en": "Slow aerial forward 16:9 epic sunset panorama over Erhai Lake: vibrant rose-gold and magenta twilight clouds mirror perfectly across calm glass-like water around a lone silhouette wooden boat against majestic Cangshan peaks, soaring orchestral string crescendo."
+        },
+        {
+          "index": 6,
+          "time_range": "00:50-01:00",
+          "duration_s": 10,
+          "shot_size": "夜景全景定格",
+          "camera_movement": "缓慢后拉接稳态停帧 Slow Pull-back",
+          "action": "夜幕降临，大理古城五华楼万家暖灯依次点亮，头顶高原澄澈银河繁星闪烁，镜头稳态定格留足城市文旅字标空间。",
+          "dialogue": "旁白（深情隽永）：“风花雪月，自在大理——总有一程山海，值得你慢下来。”",
+          "audio_bgm": "清越竹笛独奏余韵悠长渐隐于夜风轻鸣。",
+          "prompt_zh": "16:9慢速拉远全景定格，夜幕下的大理古城巍峨古楼飞檐亮起温暖金灯，青石街人影绰约，深蓝高原夜空璀璨星河若隐若现，大气文旅收尾尾帧稳定停留2秒。",
+          "prompt_en": "Slow pull-back 16:9 twilight-to-night wide finale revealing illuminated historic wooden pagoda roofs of Dali Old Town glowing warm gold beneath a clear starry deep-indigo highland night sky, majestic steady two-second closing hold, lingering solo bamboo flute fade-out."
+        }
+      ]
+    },
+    {
+      "id": "dir_027",
+      "title": "江南微雨油纸伞｜八秒水墨意境定格",
+      "category": "国风美学",
+      "duration_s": 8,
+      "segment_duration_s": 8,
+      "aspect_ratio": "9:16",
+      "h3_mode": "fl2va",
+      "hook_strategy": "水墨视觉诗意一镜到底：8秒内细雨击打荷叶与手绘竹纹油纸伞，伞沿缓缓抬起露出温婉明眸回望镜头，极致东方留白美学。",
+      "asset_bible": {
+        "characters": "24岁温婉国风少女（浅青雾蓝素雅汉服、珍珠耳坠）",
+        "scenes": "烟雨朦胧江南白墙黛瓦古石桥",
+        "props": "手绘水墨青竹油纸伞",
+        "lighting": "阴雨天柔和平光+冷青灰水墨基调配一抹暖白人像眼神光",
+        "sound_rules": "细雨滴落油纸伞面清脆沙沙声、远方一缕优雅箫声"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:08",
+          "duration_s": 8,
+          "shot_size": "中近景转特写",
+          "camera_movement": "极慢推近 Slow Push-in",
+          "action": "江南细雨织成银丝，晶莹雨珠沿手绘水墨青竹油纸伞沿轻轻滚落，少女纤手轻旋伞柄微微上扬，从伞影下缓缓露出清澈温婉含笑的双眸注视镜头，后景雾雨粉墙黛瓦如流动水墨画卷。",
+          "dialogue": "无对白（纯东方烟雨诗意声画）",
+          "audio_bgm": "真实绵密细雨敲打油纸伞蓬沙沙声，伴随一声空灵洞箫尾音。",
+          "prompt_zh": "竖屏9:16东方水墨电影慢推镜头，烟雨江南古石桥上穿青白素雅汉服的少女立于微雨中，细密雨滴从水墨竹纹油纸伞缘滑落，她轻转伞柄微微抬头展现温婉澄澈回眸一笑，背后雾气缭绕粉墙黛瓦，极致诗意电影质感。",
+          "prompt_en": "Slow poetic dolly-in vertical 9:16 Chinese ink-painting cinema shot on a misty Jiangnan stone bridge in gentle drizzle: crystal raindrops roll off the rim of a hand-painted bamboo oiled-paper umbrella as a graceful woman in pale celadon Hanfu gently tilts the umbrella up to reveal a serene radiant glance toward camera, misty white walls and black tiles behind, delicate rain tapping paper audio and ethereal xiao flute."
+        }
+      ]
+    },
+    {
+      "id": "dir_028",
+      "title": "旗舰折叠屏手机｜子弹时间悬浮工艺发布",
+      "category": "科技发布",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "hook_strategy": "高燃科技视觉钩子：前3秒暗黑空间中超薄钛金属折叠屏如羽翼在半空丝滑展开，触发子弹时间360°环绕展示零折痕微距铰链工艺。",
+      "asset_bible": {
+        "characters": "无真人出镜（旗舰工业设计全CG实拍质感）",
+        "scenes": "深邃极简暗夜科技光学反射空间",
+        "props": "钛灰超薄折叠屏旗舰手机（流光星轨壁纸、航天级水滴铰链）",
+        "lighting": "极简硬朗线性轮廓光沿钛金属中框匀速扫过，屏幕微光映亮暗空间",
+        "sound_rules": "精密齿轮微响、玻璃展开丝滑低频磁吸声、极具苹果/华为发布会气场极简电子交响"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "微距悬空特写",
+          "camera_movement": "子弹时间 180° 高速环绕 Bullet-time Orbit",
+          "action": "悬浮于极暗空间中央的钛灰折叠屏在微尘凝滞中优雅展开至180度，配合`h3-bullet-time`特效环绕掠过仅4.2毫米的超薄钛金属边框与精密微雕水滴铰链，冷冽金属高光如水流滑过。",
+          "dialogue": "旁白（沉稳科技感）：“突破毫米边界。航天级微雕水滴铰链，每一次开合，都是机械与美学的精密共振。”",
+          "audio_bgm": "清脆精密阻尼展开音效、未来感低频共振与节奏脉冲电子音。",
+          "prompt_zh": "16:9旗舰手机发布会级商业微距，bullet-time子弹时间环绕运镜，深邃极黑空间中一台超薄拉丝钛灰折叠屏手机悬浮展开至完全平整，锋利冰白线性轮廓光滑过超薄金属边框与精密水滴铰链，科技大片极简质感。",
+          "prompt_en": "Bullet-time smooth 180-degree orbital macro shot 16:9 in a sleek pitch-black product studio: an ultra-thin brushed titanium foldable smartphone levitates and unfolds effortlessly to a seamless flat slate while sharp white linear specular reflections glide along chamfered titanium edges and precision micro-hinges, suspended silver dust particles, minimalist keynote electronic pulses."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "产品全景英雄帧",
+          "camera_movement": "平稳后拉定格 Smooth Pull-back",
+          "action": "全面屏骤然点亮呈现极简酸橙与深蓝流光艺术壁纸，光线折射出剔透玻璃屏幕与微距镜头模组，平稳定格在黄金居中英雄构图至少2秒。",
+          "dialogue": "旁白（大气有力）：“轻若无物，展见非凡。新一代超轻薄折叠旗舰，耀世登场。”",
+          "audio_bgm": "震撼科技和弦推至高点后干脆收束余韵。",
+          "prompt_zh": "16:9平滑后拉定格科技旗舰英雄帧，展开的钛灰超薄折叠屏点亮高动态深海蓝与极光绿极简艺术屏保，悬浮于暗黑微反光镜面之上，极致苹果发布会工业摄影光影，最后2秒完全静止稳定。",
+          "prompt_en": "Smooth pull-back 16:9 flagship keynote hero shot: the unfolded ultra-slim titanium foldable smartphone illuminates with a vivid deep-blue and aurora-lime glassmorphic wallpaper hovering above a dark matte obsidian reflection surface, ultra-crisp commercial studio lighting, final two seconds rock steady with triumphant futuristic synth chord."
+        }
+      ]
+    },
+    {
+      "id": "dir_029",
+      "title": "AI智能眼镜｜第一视角实时翻译黑科技",
+      "category": "科技发布",
+      "duration_s": 15,
+      "segment_duration_s": 5,
+      "aspect_ratio": "16:9",
+      "h3_mode": "t2va",
+      "hook_strategy": "第一视角沉浸钩子：前3秒佩戴者步入东京繁华霓虹街头，透过轻薄透明镜片，眼前日文招牌瞬间浮现清晰青绿AR实时中文翻译浮窗。",
+      "asset_bible": {
+        "characters": "29岁跨境商旅人士（佩戴极简哑光黑超轻智能眼镜，外形与普通时尚板材镜无异）",
+        "scenes": "夜晚璀璨东京银座十字路口与温馨日式拉面小馆",
+        "props": "38克超轻AR光波导智能眼镜",
+        "lighting": "鲜活真实都市夜景霓虹 + 镜片内清晰锐利微发光全息绿字",
+        "sound_rules": "异国繁华街头人声、清脆镜腿轻触感应提示音、明快未来电子节奏"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "第一视角POV全景",
+          "camera_movement": "第一人称平稳行走 POV Tracking",
+          "action": "镜头从镜框内望向热闹的异国霓虹街角，轻触镜腿瞬间，眼前高悬的异国餐厅菜单招牌旁干净浮现清晰极简绿色实时中文译文与路线箭头。",
+          "dialogue": "旁白（轻快利落）：“走进陌生国度，所见即所懂——无需低头掏手机。”",
+          "audio_bgm": "清脆AR唤醒叮音，繁华异国街景环境音搭配轻快科技电子律动。",
+          "prompt_zh": "16:9第一视角POV沉浸跟拍，透过超轻黑色眼镜框边缘望向繁华东京雨后霓虹街头，镜片视野内自然悬浮清晰极简发光青绿色实时翻译标注与轻量化导航箭头，真实电影街拍光影。",
+          "prompt_en": "Smooth first-person POV walking shot 16:9 looking through the subtle frame of sleek lightweight smart glasses down a bustling neon Tokyo street at night; crisp minimalist translucent green AR translation overlays and subtle navigation chevrons appear cleanly beside foreign shop signs, authentic street ambiance and soft futuristic chime."
+        },
+        {
+          "index": 2,
+          "time_range": "00:05-00:10",
+          "duration_s": 5,
+          "shot_size": "双人中近景",
+          "camera_movement": "平稳过肩微推 Over-shoulder Push-in",
+          "action": "拉面馆木吧台前，日本老板热情用日语介绍限定汤底，商旅人士全程自然微笑直视对方双眼流畅交流，镜片微弱青光在眼中闪过同步字幕。",
+          "dialogue": "旁白：“毫秒级同声传译直投视网膜，让交流回归最自然的眼神直视。”",
+          "audio_bgm": "温和异国交谈声与清脆微弱语音识别滴音。",
+          "prompt_zh": "16:9温暖写实过肩中近景，温馨日式木质拉面小馆内年轻旅人戴极简时尚黑框智能眼镜微笑直视热情介绍菜品的主厨，镜片折射一丝极淡科技青光，自然对话零隔阂感。",
+          "prompt_en": "Warm cinematic over-the-shoulder push-in 16:9 inside a cozy Tokyo wooden ramen bar: a smiling traveler wearing stylish ultra-thin black smart glasses maintains natural eye contact conversing effortlessly with a cheerful Japanese chef, subtle faint teal waveguide glint on lenses, warm lantern lighting."
+        },
+        {
+          "index": 3,
+          "time_range": "00:10-00:15",
+          "duration_s": 5,
+          "shot_size": "产品特写定格",
+          "camera_movement": "平滑微弧定格 Subtle Arc Hold",
+          "action": "智能眼镜轻置于原木桌面，展现仅38克轻盈纤细镜腿与隐形光波导镜片工艺，稳态定格承接发布会口号。",
+          "dialogue": "旁白：“38克全天候无感佩戴，把世界翻译给你看。”",
+          "audio_bgm": "极简未来感和弦优雅清脆收束。",
+          "prompt_zh": "16:9高端数码产品微弧定格特写，一副极其轻薄时尚的哑光黑智能AR眼镜置于温润胡桃木桌面，镜片折射干净柔和天光与微弱青绿光学镀膜，商业发布会质感，尾帧稳定。",
+          "prompt_en": "Subtle arcing product hero shot 16:9 of ultra-slim matte-black smart AR glasses resting cleanly on warm walnut wood, subtle emerald waveguide sheen across crystal lenses, crisp studio rim lighting, steady final two-second hold, clean modern electronic chord resolution."
+        }
+      ]
+    },
+    {
+      "id": "dir_030",
+      "title": "空间计算头显｜五秒光学棱镜爆炸拆解",
+      "category": "科技发布",
+      "duration_s": 5,
+      "segment_duration_s": 5,
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "hook_strategy": "5秒极速视觉冲击工业拆解：从曲面一整块黑曜石玻璃面罩瞬间悬浮分解为双4K Micro-OLED镜片、精密铝镁骨架与散热风道再完美合拢。",
+      "asset_bible": {
+        "characters": "无真人出镜（纯空间计算硬件爆炸拆解视觉）",
+        "scenes": "纯黑无限暗影实验室空间",
+        "props": "曲面黑曜石玻璃空间计算头显、多层光学Pancake透镜、精密芯片模组",
+        "lighting": "冷白科技硬顶光+光学镜片彩虹色散折射光晕",
+        "sound_rules": "精密机械瞬间解构金属磁吸声与未来合成重音"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:05",
+          "duration_s": 5,
+          "shot_size": "超清产品特写",
+          "camera_movement": "流畅微推接平稳环绕 Smooth Push-in + Micro-orbit",
+          "action": "暗黑空间中曲面玻璃空间计算头显沿水平中轴线如芭蕾般精密展开为五层悬浮光学组件——黑曜石曲面玻璃、Pancake折返透镜、双4K Micro-OLED与精密镁合金中框，在绚丽棱镜折射光束中迅速精准磁吸合拢定格。",
+          "dialogue": "旁白（简洁锋利）：“双目8K视界，浓缩于方寸光学奇迹。”",
+          "audio_bgm": "极具高级感的精密机械气动展开声接磁吸咔哒重音定格。",
+          "prompt_zh": "16:9科技发布会工业爆炸拆解5秒大片，纯黑空间中曲面黑曜石玻璃空间计算头显精密分离为悬浮多层光学镜片、芯片主板与精密金属骨架，冷白射线穿过镜片折射绚丽光学色散，随后丝滑磁吸复位定格。",
+          "prompt_en": "Smooth push-in micro-orbit 16:9 5-second keynote hardware exploded-view commercial in void black: a sleek curved obsidian-glass spatial computing headset separates smoothly along its horizontal axis into floating multi-layer Pancake optical lenses, micro-OLED panels and sculpted aluminum frame catching iridescent prismatic light rays before snapping seamlessly back together, crisp precision magnetic click."
+        }
+      ]
+    },
+    {
+      "id": "dir_031",
+      "title": "古籍修复师｜晨曦档案馆的无声匠心",
+      "category": "人物纪录片",
+      "duration_s": 30,
+      "segment_duration_s": 10,
+      "aspect_ratio": "9:16",
+      "h3_mode": "ref2va",
+      "hook_strategy": "极静治愈反差钩子：在喧嚣短视频流中，前3秒只有毛笔蘸浆糊拂过百年虫蛀残页的极细微声响与穿透灰尘的晨光，瞬间让人屏息静气。",
+      "asset_bible": {
+        "characters": "42岁古籍修复师沈清和（素灰棉麻工装、佩戴细框圆眼镜、沉静专注）",
+        "scenes": "高挑木质书阁老档案馆修复工作台",
+        "props": "百年泛黄线装残卷、细竹镊子、手工竹纸补片、棕色鬃毛排刷",
+        "lighting": "清晨高窗斜射而下的柔和丁达尔暖光柱，空气浮尘颗粒清晰可见",
+        "sound_rules": "全程无多余对白，以极高保真宣纸翻动、竹镊轻夹与古木门推开自然声景配合极简大提琴"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "微距手部特写",
+          "camera_movement": "极慢稳态侧移 Ultra-slow Truck-right",
+          "action": "高窗斜阳穿透尘埃落在原木案台，沈清和用细竹镊子极其轻柔地掀开一页残破发脆的百年古籍书角，动作稳如止水。",
+          "dialogue": "无对白（纯声音与手指匠心叙事）",
+          "audio_bgm": "古老宣纸细微脆响、窗外遥远微风声，完全静谧克制。",
+          "prompt_zh": "竖屏9:16人文纪录片超清微距慢移，古老木质档案馆修复长桌上，修复师沉稳的手持细竹镊极其轻柔抚平百年残破泛黄宣纸书页，清晨高窗丁达尔光束洒满飘浮微尘，极具电影胶片温度。",
+          "prompt_en": "Ultra-slow lateral macro vertical 9:16 documentary shot inside a sunlit historic wooden archive: steady artisan hands use slender bamboo tweezers to delicately flatten the brittle torn corner of a centuries-old yellowed thread-bound manuscript, glowing morning dust motes floating in golden window shafts, delicate dry paper rustle."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "斜侧近景",
+          "camera_movement": "缓慢推近 Slow Push-in",
+          "action": "他屏息凝神，用细毛笔沿虫洞边缘轻涂薄浆糊，精准覆上薄如蝉翼的手工竹纸并持排刷轻拍抚平，暖光映亮他专注而平静的侧脸眼神。",
+          "dialogue": "沈清和（轻声内心旁白）：“修书如修心，急不得半毫。你慢下来，纸张才肯跟你说话。”",
+          "audio_bgm": "细微毛笔蘸水刷纸沙沙声，温暖克制的独奏大提琴轻缓流入。",
+          "prompt_zh": "竖屏斜侧45度人物纪录片近景缓推，42岁温润儒雅古籍修复师穿素灰棉麻工装低头专注用毛笔和手工薄纸修补残页，柔和自然晨光勾勒眼镜边缘与温和侧脸轮廓，质感如真实院线纪录片。",
+          "prompt_en": "Slow three-quarter push-in vertical 9:16 documentary portrait of a serene 42-year-old book conservator in muted gray linen workwear wearing thin round glasses, applying fine paste with a delicate brush to mend fragile ancient pages, warm natural morning sidelight illuminating calm focused eyes, tender solo cello."
+        },
+        {
+          "index": 3,
+          "time_range": "00:20-00:30",
+          "duration_s": 10,
+          "shot_size": "中景转全景",
+          "camera_movement": "缓慢后拉接平稳定格 Slow Pull-back",
+          "action": "修复完好的线装典籍被端正装入樟木函套，沈清和起身缓步推开老木窗迎接满庭院灿烂阳光，时光仿佛在书香与晨辉中悄然延续。",
+          "dialogue": "旁白：“让沉睡百年的文字，重新醒在今天的阳光里。”",
+          "audio_bgm": "木窗吱呀轻启、清脆清晨鸟鸣与悠长温暖弦乐和弦淡出。",
+          "prompt_zh": "竖屏缓拉人文纪录片尾镜，修复师将修补平整的线装古籍妥帖归入木函后起身推开老档案馆木格窗，灿烂清晨阳光瞬间涌满高挑古老书架间，岁月静好电影余韵。",
+          "prompt_en": "Slow pull-back vertical documentary finale: the conservator carefully places the restored thread-bound book into a wooden slipcase then walks over to push open tall antique wooden casement windows flooding the grand library shelves with radiant golden morning sunshine, soft birdsong and warm cello resolution."
+        }
+      ]
+    },
+    {
+      "id": "dir_032",
+      "title": "花店一枝小庆祝与雨天书店｜城市微光双幕纪实",
+      "category": "人物纪录片",
+      "duration_s": 20,
+      "segment_duration_s": 10,
+      "aspect_ratio": "16:9",
+      "h3_mode": "fl2va",
+      "hook_strategy": "温柔生活微光结构：两段各10秒对照呈现城市中两个平凡小店店主（花店包向日葵、雨天书店点亮阅读台灯）用微小仪式感治愈陌生人的动人日常。",
+      "asset_bible": {
+        "characters": "26岁花店女孩（亚麻围裙）；35岁雨天独立书店主理人（深绿毛衣）",
+        "scenes": "晴朗花店木桌 -> 细雨黄昏独立书店角落",
+        "props": "一枝饱满明黄向日葵、牛皮包花纸与圆贴、精装书与复古绿罩台灯",
+        "lighting": "第一段清透自然花店日光，第二段冷蓝雨窗外景与室内2700K暖黄台灯强烈治愈对比",
+        "sound_rules": "牛皮纸清脆折纸声、台灯开关清脆咔哒声、雨滴轻敲玻璃与温柔钢琴"
+      },
+      "segments": [
+        {
+          "index": 1,
+          "time_range": "00:00-00:10",
+          "duration_s": 10,
+          "shot_size": "中近景",
+          "camera_movement": "固定观察机位接微推 Static to Subtle Push",
+          "action": "阳光洒满花店原木案台，花店女孩利落折好浅米色牛皮包花纸将一枝鲜亮向日葵稳稳裹住，贴上一枚极简圆形贴纸，双手轻递向镜头外微笑致意。",
+          "dialogue": "旁白（温柔治愈）：“不必等到盛大节日，平凡下班路上一枝向日葵，就是给今天最好的小庆祝。”",
+          "audio_bgm": "清脆折纸沙沙声、圆贴轻抚平整声、明快温柔单音钢琴。",
+          "prompt_zh": "16:9治愈生活纪录片中近景微推，阳光明媚的木质花店台面上，系亚麻围裙的年轻店主熟练用牛皮纸折包一枝明艳向日葵并贴上白色圆贴，微笑举起交付，清透自然窗光与鲜花虚化前景。",
+          "prompt_en": "Static-to-subtle-push 16:9 warm lifestyle documentary medium close-up inside a sunlit neighborhood flower shop: a smiling young florist in a linen apron neatly folds cream kraft paper around a single radiant sunflower, seals it with a round minimalist sticker and presents the cheerful bouquet, crisp paper fold ASMR and tender gentle piano."
+        },
+        {
+          "index": 2,
+          "time_range": "00:10-00:20",
+          "duration_s": 10,
+          "shot_size": "中景定格",
+          "camera_movement": "缓慢后拉 Dolly-out",
+          "action": "场景切入细雨绵绵的蓝色黄昏，独立书店主理人在空木桌端正放好一本精装诗集，指尖轻拉复古台灯开关“咔哒”点亮一圈温暖橘黄光晕，随后退步离画，将温暖阅读角留给每一位路过的避雨读者。",
+          "dialogue": "旁白：“而在微雨傍晚，总有一间街角书店，提前为你留好一盏温暖阅读灯。”",
+          "audio_bgm": "清脆拉链台灯开关咔哒声、细雨轻拍玻璃声、治愈钢琴和弦悠长收尾。",
+          "prompt_zh": "16:9治愈系空间氛围慢拉中景，细雨蓝调傍晚的木质独立书店里，店主在靠窗阅读空桌端正摆好翻开书本并点亮一盏暖黄复古台灯，温暖橘光瞬间照亮安静书角，窗外雨滴滑落流光，尾帧空镜温暖定格。",
+          "prompt_en": "Slow dolly-out 16:9 atmospheric documentary shot inside a cozy independent bookstore during a blue-hour rainstorm: the shopkeeper places an open hardcover book neatly on a quiet wooden table by the rain-streaked window, clicks on a warm amber vintage reading lamp creating a glowing sanctuary pool of light, then steps gently out of frame leaving the peaceful inviting corner steady, crisp lamp switch click and comforting piano finale."
+        }
+      ]
+    }
+  ]
+}

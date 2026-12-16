@@ -1,0 +1,352 @@
+package handlers_visual
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+)
+
+type characterItem struct {
+	ID          string         `json:"id"`
+	WorkspaceID string         `json:"workspace_id,omitempty"`
+	Kind        string         `json:"kind"` // pose | outfit | portrait
+	Code        string         `json:"code"`
+	Name        string         `json:"name"`
+	Category    string         `json:"category"`
+	ViewAngle   string         `json:"view_angle,omitempty"`
+	ColorTone   string         `json:"color_tone,omitempty"`
+	Region      string         `json:"region,omitempty"`
+	Hairstyle   string         `json:"hairstyle,omitempty"`
+	Gender      string         `json:"gender,omitempty"`
+	ImagePath   string         `json:"image_path,omitempty"`
+	SVGPath     string         `json:"svg_path,omitempty"`
+	PromptZH    string         `json:"prompt_zh,omitempty"`
+	PromptEN    string         `json:"prompt_en,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	Meta        map[string]any `json:"meta,omitempty"`
+	IsPublic    bool           `json:"is_public"`
+}
+
+var memPrivateChars = struct {
+	sync.RWMutex
+	items map[string]characterItem
+}{items: map[string]characterItem{}}
+
+// loadSeedCharacterItems 扫描同步 assets/characters/{portraits,outfits,poses}.json 及 assets/catalog/pose_structures.json。
+func loadSeedCharacterItems(d *common.Deps) []characterItem {
+	root := resolveAssetsRoot(d)
+	out := make([]characterItem, 0, 80)
+	seen := map[string]bool{}
+
+	loadCharFile := func(relFile, kind string) {
+		raw, err := os.ReadFile(filepath.Join(root, relFile))
+		if err != nil {
+			return
+		}
+		var wrap struct {
+			Items []map[string]any `json:"items"`
+			Poses []map[string]any `json:"poses"`
+		}
+		var list []map[string]any
+		if json.Unmarshal(raw, &wrap) == nil {
+			if len(wrap.Items) > 0 {
+				list = wrap.Items
+			} else if len(wrap.Poses) > 0 {
+				list = wrap.Poses
+			}
+		}
+		if len(list) == 0 {
+			_ = json.Unmarshal(raw, &list)
+		}
+		for _, m := range list {
+			id := firstNonEmptyStr(m, "id")
+			if id == "" || seen[kind+":"+id] {
+				continue
+			}
+			seen[kind+":"+id] = true
+			out = append(out, characterItem{
+				ID:        id,
+				Kind:      kind,
+				Code:      firstNonEmptyStr(m, "code"),
+				Name:      firstNonEmptyStr(m, "name"),
+				Category:  firstNonEmptyStr(m, "category"),
+				ViewAngle: firstNonEmptyStr(m, "view_angle", "angle"),
+				ColorTone: firstNonEmptyStr(m, "color_tone"),
+				Region:    firstNonEmptyStr(m, "region"),
+				Hairstyle: firstNonEmptyStr(m, "hairstyle"),
+				Gender:    firstNonEmptyStr(m, "gender"),
+				ImagePath: firstNonEmptyStr(m, "image_path"),
+				SVGPath:   firstNonEmptyStr(m, "svg_path"),
+				PromptZH:  firstNonEmptyStr(m, "prompt_zh", "prompt"),
+				PromptEN:  firstNonEmptyStr(m, "prompt_en"),
+				Meta:      m,
+				IsPublic:  true,
+			})
+		}
+	}
+
+	loadCharFile(filepath.Join("characters", "portraits.json"), "portrait")
+	loadCharFile(filepath.Join("characters", "outfits.json"), "outfit")
+	loadCharFile(filepath.Join("characters", "poses.json"), "pose")
+	loadCharFile(filepath.Join("catalog", "pose_structures.json"), "pose")
+	return out
+}
+
+func handleListCharacters(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		kind := strings.ToLower(strings.TrimSpace(q.Get("kind")))
+		keyword := strings.ToLower(strings.TrimSpace(q.Get("q")))
+		viewAngle := strings.TrimSpace(q.Get("view_angle"))
+		category := strings.TrimSpace(q.Get("category"))
+		colorTone := strings.TrimSpace(q.Get("color_tone"))
+		region := strings.TrimSpace(q.Get("region"))
+		hairstyle := strings.TrimSpace(q.Get("hairstyle"))
+		gender := strings.TrimSpace(q.Get("gender"))
+		scope := strings.ToLower(strings.TrimSpace(q.Get("scope"))) // all | public | private
+		page, size := common.ParsePagination(r)
+
+		all := make([]characterItem, 0, 100)
+		seen := map[string]bool{}
+
+		// 1. 读取数据库条目（工作空间私有 + 公共）
+		if hasDB(d) {
+			rows, err := d.DB.Pool.Query(r.Context(), `
+				SELECT id, COALESCE(workspace_id,''), kind, code, name, category, view_angle, color_tone,
+				       region, hairstyle, gender, image_path, svg_path, prompt_zh, prompt_en, tags, meta, is_public
+				FROM character_catalog
+				WHERE workspace_id IS NULL OR workspace_id=$1
+				ORDER BY is_public ASC, created_at DESC
+			`, claims.WorkspaceID)
+			if err == nil {
+				for rows.Next() {
+					var it characterItem
+					var tagsRaw, metaRaw []byte
+					if rows.Scan(&it.ID, &it.WorkspaceID, &it.Kind, &it.Code, &it.Name, &it.Category, &it.ViewAngle, &it.ColorTone,
+						&it.Region, &it.Hairstyle, &it.Gender, &it.ImagePath, &it.SVGPath, &it.PromptZH, &it.PromptEN, &tagsRaw, &metaRaw, &it.IsPublic) == nil {
+						_ = json.Unmarshal(tagsRaw, &it.Tags)
+						_ = json.Unmarshal(metaRaw, &it.Meta)
+						seen[it.Kind+":"+it.ID] = true
+						all = append(all, it)
+					}
+				}
+				rows.Close()
+			}
+		} else {
+			memPrivateChars.RLock()
+			for _, it := range memPrivateChars.items {
+				if it.WorkspaceID == claims.WorkspaceID {
+					seen[it.Kind+":"+it.ID] = true
+					all = append(all, it)
+				}
+			}
+			memPrivateChars.RUnlock()
+		}
+
+		// 2. 合并磁盘资产种子文件（确保实时同步最新 PNG 与 pose_structures）
+		for _, seed := range loadSeedCharacterItems(d) {
+			if !seen[seed.Kind+":"+seed.ID] {
+				seen[seed.Kind+":"+seed.ID] = true
+				all = append(all, seed)
+			}
+		}
+
+		// 3. 多维过滤与 Facet 统计
+		filtered := make([]characterItem, 0, len(all))
+		facetAngles, facetCats, facetColors, facetRegions, facetHairs := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+		for _, it := range all {
+			if kind != "" && it.Kind != kind {
+				continue
+			}
+			if it.ViewAngle != "" {
+				facetAngles[it.ViewAngle] = true
+			}
+			if it.Category != "" {
+				facetCats[it.Category] = true
+			}
+			if it.ColorTone != "" {
+				facetColors[it.ColorTone] = true
+			}
+			if it.Region != "" {
+				facetRegions[it.Region] = true
+			}
+			if it.Hairstyle != "" {
+				facetHairs[it.Hairstyle] = true
+			}
+			if scope == "public" && !it.IsPublic {
+				continue
+			}
+			if scope == "private" && it.IsPublic {
+				continue
+			}
+			if viewAngle != "" && it.ViewAngle != viewAngle {
+				continue
+			}
+			if category != "" && it.Category != category {
+				continue
+			}
+			if colorTone != "" && it.ColorTone != colorTone {
+				continue
+			}
+			if region != "" && it.Region != region {
+				continue
+			}
+			if hairstyle != "" && it.Hairstyle != hairstyle {
+				continue
+			}
+			if gender != "" && it.Gender != gender {
+				continue
+			}
+			if keyword != "" {
+				hay := strings.ToLower(strings.Join([]string{it.Name, it.Code, it.Category, it.ColorTone, it.Region, it.Hairstyle, it.PromptZH}, " "))
+				if !strings.Contains(hay, keyword) {
+					continue
+				}
+			}
+			filtered = append(filtered, it)
+		}
+
+		total := len(filtered)
+		start := (page - 1) * size
+		if start > total {
+			start = total
+		}
+		end := min(total, start+size)
+		common.OK(w, map[string]any{
+			"items":     filtered[start:end],
+			"total":     total,
+			"page":      page,
+			"page_size": size,
+			"facets": map[string][]string{
+				"view_angles": sortedKeys(facetAngles),
+				"categories":  sortedKeys(facetCats),
+				"color_tones": sortedKeys(facetColors),
+				"regions":     sortedKeys(facetRegions),
+				"hairstyles":  sortedKeys(facetHairs),
+			},
+		})
+	}
+}
+
+func sortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func handleCreateCharacter(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		var req struct {
+			Kind      string   `json:"kind"` // pose | outfit | portrait
+			Code      string   `json:"code"`
+			Name      string   `json:"name"`
+			Category  string   `json:"category"`
+			ViewAngle string   `json:"view_angle"`
+			ColorTone string   `json:"color_tone"`
+			Region    string   `json:"region"`
+			Hairstyle string   `json:"hairstyle"`
+			Gender    string   `json:"gender"`
+			AssetID   string   `json:"asset_id"`
+			ImagePath string   `json:"image_path"`
+			PromptZH  string   `json:"prompt_zh"`
+			PromptEN  string   `json:"prompt_en"`
+			Tags      []string `json:"tags"`
+		}
+		if err := common.DecodeJSON(r, &req); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
+			return
+		}
+		kind := strings.ToLower(strings.TrimSpace(req.Kind))
+		if kind != "pose" && kind != "outfit" && kind != "portrait" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "kind 必须为 pose / outfit / portrait")
+			return
+		}
+		if strings.TrimSpace(req.Name) == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "角色资产名称 name 不能为空")
+			return
+		}
+		imgPath := strings.TrimSpace(req.ImagePath)
+		if imgPath == "" && strings.TrimSpace(req.AssetID) != "" {
+			if abs, _, _, err := resolveAssetRecord(r.Context(), d, claims.WorkspaceID, req.AssetID); err == nil {
+				imgPath = abs
+			}
+		}
+		item := characterItem{
+			ID: "chr_" + uuid.NewString()[:12], WorkspaceID: claims.WorkspaceID, Kind: kind,
+			Code: strings.TrimSpace(req.Code), Name: strings.TrimSpace(req.Name), Category: req.Category,
+			ViewAngle: req.ViewAngle, ColorTone: req.ColorTone, Region: req.Region, Hairstyle: req.Hairstyle,
+			Gender: req.Gender, ImagePath: imgPath, PromptZH: req.PromptZH, PromptEN: req.PromptEN,
+			Tags: req.Tags, IsPublic: false,
+		}
+		if hasDB(d) {
+			tagsB, _ := json.Marshal(item.Tags)
+			metaB, _ := json.Marshal(map[string]any{"asset_id": req.AssetID})
+			if _, err := d.DB.Pool.Exec(r.Context(), `
+				INSERT INTO character_catalog(id, workspace_id, kind, code, name, category, view_angle, color_tone, region, hairstyle, gender, image_path, prompt_zh, prompt_en, tags, meta, is_public)
+				VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,FALSE)
+			`, item.ID, item.WorkspaceID, item.Kind, item.Code, item.Name, item.Category, item.ViewAngle, item.ColorTone,
+				item.Region, item.Hairstyle, item.Gender, item.ImagePath, item.PromptZH, item.PromptEN, string(tagsB), string(metaB)); err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+				return
+			}
+		} else {
+			memPrivateChars.Lock()
+			memPrivateChars.items[item.ID] = item
+			memPrivateChars.Unlock()
+		}
+		common.OK(w, item)
+	}
+}
+
+func handleDeleteCharacter(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		id := strings.TrimSpace(chi.URLParam(r, "id"))
+		if hasDB(d) {
+			tag, err := d.DB.Pool.Exec(r.Context(), `
+				DELETE FROM character_catalog WHERE id=$1 AND workspace_id=$2 AND is_public=FALSE
+			`, id, claims.WorkspaceID)
+			if err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+				return
+			}
+			if tag.RowsAffected() == 0 {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "只能删除当前工作空间自建的私有角色资产（或资产不存在）")
+				return
+			}
+		} else {
+			memPrivateChars.Lock()
+			it, exists := memPrivateChars.items[id]
+			if !exists || it.WorkspaceID != claims.WorkspaceID {
+				memPrivateChars.Unlock()
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "只能删除当前工作空间自建的私有角色资产（或资产不存在）")
+				return
+			}
+			delete(memPrivateChars.items, id)
+			memPrivateChars.Unlock()
+		}
+		common.OK(w, map[string]any{"deleted": true, "id": id})
+	}
+}

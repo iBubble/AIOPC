@@ -1,0 +1,203 @@
+package srvor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+// GenerateZImage 调用 Z-Image-Turbo (:29103) 文生图；强制自动补齐 9 步与 0.0 引导以防退化至 50 步。
+func (c *Client) GenerateZImage(ctx context.Context, req ZImageRequest) (*ImageGenResponse, error) {
+	if req.Model == "" {
+		req.Model = "Z-Image-Turbo"
+	}
+	if req.N <= 0 {
+		req.N = 1
+	}
+	if req.Size == "" {
+		req.Size = "1024x1024"
+	}
+	if req.NumInferenceSteps <= 0 {
+		req.NumInferenceSteps = 9
+	}
+	// Z-Image-Turbo 蒸馏权重严格要求 guidance_scale = 0.0
+	req.GuidanceScale = 0.0
+	if req.ResponseFormat == "" {
+		req.ResponseFormat = "b64_json"
+	}
+	if req.OutputFormat == "" {
+		req.OutputFormat = "png"
+	}
+
+	bodyBytes, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	endpoint := c.cfg.T2IURL + "/v1/images/generations"
+	resp, err := c.doWithRetry(ctx, c.httpClient, func() (*http.Request, error) {
+		r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+		if err != nil {
+			return nil, err
+		}
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer EMPTY")
+		return r, nil
+	}, 2)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("Z-Image-Turbo 返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var out ImageGenResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("解析 Z-Image-Turbo 响应失败: %w", err)
+	}
+	return &out, nil
+}
+
+// EditQwenImage 调用 Qwen-Image-Edit-2511 (:29105) 支持 1~4 张参考图与 LoRA（如 2K 超分 / 多视角）。
+func (c *Client) EditQwenImage(ctx context.Context, req QwenEditRequest) (*ImageGenResponse, error) {
+	if len(req.Images) == 0 || len(req.Images) > 4 {
+		return nil, fmt.Errorf("Qwen-Image-Edit-2511 仅支持 1~4 张参考图，当前为 %d 张", len(req.Images))
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("model", "Qwen-Image-Edit-2511")
+	_ = mw.WriteField("prompt", req.Prompt)
+	n := req.N
+	if n <= 0 {
+		n = 1
+	}
+	_ = mw.WriteField("n", strconv.Itoa(n))
+	size := req.Size
+	if size == "" {
+		size = "auto"
+	}
+	_ = mw.WriteField("size", size)
+	_ = mw.WriteField("response_format", "b64_json")
+	_ = mw.WriteField("output_format", "png")
+	if req.Seed != nil {
+		_ = mw.WriteField("seed", strconv.FormatInt(*req.Seed, 10))
+	}
+	if req.NumInferenceSteps != nil {
+		_ = mw.WriteField("num_inference_steps", strconv.Itoa(*req.NumInferenceSteps))
+	}
+	if req.GuidanceScale != nil {
+		_ = mw.WriteField("guidance_scale", strconv.FormatFloat(*req.GuidanceScale, 'f', -1, 64))
+	}
+	if req.NegativePrompt != "" {
+		_ = mw.WriteField("negative_prompt", req.NegativePrompt)
+	}
+	if req.LoRA != nil {
+		loraJSON, _ := json.Marshal(req.LoRA)
+		_ = mw.WriteField("lora", string(loraJSON))
+	}
+	for i, img := range req.Images {
+		if img.Filename == "" {
+			img.Filename = fmt.Sprintf("ref_%d.png", i+1)
+		}
+		if err := writeFilePart(mw, "image", img); err != nil {
+			return nil, err
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+
+	endpoint := c.cfg.I2IURL + "/v1/images/edits"
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", mw.FormDataContentType())
+	httpReq.Header.Set("Authorization", "Bearer EMPTY")
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("Qwen-Image-Edit 返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var out ImageGenResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("解析 Qwen-Image-Edit 响应失败: %w", err)
+	}
+	return &out, nil
+}
+
+// UpscaleImage2K 快捷调用 Qwen-Image-Edit-2511 + qwen2511-upscale-2k LoRA 实现 2K 无损超分。
+func (c *Client) UpscaleImage2K(ctx context.Context, img FilePart, prompt string) (*ImageGenResponse, error) {
+	if strings.TrimSpace(prompt) == "" {
+		prompt = "高清无损放大修复至2K超清细节，保持人物五官、构图与原始材质完全一致"
+	}
+	return c.EditQwenImage(ctx, QwenEditRequest{
+		Prompt: prompt,
+		Images: []FilePart{img},
+		Size:   "auto",
+		LoRA: &LoRAConfig{
+			Name:      "qwen2511-upscale-2k",
+			LocalPath: LoRAUpscale2KPath,
+			Scale:     0.9,
+		},
+	})
+}
+
+// GenerateH3Image4K 按需调用 MiniMax-H3-Image (:29106)，严格不传 negative_prompt 及非 1.0 guidance_scale。
+func (c *Client) GenerateH3Image4K(ctx context.Context, prompt, size string, seed *int64) (*ImageGenResponse, error) {
+	if size == "" {
+		size = "2048x2048"
+	}
+	payload := map[string]any{
+		"model":           "MiniMax-H3-Image",
+		"prompt":          prompt,
+		"n":               1,
+		"size":            size,
+		"response_format": "b64_json",
+		"output_format":   "png",
+	}
+	if seed != nil {
+		payload["seed"] = *seed
+	}
+	bodyBytes, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.H3ImageURL+"/v1/images/generations", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer EMPTY")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("MiniMax-H3-Image 返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var out ImageGenResponse
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

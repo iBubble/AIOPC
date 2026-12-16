@@ -1,0 +1,50 @@
+services:
+  opc-postgres:
+    image: arm64v8/postgres:16
+    container_name: opc-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:29233:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-opc}
+      POSTGRES_USER: ${POSTGRES_USER:-opc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      TZ: Asia/Shanghai
+    volumes:
+      - /mnt/data/opc/pgdata:/var/lib/postgresql/data
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-opc} -d ${POSTGRES_DB:-opc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  opc-redis:
+    image: arm64v8/redis:7.0.15
+    container_name: opc-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:29280:6379"
+    command: >
+      sh -c 'redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      TZ: Asia/Shanghai
+    volumes:
+      - /mnt/data/opc/redisdata:/data
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"

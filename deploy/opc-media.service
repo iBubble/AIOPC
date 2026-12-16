@@ -1,0 +1,24 @@
+[Unit]
+Description=AI-OPC 创业谷 Python 媒体侧车服务 (127.0.0.1:29131, 纯 CPU FFmpeg/Pillow)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/mnt/data/opc/media-worker
+EnvironmentFile=/mnt/data/opc/.env
+# 严禁占用昇腾 NPU 卡，纯 CPU 媒体编排与动效渲染
+Environment=ASCEND_RT_VISIBLE_DEVICES=
+Environment=CUDA_VISIBLE_DEVICES=
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Shanghai
+ExecStart=/mnt/data/opc/media-venv/bin/uvicorn src.app:app --host 127.0.0.1 --port 29131 --workers 2
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+StandardOutput=append:/mnt/data/opc/logs/opc-media.log
+StandardError=append:/mnt/data/opc/logs/opc-media.err.log
+
+[Install]
+WantedBy=multi-user.target

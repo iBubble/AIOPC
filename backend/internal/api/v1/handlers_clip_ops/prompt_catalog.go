@@ -1,0 +1,165 @@
+package handlers_clip_ops
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/ai-opc/opc-server/internal/api/common"
+)
+
+// loadPromptCatalogItems 动态加载 assets/catalog/prompt_library.json 并合并数据库 prompt_templates。
+func loadPromptCatalogItems(ctx context.Context, d *common.Deps, workspaceID string) []map[string]any {
+	byID := make(map[string]map[string]any)
+	addItem := func(item map[string]any, fallbackMod string) {
+		id := strFromAny(item["id"])
+		if id == "" {
+			id = newID("prm")
+		}
+		cp := make(map[string]any, len(item)+2)
+		for k, v := range item {
+			cp[k] = v
+		}
+		cp["id"] = id
+		if strFromAny(cp["modality"]) == "" && fallbackMod != "" {
+			cp["modality"] = fallbackMod
+		}
+		if strFromAny(cp["category"]) == "" && strFromAny(cp["sub_category"]) != "" {
+			cp["category"] = strFromAny(cp["sub_category"])
+		}
+		byID[id] = cp
+	}
+
+	// 1. 加载磁盘资产库 assets/catalog/prompt_library.json（兼容 categories 分组结构、prompts 数组及根数组）
+	jsonPath := resolveAssetFilePath(d, "catalog", "prompt_library.json")
+	if raw, err := os.ReadFile(jsonPath); err == nil {
+		var rootObj struct {
+			Categories map[string][]map[string]any `json:"categories"`
+			Prompts    []map[string]any            `json:"prompts"`
+			Items      []map[string]any            `json:"items"`
+		}
+		if json.Unmarshal(raw, &rootObj) == nil {
+			for mod, arr := range rootObj.Categories {
+				for _, item := range arr {
+					addItem(item, mod)
+				}
+			}
+			for _, item := range rootObj.Prompts {
+				addItem(item, "")
+			}
+			for _, item := range rootObj.Items {
+				addItem(item, "")
+			}
+		} else {
+			var arr []map[string]any
+			if json.Unmarshal(raw, &arr) == nil {
+				for _, item := range arr {
+					addItem(item, "")
+				}
+			}
+		}
+	}
+
+	// 2. 合并数据库 prompt_templates 表中该工作空间私有或公共种子条目
+	if d != nil && d.DB != nil && d.DB.Pool != nil {
+		rows, err := d.DB.Pool.Query(ctx, `
+			SELECT id, modality, title, category, prompt_zh, prompt_en, negative_prompt, recommended_lora, tags, meta
+			FROM prompt_templates WHERE workspace_id IS NULL OR workspace_id=$1
+		`, workspaceID)
+		if err == nil {
+			for rows.Next() {
+				var id, mod, title, cat, pzh, pen, neg, lora string
+				var tagsRaw, metaRaw []byte
+				if rows.Scan(&id, &mod, &title, &cat, &pzh, &pen, &neg, &lora, &tagsRaw, &metaRaw) == nil {
+					if _, exists := byID[id]; !exists {
+						addItem(map[string]any{
+							"id": id, "modality": mod, "title": title, "category": cat, "sub_category": cat,
+							"prompt_zh": pzh, "prompt_en": pen, "negative_prompt": neg,
+							"recommended_lora": lora, "tags": unmarshalJSONOr(tagsRaw, []string{}),
+							"meta": unmarshalJSONOr(metaRaw, map[string]any{}),
+						}, mod)
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	res := make([]map[string]any, 0, len(byID))
+	for _, v := range byID {
+		res = append(res, v)
+	}
+	sort.Slice(res, func(i, j int) bool {
+		return strFromAny(res[i]["id"]) < strFromAny(res[j]["id"])
+	})
+	return res
+}
+
+func handleListMasterPrompts(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		wsID := ""
+		if claims, ok := requireClaims(w, r); ok {
+			wsID = claims.WorkspaceID
+		} else {
+			return
+		}
+		modality := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("modality")))
+		category := strings.TrimSpace(r.URL.Query().Get("category"))
+		if category == "" {
+			category = strings.TrimSpace(r.URL.Query().Get("sub_category"))
+		}
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		page, size := common.ParsePagination(r)
+
+		all := loadPromptCatalogItems(r.Context(), d, wsID)
+		modCounts := map[string]int{}
+		filtered := make([]map[string]any, 0, len(all))
+		for _, item := range all {
+			m := strings.ToLower(strFromAny(item["modality"]))
+			modCounts[m]++
+			if modality != "" && m != modality {
+				continue
+			}
+			c := strFromAny(item["sub_category"])
+			if c == "" {
+				c = strFromAny(item["category"])
+			}
+			if category != "" && c != category && strFromAny(item["category"]) != category {
+				continue
+			}
+			if q != "" {
+				tagsRaw, _ := json.Marshal(item["tags"])
+				hay := strings.ToLower(
+					strFromAny(item["title"]) + " " +
+						strFromAny(item["prompt_zh"]) + " " +
+						strFromAny(item["prompt_en"]) + " " +
+						c + " " + string(tagsRaw),
+				)
+				if !strings.Contains(hay, q) {
+					continue
+				}
+			}
+			filtered = append(filtered, item)
+		}
+
+		total := len(filtered)
+		start := (page - 1) * size
+		if start > total {
+			start = total
+		}
+		end := start + size
+		if end > total {
+			end = total
+		}
+		common.OK(w, map[string]any{
+			"items":           filtered[start:end],
+			"total":           total,
+			"page":            page,
+			"page_size":       size,
+			"modality_counts": modCounts,
+		})
+	}
+}

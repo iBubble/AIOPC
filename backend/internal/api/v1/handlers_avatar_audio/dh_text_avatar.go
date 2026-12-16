@@ -1,0 +1,209 @@
+package handlers_avatar_audio
+
+import (
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
+	"github.com/ai-opc/opc-server/internal/srvor"
+)
+
+type textAvatarReq struct {
+	ImageAssetID      string `json:"image_asset_id"`
+	AvatarID          string `json:"avatar_id"`
+	RoleID            string `json:"role_id"`
+	VoiceSource       string `json:"voice_source"` // system | shared | temp
+	VoiceID           string `json:"voice_id"`
+	Dialect           string `json:"dialect"`
+	Language          string `json:"language"`
+	TempAudioAssetID  string `json:"temp_audio_asset_id"`
+	Script            string `json:"script"`
+	Text              string `json:"text"`
+	ExpressionStyle   string `json:"expression_style"`
+	PerformancePrompt string `json:"performance_prompt"`
+	AspectRatio       string `json:"aspect_ratio"`
+	DurationSec       int    `json:"duration_sec"`  // 0 表示按字数智能推荐
+	DriverEngine      string `json:"driver_engine"` // h3_ref2va | ditto_liveportrait
+	Seed              *int64 `json:"seed"`
+}
+
+// handleTextAvatar POST /digital-human/text-avatar：模式 1 文字口播数字人（台词 ≤200 字、三选一音色、自动翻译、双驱动引擎）。
+func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
+	claims, ok := requireClaims(w, r)
+	if !ok {
+		return
+	}
+	var req textAvatarReq
+	var imgFilename, imgAbsPath string
+	var imgBytes []byte
+	var tempAudioPart *srvor.FilePart
+
+	if isMultipart(r) {
+		fn, data, found, err := readUploadedFile(r, []string{"image", "portrait", "file"}, maxPortraitBytes)
+		if err != nil {
+			status, code := http.StatusBadRequest, common.CodeBadRequest
+			if isPayloadTooLargeErr(err) {
+				status, code = http.StatusRequestEntityTooLarge, common.CodePayloadTooBig
+			}
+			common.Error(w, status, code, err.Error())
+			return
+		}
+		if found {
+			a, err := h.saveMediaAsset(r.Context(), claims, "image", "digital_human", fn, "image/png", data, map[string]any{"usage": "text_avatar_portrait"})
+			if err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+				return
+			}
+			req.ImageAssetID, imgFilename, imgAbsPath, imgBytes = a.ID, fn, a.AbsPath, data
+		}
+		if tfn, tdata, tfound, terr := readUploadedFile(r, []string{"temp_audio", "reference_audio", "audio"}, maxShortAudio); terr == nil && tfound {
+			tempAudioPart = &srvor.FilePart{Filename: tfn, Data: tdata}
+		}
+		req.AvatarID = strings.TrimSpace(r.FormValue("avatar_id"))
+		req.RoleID = strings.TrimSpace(r.FormValue("role_id"))
+		req.VoiceSource = strings.TrimSpace(r.FormValue("voice_source"))
+		req.VoiceID = strings.TrimSpace(r.FormValue("voice_id"))
+		req.Dialect = strings.TrimSpace(r.FormValue("dialect"))
+		req.Language = strings.TrimSpace(r.FormValue("language"))
+		req.TempAudioAssetID = strings.TrimSpace(r.FormValue("temp_audio_asset_id"))
+		req.Script = defaultStr(r.FormValue("script"), r.FormValue("text"))
+		req.ExpressionStyle = strings.TrimSpace(r.FormValue("expression_style"))
+		req.PerformancePrompt = strings.TrimSpace(r.FormValue("performance_prompt"))
+		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
+		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
+		if v, err := strconv.Atoi(strings.TrimSpace(r.FormValue("duration_sec"))); err == nil && v > 0 {
+			req.DurationSec = v
+		}
+		if v, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("seed")), 10, 64); err == nil {
+			req.Seed = &v
+		}
+	} else {
+		if err := common.DecodeJSON(r, &req); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体 JSON 格式非法")
+			return
+		}
+		req.Script = defaultStr(req.Script, req.Text)
+	}
+
+	// 严格校验台词 ≤200 字、表演提示词 ≤6000 字
+	if req.Script == "" {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入口播台词（script）")
+		return
+	}
+	if n := utf8.RuneCountInString(req.Script); n > 200 {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("文字口播台词当前 %d 字，超出 200 字上限", n))
+		return
+	}
+	if utf8.RuneCountInString(req.PerformancePrompt) > 6000 {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "表演提示词不能超过 6000 字")
+		return
+	}
+
+	if len(imgBytes) == 0 {
+		var err error
+		imgFilename, imgAbsPath, imgBytes, err = h.resolveAvatarImage(r.Context(), claims.WorkspaceID, req.ImageAssetID, req.AvatarID, req.RoleID)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+			return
+		}
+	}
+
+	// 临时音色时长 3-15s 校验
+	if tempAudioPart != nil {
+		if dur := parseWAVDurationBytes(tempAudioPart.Data); dur > 0 && (dur < 3.0 || dur > 15.0) {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("临时参考音色时长为 %.1f 秒，需在 3–15 秒范围内", dur))
+			return
+		}
+	}
+	if req.VoiceSource == "" {
+		if tempAudioPart != nil || req.TempAudioAssetID != "" {
+			req.VoiceSource = "temp"
+		} else if req.VoiceID != "" {
+			req.VoiceSource = "shared"
+		} else {
+			req.VoiceSource = "system"
+		}
+	}
+	if req.DriverEngine == "" {
+		req.DriverEngine = "h3_ref2va"
+	}
+	if req.DriverEngine != "h3_ref2va" && req.DriverEngine != "ditto_liveportrait" {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "driver_engine 仅支持 h3_ref2va 或 ditto_liveportrait")
+		return
+	}
+	if req.AspectRatio == "" {
+		req.AspectRatio = "9:16"
+	}
+	recSec, estSec := recommendDurationByText(req.Script)
+	targetDur := req.DurationSec
+	if targetDur <= 0 {
+		targetDur = recSec
+	}
+
+	snapshot := map[string]any{
+		"script": req.Script, "voice_source": req.VoiceSource, "voice_id": req.VoiceID,
+		"dialect": defaultStr(req.Dialect, "standard"), "language": defaultStr(req.Language, "zh"),
+		"aspect_ratio": req.AspectRatio, "duration_sec": targetDur, "recommended_duration_sec": recSec,
+		"driver_engine": req.DriverEngine, "performance_prompt": req.PerformancePrompt,
+		"image_asset_id": req.ImageAssetID, "avatar_id": req.AvatarID, "role_id": req.RoleID,
+	}
+	task, err := h.createTaskRecord(r.Context(), &queue.Task{
+		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
+		Module: "digital_human", SubMode: "text_avatar", Engine: "srvor_local",
+		Title:          "文字口播数字人 · " + truncateRunes(req.Script, 18),
+		Status:         queue.StatusQueued,
+		Stage:          "已进入文字口播数字人队列",
+		ParamsSnapshot: snapshot,
+	})
+	if err != nil {
+		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+		return
+	}
+
+	go h.runTextAvatarWorker(claims, task.ID, req, imgFilename, imgAbsPath, imgBytes, tempAudioPart, targetDur)
+
+	common.OK(w, map[string]any{
+		"task_id":                  task.ID,
+		"status":                   task.Status,
+		"recommended_duration_sec": recSec,
+		"estimated_duration_sec":   estSec,
+		"target_duration_sec":      targetDur,
+		"driver_engine":            req.DriverEngine,
+		"params_snapshot":          snapshot,
+	})
+}
+
+func truncateRunes(s string, max int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= max {
+		return string(r)
+	}
+	return string(r[:max]) + "…"
+}
+
+func aspectToDims(ratio string) (int, int) {
+	switch strings.TrimSpace(ratio) {
+	case "16:9":
+		return 1280, 720
+	case "1:1":
+		return 768, 768
+	case "2:3":
+		return 576, 864
+	case "3:4":
+		return 768, 1024
+	default:
+		return 720, 1280
+	}
+}
+
+func ensureExt(name, ext string) string {
+	if filepath.Ext(name) != "" {
+		return name
+	}
+	return name + ext
+}

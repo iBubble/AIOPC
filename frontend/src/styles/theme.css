@@ -1,0 +1,161 @@
+/* ==========================================================================
+ * Obsidian & Alabaster Studio — 原创双主题语义 Design System
+ * 严格使用语义 CSS 变量驱动亮色与暗色两套完整视觉，彻底摒弃硬编码色值
+ * ========================================================================== */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* 表面与层级 */
+  --bg-canvas: #F7F8FA;
+  --bg-sidebar: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F8FAFC;
+  --bg-input: #F1F4F9;
+  --bg-hover: rgba(15, 23, 42, 0.045);
+  --bg-overlay: rgba(15, 23, 42, 0.42);
+
+  /* 边框 */
+  --border-subtle: #E5E7EB;
+  --border-strong: #CBD5E1;
+
+  /* 文字层级 */
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  /* 品牌主色：深海靛青 */
+  --accent: #4F46E5;
+  --accent-hover: #4338CA;
+  --accent-soft: rgba(79, 70, 229, 0.10);
+  --accent-border: rgba(79, 70, 229, 0.28);
+  --accent-fg: #FFFFFF;
+
+  /* 状态色 */
+  --status-ok: #059669;
+  --status-ok-soft: rgba(5, 150, 105, 0.10);
+  --status-warn: #D97706;
+  --status-warn-soft: rgba(217, 119, 6, 0.12);
+  --status-err: #DC2626;
+  --status-err-soft: rgba(220, 38, 38, 0.10);
+
+  /* 全驱数字人独立优雅紫通道 */
+  --avatar-accent: #9333EA;
+  --avatar-surface: #F5F3FF;
+  --avatar-border: rgba(147, 51, 234, 0.26);
+
+  /* 阴影与建筑层次 */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-popover: 0 10px 30px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-fab: 0 10px 26px rgba(79, 70, 229, 0.34);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(100, 116, 139, 0.26);
+  --scrollbar-thumb-hover: rgba(100, 116, 139, 0.45);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 表面与层级：Obsidian Graphite */
+  --bg-canvas: #0B0D11;
+  --bg-sidebar: #101319;
+  --bg-surface: #141821;
+  --bg-elevated: #1B212E;
+  --bg-input: #0E1117;
+  --bg-hover: rgba(241, 245, 249, 0.055);
+  --bg-overlay: rgba(2, 6, 23, 0.72);
+
+  /* 边框 */
+  --border-subtle: #222938;
+  --border-strong: #334155;
+
+  /* 文字层级 */
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  /* 品牌主色：电光靛蓝 */
+  --accent: #6366F1;
+  --accent-hover: #818CF8;
+  --accent-soft: rgba(99, 102, 241, 0.16);
+  --accent-border: rgba(99, 102, 241, 0.36);
+  --accent-fg: #FFFFFF;
+
+  /* 状态色 */
+  --status-ok: #14B8A6;
+  --status-ok-soft: rgba(20, 184, 166, 0.15);
+  --status-warn: #F59E0B;
+  --status-warn-soft: rgba(245, 158, 11, 0.16);
+  --status-err: #F87171;
+  --status-err-soft: rgba(248, 113, 113, 0.15);
+
+  /* 全驱数字人独立紫通道 */
+  --avatar-accent: #A855F7;
+  --avatar-surface: rgba(168, 85, 247, 0.12);
+  --avatar-border: rgba(168, 85, 247, 0.32);
+
+  /* 阴影与建筑层次 */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-popover: 0 18px 42px rgba(0, 0, 0, 0.62), 0 4px 12px rgba(0, 0, 0, 0.42);
+  --shadow-fab: 0 12px 30px rgba(99, 102, 241, 0.42);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(148, 163, 184, 0.24);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.42);
+}
+
+/* 基础画布与文本重置 */
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 细粒度建筑感卡片通用类 */
+.studio-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.studio-input {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.studio-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* 自定义极细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}

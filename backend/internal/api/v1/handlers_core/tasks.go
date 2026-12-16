@@ -1,0 +1,261 @@
+package handlers_core
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
+	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/go-chi/chi/v5"
+)
+
+func handleTasksList(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		page, pageSize := common.ParsePagination(r)
+		module := strings.TrimSpace(r.URL.Query().Get("module"))
+		status := strings.TrimSpace(r.URL.Query().Get("status"))
+
+		where := []string{"workspace_id=$1"}
+		args := []any{claims.WorkspaceID}
+		idx := 2
+		if module != "" {
+			where = append(where, fmt.Sprintf("module=$%d", idx))
+			args = append(args, module)
+			idx++
+		}
+		if status != "" {
+			where = append(where, fmt.Sprintf("status=$%d", idx))
+			args = append(args, status)
+			idx++
+		}
+		cond := strings.Join(where, " AND ")
+
+		var total int64
+		_ = d.DB.Pool.QueryRow(r.Context(), "SELECT COUNT(*) FROM generation_tasks WHERE "+cond, args...).Scan(&total)
+		args = append(args, pageSize, (page-1)*pageSize)
+		rows, err := d.DB.Pool.Query(r.Context(), fmt.Sprintf(`
+			SELECT id, module, sub_mode, engine, title, status, progress, seg_idx, seg_total,
+			       stage, error_message, COALESCE(output_asset_id,''), watermark_confirmed, created_at, updated_at
+			FROM generation_tasks WHERE %s ORDER BY created_at DESC LIMIT $%d OFFSET $%d
+		`, cond, idx, idx+1), args...)
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询任务列表失败")
+			return
+		}
+		defer rows.Close()
+
+		items := make([]map[string]any, 0)
+		for rows.Next() {
+			var id, mod, sub, eng, title, st, stage, errMsg, outID string
+			var prog, segIdx, segTotal int
+			var wm bool
+			var createdAt, updatedAt time.Time
+			if rows.Scan(&id, &mod, &sub, &eng, &title, &st, &prog, &segIdx, &segTotal, &stage, &errMsg, &outID, &wm, &createdAt, &updatedAt) == nil {
+				item := map[string]any{
+					"id": id, "task_id": id, "module": mod, "sub_mode": sub, "engine": eng,
+					"title": title, "status": st, "progress": prog, "seg_idx": segIdx, "seg_total": segTotal,
+					"stage": stage, "error_message": errMsg, "output_asset_id": outID,
+					"watermark_confirmed": wm, "created_at": createdAt, "updated_at": updatedAt,
+				}
+				if outID != "" {
+					item["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
+				}
+				items = append(items, item)
+			}
+		}
+		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: pageSize})
+	}
+}
+
+func handleTaskDetail(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		taskID := chi.URLParam(r, "id")
+		var mod, sub, eng, remoteID, title, st, stage, errMsg, outID string
+		var prog, segIdx, segTotal int
+		var wm bool
+		var paramsRaw, resRaw []byte
+		var createdAt, updatedAt time.Time
+		err := d.DB.Pool.QueryRow(r.Context(), `
+			SELECT module, sub_mode, engine, remote_task_id, title, status, progress, seg_idx, seg_total,
+			       stage, error_message, params_snapshot, result_payload, COALESCE(output_asset_id,''),
+			       watermark_confirmed, created_at, updated_at
+			FROM generation_tasks WHERE id=$1 AND workspace_id=$2
+		`, taskID, claims.WorkspaceID).Scan(
+			&mod, &sub, &eng, &remoteID, &title, &st, &prog, &segIdx, &segTotal,
+			&stage, &errMsg, &paramsRaw, &resRaw, &outID, &wm, &createdAt, &updatedAt,
+		)
+		if errors.Is(err, errNoRows) {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在")
+			return
+		}
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询任务详情失败")
+			return
+		}
+		params, result := map[string]any{}, map[string]any{}
+		_ = json.Unmarshal(paramsRaw, &params)
+		_ = json.Unmarshal(resRaw, &result)
+
+		segments := make([]map[string]any, 0)
+		sRows, err := d.DB.Pool.Query(r.Context(), `
+			SELECT id, seg_index, status, start_sec, end_sec, prompt, COALESCE(output_asset_id,''), error_message
+			FROM task_segments WHERE task_id=$1 ORDER BY seg_index ASC
+		`, taskID)
+		if err == nil {
+			defer sRows.Close()
+			for sRows.Next() {
+				var sid, sst, sprm, sout, serr string
+				var sidx int
+				var startS, endS float64
+				if sRows.Scan(&sid, &sidx, &sst, &startS, &endS, &sprm, &sout, &serr) == nil {
+					segments = append(segments, map[string]any{
+						"id": sid, "index": sidx, "status": sst, "start_sec": startS, "end_sec": endS,
+						"prompt": sprm, "output_asset_id": sout, "error_message": serr,
+					})
+				}
+			}
+		}
+		resp := map[string]any{
+			"id": taskID, "task_id": taskID, "module": mod, "sub_mode": sub, "engine": eng,
+			"remote_task_id": remoteID, "title": title, "status": st, "progress": prog,
+			"seg_idx": segIdx, "seg_total": segTotal, "stage": stage, "error_message": errMsg,
+			"params_snapshot": sanitizeSnapshot(params), "result_payload": result,
+			"output_asset_id": outID, "watermark_confirmed": wm, "segments": segments,
+			"created_at": createdAt, "updated_at": updatedAt,
+		}
+		if outID != "" {
+			resp["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
+		}
+		common.OK(w, resp)
+	}
+}
+
+func handleTaskCancel(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := security.ClaimsFromContext(r.Context())
+		taskID := chi.URLParam(r, "id")
+		if err := d.Queue.Cancel(r.Context(), claims.WorkspaceID, taskID); err != nil {
+			if errors.Is(err, queue.ErrTaskNotFoundOrForbidden) {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, err.Error())
+				return
+			}
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			return
+		}
+		common.OK(w, map[string]any{"task_id": taskID, "status": queue.StatusCancelled})
+	}
+}
+
+func handleTaskRetry(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		taskID := chi.URLParam(r, "id")
+		var status string
+		err := d.DB.Pool.QueryRow(r.Context(), `SELECT status FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, claims.WorkspaceID).Scan(&status)
+		if errors.Is(err, errNoRows) {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在")
+			return
+		}
+		if status != queue.StatusFailed && status != queue.StatusCancelled {
+			common.Error(w, http.StatusConflict, common.CodeConflict, "仅失败或已取消的任务支持断点重试")
+			return
+		}
+		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE task_segments SET status='queued', error_message='', updated_at=NOW() WHERE task_id=$1 AND status='failed'`, taskID)
+		_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusQueued, 0, 0, 0, "已重置为排队待重试", "", "", nil)
+		common.OK(w, map[string]any{"task_id": taskID, "status": queue.StatusQueued, "retried": true})
+	}
+}
+
+func handleTaskReview(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		taskID := chi.URLParam(r, "id")
+		var req struct {
+			Approved      bool   `json:"approved"`
+			WatermarkFree bool   `json:"watermark_free"`
+			Note          string `json:"note"`
+		}
+		if err := common.DecodeJSON(r, &req); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
+			return
+		}
+		var outID string
+		err := d.DB.Pool.QueryRow(r.Context(), `SELECT COALESCE(output_asset_id,'') FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, claims.WorkspaceID).Scan(&outID)
+		if errors.Is(err, errNoRows) {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在")
+			return
+		}
+		nextStatus := queue.StatusCompleted
+		stage := "人工验收通过"
+		if !req.Approved {
+			nextStatus = queue.StatusFailed
+			stage = "人工验收未通过"
+		}
+		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE generation_tasks SET watermark_confirmed=$2, updated_at=NOW() WHERE id=$1`, taskID, req.WatermarkFree)
+		_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, nextStatus, 100, 0, 0, stage, req.Note, outID, map[string]any{
+			"review_approved": req.Approved, "watermark_free": req.WatermarkFree, "review_note": req.Note,
+		})
+		common.OK(w, map[string]any{"task_id": taskID, "status": nextStatus, "watermark_confirmed": req.WatermarkFree})
+	}
+}
+
+func handleTaskReuse(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		taskID := chi.URLParam(r, "id")
+		var mod, sub string
+		var raw []byte
+		err := d.DB.Pool.QueryRow(r.Context(), `SELECT module, sub_mode, params_snapshot FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, claims.WorkspaceID).Scan(&mod, &sub, &raw)
+		if errors.Is(err, errNoRows) {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在")
+			return
+		}
+		params := map[string]any{}
+		_ = json.Unmarshal(raw, &params)
+		common.OK(w, map[string]any{"task_id": taskID, "module": mod, "sub_mode": sub, "params_snapshot": sanitizeSnapshot(params)})
+	}
+}
+
+func sanitizeSnapshot(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		low := strings.ToLower(k)
+		if strings.Contains(low, "key") || strings.Contains(low, "secret") || strings.Contains(low, "token") || strings.Contains(low, "password") {
+			out[k] = "****"
+			continue
+		}
+		if m, ok := v.(map[string]any); ok {
+			out[k] = sanitizeSnapshot(m)
+		} else {
+			out[k] = v
+		}
+	}
+	return out
+}

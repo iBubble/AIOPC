@@ -1,0 +1,169 @@
+import React from 'react';
+import { Copy, Disc3, Loader2, Radio, RefreshCw } from 'lucide-react';
+import { TaskProgressCard } from '@/components/common/TaskProgressCard';
+import type { TaskRecord } from '@/types/api';
+import { WaveformAudioPlayer } from './WaveformAudioPlayer';
+import { formatDuration, resolveMusicAudioUrl } from './types';
+
+interface MusicTaskQueueProps {
+  tasks: TaskRecord[];
+  loading: boolean;
+  sseConnected: boolean;
+  onRefresh: () => void;
+  onCancel: (task: TaskRecord) => void;
+  onRetry: (task: TaskRecord) => void;
+  onReuse: (task: TaskRecord) => void;
+}
+
+/** 右侧异步音乐生成任务队列：SSE 实时进度 + 已完成波形播放与参数复用 */
+export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
+  tasks,
+  loading,
+  sseConnected,
+  onRefresh,
+  onCancel,
+  onRetry,
+  onReuse,
+}) => {
+  const activeCount = tasks.filter(
+    (t) => t.status === 'queued' || t.status === 'running' || t.status === 'segmented',
+  ).length;
+  const doneCount = tasks.filter((t) => t.status === 'completed').length;
+
+  return (
+    <div className="space-y-4">
+      <div className="studio-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <Disc3 className="h-4 w-4 text-[var(--accent)]" />
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">音乐任务队列</h2>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              进行中 {activeCount} · 已完成 {doneCount} · 共 {tasks.length} 首
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              color: sseConnected ? 'var(--status-ok)' : 'var(--text-muted)',
+              backgroundColor: sseConnected ? 'var(--status-ok-soft)' : 'var(--bg-elevated)',
+            }}
+          >
+            <Radio className="h-3 w-3" />
+            <span>{sseConnected ? 'SSE 实时推送' : '队列轮询就绪'}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
+
+      {loading && tasks.length === 0 ? (
+        <div className="studio-card flex flex-col items-center justify-center rounded-2xl py-16 text-xs text-[var(--text-muted)]">
+          <Loader2 className="mb-2 h-5 w-5 animate-spin text-[var(--accent)]" />
+          <span>正在加载音乐创作队列...</span>
+        </div>
+      ) : tasks.length === 0 ? (
+        <div className="studio-card flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <Disc3 className="h-5 w-5" />
+          </div>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">暂无音乐创作任务</h3>
+          <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--text-muted)]">
+            在左侧填写曲风与结构化歌词（或点击右上角示例模板），提交后将在此实时显示 YuE2 编曲进度与波形试听。
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {tasks.map((task) => {
+            const taskKey = task.id || task.task_id || '';
+            if (task.status !== 'completed') {
+              return (
+                <TaskProgressCard
+                  key={taskKey}
+                  task={task}
+                  onCancel={onCancel}
+                  onRetry={onRetry}
+                  onReuse={onReuse}
+                />
+              );
+            }
+
+            const audioUrl = resolveMusicAudioUrl(task);
+            const snap = (task.params_snapshot || {}) as Record<string, unknown>;
+            const styleText = typeof snap.style === 'string' ? snap.style : '';
+            const seedVal = snap.seed !== undefined && snap.seed !== null ? String(snap.seed) : '';
+            const durVal = typeof snap.duration_sec === 'number'
+              ? snap.duration_sec
+              : typeof snap.duration === 'number'
+                ? snap.duration
+                : 0;
+            const isInst = Boolean(snap.instrumental);
+
+            return (
+              <div key={taskKey} className="studio-card space-y-3 rounded-2xl p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-[var(--status-ok-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-ok)]">
+                        成曲就绪
+                      </span>
+                      {isInst && (
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+                          纯音乐
+                        </span>
+                      )}
+                      {durVal > 0 && (
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          {formatDuration(durVal)}
+                        </span>
+                      )}
+                      {seedVal && (
+                        <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                          Seed #{seedVal}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1.5 truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {task.title || '未命名 AI 音乐作品'}
+                    </h3>
+                    {styleText && (
+                      <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-secondary)]">
+                        {styleText}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onReuse(task)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>复用曲风/歌词/种子</span>
+                  </button>
+                </div>
+
+                <WaveformAudioPlayer
+                  src={audioUrl}
+                  title={task.title || 'AI 音乐成品'}
+                  seedKey={taskKey}
+                  durationHint={durVal}
+                  downloadName={task.title || taskKey}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

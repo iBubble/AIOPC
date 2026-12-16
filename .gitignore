@@ -1,0 +1,54 @@
+# 依赖与构建产物
+node_modules/
+frontend/dist/
+frontend/.vite/
+backend/bin/
+backend/opc-server
+backend/*.test
+backend/coverage.out
+
+# Python 虚拟环境与缓存
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+media-worker/.venv/
+media-worker/venv/
+media-worker/media-venv/
+
+# 敏感配置与运行日志
+.env
+.env.*
+!.env.example
+*.log
+logs/
+tmp/
+
+# macOS 与编辑器
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# 大体积运行期存储（保留目录结构锚点）
+storage/
+pgdata/
+redisdata/
+backups/
+output/uploads/
+output/tmp/
+!output/.gitkeep
+
+# 原始大容量参考资料与二进制媒体产出（仅保留 docs/API_SPEC.md、assets JSON 与 output/.gitkeep）
+docs/*.pdf
+docs/*.docx
+docs/*.mp4
+docs/*.png
+docs/*.jpg
+output/avatars/
+output/characters/
+output/outfits/
+output/poses/
+output/templates/demos/
+output/templates/previews/
+output/qa_runs/

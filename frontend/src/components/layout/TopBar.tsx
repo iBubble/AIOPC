@@ -1,0 +1,174 @@
+import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  ChevronRight,
+  Cpu,
+  LogIn,
+  Menu,
+  Monitor,
+  Moon,
+  Search,
+  Sun,
+} from 'lucide-react';
+import { useTheme, type ThemeMode } from '@/contexts/ThemeContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { getGroupById, getModuleByPath } from '@/routes/modules';
+
+interface TopBarProps {
+  onOpenMobileMenu: () => void;
+  onOpenCommandPalette: () => void;
+}
+
+const THEME_OPTIONS: { mode: ThemeMode; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { mode: 'light', label: '亮色', icon: Sun },
+  { mode: 'dark', label: '暗色', icon: Moon },
+  { mode: 'system', label: '系统', icon: Monitor },
+];
+
+/**
+ * 全局轻量化顶栏
+ * 包含：当前分组/模块面包屑 + ⌘K 命令面板 + 亮/暗/跟随系统三态切换 + KUNGONG 算力徽标 + 登录/头像入口
+ */
+export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandPalette }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { themeMode, setThemeMode } = useTheme();
+  const { bootstrap, user, openAuthModal } = useAuth();
+
+  const currentModule = getModuleByPath(location.pathname);
+  const currentGroup = currentModule ? getGroupById(currentModule.group) : undefined;
+  const computeOnline = bootstrap.compute_status?.online ?? true;
+  const computeLabel = bootstrap.compute_status?.label || 'KUNGONG 算力就绪';
+
+  return (
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 lg:px-6">
+      {/* 左侧：移动端菜单 + 分组/模块面包屑 */}
+      <div className="flex min-w-0 items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onOpenMobileMenu}
+          aria-label="打开导航菜单"
+          className="inline-flex lg:hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <Menu className="h-4 w-4" />
+        </button>
+
+        <nav aria-label="页面面包屑" className="flex min-w-0 items-center gap-1.5 text-sm">
+          {currentGroup && (
+            <>
+              <span className="hidden sm:inline truncate text-[var(--text-muted)]">
+                {currentGroup.label}
+              </span>
+              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            </>
+          )}
+          {currentModule ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
+                {currentModule.code}
+              </span>
+              <span className="truncate font-semibold text-[var(--text-primary)]">
+                {currentModule.name}
+              </span>
+            </div>
+          ) : (
+            <span className="font-semibold text-[var(--text-primary)]">{bootstrap.brand_name}</span>
+          )}
+        </nav>
+      </div>
+
+      {/* 右侧：⌘K + 三态主题切换 + KUNGONG 算力状态 + 登录/头像 */}
+      <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+        {/* ⌘K 快速跳转按钮 */}
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          className="hidden md:flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          <Search className="h-3.5 w-3.5" />
+          <span>快速跳转模块...</span>
+          <kbd className="ml-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+            ⌘K
+          </kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          aria-label="快速跳转模块"
+          className="inline-flex md:hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] text-[var(--text-secondary)]"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+
+        {/* 亮色 / 暗色 / 跟随系统三态分段切换器 */}
+        <div
+          role="group"
+          aria-label="界面主题切换"
+          data-testid="theme-switcher"
+          className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5"
+        >
+          {THEME_OPTIONS.map(({ mode, label, icon: Icon }) => {
+            const active = themeMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                data-theme-option={mode}
+                aria-pressed={active}
+                title={`切换为${label}主题`}
+                onClick={() => setThemeMode(mode)}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span className="hidden xl:inline">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* KUNGONG 算力状态徽标 */}
+        <button
+          type="button"
+          onClick={() => navigate('/system-center')}
+          title="查看系统中心与 KUNGONG 8×NPU 实时遥测"
+          className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: computeOnline ? 'var(--status-ok)' : 'var(--status-warn)' }}
+          />
+          <Cpu className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <span className="hidden 2xl:inline max-w-[140px] truncate">{computeLabel}</span>
+        </button>
+
+        {/* 登录 / 头像快捷按钮 */}
+        {user ? (
+          <button
+            type="button"
+            onClick={() => navigate('/member-center')}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+          >
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--accent)] text-[11px] font-semibold text-[var(--accent-fg)]">
+              {(user.nickname || user.username).slice(0, 1).toUpperCase()}
+            </span>
+            <span className="hidden sm:inline max-w-[96px] truncate">{user.nickname || user.username}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openAuthModal('login')}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            <span>登录</span>
+          </button>
+        )}
+      </div>
+    </header>
+  );
+};

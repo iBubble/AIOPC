@@ -1,0 +1,182 @@
+import React from 'react';
+import { Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
+import type { TimelineCue } from './types';
+
+interface FullDriveStep3Props {
+  resolution: '720p' | '1080p' | '2k';
+  onResolutionChange: (r: '720p' | '1080p' | '2k') => void;
+  visibleBody: 'head_shoulders' | 'upper_body' | 'upper_body_hands';
+  onVisibleBodyChange: (v: 'head_shoulders' | 'upper_body' | 'upper_body_hands') => void;
+  motionMode: 'auto' | 'timeline';
+  onMotionModeChange: (m: 'auto' | 'timeline') => void;
+  timeline: TimelineCue[];
+  onTimelineChange: (next: TimelineCue[]) => void;
+  submitting: boolean;
+  error: string | null;
+  onSubmit: () => void;
+}
+
+export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
+  resolution,
+  onResolutionChange,
+  visibleBody,
+  onVisibleBodyChange,
+  motionMode,
+  onMotionModeChange,
+  timeline,
+  onTimelineChange,
+  submitting,
+  error,
+  onSubmit,
+}) => {
+  const addCue = () => {
+    const lastEnd = timeline.length > 0 ? timeline[timeline.length - 1].end_sec : 0;
+    onTimelineChange([
+      ...timeline,
+      { id: `cue_${Date.now()}`, start_sec: lastEnd, end_sec: lastEnd + 4, action: '自然微笑并配合手势讲解核心亮点' },
+    ]);
+  };
+
+  const updateCue = (id: string, patch: Partial<TimelineCue>) => {
+    onTimelineChange(timeline.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  };
+
+  const removeCue = (id: string) => {
+    onTimelineChange(timeline.filter((c) => c.id !== id));
+  };
+
+  const hasInvalidCue = motionMode === 'timeline' && timeline.some((c, i) => {
+    if (!Number.isInteger(c.start_sec) || !Number.isInteger(c.end_sec) || c.end_sec <= c.start_sec) return true;
+    if (i > 0 && c.start_sec < timeline[i - 1].end_sec) return true;
+    return false;
+  });
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div>
+          <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">输出画质规格</label>
+          <div className="grid grid-cols-3 gap-2">
+            {([['720p', '720P 极速'], ['1080p', '1080P 高清'], ['2k', '2K 旗舰']] as const).map(([v, lbl]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => onResolutionChange(v)}
+                className={`rounded-xl border py-2.5 text-xs font-semibold transition-colors ${
+                  resolution === v
+                    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">可见部位构图</label>
+          <div className="grid grid-cols-3 gap-2">
+            {([['head_shoulders', '头肩特写'], ['upper_body', '上半身'], ['upper_body_hands', '上半身含双手']] as const).map(([v, lbl]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => onVisibleBodyChange(v)}
+                className={`rounded-xl border py-2.5 text-xs font-medium transition-colors ${
+                  visibleBody === v
+                    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <label className="text-xs font-medium text-[var(--text-secondary)]">动作驱动编排</label>
+          <div className="inline-flex rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] p-0.5">
+            <button
+              type="button"
+              onClick={() => onMotionModeChange('auto')}
+              className={`rounded-lg px-3 py-1 text-xs font-medium ${motionMode === 'auto' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+            >
+              自动智能动作
+            </button>
+            <button
+              type="button"
+              onClick={() => onMotionModeChange('timeline')}
+              className={`rounded-lg px-3 py-1 text-xs font-medium ${motionMode === 'timeline' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+            >
+              自定义整秒时间轴
+            </button>
+          </div>
+        </div>
+
+        {motionMode === 'auto' ? (
+          <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+            AI 将根据口播语调重音与停顿自动编排自然眨眼、头部微动与配合手势。未配置外部云渠道密钥时，将自动无缝路由至 KUNGONG 本地全驱管线渲染。
+          </div>
+        ) : (
+          <div className="space-y-2.5 rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] p-3.5">
+            {timeline.map((cue, idx) => (
+              <div key={cue.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
+                <span className="font-mono text-[11px] font-semibold text-[var(--avatar-accent)]">#{idx + 1}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={cue.start_sec}
+                  onChange={(e) => updateCue(cue.id, { start_sec: Math.max(0, Math.round(Number(e.target.value))) })}
+                  className="studio-input w-16 rounded-lg px-2 py-1 font-mono text-xs"
+                />
+                <span className="text-xs text-[var(--text-muted)]">s —</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={cue.end_sec}
+                  onChange={(e) => updateCue(cue.id, { end_sec: Math.max(1, Math.round(Number(e.target.value))) })}
+                  className="studio-input w-16 rounded-lg px-2 py-1 font-mono text-xs"
+                />
+                <span className="text-xs text-[var(--text-muted)]">s</span>
+                <input
+                  type="text"
+                  value={cue.action}
+                  onChange={(e) => updateCue(cue.id, { action: e.target.value })}
+                  placeholder="描述该整秒区间的表情与手势动作..."
+                  className="studio-input min-w-[180px] flex-1 rounded-lg px-2.5 py-1 text-xs"
+                />
+                <button type="button" onClick={() => removeCue(cue.id)} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={addCue} className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-[var(--avatar-border)] px-3 py-1.5 text-xs font-medium text-[var(--avatar-accent)] hover:bg-[var(--avatar-surface)]">
+              <Plus className="h-3.5 w-3.5" />
+              <span>新增整秒动作片段</span>
+            </button>
+            {hasInvalidCue && (
+              <p className="text-xs text-[var(--status-err)]">请确保每个时间轴片段均为递增整秒、结束秒大于起始秒且无区间重叠。</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {error && <div className="rounded-xl bg-[var(--status-err-soft)] px-3.5 py-2.5 text-xs text-[var(--status-err)]">{error}</div>}
+
+      <button
+        type="button"
+        disabled={submitting || hasInvalidCue}
+        onClick={onSubmit}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--avatar-accent)] py-3 text-xs font-semibold text-[var(--accent-fg)] shadow-sm transition-opacity hover:opacity-90 disabled:opacity-45"
+      >
+        {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+        <span>{submitting ? '正在提交全驱数字人渲染任务...' : '立即提交全驱数字人生产任务'}</span>
+      </button>
+    </div>
+  );
+};

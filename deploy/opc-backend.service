@@ -1,0 +1,23 @@
+[Unit]
+Description=AI-OPC 创业谷 Web 平台 Go 主服务 (127.0.0.1:29130, ARM64 纯 CPU)
+After=network-online.target docker.service opc-media.service
+Wants=network-online.target opc-media.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/mnt/data/opc
+EnvironmentFile=/mnt/data/opc/.env
+# 严禁占用 8 张昇腾 NPU 卡或 GPU，强制纯 CPU 隔离模式
+Environment=ASCEND_RT_VISIBLE_DEVICES=
+Environment=CUDA_VISIBLE_DEVICES=
+Environment=TZ=Asia/Shanghai
+ExecStart=/mnt/data/opc/bin/opc-server
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+StandardOutput=append:/mnt/data/opc/logs/opc-backend.log
+StandardError=append:/mnt/data/opc/logs/opc-backend.err.log
+
+[Install]
+WantedBy=multi-user.target

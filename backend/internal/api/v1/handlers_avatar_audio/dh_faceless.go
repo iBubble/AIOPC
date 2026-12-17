@@ -121,6 +121,7 @@ func (h *Handler) handleFacelessDubbing(w http.ResponseWriter, r *http.Request) 
 	}
 
 	go func() {
+		defer h.recoverWorkerPanic(claims.WorkspaceID, task.ID, "不露脸配音解说")
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		if h.d != nil && h.d.Queue != nil {
 			h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, task.ID, cancel)

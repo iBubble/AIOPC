@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Eye, Film, Import, Loader2, Wand2 } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { MotionCreateModal } from './MotionCreateModals';
 import { MotionReviewModal } from './MotionReviewModal';
@@ -36,6 +37,8 @@ export const MotionTemplateView: React.FC = () => {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useAuthRefresh(() => void loadAll());
 
   return (
     <div className="space-y-5">

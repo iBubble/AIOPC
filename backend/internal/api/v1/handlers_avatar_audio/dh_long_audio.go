@@ -2,6 +2,7 @@ package handlers_avatar_audio
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -140,6 +141,7 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func() {
+		defer h.recoverWorkerPanic(claims.WorkspaceID, task.ID, "长音频数字人")
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
 		if h.d != nil && h.d.Queue != nil {
 			h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, task.ID, cancel)
@@ -155,7 +157,7 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 		})
 		if runErr != nil {
 			status := queue.StatusFailed
-			if ctx.Err() != nil {
+			if errors.Is(ctx.Err(), context.Canceled) {
 				status = queue.StatusCancelled
 			}
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, task.ID, status, 0, 0, segTotal, "长音频数字人任务中止", runErr.Error(), "", nil)

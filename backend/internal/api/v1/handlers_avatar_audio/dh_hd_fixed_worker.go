@@ -19,6 +19,7 @@ func (h *Handler) runHDFixedWorker(
 	mainFn, mainAbs string, mainBytes []byte, sideFn string, sideBytes []byte,
 	audioAsset *assetInfo, alignedFrames int, alignedSec float64, wDim, hDim int,
 ) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "高清固定镜头数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Minute)
 	if h.d != nil && h.d.Queue != nil {
 		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)

@@ -59,8 +59,8 @@ func NewRouter(d *common.Deps) http.Handler {
 		http.ServeFile(w, r, absPath)
 	})
 
-	// 公开只读种子静态媒体白名单挂载（/output/* 与 /api/v1/static/output/*，支持 MP4 Range 拖拽播放）
-	outputHandler := newPublicOutputHandler(d.Config.OutputDir)
+	// 公开只读种子静态媒体白名单挂载（/output/* 与 /api/v1/static/output/*，支持 ?thumb=1 缩略图与 MP4 Range 拖拽播放）
+	outputHandler := newPublicOutputHandler(d.Config.OutputDir, d.Storage)
 	r.Get("/output/*", outputHandler)
 	r.Head("/output/*", outputHandler)
 

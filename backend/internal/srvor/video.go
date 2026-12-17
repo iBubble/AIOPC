@@ -52,9 +52,16 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		}
 		lora = &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath}
 	case "ref2v_turbo8":
+		// KUNGONG MiniMax-H3 Turbo 8 步实测强制三参数契约：9 sigma 点 (=8次denoiser)、flow_shift=6、audio_flow_shift=3
 		usingTurbo = true
-		if steps <= 0 {
-			steps = 8
+		if steps <= 0 || steps == 8 {
+			steps = 9
+		}
+		if flowShift <= 0 {
+			flowShift = 6.0
+		}
+		if audioFlowShift <= 0 {
+			audioFlowShift = 3.0
 		}
 		lora = &LoRAConfig{Name: "turbo8", LocalPath: TurboRef2V8StepPath}
 	default:

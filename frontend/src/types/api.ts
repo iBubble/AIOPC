@@ -75,6 +75,8 @@ export interface TaskRecord {
   id: string;
   task_id?: string;
   module: string;
+  sub_mode?: string;
+  engine?: string;
   title?: string;
   status: TaskStatus;
   progress: number;
@@ -82,10 +84,12 @@ export interface TaskRecord {
   seg_total?: number;
   stage?: string;
   message?: string;
+  error_message?: string;
   output_asset_id?: string;
   output_url?: string;
   segments?: TaskSegment[];
   params_snapshot?: Record<string, unknown>;
+  result_payload?: Record<string, unknown>;
   created_at?: string;
   updated_at?: string;
 }

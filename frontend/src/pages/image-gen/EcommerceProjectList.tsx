@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, FolderArchive, Layers, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { ECOM_CATEGORY_META, ECOM_TIERS } from './constants';
 import { downloadWithAuth } from './helpers';
 import type { EcommerceProject, EcommerceSlotItem } from './types';
@@ -156,7 +157,7 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
                                   className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                                 >
                                   {thumb ? (
-                                    <img src={thumb} alt={slot.title} className="h-full w-full object-cover" />
+                                    <img src={toThumbnailUrl(thumb)} alt={slot.title} loading="lazy" className="h-full w-full object-cover" />
                                   ) : (
                                     <div className="flex h-full w-full items-center justify-center font-mono text-[9px] text-[var(--text-muted)]">
                                       {slot.status === 'failed' ? 'ERR' : '...'}

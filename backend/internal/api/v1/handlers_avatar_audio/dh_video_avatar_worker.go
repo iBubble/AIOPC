@@ -14,6 +14,7 @@ import (
 
 // runVideoAvatarWorker 执行模式 3 异步任务：video_motion 直调 :29198 对口型，或 first_frame_segmented 抽首帧复用分段管线。
 func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, req videoAvatarReq, videoAsset, audioAsset *assetInfo) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "视频人物口播数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	if h.d != nil && h.d.Queue != nil {
 		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)

@@ -79,15 +79,32 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 
 		targetRel := relPath
 		serveName := filename
-		if r.URL.Query().Get("thumb") == "1" && thumbPath != "" {
-			targetRel = thumbPath
-			mimeType = "image/jpeg"
-			serveName = assetID + "_thumb.jpg"
+		wantThumb, maxW := storage.ParseThumbRequest(r.URL.Query().Get("thumb"), r.URL.Query().Get("w"))
+		customWidth := strings.TrimSpace(r.URL.Query().Get("w")) != ""
+		usingPrebuiltThumb := false
+		if wantThumb && !customWidth && thumbPath != "" {
+			if preAbs, pErr := d.Storage.SafePath(thumbPath); pErr == nil {
+				if st, stErr := os.Stat(preAbs); stErr == nil && st.Size() > 0 {
+					targetRel = thumbPath
+					mimeType = "image/jpeg"
+					serveName = assetID + "_thumb.jpg"
+					usingPrebuiltThumb = true
+				}
+			}
 		}
 		absPath, err := d.Storage.SafePath(targetRel)
 		if err != nil {
 			common.Error(w, http.StatusForbidden, common.CodeForbidden, err.Error())
 			return
+		}
+		servedThumb := usingPrebuiltThumb
+		if wantThumb && !usingPrebuiltThumb && storage.IsThumbnailSupportedImage(absPath, mimeType) {
+			if cachedThumb, tErr := d.Storage.EnsureImageThumbnail(absPath, maxW); tErr == nil {
+				absPath = cachedThumb
+				mimeType = "image/jpeg"
+				serveName = assetID + "_thumb.jpg"
+				servedThumb = true
+			}
 		}
 		f, err := os.Open(absPath)
 		if err != nil {
@@ -104,8 +121,11 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 			w.Header().Set("Content-Type", mimeType)
 		}
 		disposition := "attachment"
-		if r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("disposition") == "inline" {
+		if servedThumb || r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("disposition") == "inline" {
 			disposition = "inline"
+		}
+		if servedThumb {
+			w.Header().Set("Cache-Control", "private, max-age=3600")
 		}
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename*=UTF-8''%s`, disposition, url.PathEscape(filepath.Base(serveName))))
 		w.Header().Set("Accept-Ranges", "bytes")

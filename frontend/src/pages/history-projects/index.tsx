@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { downloadHistoryExport } from './exportUtils';
 import { HistoryToolbar } from './HistoryToolbar';
@@ -58,6 +59,8 @@ const HistoryProjectsPage: React.FC = () => {
     const timer = window.setTimeout(() => void loadReports(), 150);
     return () => window.clearTimeout(timer);
   }, [loadReports]);
+
+  useAuthRefresh(() => void loadReports());
 
   const filteredReports = useMemo(() => {
     const q = keyword.trim().toLowerCase();

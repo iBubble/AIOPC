@@ -21,6 +21,15 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onC
     setLinkErr(null);
   }, [asset?.id]);
 
+  useEffect(() => {
+    if (!asset) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [asset, onClose]);
+
   if (!asset) return null;
 
   const isVideo = asset.asset_type === 'video' || asset.mime_type.startsWith('video/');

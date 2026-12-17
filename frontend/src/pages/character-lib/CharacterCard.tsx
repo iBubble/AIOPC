@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AtSign, Check, Eye, Image as ImageIcon, Sparkles, Trash2 } from 'lucide-react';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import type { CharacterItem } from './types';
 
 interface CharacterCardProps {
@@ -31,7 +32,7 @@ export const CharacterCard: React.FC<CharacterCardProps> = ({ item, onPreview, o
     <div className="studio-card group flex flex-col overflow-hidden rounded-2xl transition-colors hover:border-[var(--border-strong)]">
       <div onClick={() => onPreview(item)} className="relative aspect-[4/5] cursor-pointer overflow-hidden bg-[var(--bg-input)]">
         {item.imageUrl && !imgFailed ? (
-          <img src={item.imageUrl} alt={item.name} loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+          <img src={toThumbnailUrl(item.imageUrl)} alt={item.name} loading="lazy" onError={() => setImgFailed(true)} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[var(--text-muted)]">
             <ImageIcon className="h-7 w-7 opacity-60" />

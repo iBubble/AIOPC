@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Download, Eye, Image as ImageIcon } from 'lucide-react';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { downloadWithAuth, ratioToAspectClass } from './helpers';
 import type { GeneratedImageItem } from './types';
 
@@ -18,7 +19,7 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
   <section className="space-y-3">
     <div className="flex items-center justify-between">
       <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-        作品轨道 · 双击高清大图验收 ({items.length})
+        作品轨道 · 点击或双击高清大图验收 ({items.length})
       </h2>
     </div>
 
@@ -40,21 +41,35 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
             onDoubleClick={() => onPreview(item)}
             className="studio-card group overflow-hidden rounded-xl transition-transform hover:-translate-y-0.5"
           >
-            <div className={`relative w-full overflow-hidden bg-[var(--bg-elevated)] ${ratioToAspectClass(item.aspectRatio)}`}>
-              <img src={item.url} alt={item.prompt} className="h-full w-full object-cover" loading="lazy" />
+            <div
+              onClick={() => onPreview(item)}
+              className={`relative w-full cursor-pointer overflow-hidden bg-[var(--bg-elevated)] ${ratioToAspectClass(item.aspectRatio)}`}
+            >
+              <img
+                src={toThumbnailUrl(item.thumbnailUrl || item.url)}
+                alt={item.prompt}
+                className="h-full w-full object-cover"
+                loading="lazy"
+              />
               <div className="absolute inset-0 flex items-end justify-between bg-gradient-to-t from-[var(--bg-overlay)] via-transparent to-transparent p-2.5 opacity-0 transition-opacity group-hover:opacity-100">
                 <button
                   type="button"
-                  onClick={() => onPreview(item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPreview(item);
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)]"
                 >
                   <Eye className="h-3 w-3" />
-                  <span>验收</span>
+                  <span>放大预览</span>
                 </button>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => onReuse(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onReuse(item);
+                    }}
                     title="一键复用参数"
                     className="rounded-lg bg-[var(--bg-surface)] p-1.5 text-[var(--text-primary)] hover:text-[var(--accent)]"
                   >
@@ -62,7 +77,12 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void downloadWithAuth(item.url, `opc-${item.id}.png`)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void downloadWithAuth(item.url, `opc-${item.id}.png`).catch(() => {
+                        window.open(item.url, '_blank', 'noopener,noreferrer');
+                      });
+                    }}
                     title="下载原图"
                     className="rounded-lg bg-[var(--bg-surface)] p-1.5 text-[var(--text-primary)] hover:text-[var(--accent)]"
                   >

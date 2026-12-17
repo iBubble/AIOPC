@@ -13,16 +13,17 @@ import (
 )
 
 type imageGenerateReq struct {
-	Prompt      string   `json:"prompt"`
-	N           int      `json:"n"`
-	AspectRatio string   `json:"aspect_ratio"`
-	Size        string   `json:"size"`
-	Seed        *int64   `json:"seed"`
-	LoRAID      string   `json:"lora_id"`
-	LoRAName    string   `json:"lora_name"`
-	LoRAScale   *float64 `json:"lora_scale"`
-	Channel     string   `json:"channel"` // srvor_local | h3_image_4k | image_std | image_26 | image_async
-	Sync        bool     `json:"sync"`
+	Prompt         string   `json:"prompt"`
+	NegativePrompt string   `json:"negative_prompt"`
+	N              int      `json:"n"`
+	AspectRatio    string   `json:"aspect_ratio"`
+	Size           string   `json:"size"`
+	Seed           *int64   `json:"seed"`
+	LoRAID         string   `json:"lora_id"`
+	LoRAName       string   `json:"lora_name"`
+	LoRAScale      *float64 `json:"lora_scale"`
+	Channel        string   `json:"channel"` // srvor_local | h3_image_4k | image_std | image_26 | image_async
+	Sync           bool     `json:"sync"`
 }
 
 func handleImageGenerate(d *common.Deps) http.HandlerFunc {
@@ -96,9 +97,9 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 			SegTotal:    req.N,
 			Stage:       "排队等待文生图",
 			ParamsSnapshot: map[string]any{
-				"prompt": req.Prompt, "n": req.N, "size": size,
+				"prompt": req.Prompt, "negative_prompt": req.NegativePrompt, "n": req.N, "size": size,
 				"aspect_ratio": req.AspectRatio, "channel": channel,
-				"lora_id": loraKey, "seed": req.Seed, "mentions": refs,
+				"lora_id": loraKey, "lora_scale": req.LoRAScale, "seed": req.Seed, "mentions": refs,
 			},
 		})
 		if err != nil {

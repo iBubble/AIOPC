@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Clock, Plus, Search, ShieldCheck, Volume2, XCircle } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { approveMotionTemplate, fetchMotionTemplates, importMotionTemplate } from './api';
 import { MotionImportModal } from './MotionImportModal';
 import { MotionReviewModal } from './MotionReviewModal';
@@ -23,12 +24,18 @@ export const MotionLibTab: React.FC = () => {
   const [reviewItem, setReviewItem] = useState<MotionTemplateItem | null>(null);
   const [toast, setToast] = useState('');
 
-  useEffect(() => {
+  const loadTemplates = useCallback(() => {
     void fetchMotionTemplates().then((res) => {
       setItems(res.items);
       setFallbackMode(res.fallback);
     });
   }, []);
+
+  useEffect(() => {
+    loadTemplates();
+  }, [loadTemplates]);
+
+  useAuthRefresh(loadTemplates);
 
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase();

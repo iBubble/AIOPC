@@ -36,7 +36,7 @@ export const PlansRedeemTab: React.FC<PlansRedeemTabProps> = ({ onRedeemed }) =>
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id]);
 
   const currentTier = (user?.plan_name || 'free').toLowerCase();
 

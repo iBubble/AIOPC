@@ -286,8 +286,9 @@ func handleCreateCharacter(d *common.Deps) http.HandlerFunc {
 		}
 		imgPath := strings.TrimSpace(req.ImagePath)
 		if imgPath == "" && strings.TrimSpace(req.AssetID) != "" {
-			if abs, _, _, err := resolveAssetRecord(r.Context(), d, claims.WorkspaceID, req.AssetID); err == nil {
-				imgPath = abs
+			aid := strings.TrimSpace(req.AssetID)
+			if _, _, _, err := resolveAssetRecord(r.Context(), d, claims.WorkspaceID, aid); err == nil {
+				imgPath = "/api/v1/assets/" + aid + "/download?inline=1"
 			}
 		}
 		item := characterItem{

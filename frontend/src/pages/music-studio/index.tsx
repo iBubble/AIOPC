@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity, Music2, Music4 } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -51,8 +52,8 @@ const MusicStudioPage: React.FC = () => {
     window.setTimeout(() => setNotice((curr) => (curr === msg ? '' : curr)), 3200);
   }, []);
 
-  const loadTasks = useCallback(async () => {
-    setLoadingTasks(true);
+  const loadTasks = useCallback(async (silent = false) => {
+    if (!silent) setLoadingTasks(true);
     try {
       const res = await api.get<PaginatedData<TaskRecord> | TaskRecord[]>('/api/v1/tasks', {
         query: { module: 'music', page: 1, page_size: 30 },
@@ -62,37 +63,53 @@ const MusicStudioPage: React.FC = () => {
     } catch {
       // 队列拉取异常时保持界面可用
     } finally {
-      setLoadingTasks(false);
+      if (!silent) setLoadingTasks(false);
     }
   }, []);
 
   useEffect(() => {
     void loadTasks();
-    const client = subscribeWorkspaceEvents((eventName, data) => {
-      setSseConnected(true);
-      if (!eventName.startsWith('task.') || !data || typeof data !== 'object') return;
-      const ev = data as TaskProgressEvent;
-      if (ev.module && ev.module !== 'music') return;
-      setTasks((prev) => {
-        const idx = prev.findIndex((t) => (t.id || t.task_id) === ev.task_id);
-        if (idx === -1) {
-          void loadTasks();
-          return prev;
+  }, [loadTasks]);
+
+  useAuthRefresh(() => void loadTasks());
+  useActiveTaskPolling(tasks, () => loadTasks(true), { intervalMs: 2000 });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents(
+      (eventName, data) => {
+        setSseConnected(true);
+        if (!eventName.startsWith('task.') || !data || typeof data !== 'object') return;
+        const ev = data as TaskProgressEvent;
+        if (ev.module && ev.module !== 'music') return;
+        let matched = false;
+        setTasks((prev) => {
+          const idx = prev.findIndex((t) => (t.id || t.task_id) === ev.task_id);
+          if (idx === -1) return prev;
+          matched = true;
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            status: ev.status,
+            progress: ev.progress ?? next[idx].progress,
+            stage: ev.stage ?? next[idx].stage,
+            message: ev.message ?? next[idx].message,
+            output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
+            updated_at: ev.updated_at || next[idx].updated_at,
+          };
+          return next;
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void loadTasks(true);
         }
-        const next = [...prev];
-        next[idx] = {
-          ...next[idx],
-          status: ev.status,
-          progress: ev.progress ?? next[idx].progress,
-          stage: ev.stage ?? next[idx].stage,
-          message: ev.message ?? next[idx].message,
-          output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
-          updated_at: ev.updated_at || next[idx].updated_at,
-        };
-        return next;
-      });
-      if (eventName === 'task.completed') void loadTasks();
-    });
+      },
+      {
+        onOpen: () => {
+          setSseConnected(true);
+          void loadTasks(true);
+        },
+        onError: () => setSseConnected(false),
+      },
+    );
     return () => client.close();
   }, [loadTasks]);
 

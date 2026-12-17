@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Clapperboard, Video } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { MentionOption, TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -72,7 +73,7 @@ const VideoGenPage: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
+  const loadInitialData = useCallback(() => {
     void fetchTasks();
     api
       .get<unknown>('/api/v1/characters', { query: { page_size: 40 } })
@@ -93,19 +94,35 @@ const VideoGenPage: React.FC = () => {
   }, [fetchTasks]);
 
   useEffect(() => {
-    const client = subscribeWorkspaceEvents((eventName, raw) => {
-      if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
-      const ev = raw as TaskProgressEvent;
-      if (ev.module && ev.module !== 'video' && ev.module !== 'director') return;
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id === ev.task_id || t.task_id === ev.task_id
-            ? { ...t, status: ev.status, progress: ev.progress, seg_idx: ev.seg_idx, seg_total: ev.seg_total, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
-            : t,
-        ),
-      );
-      if (eventName === 'task.completed' || eventName === 'task.failed') void fetchTasks();
-    });
+    loadInitialData();
+  }, [loadInitialData]);
+
+  useAuthRefresh(loadInitialData);
+  useActiveTaskPolling(tasks, fetchTasks, { intervalMs: 2000 });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent;
+        if (ev.module && ev.module !== 'video' && ev.module !== 'director') return;
+        let matched = false;
+        setTasks((prev) => {
+          const exists = prev.some((t) => t.id === ev.task_id || t.task_id === ev.task_id);
+          matched = exists;
+          if (!exists) return prev;
+          return prev.map((t) =>
+            t.id === ev.task_id || t.task_id === ev.task_id
+              ? { ...t, status: ev.status, progress: ev.progress, seg_idx: ev.seg_idx, seg_total: ev.seg_total, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
+              : t,
+          );
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void fetchTasks();
+        }
+      },
+      { onOpen: () => void fetchTasks() },
+    );
     return () => client.close();
   }, [fetchTasks]);
 

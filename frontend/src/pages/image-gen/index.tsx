@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { MentionOption, TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -80,7 +81,7 @@ const ImageGenPage: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
+  const loadCatalogAndTasks = useCallback(() => {
     void fetchTasks();
     api
       .get<unknown>('/api/v1/images/loras')
@@ -110,25 +111,45 @@ const ImageGenPage: React.FC = () => {
   }, [fetchTasks]);
 
   useEffect(() => {
-    const client = subscribeWorkspaceEvents((eventName, raw) => {
-      if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
-      const ev = raw as TaskProgressEvent;
-      if (ev.module === 'ecommerce') {
-        setEcomRefresh((n) => n + 1);
-        return;
-      }
-      if (ev.module && ev.module !== 'image') return;
-      setTasks((prev) => {
-        const exists = prev.some((t) => t.id === ev.task_id || t.task_id === ev.task_id);
-        if (!exists) return prev;
-        return prev.map((t) =>
-          t.id === ev.task_id || t.task_id === ev.task_id
-            ? { ...t, status: ev.status, progress: ev.progress, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
-            : t,
-        );
-      });
-      if (eventName === 'task.completed' || eventName === 'task.failed') void fetchTasks();
-    });
+    loadCatalogAndTasks();
+  }, [loadCatalogAndTasks]);
+
+  // 登录后立即同步本页全部生图任务、LoRA、角色引用与电商项目
+  useAuthRefresh(() => {
+    loadCatalogAndTasks();
+    setEcomRefresh((n) => n + 1);
+  });
+
+  // 只要存在排队/渲染中的活跃生图任务，每 2 秒自动静默轮询兜底
+  useActiveTaskPolling(tasks, fetchTasks, { intervalMs: 2000 });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent;
+        if (ev.module === 'ecommerce') {
+          setEcomRefresh((n) => n + 1);
+          return;
+        }
+        if (ev.module && ev.module !== 'image') return;
+        let matched = false;
+        setTasks((prev) => {
+          const exists = prev.some((t) => t.id === ev.task_id || t.task_id === ev.task_id);
+          matched = exists;
+          if (!exists) return prev;
+          return prev.map((t) =>
+            t.id === ev.task_id || t.task_id === ev.task_id
+              ? { ...t, status: ev.status, progress: ev.progress, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
+              : t,
+          );
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void fetchTasks();
+        }
+      },
+      { onOpen: () => void fetchTasks() },
+    );
     return () => client.close();
   }, [fetchTasks]);
 

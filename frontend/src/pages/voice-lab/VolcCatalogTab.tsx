@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Cloud, Loader2, Play, RefreshCw, Search } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { VolcSynthesizePanel } from './VolcSynthesizePanel';
 import type { VolcVoiceItem } from './types';
@@ -63,6 +64,8 @@ export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNoti
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  useAuthRefresh(() => void loadCatalog());
 
   const usageOptions = useMemo(() => ['全部', ...Array.from(new Set(items.map((i) => i.usage)))], [items]);
   const dialectOptions = useMemo(() => ['全部', ...Array.from(new Set(items.map((i) => i.dialect)))], [items]);

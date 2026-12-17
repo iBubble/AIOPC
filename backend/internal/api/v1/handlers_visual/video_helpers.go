@@ -208,8 +208,9 @@ func handleVideoAIWrite(d *common.Deps) http.HandlerFunc {
 				{Role: "system", Content: "你是专业 MiniMax-H3 影视视频提示词导演，擅长将想法改写为可执行的高画质中英文单镜头提示词（含具体运镜、主体动作与环境音效）。只输出 JSON。"},
 				{Role: "user", Content: userContent},
 			},
-			Temperature: &temp,
-			MaxTokens:   4096,
+			Temperature:     &temp,
+			MaxTokens:       4096,
+			DisableThinking: true,
 		}, false)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "AI 视频提示词写作失败: "+err.Error())
@@ -271,8 +272,9 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 				{Role: "system", Content: "你是影视连续分镜导演。请将故事拆分为连续衔接的多段视频脚本，仅输出 JSON：{title, continuity_notes, segments:[{index, duration_sec, start_state, end_state, camera_movement, sound_design, prompt_zh, prompt_en}]}。每段 duration_sec 严格 <=10。"},
 				{Role: "user", Content: fmt.Sprintf("故事：%s\n风格：%s\n画幅：%s\n拆分为 %d 段，每段 %d 秒，确保每段尾帧状态与下一段首帧无缝衔接。", req.Story, req.Style, req.AspectRatio, effectiveSegs, effectiveDur)},
 			},
-			Temperature: &temp,
-			MaxTokens:   4096,
+			Temperature:     &temp,
+			MaxTokens:       4096,
+			DisableThinking: true,
 		}, false)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "长视频拆分写作失败: "+err.Error())

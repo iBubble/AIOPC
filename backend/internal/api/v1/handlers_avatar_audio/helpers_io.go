@@ -8,14 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/srvor"
+	"github.com/ai-opc/opc-server/internal/storage"
 	"github.com/google/uuid"
 )
 
@@ -35,8 +39,15 @@ func (h *Handler) persistAssetRecord(
 		AbsPath:     abs,
 		PublicURL:   h.signURL(rel, filepath.Base(filename), 6*time.Hour),
 	}
-	if h.d.Media != nil && abs != "" {
-		probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	probedLocal := false
+	if (assetType == "image" || strings.HasPrefix(strings.ToLower(mimeType), "image/")) && abs != "" {
+		if w, h, ok := storage.ProbeImageDimensions(abs); ok {
+			info.Width, info.Height = w, h
+			probedLocal = true
+		}
+	}
+	if !probedLocal && h.d.Media != nil && abs != "" {
+		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		if p, err := h.d.Media.Probe(probeCtx, abs); err == nil {
 			info.Width = toInt(p["width"])
 			info.Height = toInt(p["height"])
@@ -158,7 +169,9 @@ func (h *Handler) updateTaskProgress(
 	stage, errMsg, outAssetID string, result map[string]any,
 ) {
 	if h.d != nil && h.d.Queue != nil && h.hasDB() {
-		_ = h.d.Queue.UpdateProgress(ctx, wsID, taskID, status, progress, segIdx, segTotal, stage, errMsg, outAssetID, result)
+		if err := h.d.Queue.UpdateProgress(ctx, wsID, taskID, status, progress, segIdx, segTotal, stage, errMsg, outAssetID, result); err != nil {
+			slog.Warn("更新数字人/音频任务进度失败", "task_id", taskID, "status", status, "err", err)
+		}
 	}
 }
 
@@ -243,4 +256,29 @@ func isPayloadTooLargeErr(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "超过上限") || strings.Contains(msg, "超出允许大小上限") || errors.Is(err, http.ErrContentLength)
+}
+
+var thinkBlockRe = regexp.MustCompile(`(?s)<think>.*?</think>`)
+
+// extractLLMText 提取 Qwen3.8/DeepSeek 有效回答，自动剥离 <think> 标签并在 Content 为空时兜底 ReasoningContent。
+func extractLLMText(resp *srvor.ChatResponse) string {
+	if resp == nil || len(resp.Choices) == 0 {
+		return ""
+	}
+	msg := resp.Choices[0].Message
+	clean := strings.TrimSpace(thinkBlockRe.ReplaceAllString(msg.Content, ""))
+	if clean != "" {
+		return clean
+	}
+	return strings.TrimSpace(thinkBlockRe.ReplaceAllString(msg.ReasoningContent, ""))
+}
+
+// recoverWorkerPanic 统一捕获数字人/音乐后台协程 panic 并置任务为 failed，防止任务永久卡死在 running。
+func (h *Handler) recoverWorkerPanic(wsID, taskID, workerName string) {
+	if r := recover(); r != nil {
+		slog.Error("异步数字人/音频任务发生异常崩溃", "worker", workerName, "task_id", taskID, "panic", r)
+		failCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		h.updateTaskProgress(failCtx, wsID, taskID, queue.StatusFailed, 0, 0, 0, workerName+"内部异常", fmt.Sprintf("任务内部异常: %v", r), "", nil)
+	}
 }

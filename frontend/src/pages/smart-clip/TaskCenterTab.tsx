@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Film, Play, Plus, RefreshCw, Scissors, Sliders } from 'lucide-react';
+import { isActiveTaskStatus, useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { formatFrameTimecode, SAMPLE_CANDIDATES } from './constants';
 import { ReviewEditorModal } from './ReviewEditorModal';
@@ -55,6 +56,18 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
       void loadCandidates(activeProject.id);
     }
   }, [activeProject?.id]);
+
+  useAuthRefresh(() => {
+    if (activeProject) void loadCandidates(activeProject.id);
+  });
+
+  useActiveTaskPolling(
+    Boolean(activeProject && isActiveTaskStatus(activeProject.status)),
+    () => {
+      if (activeProject) return loadCandidates(activeProject.id);
+    },
+    { intervalMs: 2500 },
+  );
 
   const handleManualAdd = async () => {
     if (!activeProject) return;

@@ -2,9 +2,14 @@ package queue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ai-opc/opc-server/internal/sse"
 )
@@ -64,6 +69,66 @@ func TestUpdateProgressSQLSingleTypePerParamAndTypedNilArgs(t *testing.T) {
 	}
 	if containsSubstr(updateTaskProgressSQL, "$10::text") {
 		t.Fatalf("updateTaskProgressSQL 仍包含 42P08 冲突写法 $10::text")
+	}
+}
+
+func TestUpdateProgressBroadcastIncludesModuleAndSanitizedResultPayload(t *testing.T) {
+	broker := sse.NewBroker(nil)
+	mgr := NewManager(nil, broker)
+	mgr.RegisterTaskModule("tsk_img_99", "image")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/events/stream", nil).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		broker.ServeHTTP(rec, req, sse.WorkspaceChannel("ws_demo"))
+	}()
+	time.Sleep(25 * time.Millisecond)
+
+	err := mgr.UpdateProgress(context.Background(), "ws_demo", "tsk_img_99", StatusCompleted, 100, 1, 1, "图像生成完成", "", "ast_999", map[string]any{
+		"assets": []map[string]any{{
+			"id":       "ast_999",
+			"url":      "/api/v1/assets/ast_999/download?inline=1",
+			"abs_path": "/mnt/data/opc/storage/secret.png",
+		}},
+	})
+	if err != nil {
+		t.Fatalf("UpdateProgress 失败: %v", err)
+	}
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	<-done
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "event: task.completed") {
+		t.Fatalf("未收到 task.completed 事件: %s", body)
+	}
+	if strings.Contains(body, "abs_path") || strings.Contains(body, "/mnt/data/opc/storage") {
+		t.Fatalf("SSE 广播泄露了宿主机物理路径 abs_path: %s", body)
+	}
+	// 解析最后一条 data: JSON 验证 module 与 result_payload 完整下发
+	var dataLine string
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "data: ") {
+			dataLine = strings.TrimPrefix(line, "data: ")
+		}
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(dataLine), &payload); err != nil {
+		t.Fatalf("解析 SSE data 失败: %v, raw=%s", err, dataLine)
+	}
+	if payload["module"] != "image" || payload["output_asset_id"] != "ast_999" {
+		t.Fatalf("SSE 广播缺少 module 或 output_asset_id: %+v", payload)
+	}
+	if _, ok := payload["result_payload"].(map[string]any); !ok {
+		t.Fatalf("SSE 广播缺少 result_payload: %+v", payload)
+	}
+	// 释放取消句柄后 module 缓存同步清理
+	mgr.UnregisterCancel("tsk_img_99")
+	if mod := mgr.lookupTaskModule(context.Background(), "ws_demo", "tsk_img_99"); mod != "" {
+		t.Fatalf("UnregisterCancel 未清理 taskModules 缓存: %s", mod)
 	}
 }
 

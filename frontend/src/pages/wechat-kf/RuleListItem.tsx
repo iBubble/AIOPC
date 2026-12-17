@@ -5,13 +5,14 @@ import type { KfReplyRule } from './types';
 
 interface RuleListItemProps {
   rule: KfReplyRule;
+  deleting?: boolean;
   onToggle: (rule: KfReplyRule) => void;
   onEdit: (rule: KfReplyRule) => void;
   onDelete: (rule: KfReplyRule) => void;
 }
 
 /** 单条关键词话术规则展示行 */
-export const RuleListItem: React.FC<RuleListItemProps> = ({ rule, onToggle, onEdit, onDelete }) => (
+export const RuleListItem: React.FC<RuleListItemProps> = ({ rule, deleting, onToggle, onEdit, onDelete }) => (
   <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
     <div className="min-w-0 flex-1 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -54,8 +55,12 @@ export const RuleListItem: React.FC<RuleListItemProps> = ({ rule, onToggle, onEd
       </button>
       <button
         type="button"
-        onClick={() => onDelete(rule)}
-        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--status-err)] hover:bg-[var(--status-err-soft)]"
+        disabled={deleting}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete(rule);
+        }}
+        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--status-err)] hover:bg-[var(--status-err-soft)] disabled:opacity-45"
         aria-label="删除规则"
       >
         <Trash2 className="h-3.5 w-3.5" />

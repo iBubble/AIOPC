@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -25,36 +26,54 @@ const DigitalHumanPage: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  const loadTasks = useCallback(() => {
-    setLoadingTasks(true);
+  const loadTasks = useCallback((silent?: boolean) => {
+    const isSilent = silent === true;
+    if (!isSilent) setLoadingTasks(true);
     api
       .get<TaskRecord[] | PaginatedData<TaskRecord>>('/api/v1/tasks', { query: { module: 'digital_human', page_size: 30 } })
       .then((res) => setTasks(Array.isArray(res) ? res : res?.items ?? []))
       .catch(() => {})
-      .finally(() => setLoadingTasks(false));
+      .finally(() => {
+        if (!isSilent) setLoadingTasks(false);
+      });
   }, []);
 
   useEffect(() => {
     loadVoices();
     loadTasks();
-    const sse = subscribeWorkspaceEvents((evt, raw) => {
-      if (!evt.startsWith('task.')) return;
-      const data = raw as Partial<TaskProgressEvent>;
-      if (data.module && data.module !== 'digital_human') return;
-      if (!data.task_id) return;
-      setTasks((prev) => {
-        const idx = prev.findIndex((t) => (t.id || t.task_id) === data.task_id);
-        if (idx < 0) {
-          loadTasks();
-          return prev;
-        }
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...data, id: next[idx].id || data.task_id || '' };
-        return next;
-      });
-    });
-    return () => sse.close();
   }, [loadVoices, loadTasks]);
+
+  useAuthRefresh(() => {
+    loadVoices();
+    loadTasks();
+  });
+
+  useActiveTaskPolling(tasks, () => loadTasks(true), { intervalMs: 2000 });
+
+  useEffect(() => {
+    const sse = subscribeWorkspaceEvents(
+      (evt, raw) => {
+        if (!evt.startsWith('task.')) return;
+        const data = raw as Partial<TaskProgressEvent>;
+        if (data.module && data.module !== 'digital_human') return;
+        if (!data.task_id) return;
+        let matched = false;
+        setTasks((prev) => {
+          const idx = prev.findIndex((t) => (t.id || t.task_id) === data.task_id);
+          if (idx < 0) return prev;
+          matched = true;
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...data, id: next[idx].id || data.task_id || '' };
+          return next;
+        });
+        if (!matched || evt === 'task.completed' || evt === 'task.failed' || evt === 'task.cancelled') {
+          loadTasks(true);
+        }
+      },
+      { onOpen: () => loadTasks(true) },
+    );
+    return () => sse.close();
+  }, [loadTasks]);
 
   const handleCancel = async (task: TaskRecord) => {
     const id = task.id || task.task_id;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import {
   createSession,
   deleteSession,
@@ -25,6 +26,7 @@ export function useChatController() {
   const [streaming, setStreaming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const skipLoadSessionIdRef = useRef<string | null>(null);
 
   const activeSession = sessions.find((s) => s.id === activeId) ?? null;
 
@@ -50,16 +52,35 @@ export function useChatController() {
     void refreshSessions();
   }, [refreshSessions]);
 
+  useAuthRefresh(() => {
+    setNotice(null);
+    void refreshSessions();
+  });
+
   useEffect(() => {
     if (!activeId) {
       setMessages([]);
       return;
     }
+    if (skipLoadSessionIdRef.current === activeId) {
+      skipLoadSessionIdRef.current = null;
+      return;
+    }
+    let alive = true;
     setLoadingMsgs(true);
     listMessages(activeId)
-      .then(setMessages)
-      .catch(() => setMessages([]))
-      .finally(() => setLoadingMsgs(false));
+      .then((list) => {
+        if (alive) setMessages(list);
+      })
+      .catch(() => {
+        if (alive) setMessages([]);
+      })
+      .finally(() => {
+        if (alive) setLoadingMsgs(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [activeId]);
 
   const switchAgentView = (next: AgentView) => {
@@ -75,6 +96,7 @@ export function useChatController() {
       preset_mode: modeOverride ?? presetMode,
       model_id: modelId,
     });
+    skipLoadSessionIdRef.current = created.id;
     setSessions((prev) => [created, ...prev]);
     setActiveId(created.id);
     return created;

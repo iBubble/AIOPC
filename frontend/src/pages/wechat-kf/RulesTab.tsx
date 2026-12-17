@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { FALLBACK_RULES, isGracefulFallbackError, unwrapItems } from './demoData';
 import { NoticeBanner } from './NoticeBanner';
@@ -13,6 +14,7 @@ export const RulesTab: React.FC = () => {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingRule, setEditingRule] = useState<KfReplyRule | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
@@ -32,6 +34,10 @@ export const RulesTab: React.FC = () => {
   }, []);
 
   useEffect(() => { void loadRules(); }, [loadRules]);
+  useAuthRefresh(() => {
+    setNotice(null);
+    void loadRules();
+  });
 
   const sortedRules = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -78,11 +84,12 @@ export const RulesTab: React.FC = () => {
   };
 
   const handleDelete = async (rule: KfReplyRule) => {
-    if (!window.confirm(`确认删除优先级 P${rule.priority} 的关键词规则吗？`)) return;
+    if (deletingId === rule.id) return;
+    setDeletingId(rule.id);
     try {
       await api.delete(`/api/v1/kf/rules/${encodeURIComponent(rule.id)}`);
       setRules((prev) => prev.filter((r) => r.id !== rule.id));
-      setNotice({ tone: 'ok', text: '话术规则已删除' });
+      setNotice({ tone: 'ok', text: `已删除优先级 P${rule.priority} 话术规则` });
     } catch (err) {
       if (isGracefulFallbackError(err)) {
         setRules((prev) => prev.filter((r) => r.id !== rule.id));
@@ -90,6 +97,8 @@ export const RulesTab: React.FC = () => {
       } else {
         setNotice({ tone: 'err', text: err instanceof Error ? err.message : '删除规则失败' });
       }
+    } finally {
+      setDeletingId((cur) => (cur === rule.id ? null : cur));
     }
   };
 
@@ -115,7 +124,9 @@ export const RulesTab: React.FC = () => {
           <div className="divide-y divide-[var(--border-subtle)]">
             {sortedRules.map((rule) => (
               <RuleListItem
-                key={rule.id} rule={rule}
+                key={rule.id}
+                rule={rule}
+                deleting={deletingId === rule.id}
                 onToggle={(r) => void handleToggle(r)}
                 onEdit={(r) => { setEditingRule(r); setModalOpen(true); }}
                 onDelete={(r) => void handleDelete(r)}

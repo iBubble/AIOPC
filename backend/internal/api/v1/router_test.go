@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +112,28 @@ func TestPublicOutputStaticWhitelistAndRange(t *testing.T) {
 	router.ServeHTTP(w1, httptest.NewRequest(http.MethodGet, "/output/avatars/avatar_01_beauty_host.png", nil))
 	if w1.Code != http.StatusOK || w1.Body.Len() < 1024 {
 		t.Fatalf("公开主播图期望 200，实际 %d len=%d", w1.Code, w1.Body.Len())
+	}
+
+	// 1.1 按需缩略图 ?thumb=1 与 ?w=320 返回压缩缓存 JPEG 及 86400s 缓存头
+	wThumb := httptest.NewRecorder()
+	router.ServeHTTP(wThumb, httptest.NewRequest(http.MethodGet, "/output/avatars/avatar_01_beauty_host.png?thumb=1", nil))
+	if wThumb.Code != http.StatusOK {
+		t.Fatalf("缩略图 ?thumb=1 期望 200，实际 %d", wThumb.Code)
+	}
+	if ct := wThumb.Header().Get("Content-Type"); !strings.Contains(ct, "image/jpeg") {
+		t.Fatalf("缩略图 Content-Type 期望 image/jpeg，实际 %q", ct)
+	}
+	if cc := wThumb.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age=86400") {
+		t.Fatalf("缩略图 Cache-Control 期望含 max-age=86400，实际 %q", cc)
+	}
+	if wThumb.Body.Len() == 0 || wThumb.Body.Len() >= w1.Body.Len()/2 {
+		t.Fatalf("缩略图体积应远小于原 PNG: orig=%d thumb=%d", w1.Body.Len(), wThumb.Body.Len())
+	}
+
+	wThumb320 := httptest.NewRecorder()
+	router.ServeHTTP(wThumb320, httptest.NewRequest(http.MethodGet, "/api/v1/static/output/avatars/avatar_01_beauty_host.png?w=320", nil))
+	if wThumb320.Code != http.StatusOK || !strings.Contains(wThumb320.Header().Get("Content-Type"), "image/jpeg") {
+		t.Fatalf("/api/v1/static/output ?w=320 异常: code=%d ct=%q", wThumb320.Code, wThumb320.Header().Get("Content-Type"))
 	}
 
 	// 2. /api/v1/static/output/* 别名 + MP4 Range 请求返回 206 Partial Content

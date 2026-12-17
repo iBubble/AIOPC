@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, Brain, Bug, Clapperboard, Link2, MessageSquareText, QrCode, SlidersHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { DEFAULT_CHANNEL_CONFIG, PRIMARY_TABS, TAB_ALIASES } from './constants';
 import { isGracefulFallbackError } from './demoData';
@@ -56,6 +57,10 @@ const WechatKfPage: React.FC = () => {
   }, []);
 
   useEffect(() => { void loadChannelConfig(); }, [loadChannelConfig]);
+  useAuthRefresh(() => {
+    setGlobalNotice(null);
+    void loadChannelConfig();
+  });
 
   const switchTab = (next: PrimaryTabId) => {
     setActiveTab(next);

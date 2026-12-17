@@ -127,8 +127,9 @@ func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userP
 			{Role: "system", Content: sysPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-		Temperature: &temp,
-		MaxTokens:   6144,
+		Temperature:     &temp,
+		MaxTokens:       6144,
+		DisableThinking: !useDeepSeek, // Qwen3.8 结构化分镜默认关闭隐式思考链，耗时由 >80s 降至 4-8s
 	}
 	if prov, found, err := loadExternalProvider(ctx, d, wsID, "director_m4"); err == nil && found && prov.APIKey != "" {
 		if prov.ModelID == "" {

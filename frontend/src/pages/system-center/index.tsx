@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Activity } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { SseClient } from '@/lib/sse';
 import {
@@ -40,6 +41,7 @@ const SystemCenterPage: React.FC = () => {
     () => (searchParams.get('tab') && TAB_ALIAS[searchParams.get('tab')!]) || 'telemetry',
   );
   const [telemetry, setTelemetry] = useState<HostTelemetry>(DEFAULT_TELEMETRY);
+  const [telemetryLoaded, setTelemetryLoaded] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [workflows, setWorkflows] = useState<WorkflowItem[]>(DEFAULT_WORKFLOWS);
@@ -52,19 +54,20 @@ const SystemCenterPage: React.FC = () => {
     setSearchParams({ tab }, { replace: true });
   };
 
-  const fetchTelemetry = useCallback(async () => {
-    setRefreshing(true);
+  const fetchTelemetry = useCallback(async (silent = false) => {
+    if (!silent) setRefreshing(true);
     try {
       const data = await api.get<unknown>('/api/v1/system/telemetry');
       setTelemetry((prev) => adaptTelemetryPayload(prev, data));
+      setTelemetryLoaded(true);
     } catch {
-      setTelemetry((prev) => ({ ...prev, updated_at: new Date().toLocaleTimeString('zh-CN', { hour12: false }) }));
+      // 未登录或暂未连通时保持加载态，不展示假硬件数据
     } finally {
-      setRefreshing(false);
+      if (!silent) setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => {
+  const loadAllSystemData = useCallback(() => {
     void fetchTelemetry();
     void api.get<{ items?: Record<string, unknown>[] } | Record<string, unknown>[]>('/api/v1/system/workflows')
       .then((res) => {
@@ -98,15 +101,28 @@ const SystemCenterPage: React.FC = () => {
         }));
       })
       .catch(() => undefined);
+  }, [fetchTelemetry]);
 
+  useEffect(() => {
+    loadAllSystemData();
+  }, [loadAllSystemData]);
+
+  useAuthRefresh(loadAllSystemData);
+  useActiveTaskPolling(!sseConnected && activeTab === 'telemetry', () => fetchTelemetry(true), { intervalMs: 5000 });
+
+  useEffect(() => {
     const client = new SseClient({
       url: '/api/v1/system/telemetry/stream',
       events: ['system.telemetry'],
-      onOpen: () => setSseConnected(true),
+      onOpen: () => {
+        setSseConnected(true);
+        void fetchTelemetry(true);
+      },
       onError: () => setSseConnected(false),
       onMessage: (_evt, data) => {
         setSseConnected(true);
         setTelemetry((prev) => adaptTelemetryPayload(prev, data));
+        setTelemetryLoaded(true);
       },
     });
     client.connect();
@@ -150,7 +166,7 @@ const SystemCenterPage: React.FC = () => {
       </div>
 
       {activeTab === 'telemetry' && (
-        <TelemetryTab telemetry={telemetry} sseConnected={sseConnected} refreshing={refreshing} onRefresh={() => void fetchTelemetry()} />
+        <TelemetryTab telemetry={telemetry} loaded={telemetryLoaded} sseConnected={sseConnected} refreshing={refreshing} onRefresh={() => void fetchTelemetry()} />
       )}
       {activeTab === 'workflows' && <WorkflowsTab workflows={workflows} />}
       {activeTab === 'plugins' && <PluginsTab loras={loras} services={services} />}

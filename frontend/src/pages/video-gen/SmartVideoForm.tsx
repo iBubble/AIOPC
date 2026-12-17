@@ -34,7 +34,18 @@ export const SmartVideoForm: React.FC<SmartVideoFormProps> = ({
           <button
             key={m.id}
             type="button"
-            onClick={() => onChange({ mode: m.id })}
+            onClick={() => {
+              const currPreset = H3_STEP_PRESETS.find((p) => p.id === form.stepPreset);
+              const nextPreset =
+                currPreset && currPreset.supportedModes.includes(m.id)
+                  ? form.stepPreset
+                  : m.id === 'fl2va'
+                    ? 'turbo_4'
+                    : m.id === 'ref2va'
+                      ? 'turbo_8'
+                      : 'std_28';
+              onChange({ mode: m.id, stepPreset: nextPreset });
+            }}
             className={`rounded-xl border p-2.5 text-left transition-colors ${
               form.mode === m.id
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
@@ -90,21 +101,28 @@ export const SmartVideoForm: React.FC<SmartVideoFormProps> = ({
         {form.engine === 'minimax_h3_local' ? (
           <>
             <div className="grid grid-cols-3 gap-1.5">
-              {H3_STEP_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => onChange({ stepPreset: p.id })}
-                  className={`rounded-lg border px-2 py-1.5 text-left ${
-                    form.stepPreset === p.id
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-                  }`}
-                >
-                  <div className="text-[11px] font-semibold text-[var(--text-primary)]">{p.label}</div>
-                  <div className="text-[10px] text-[var(--text-muted)]">{p.note}</div>
-                </button>
-              ))}
+              {H3_STEP_PRESETS.map((p) => {
+                const supported = p.supportedModes.includes(form.mode);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={!supported}
+                    onClick={() => supported && onChange({ stepPreset: p.id })}
+                    title={supported ? p.note : '当前生成模式不支持此 Turbo 档位'}
+                    className={`rounded-lg border px-2 py-1.5 text-left transition-opacity ${
+                      form.stepPreset === p.id && supported
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                    } ${!supported ? 'cursor-not-allowed opacity-45' : ''}`}
+                  >
+                    <div className="text-[11px] font-semibold text-[var(--text-primary)]">{p.label}</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">
+                      {supported ? p.note : '仅限对应模式'}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">

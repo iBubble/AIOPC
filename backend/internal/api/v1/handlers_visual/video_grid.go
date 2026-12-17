@@ -1,6 +1,7 @@
 package handlers_visual
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -27,12 +28,16 @@ func handleGridStoryboardSplit(d *common.Deps) http.HandlerFunc {
 			Cols             *int    `json:"cols"`
 			Rows             *int    `json:"rows"`
 			CropMargin       float64 `json:"crop_margin"`        // 0..0.30
+			TrimMargin       bool    `json:"trim_margin"`        // 兼容前端布尔自动裁边开关
 			ClearCornerRatio float64 `json:"clear_corner_ratio"` // 0..0.35
 			TimeSec          float64 `json:"time_sec"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
+		}
+		if req.CropMargin == 0 && req.TrimMargin {
+			req.CropMargin = 0.04
 		}
 		if req.GridCount == 0 {
 			req.GridCount = 9
@@ -229,7 +234,7 @@ func executeGridCompose(ctx context.Context, d *common.Deps, wsID, userID, taskI
 		if err != nil {
 			return nil, fmt.Errorf("第 %d 镜生成视频片段失败: %w", i+1, err)
 		}
-		_, clipAbs, _, _, err := d.Storage.SaveBytes(wsID, "grid_clips", fmt.Sprintf("%s_shot_%02d.mp4", taskID, i+1), strings.NewReader(string(h3Res.MP4Bytes)))
+		_, clipAbs, _, _, err := d.Storage.SaveBytes(wsID, "grid_clips", fmt.Sprintf("%s_shot_%02d.mp4", taskID, i+1), bytes.NewReader(h3Res.MP4Bytes))
 		if err != nil {
 			return nil, err
 		}

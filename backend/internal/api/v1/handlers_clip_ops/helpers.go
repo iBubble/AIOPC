@@ -10,27 +10,29 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/storage"
 	"github.com/google/uuid"
 )
 
 type assetRecord struct {
-	ID          string
-	WorkspaceID string
-	UserID      string
-	AssetType   string
-	SourceTag   string
-	Filename    string
-	MimeType    string
-	FileSize    int64
-	StoragePath string
-	AbsPath     string
-	Width       int
-	Height      int
-	DurationSec float64
-	FPS         float64
+	ID          string  `json:"id"`
+	WorkspaceID string  `json:"workspace_id"`
+	UserID      string  `json:"user_id"`
+	AssetType   string  `json:"asset_type"`
+	SourceTag   string  `json:"source_tag"`
+	Filename    string  `json:"filename"`
+	MimeType    string  `json:"mime_type"`
+	FileSize    int64   `json:"file_size"`
+	StoragePath string  `json:"storage_path"`
+	AbsPath     string  `json:"-"`
+	Width       int     `json:"width"`
+	Height      int     `json:"height"`
+	DurationSec float64 `json:"duration_sec"`
+	FPS         float64 `json:"fps"`
 }
 
 func requireClaims(w http.ResponseWriter, r *http.Request) (*security.Claims, bool) {
@@ -142,13 +144,22 @@ func registerAssetAtPath(
 		StoragePath: filepath.ToSlash(relPath),
 		AbsPath:     absPath,
 	}
-	if d.Media != nil && (assetType == "video" || assetType == "audio" || assetType == "image") && absPath != "" {
-		if probed, err := d.Media.Probe(ctx, absPath); err == nil {
+	probedLocal := false
+	if (assetType == "image" || strings.HasPrefix(strings.ToLower(mimeType), "image/")) && absPath != "" {
+		if w, h, ok := storage.ProbeImageDimensions(absPath); ok {
+			rec.Width, rec.Height = w, h
+			probedLocal = true
+		}
+	}
+	if !probedLocal && d.Media != nil && (assetType == "video" || assetType == "audio" || assetType == "image") && absPath != "" {
+		pCtx, pCancel := context.WithTimeout(ctx, 8*time.Second)
+		if probed, err := d.Media.Probe(pCtx, absPath); err == nil {
 			rec.Width = intFromAny(probed["width"])
 			rec.Height = intFromAny(probed["height"])
 			rec.DurationSec = floatFromAny(probed["duration_sec"])
 			rec.FPS = floatFromAny(probed["fps"])
 		}
+		pCancel()
 	}
 	if d.DB != nil && d.DB.Pool != nil {
 		_, err := d.DB.Pool.Exec(ctx, `

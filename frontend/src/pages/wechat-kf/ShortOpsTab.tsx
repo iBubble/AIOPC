@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { FALLBACK_TEMPLATES, SHORT_OPS_SUB_TABS } from './constants';
 import { FALLBACK_ACCOUNTS, FALLBACK_PUBLISH_TASKS, isGracefulFallbackError, unwrapItems } from './demoData';
@@ -55,6 +56,11 @@ export const ShortOpsTab: React.FC = () => {
   }, []);
 
   useEffect(() => { void loadAll(); }, [loadAll]);
+  useAuthRefresh(() => {
+    setNotice(null);
+    void loadAll();
+  });
+  useActiveTaskPolling(tasks, loadAll, { intervalMs: 2500 });
 
   return (
     <div className="space-y-4">

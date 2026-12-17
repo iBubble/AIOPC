@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckSquare, Download, Eye, Film, Image as ImageIcon, Play, Sparkles, Square, Trash2 } from 'lucide-react';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { formatBytes, formatDuration, type AssetItem } from './types';
 
 interface MediaAssetGridProps {
@@ -44,7 +45,8 @@ export const MediaAssetGrid: React.FC<MediaAssetGridProps> = ({
       {items.map((item) => {
         const checked = selectedIds.has(item.id);
         const isHd = item.source_tag === 'upscale_hd';
-        const thumb = item.thumbnail_url || (mode === 'image' ? item.url : '');
+        const rawThumb = item.thumbnail_url || (mode === 'image' ? item.url : '');
+        const thumb = toThumbnailUrl(rawThumb);
         return (
           <div
             key={item.id}

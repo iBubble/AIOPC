@@ -31,10 +31,10 @@ tmp/
 *.swp
 
 # 大体积运行期存储（保留目录结构锚点）
-storage/
-pgdata/
-redisdata/
-backups/
+/storage/
+/pgdata/
+/redisdata/
+/backups/
 output/uploads/
 output/tmp/
 !output/.gitkeep

@@ -49,7 +49,7 @@ func hydrateAssetURLs(a *assetRecord) {
 	a.Duration = a.DurationSec
 	a.DownloadURL = fmt.Sprintf("/api/v1/assets/%s/download", a.ID)
 	a.URL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", a.ID)
-	if a.ThumbnailPath != "" {
+	if a.ThumbnailPath != "" || a.AssetType == "image" {
 		a.ThumbnailURL = fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", a.ID)
 	}
 }

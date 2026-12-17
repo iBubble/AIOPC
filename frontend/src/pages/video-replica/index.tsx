@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CopyCheck, UserRoundCog } from 'lucide-react';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -30,34 +31,52 @@ const VideoReplicaPage: React.FC = () => {
     setActiveTab(normalizeTab(searchParams.get('tab')));
   }, [searchParams]);
 
-  useEffect(() => {
-    void fetchReplicaTasks().then((res) => setTasks(res.items));
+  const loadTasks = useCallback(async () => {
+    const res = await fetchReplicaTasks();
+    setTasks(res.items);
+  }, []);
 
-    const client = subscribeWorkspaceEvents((eventName, data) => {
-      if (!eventName.startsWith('task.') || !data || typeof data !== 'object') return;
-      const ev = data as TaskProgressEvent;
-      if (ev.module !== 'replica' && ev.module !== 'video_replica') return;
-      setTasks((prev) => {
-        const idx = prev.findIndex((t) => t.id === ev.task_id || t.task_id === ev.task_id);
-        if (idx < 0) return prev;
-        const next = [...prev];
-        next[idx] = {
-          ...next[idx],
-          status: ev.status,
-          progress: ev.progress,
-          seg_idx: ev.seg_idx,
-          seg_total: ev.seg_total,
-          stage: ev.stage,
-          message: ev.message,
-          output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
-          updated_at: ev.updated_at,
-        };
-        return next;
-      });
-    });
+  useEffect(() => {
+    void loadTasks();
+  }, [loadTasks]);
+
+  useAuthRefresh(loadTasks);
+  useActiveTaskPolling(tasks, loadTasks, { intervalMs: 2000 });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents(
+      (eventName, data) => {
+        if (!eventName.startsWith('task.') || !data || typeof data !== 'object') return;
+        const ev = data as TaskProgressEvent;
+        if (ev.module !== 'replica' && ev.module !== 'video_replica') return;
+        let matched = false;
+        setTasks((prev) => {
+          const idx = prev.findIndex((t) => t.id === ev.task_id || t.task_id === ev.task_id);
+          if (idx < 0) return prev;
+          matched = true;
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            status: ev.status,
+            progress: ev.progress,
+            seg_idx: ev.seg_idx,
+            seg_total: ev.seg_total,
+            stage: ev.stage,
+            message: ev.message,
+            output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
+            updated_at: ev.updated_at,
+          };
+          return next;
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void loadTasks();
+        }
+      },
+      { onOpen: () => void loadTasks() },
+    );
 
     return () => client.close();
-  }, []);
+  }, [loadTasks]);
 
   const switchTab = (tabId: ReplicaTabId) => {
     setActiveTab(tabId);

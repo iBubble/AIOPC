@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Plus, Trash2, UserRound } from 'lucide-react';
 import { api } from '@/lib/api';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import { normalizeMediaUrl, type CustomRole, type PublicAvatar } from './types';
 
@@ -115,7 +116,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
               >
                 <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-input)]">
                   {imgSrc ? (
-                    <img src={imgSrc} alt={av.name} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    <img src={toThumbnailUrl(imgSrc)} alt={av.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-[var(--avatar-accent)] opacity-50">
                       <UserRound className="h-10 w-10" />
@@ -180,7 +181,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
                     }`}
                   >
                     <div className="relative aspect-[3/4] bg-[var(--bg-input)]">
-                      {img ? <img src={img} alt={role.name} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-[var(--avatar-accent)]"><UserRound className="h-8 w-8" /></div>}
+                      {img ? <img src={toThumbnailUrl(img)} alt={role.name} loading="lazy" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-[var(--avatar-accent)]"><UserRound className="h-8 w-8" /></div>}
                       <button
                         type="button"
                         onClick={(ev) => { ev.stopPropagation(); void removeCustom(role.id); }}

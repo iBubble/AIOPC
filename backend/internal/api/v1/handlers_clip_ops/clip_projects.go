@@ -133,6 +133,11 @@ func handleCreateClipProject(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的内容结构枚举")
 			return
 		}
+		if req.SRTContent == "" && req.RenderConfig != nil {
+			if s, ok := req.RenderConfig["srt_content"].(string); ok && strings.TrimSpace(s) != "" {
+				req.SRTContent = s
+			}
+		}
 		if len(req.SRTContent) > 5*1024*1024 {
 			common.Error(w, http.StatusRequestEntityTooLarge, common.CodePayloadTooBig, "导入的 SRT 校对字幕不能超过 5MB")
 			return

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { isActiveTaskStatus, useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { FALLBACK_ECOM_TEMPLATES } from './constants';
@@ -52,7 +53,7 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
     }
   }, []);
 
-  useEffect(() => {
+  const loadTemplatesAndProjects = useCallback(() => {
     api
       .get<unknown>('/api/v1/ecommerce/templates')
       .then((res) => {
@@ -61,7 +62,24 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
       })
       .catch(() => undefined);
     void loadProjects();
-  }, [loadProjects, refreshSignal]);
+  }, [loadProjects]);
+
+  useEffect(() => {
+    loadTemplatesAndProjects();
+  }, [loadTemplatesAndProjects, refreshSignal]);
+
+  useAuthRefresh(loadTemplatesAndProjects);
+
+  const hasActiveEcommerce = useMemo(
+    () =>
+      projects.some(
+        (p) =>
+          isActiveTaskStatus(p.status) ||
+          (Array.isArray(p.slots) && p.slots.some((s) => isActiveTaskStatus(s.status))),
+      ),
+    [projects],
+  );
+  useActiveTaskPolling(hasActiveEcommerce, loadProjects, { intervalMs: 2000 });
 
   const handleUploadMaster = async (file: File) => {
     if (file.size > MAX_MASTER_SIZE) {

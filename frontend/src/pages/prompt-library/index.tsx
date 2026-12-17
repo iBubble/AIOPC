@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BookMarked, Clapperboard, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { CreatePackModal } from './CreatePackModal';
 import { DirectorPacksSection } from './DirectorPacksSection';
@@ -36,6 +37,8 @@ const PromptLibraryPage: React.FC = () => {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useAuthRefresh(() => void loadAll());
 
   useEffect(() => {
     const tab = searchParams.get('tab');

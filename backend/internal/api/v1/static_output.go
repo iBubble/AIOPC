@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/storage"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -22,7 +23,7 @@ var allowedOutputRoots = map[string]struct{}{
 	"templates":  {},
 }
 
-func newPublicOutputHandler(outputDir string) http.HandlerFunc {
+func newPublicOutputHandler(outputDir string, store *storage.LocalStore) http.HandlerFunc {
 	absRoot, rootErr := filepath.Abs(outputDir)
 	if rootErr == nil {
 		if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
@@ -70,6 +71,16 @@ func newPublicOutputHandler(outputDir string) http.HandlerFunc {
 		if err != nil || info.IsDir() {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "静态媒体文件不存在")
 			return
+		}
+
+		if wantThumb, maxW := storage.ParseThumbRequest(r.URL.Query().Get("thumb"), r.URL.Query().Get("w")); wantThumb && store != nil && storage.IsThumbnailSupportedImage(resolved, "") {
+			if thumbPath, tErr := store.EnsureImageThumbnail(resolved, maxW); tErr == nil {
+				w.Header().Set("Content-Type", "image/jpeg")
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+				w.Header().Set("Cache-Control", "public, max-age=86400")
+				http.ServeFile(w, r, thumbPath)
+				return
+			}
 		}
 
 		if ext := strings.ToLower(filepath.Ext(resolved)); ext == ".svg" {

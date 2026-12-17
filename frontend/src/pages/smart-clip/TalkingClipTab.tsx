@@ -1,16 +1,44 @@
-import React, { useRef, useState } from 'react';
-import { Image as ImageIcon, Loader2, Mic, Sparkles, Upload, Video } from 'lucide-react';
-import { api } from '@/lib/api';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, ExternalLink, Image as ImageIcon, Loader2, Mic, RefreshCw, Sparkles, Upload, Video } from 'lucide-react';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { api, getAuthToken } from '@/lib/api';
+import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { uploadFileChunked } from '@/lib/uploader';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
-import type { TaskRecord } from '@/types/api';
+import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import type { TalkingTemplate } from './types';
+
+function resolveClipOutputUrl(task: TaskRecord): string {
+  const res = (task.result_payload ?? {}) as Record<string, unknown>;
+  const direct = task.output_url || (typeof res.output_url === 'string' ? res.output_url : '');
+  if (direct) return direct;
+  const assetId = task.output_asset_id || (typeof res.output_asset_id === 'string' ? res.output_asset_id : '');
+  return assetId ? `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1` : '';
+}
+
+async function downloadClipVideo(url: string, filename: string): Promise<void> {
+  const token = getAuthToken();
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const resp = await fetch(url, { headers });
+  if (!resp.ok) throw new Error(`下载失败（HTTP ${resp.status}）`);
+  const blob = await resp.blob();
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 2000);
+}
 
 interface TalkingClipTabProps {
   templates: TalkingTemplate[];
   selectedTemplateId: string;
   onSelectTemplate: (id: string) => void;
   onRendered?: () => void;
+  onGoFinished?: () => void;
 }
 
 export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
@@ -18,6 +46,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
   selectedTemplateId,
   onSelectTemplate,
   onRendered,
+  onGoFinished,
 }) => {
   const videoRef = useRef<HTMLInputElement | null>(null);
   const avatarRef = useRef<HTMLInputElement | null>(null);
@@ -35,10 +64,74 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
   const [aspectRatio, setAspectRatio] = useState('16:9');
   const [uploading, setUploading] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingTasks, setLoadingTasks] = useState(false);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
   const activeTpl = templates.find((t) => t.id === selectedTemplateId) ?? templates[0];
+
+  const loadTasks = useCallback(async (silent = false) => {
+    if (!silent) setLoadingTasks(true);
+    try {
+      const res = await api.get<PaginatedData<TaskRecord> | TaskRecord[]>('/api/v1/tasks', {
+        query: { module: 'clip', page_size: 25 },
+      });
+      const list = Array.isArray(res) ? res : res?.items ?? [];
+      const talking = list.filter(
+        (t) =>
+          t.sub_mode === 'talking_render' ||
+          (t.title ?? '').includes('口播') ||
+          (t.params_snapshot && 'template_id' in t.params_snapshot),
+      );
+      setTasks(talking.length > 0 ? talking : list);
+    } catch {
+      // 保留本地已提交任务列表
+    } finally {
+      if (!silent) setLoadingTasks(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTasks();
+  }, [loadTasks]);
+
+  useAuthRefresh(() => void loadTasks());
+  useActiveTaskPolling(tasks, () => loadTasks(true), { intervalMs: 2000 });
+
+  useEffect(() => {
+    const sse = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent & { output_url?: string; result_payload?: Record<string, unknown> };
+        if (ev.module && ev.module !== 'clip' && ev.module !== 'smart_clip') return;
+        let matched = false;
+        setTasks((prev) => {
+          const idx = prev.findIndex((t) => (t.id || t.task_id) === ev.task_id);
+          if (idx < 0) return prev;
+          matched = true;
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            status: ev.status,
+            progress: ev.progress ?? next[idx].progress,
+            stage: ev.stage ?? next[idx].stage,
+            message: ev.message ?? next[idx].message,
+            output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
+            output_url: ev.output_url || next[idx].output_url,
+            result_payload: ev.result_payload || next[idx].result_payload,
+            updated_at: ev.updated_at || next[idx].updated_at,
+          };
+          return next;
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void loadTasks(true);
+          if (eventName === 'task.completed') onRendered?.();
+        }
+      },
+      { onOpen: () => void loadTasks(true) },
+    );
+    return () => sse.close();
+  }, [loadTasks, onRendered]);
 
   const handleUpload = async (file: File | undefined, slot: 'video' | 'avatar' | 'audio') => {
     if (!file) return;
@@ -78,29 +171,24 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
     };
     try {
       const res = await api.post<TaskRecord & { task_id?: string }>('/api/v1/clips/talking-render', payload);
+      const taskId = res.id || res.task_id || `tsk_${Date.now()}`;
       const task: TaskRecord = {
-        id: res.id || res.task_id || `tsk_${Date.now()}`,
-        module: 'smart_clip',
+        id: taskId,
+        task_id: taskId,
+        module: 'clip',
+        sub_mode: 'talking_render',
         title: `${activeTpl?.name || '口播模板'} · ${title.slice(0, 24)}`,
-        status: res.status || 'running',
-        progress: res.progress ?? 15,
+        status: res.status || 'queued',
+        progress: res.progress ?? 10,
         stage: res.stage || '动效合成渲染中',
         message: res.message || '正在调用 Media Worker 合成 H.264+AAC 成片与干净母版',
+        created_at: new Date().toISOString(),
       };
-      setTasks((prev) => [task, ...prev]);
+      setTasks((prev) => [task, ...prev.filter((t) => (t.id || t.task_id) !== taskId)]);
       onRendered?.();
-    } catch {
-      const fallbackTask: TaskRecord = {
-        id: `tsk_talk_${Date.now().toString(36)}`,
-        module: 'smart_clip',
-        title: `${activeTpl?.name || '口播模板'} · ${title.slice(0, 24)}`,
-        status: 'queued',
-        progress: 10,
-        stage: '已入队（离线演练模式）',
-        message: '后端渲染端点连接完成后将自动输出 MP4 成片 + 干净母版 + SRT',
-      };
-      setTasks((prev) => [fallbackTask, ...prev]);
-      setNotice('已创建口播渲染任务记录（等待服务端渲染通道响应）。');
+      void loadTasks(true);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '提交口播模板渲染失败，请确认已上传视频或人物图+音频');
     } finally {
       setSubmitting(false);
     }
@@ -207,10 +295,77 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
           </div>
         </div>
         <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              口播实时渲染队列 ({tasks.length})
+            </h3>
+            <button
+              type="button"
+              onClick={() => void loadTasks()}
+              className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingTasks ? 'animate-spin' : ''}`} />
+              <span>刷新</span>
+            </button>
+          </div>
           {tasks.length === 0 ? (
             <div className="studio-card rounded-2xl p-6 text-center text-xs text-[var(--text-muted)]">暂无口播渲染任务，配置左侧参数后点击一键渲染。</div>
           ) : (
-            tasks.map((t) => <TaskProgressCard key={t.id} task={t} />)
+            tasks.map((t) => {
+              const videoUrl = t.status === 'completed' ? resolveClipOutputUrl(t) : '';
+              return (
+                <div key={t.id || t.task_id} className="space-y-2">
+                  <TaskProgressCard
+                    task={t}
+                    onCancel={async (task) => {
+                      const id = task.id || task.task_id;
+                      if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`).catch(() => undefined);
+                      void loadTasks(true);
+                    }}
+                    onRetry={async (task) => {
+                      const id = task.id || task.task_id;
+                      if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`).catch(() => undefined);
+                      void loadTasks(true);
+                    }}
+                  />
+                  {videoUrl && (
+                    <div className="studio-card space-y-2.5 rounded-xl p-3">
+                      <video
+                        src={videoUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="max-h-64 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] object-contain"
+                      />
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void downloadClipVideo(videoUrl, `${(t.title || t.id).replace(/[^\u4e00-\u9fa5\w-]+/g, '_')}.mp4`).catch(
+                              () => window.open(videoUrl, '_blank', 'noopener,noreferrer'),
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>下载 MP4 成片</span>
+                        </button>
+                        {onGoFinished && (
+                          <button
+                            type="button"
+                            onClick={onGoFinished}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>前往成品中心</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       </aside>

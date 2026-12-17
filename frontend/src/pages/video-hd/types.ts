@@ -84,7 +84,9 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
   const params = (task.params_snapshot ?? {}) as Record<string, unknown>;
   const result = (task.result_payload ?? {}) as Record<string, unknown>;
   const previewAsset = (result.preview_asset && typeof result.preview_asset === 'object' ? result.preview_asset : {}) as Record<string, unknown>;
-  const sourceAssetId = String(params.asset_id ?? params.source_asset_id ?? result.source_asset_id ?? '');
+  const sourceAssetId = String(
+    params.asset_id ?? params.source_asset_id ?? params.video_asset_id ?? result.source_asset_id ?? result.asset_id ?? '',
+  );
   const outputAssetId = String(task.output_asset_id ?? previewAsset.id ?? result.output_asset_id ?? '');
   const sourceUrl = String(
     result.source_url ?? params.source_url ?? (sourceAssetId ? buildAssetDownloadUrl(sourceAssetId, true) : ''),
@@ -99,13 +101,14 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
   const confirmed = Boolean(
     task.watermark_confirmed ?? result.download_unlocked ?? result.watermark_free ?? task.status === 'completed',
   );
+  const rawRes = String(params.target_resolution ?? result.target_resolution ?? task.sub_mode ?? '1080p');
   return {
     taskId: task.id || task.task_id || '',
     sourceAssetId,
     outputAssetId,
     sourceUrl,
     enhancedUrl,
-    resolution: String(params.target_resolution ?? result.target_resolution ?? '1080p').toUpperCase(),
+    resolution: rawRes.toUpperCase(),
     enhanceMode: params.keyframe_enhance ? 'keyframe_2k_sr' : String(params.enhance_mode ?? result.enhance_mode ?? 'lanczos_denoise'),
     keepFps: params.keep_fps !== false,
     confirmed,

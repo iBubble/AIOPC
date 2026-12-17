@@ -143,14 +143,16 @@ func (h *Handler) translateIfForeign(ctx context.Context, text, targetLang strin
 			{Role: "system", Content: "你是专业短视频口播译者。仅输出翻译后的口播台词正文，不附加解释、引号或注释。"},
 			{Role: "user", Content: fmt.Sprintf("请将以下口播台词翻译为%s：\n%s", label, text)},
 		},
-		Temperature: &temp,
-		MaxTokens:   1024,
+		Temperature:     &temp,
+		MaxTokens:       4096,
+		DisableThinking: true,
 	}, false)
 	if err != nil {
 		return text, false, fmt.Errorf("调用 Qwen3.8 自动翻译失败: %w", err)
 	}
-	if len(resp.Choices) == 0 || strings.TrimSpace(resp.Choices[0].Message.Content) == "" {
+	translated := extractLLMText(resp)
+	if translated == "" {
 		return text, false, errors.New("Qwen3.8 翻译返回空内容")
 	}
-	return strings.TrimSpace(resp.Choices[0].Message.Content), true, nil
+	return translated, true, nil
 }

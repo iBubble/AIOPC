@@ -127,7 +127,8 @@ func normalizeContentStructure(s string) (string, bool) {
 	switch strings.TrimSpace(s) {
 	case "", "full_qa":
 		return "full_qa", true
-	case "viewpoint_explain", "story_twist", "method_checklist", "product_demo", "long_essence":
+	case "viewpoint_explain", "story_twist", "method_checklist", "product_demo", "long_essence",
+		"golden_hook", "three_steps", "story_arc", "product_review", "highlight_reel":
 		return strings.TrimSpace(s), true
 	default:
 		return "", false

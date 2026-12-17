@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, KeyRound, Search, Sparkles } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { FullDriveStep1 } from './FullDriveStep1';
 import { FullDriveStep2 } from './FullDriveStep2';
@@ -58,6 +59,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   }, []);
 
   useEffect(() => { loadRoles(); }, [loadRoles]);
+  useAuthRefresh(loadRoles);
   useEffect(() => {
     if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
   }, [voices, voiceId]);

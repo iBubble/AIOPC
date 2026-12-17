@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, Image as ImageIcon, Loader2, Package } from 'lucide-react';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { buildDownloadHref, downloadBlobWithAuth, normalizeEcommerceProjects, type EcommerceProjectItem, type EcommerceSlot } from './types';
 
 function summarizeSlotCategories(slots: EcommerceSlot[]): Record<string, number> {
@@ -39,6 +41,9 @@ export const EcommercePackView: React.FC = () => {
     void loadProjects();
   }, [loadProjects]);
 
+  useAuthRefresh(() => void loadProjects());
+  useActiveTaskPolling(projects, loadProjects, { intervalMs: 2500 });
+
   const handleZipDownload = async (proj: EcommerceProjectItem) => {
     setDownloadingId(proj.id);
     setErrorMsg(null);
@@ -73,7 +78,7 @@ export const EcommercePackView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]">
-                    {masterSrc ? <img src={masterSrc} alt={proj.product_name} className="h-full w-full object-cover" /> : <ImageIcon className="h-5 w-5 text-[var(--text-muted)]" />}
+                    {masterSrc ? <img src={toThumbnailUrl(masterSrc)} alt={proj.product_name} loading="lazy" className="h-full w-full object-cover" /> : <ImageIcon className="h-5 w-5 text-[var(--text-muted)]" />}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Coins, Flame, FolderKanban, HardDrive, Layers } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { FALLBACK_OVERVIEW, formatBytes, type MemberOverviewData } from './types';
 
@@ -16,6 +17,7 @@ const DIST_COLORS = [
 ];
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
+  const { user } = useAuth();
   const [data, setData] = useState<MemberOverviewData>(FALLBACK_OVERVIEW);
   const [loading, setLoading] = useState(true);
   const [isFallback, setIsFallback] = useState(false);
@@ -53,7 +55,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
     return () => {
       active = false;
     };
-  }, [refreshSignal]);
+  }, [refreshSignal, user?.id]);
 
   const storagePct = Math.min(
     100,

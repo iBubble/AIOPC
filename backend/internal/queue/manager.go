@@ -76,20 +76,22 @@ type cancelEntry struct {
 
 // Manager 维护任务状态持久化、租户隔离取消句柄注册与 SSE 实时广播。
 type Manager struct {
-	pool       *pgxpool.Pool
-	broker     *sse.Broker
-	mu         sync.Mutex
-	cancels    map[string]cancelEntry
-	taskOwners map[string]string
+	pool        *pgxpool.Pool
+	broker      *sse.Broker
+	mu          sync.Mutex
+	cancels     map[string]cancelEntry
+	taskOwners  map[string]string
+	taskModules map[string]string
 }
 
 // NewManager 初始化异步任务管理器。
 func NewManager(pool *pgxpool.Pool, broker *sse.Broker) *Manager {
 	return &Manager{
-		pool:       pool,
-		broker:     broker,
-		cancels:    make(map[string]cancelEntry),
-		taskOwners: make(map[string]string),
+		pool:        pool,
+		broker:      broker,
+		cancels:     make(map[string]cancelEntry),
+		taskOwners:  make(map[string]string),
+		taskModules: make(map[string]string),
 	}
 }
 
@@ -121,6 +123,9 @@ func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
 	}
 	m.mu.Lock()
 	m.taskOwners[t.ID] = t.WorkspaceID
+	if t.Module != "" {
+		m.taskModules[t.ID] = t.Module
+	}
 	m.mu.Unlock()
 	m.broadcast(ctx, t.WorkspaceID, t.ID, "task.created", t)
 	return t, nil
@@ -144,11 +149,22 @@ func (m *Manager) RegisterCancel(taskID string, cancel context.CancelFunc) {
 	m.mu.Unlock()
 }
 
-// UnregisterCancel 释放已完成任务的取消句柄与归属缓存。
+// RegisterTaskModule 登记任务归属模块（供无 DB 降级场景或测试直接指定模块过滤）。
+func (m *Manager) RegisterTaskModule(taskID, module string) {
+	if taskID == "" || module == "" {
+		return
+	}
+	m.mu.Lock()
+	m.taskModules[taskID] = module
+	m.mu.Unlock()
+}
+
+// UnregisterCancel 释放已完成任务的取消句柄、归属与模块缓存。
 func (m *Manager) UnregisterCancel(taskID string) {
 	m.mu.Lock()
 	delete(m.cancels, taskID)
 	delete(m.taskOwners, taskID)
+	delete(m.taskModules, taskID)
 	m.mu.Unlock()
 }
 
@@ -180,7 +196,8 @@ func buildProgressNullableArgs(status, outputAssetID string, result map[string]a
 		outPtr = &v
 	}
 	if len(result) > 0 {
-		if raw, err := json.Marshal(result); err == nil && len(raw) > 0 && string(raw) != "{}" && string(raw) != "null" {
+		clean := sanitizeBroadcastResult(result)
+		if raw, err := json.Marshal(clean); err == nil && len(raw) > 0 && string(raw) != "{}" && string(raw) != "null" {
 			s := string(raw)
 			resultPtr = &s
 		}
@@ -220,12 +237,87 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 	case StatusCancelled:
 		evType = "task.cancelled"
 	}
-	m.broadcast(ctx, workspaceID, taskID, evType, map[string]any{
-		"task_id": taskID, "status": status, "progress": progress,
-		"seg_idx": segIdx, "seg_total": segTotal, "stage": stage,
-		"error_message": errMsg, "output_asset_id": outputAssetID, "updated_at": time.Now(),
-	})
+	mod := m.lookupTaskModule(ctx, workspaceID, taskID)
+	payload := map[string]any{
+		"id":              taskID,
+		"task_id":         taskID,
+		"module":          mod,
+		"status":          status,
+		"progress":        progress,
+		"seg_idx":         segIdx,
+		"seg_total":       segTotal,
+		"stage":           stage,
+		"error_message":   errMsg,
+		"output_asset_id": outputAssetID,
+		"updated_at":      time.Now(),
+	}
+	if outputAssetID != "" {
+		payload["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outputAssetID)
+	}
+	if len(result) > 0 {
+		payload["result_payload"] = sanitizeBroadcastResult(result)
+	}
+	m.broadcast(ctx, workspaceID, taskID, evType, payload)
 	return nil
+}
+
+func (m *Manager) lookupTaskModule(ctx context.Context, workspaceID, taskID string) string {
+	m.mu.Lock()
+	mod := m.taskModules[taskID]
+	m.mu.Unlock()
+	if mod != "" || m.pool == nil {
+		return mod
+	}
+	qCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := m.pool.QueryRow(qCtx, `SELECT module FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, workspaceID).Scan(&mod); err == nil && mod != "" {
+		m.mu.Lock()
+		m.taskModules[taskID] = mod
+		m.mu.Unlock()
+	}
+	return mod
+}
+
+// sanitizeBroadcastResult 通过 JSON 往返剥离任意嵌套层级的 abs_path，防止物理绝对路径进入 SSE 广播。
+func sanitizeBroadcastResult(in map[string]any) map[string]any {
+	if len(in) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return in
+	}
+	var decoded any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return in
+	}
+	cleaned, ok := stripAbsPathValue(decoded).(map[string]any)
+	if !ok {
+		return in
+	}
+	return cleaned
+}
+
+func stripAbsPathValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			if k == "abs_path" || k == "AbsPath" {
+				continue
+			}
+			out[k] = stripAbsPathValue(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = stripAbsPathValue(item)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // Cancel 按工作空间强隔离中止运行中任务并标记 cancelled，严防跨租户越权取消。
@@ -256,6 +348,7 @@ func (m *Manager) Cancel(ctx context.Context, workspaceID, taskID string) error 
 	if cur, ok := m.cancels[taskID]; ok && (cur.workspaceID == "" || cur.workspaceID == workspaceID) {
 		delete(m.cancels, taskID)
 		delete(m.taskOwners, taskID)
+		delete(m.taskModules, taskID)
 		m.mu.Unlock()
 		if cur.cancel != nil {
 			cur.cancel()
@@ -263,6 +356,7 @@ func (m *Manager) Cancel(ctx context.Context, workspaceID, taskID string) error 
 		return nil
 	}
 	delete(m.taskOwners, taskID)
+	delete(m.taskModules, taskID)
 	m.mu.Unlock()
 	if hasCancel && entry.cancel != nil && (entry.workspaceID == "" || entry.workspaceID == workspaceID) {
 		entry.cancel()
@@ -274,9 +368,11 @@ func (m *Manager) broadcast(ctx context.Context, workspaceID, taskID, evType str
 	if m.broker == nil {
 		return
 	}
+	pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
 	ev := sse.Event{Type: evType, Data: payload}
-	_ = m.broker.Publish(ctx, sse.WorkspaceChannel(workspaceID), ev)
-	_ = m.broker.Publish(ctx, sse.TaskChannel(taskID), ev)
+	_ = m.broker.Publish(pubCtx, sse.WorkspaceChannel(workspaceID), ev)
+	_ = m.broker.Publish(pubCtx, sse.TaskChannel(taskID), ev)
 }
 
 func nonNilMap(in map[string]any) map[string]any {

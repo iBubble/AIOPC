@@ -36,7 +36,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
     mode: 't2va',
     engine: 'minimax_h3_local',
     externalModel: '',
-    stepPreset: 'turbo_8',
+    stepPreset: 'std_28',
     loraId: '',
     loraScale: 1.0,
     aspectRatio: '16:9',
@@ -54,7 +54,8 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const preset = H3_STEP_PRESETS.find((p) => p.id === form.stepPreset) ?? H3_STEP_PRESETS[1];
+      const rawPreset = H3_STEP_PRESETS.find((p) => p.id === form.stepPreset) ?? H3_STEP_PRESETS[2];
+      const preset = rawPreset.supportedModes.includes(form.mode) ? rawPreset : H3_STEP_PRESETS[2];
       const inputAssetIds =
         form.mode === 'fl2va'
           ? [form.firstFrame?.assetId, form.lastFrame?.assetId].filter(Boolean)
@@ -88,6 +89,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
           progress: 5,
           stage: 'MiniMax-H3 视频任务排队中',
           params_snapshot: payload,
+          created_at: new Date().toISOString(),
         },
       );
       onRefreshTasks();

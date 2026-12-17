@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -42,72 +43,95 @@ func TaskChannel(taskID string) string {
 	return "opc:sse:task:" + taskID
 }
 
-// Publish 向指定频道发布 SSE 事件（优先写入 Redis Pub/Sub，同时派发本机订阅者）。
+// Publish 向指定频道发布 SSE 事件（优先写入 Redis Pub/Sub，同时派发本机降级订阅者）。
 func (b *Broker) Publish(ctx context.Context, channel string, ev Event) error {
 	raw, err := json.Marshal(ev)
 	if err != nil {
 		return err
 	}
 	if b.rdb != nil {
-		if err := b.rdb.Publish(ctx, channel, raw).Err(); err == nil {
+		pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		pubErr := b.rdb.Publish(pubCtx, channel, raw).Err()
+		cancel()
+		if pubErr == nil {
+			// 若存在因 Redis 抖动降级到进程内的连接，补发一份确保不丢消息（正常 Redis 订阅者不在 b.subs 中，不会重复）
+			b.dispatchLocal(channel, raw)
 			return nil
 		}
+		slog.Warn("SSE Redis 发布失败，已回退进程内派发", "channel", channel, "err", pubErr)
 	}
+	b.dispatchLocal(channel, raw)
+	return nil
+}
+
+func (b *Broker) dispatchLocal(channel string, raw []byte) {
 	b.mu.RLock()
-	for ch := range b.subs[channel] {
+	subs := b.subs[channel]
+	for ch := range subs {
 		select {
 		case ch <- raw:
 		default:
 		}
 	}
 	b.mu.RUnlock()
-	return nil
 }
 
-// ServeHTTP 将当前 HTTP 响应升级为标准 SSE 长连接，带防缓冲头与 20s 心跳。
+func writeSSEHeadersAndConnected(w http.ResponseWriter, flusher http.Flusher) {
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+}
+
+// ServeHTTP 将当前 HTTP 响应升级为标准 SSE 长连接，严格等待订阅就绪后再输出 connected 与 20s 心跳。
 func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request, channel string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache, no-transform")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.Header().Set("Connection", "keep-alive")
-	w.WriteHeader(http.StatusOK)
-
-	_, _ = fmt.Fprint(w, ": connected\n\n")
-	flusher.Flush()
-
 	ctx := r.Context()
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 
-	// 优先走 Redis Pub/Sub
+	// 优先走 Redis Pub/Sub：必须先 Receive 确认订阅握手就绪，再 WriteHeader(200) 与 flush : connected
 	if b.rdb != nil {
 		pubsub := b.rdb.Subscribe(ctx, channel)
-		defer pubsub.Close()
-		msgCh := pubsub.Channel()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				_, _ = fmt.Fprint(w, ": ping\n\n")
-				flusher.Flush()
-			case msg, open := <-msgCh:
-				if !open {
+		subCtx, subCancel := context.WithTimeout(ctx, 5*time.Second)
+		_, subErr := pubsub.Receive(subCtx)
+		subCancel()
+		if subErr == nil {
+			defer pubsub.Close()
+			msgCh := pubsub.Channel()
+			writeSSEHeadersAndConnected(w, flusher)
+			for {
+				select {
+				case <-ctx.Done():
 					return
+				case <-ticker.C:
+					_, _ = fmt.Fprint(w, ": ping\n\n")
+					flusher.Flush()
+				case msg, open := <-msgCh:
+					if !open {
+						return
+					}
+					writeRawEvent(w, []byte(msg.Payload))
+					flusher.Flush()
 				}
-				writeRawEvent(w, []byte(msg.Payload))
-				flusher.Flush()
 			}
 		}
+		_ = pubsub.Close()
+		if ctx.Err() != nil {
+			return
+		}
+		slog.Warn("SSE Redis 订阅握手失败，已优雅降级至进程内广播", "channel", channel, "err", subErr)
 	}
 
-	// 进程内降级订阅
-	ch := make(chan []byte, 32)
+	// 进程内订阅：同样先完成通道注册，再发送 : connected 杜绝竞态丢事件
+	ch := make(chan []byte, 64)
 	b.mu.Lock()
 	if b.subs[channel] == nil {
 		b.subs[channel] = make(map[chan []byte]struct{})
@@ -117,10 +141,14 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request, channel strin
 	defer func() {
 		b.mu.Lock()
 		delete(b.subs[channel], ch)
+		if len(b.subs[channel]) == 0 {
+			delete(b.subs, channel)
+		}
 		b.mu.Unlock()
 		close(ch)
 	}()
 
+	writeSSEHeadersAndConnected(w, flusher)
 	for {
 		select {
 		case <-ctx.Done():

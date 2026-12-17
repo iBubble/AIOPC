@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -17,32 +18,52 @@ const VideoHdPage: React.FC = () => {
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
   const [reuseParams, setReuseParams] = useState<Record<string, unknown> | null>(null);
 
-  const loadTasks = useCallback(async () => {
-    setLoading(true);
+  const loadTasks = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.get<unknown>('/api/v1/tasks', { query: { module: 'upscale', page_size: 40 } });
       setTasks(extractTaskList(res));
     } catch {
-      setTasks([]);
+      if (!silent) setTasks([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadTasks();
-    const client = subscribeWorkspaceEvents((eventName, raw) => {
-      if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
-      const ev = raw as TaskProgressEvent;
-      if (ev.module && ev.module !== 'upscale' && ev.module !== 'video_hd') return;
-      setTasks((prev) => {
-        const idx = prev.findIndex((t) => (t.id || t.task_id) === ev.task_id);
-        if (idx === -1) { void loadTasks(); return prev; }
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...ev, id: next[idx].id || ev.task_id };
-        return next;
-      });
-    });
+  }, [loadTasks]);
+
+  useAuthRefresh(() => void loadTasks());
+  useActiveTaskPolling(tasks, () => loadTasks(true), { intervalMs: 2000 });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent;
+        if (ev.module && ev.module !== 'upscale' && ev.module !== 'video_hd') return;
+        let matched = false;
+        setTasks((prev) => {
+          const idx = prev.findIndex((t) => (t.id || t.task_id) === ev.task_id);
+          if (idx === -1) return prev;
+          matched = true;
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...ev, id: next[idx].id || ev.task_id };
+          return next;
+        });
+        if (
+          !matched ||
+          ev.status === 'pending_review' ||
+          eventName === 'task.completed' ||
+          eventName === 'task.failed' ||
+          eventName === 'task.cancelled'
+        ) {
+          void loadTasks(true);
+        }
+      },
+      { onOpen: () => void loadTasks(true) },
+    );
     return () => client.close();
   }, [loadTasks]);
 

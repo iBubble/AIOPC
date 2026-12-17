@@ -5,12 +5,67 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 )
+
+func resolveFFmpegBinary() string {
+	if p, err := exec.LookPath("ffmpeg"); err == nil && p != "" {
+		return p
+	}
+	for _, cand := range []string{"/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"} {
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			return cand
+		}
+	}
+	return ""
+}
+
+// stripAudioTrackLossless 使用 ffmpeg 无损流拷贝（-c:v copy -an）毫秒级剥离 MiniMax-H3 自带的 32kHz 噪声轨，
+// 使 360° 商品环绕展示产出真正静音 MP4；遇到非标准字节（如单测 mock）或环境缺失 ffmpeg 时安全降级保留原字节。
+func stripAudioTrackLossless(ctx context.Context, mp4Bytes []byte) ([]byte, bool) {
+	if len(mp4Bytes) < 64 {
+		return mp4Bytes, false
+	}
+	ffBin := resolveFFmpegBinary()
+	if ffBin == "" {
+		return mp4Bytes, false
+	}
+	tmpDir, err := os.MkdirTemp("", "opc_strip_audio_*")
+	if err != nil {
+		return mp4Bytes, false
+	}
+	defer os.RemoveAll(tmpDir)
+
+	inPath := filepath.Join(tmpDir, "in.mp4")
+	outPath := filepath.Join(tmpDir, "out_muted.mp4")
+	if err := os.WriteFile(inPath, mp4Bytes, 0o600); err != nil {
+		return mp4Bytes, false
+	}
+	ffCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ffCtx, ffBin,
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-i", inPath,
+		"-c:v", "copy", "-an",
+		"-movflags", "+faststart",
+		outPath,
+	)
+	if err := cmd.Run(); err != nil {
+		return mp4Bytes, false
+	}
+	cleaned, err := os.ReadFile(outPath)
+	if err != nil || len(cleaned) == 0 {
+		return mp4Bytes, false
+	}
+	return cleaned, true
+}
 
 func executeProduct360(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, productName string,
@@ -77,17 +132,25 @@ func executeProduct360(
 	if err != nil {
 		return nil, backAsset, fmt.Errorf("360° 环绕视频生成失败: %w", err)
 	}
+	// MiniMax-H3 原声音画联合扩散默认带 32kHz 噪声轨，无损剥离音轨确保 360° 环绕短片真正静音
+	mutedMP4, audioStripped := stripAudioTrackLossless(ctx, h3Res.MP4Bytes)
 	videoAsset, err := saveAndRegisterAsset(ctx, d, wsID, userID, "video", "orbit_360",
-		fmt.Sprintf("orbit360_%d_%s.mp4", outputSize, taskID[len(taskID)-6:]), "video/mp4", taskID, "orbit_360", h3Res.MP4Bytes, map[string]any{
-			"task_id": taskID, "steps": steps, "output_size": outputSize, "duration_sec": durationSec, "mute": true,
+		fmt.Sprintf("orbit360_%d_%s.mp4", outputSize, taskID[len(taskID)-6:]), "video/mp4", taskID, "orbit_360", mutedMP4, map[string]any{
+			"task_id": taskID, "steps": steps, "output_size": outputSize, "duration_sec": durationSec,
+			"mute": true, "audio_stripped": audioStripped,
 		})
 	if err != nil {
 		return nil, backAsset, err
 	}
+	outURL := videoAsset.SignedURL
+	if outURL == "" {
+		outURL = "/api/v1/assets/" + videoAsset.ID + "/download?inline=1"
+	}
 	rec := map[string]any{
 		"task_id": taskID, "workspace_id": wsID, "product_name": productName,
 		"steps": steps, "output_size": outputSize, "duration_sec": durationSec,
-		"status": queue.StatusCompleted, "video": videoAsset, "back_view_preview": backAsset, "created_at": time.Now(),
+		"status": queue.StatusCompleted, "output_url": outURL, "audio_stripped": audioStripped,
+		"video": videoAsset, "back_view_preview": backAsset, "created_at": time.Now(),
 	}
 	memOrbitTasks.Lock()
 	memOrbitTasks.items = append([]map[string]any{rec}, memOrbitTasks.items...)

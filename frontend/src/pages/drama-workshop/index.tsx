@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Download, FolderArchive, History, Sparkles } from 'lucide-react';
+import { AlertCircle, Download, FolderArchive, History, Loader2, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { isActiveTaskStatus, useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { downloadDramaProjectJson, fetchDramaProjectDetail, fetchDramaProjects } from './api';
 import { CharacterBiblePanel } from './CharacterBiblePanel';
 import { DecomposeFormPanel } from './DecomposeFormPanel';
@@ -31,16 +33,70 @@ const DramaWorkshopPage: React.FC = () => {
     if (t === 'projects' || t === 'decompose') setActiveTab(t);
   }, [searchParams]);
 
+  const hydrateDetail = useCallback(async (proj: DramaProjectDetail) => {
+    if (proj.is_demo) return;
+    setLoadingDetail(true);
+    try {
+      const detail = await fetchDramaProjectDetail(proj.id, proj);
+      setActiveProject((curr) => (curr.id === detail.project.id ? detail.project : curr));
+      setProjects((prev) => prev.map((p) => (p.id === detail.project.id ? detail.project : p)));
+    } finally {
+      setLoadingDetail(false);
+    }
+  }, []);
+
   const loadProjects = useCallback(async () => {
     const res = await fetchDramaProjects();
-    setProjects(res.items);
-    setFallbackMode(res.fallback);
-    if (res.items[0]) setActiveProject(res.items[0]);
-  }, []);
+    if (res.items.length > 0) {
+      setProjects(res.items);
+      setFallbackMode(res.fallback);
+      const first = res.items[0];
+      setActiveProject((curr) => {
+        const matched = res.items.find((p) => p.id === curr.id && !curr.is_demo);
+        const next = matched ?? first;
+        if (!next.is_demo) void hydrateDetail(next);
+        return next;
+      });
+    } else if (!res.fallback) {
+      setProjects([]);
+      setFallbackMode(false);
+    }
+  }, [hydrateDetail]);
 
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
+
+  useAuthRefresh(loadProjects);
+
+  const activeIsRunning = isActiveTaskStatus(activeProject.status);
+  const hasAnyRunning = activeIsRunning || projects.some((p) => isActiveTaskStatus(p.status));
+
+  const pollActiveDrama = useCallback(async () => {
+    if (!activeProject.is_demo && isActiveTaskStatus(activeProject.status)) {
+      const detail = await fetchDramaProjectDetail(activeProject.id, activeProject);
+      setActiveProject((curr) => (curr.id === detail.project.id ? detail.project : curr));
+      setProjects((prev) => prev.map((p) => (p.id === detail.project.id ? detail.project : p)));
+      if (!isActiveTaskStatus(detail.project.status)) {
+        void loadProjects();
+      }
+      return;
+    }
+    void loadProjects();
+  }, [activeProject, loadProjects]);
+
+  useActiveTaskPolling(hasAnyRunning, pollActiveDrama, { intervalMs: 2000 });
+
+  useEffect(() => {
+    const sse = subscribeWorkspaceEvents((eventName, raw) => {
+      if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+      const ev = raw as { module?: string };
+      if (ev.module === 'drama' && (eventName === 'task.completed' || eventName === 'task.failed')) {
+        void pollActiveDrama();
+      }
+    });
+    return () => sse.close();
+  }, [pollActiveDrama]);
 
   const switchTab = (tabId: DramaTabId) => {
     setActiveTab(tabId);
@@ -140,9 +196,36 @@ const DramaWorkshopPage: React.FC = () => {
             </span>
           </div>
 
-          <DirectorThinkingCard thinking={activeProject.director_thinking} />
-          <CharacterBiblePanel characters={activeProject.character_bible} />
-          <StoryboardListPanel project={activeProject} />
+          {activeIsRunning ? (
+            <div className="studio-card flex flex-col items-center justify-center rounded-2xl p-10 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+              <h3 className="mt-4 text-sm font-semibold text-[var(--text-primary)]">
+                AI 导演正在逐镜拆解《{activeProject.title}》…
+              </h3>
+              <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
+                正在执行多模态抽帧、ASR 语音转写与 Qwen3.8-27B 导演级深度分析（约 5–15 秒），完成后自动渲染真实导演思维、角色圣经三视图与逐镜分镜。
+              </p>
+              <div className="mt-4 h-1.5 w-64 overflow-hidden rounded-full bg-[var(--bg-input)]">
+                <div className="h-full w-2/3 animate-pulse rounded-full bg-[var(--accent)]" />
+              </div>
+              <span className="mt-2 font-mono text-[11px] text-[var(--text-muted)]">
+                当前状态：{activeProject.status} · 每 2 秒自动同步真实进度
+              </span>
+            </div>
+          ) : activeProject.status === 'failed' ? (
+            <div className="studio-card flex items-center gap-3 rounded-2xl border-[var(--status-err)] bg-[var(--status-err-soft)] p-5 text-xs text-[var(--status-err)]">
+              <AlertCircle className="h-5 w-5 shrink-0" />
+              <span>该短剧拆解任务执行失败，请检查视频链接可达性或重新提交拆解任务。</span>
+            </div>
+          ) : (
+            <>
+              <DirectorThinkingCard thinking={activeProject.director_thinking} />
+              <CharacterBiblePanel characters={activeProject.character_bible} />
+              <StoryboardListPanel project={activeProject} />
+            </>
+          )}
         </div>
 
         <div className="xl:col-span-3">

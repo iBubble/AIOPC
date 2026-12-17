@@ -13,10 +13,17 @@ export const SMART_VIDEO_MODES: { id: SmartVideoMode; label: string; badge: stri
   { id: 'ref2va', label: '多图参考', badge: 'ref2va', desc: '多主体/场景参考图锁定一致性生成' },
 ];
 
-export const H3_STEP_PRESETS: { id: H3StepPreset; label: string; steps: number; turboMode: string; note: string }[] = [
-  { id: 'turbo_4', label: 'Turbo 4 步极速', steps: 5, turboMode: 'fl2v_turbo4', note: '草稿预演 · 约 15s' },
-  { id: 'turbo_8', label: 'Turbo 8 步均衡', steps: 8, turboMode: 'ref2v_turbo8', note: '多图参考推荐' },
-  { id: 'std_28', label: '标准 28 步精绘', steps: 28, turboMode: '', note: '电影级精细光影' },
+export const H3_STEP_PRESETS: {
+  id: H3StepPreset;
+  label: string;
+  steps: number;
+  turboMode: string;
+  note: string;
+  supportedModes: SmartVideoMode[];
+}[] = [
+  { id: 'turbo_4', label: 'Turbo 4 步极速', steps: 5, turboMode: 'fl2v_turbo4', note: '图生/首尾帧 · 约 15s', supportedModes: ['fl2va'] },
+  { id: 'turbo_8', label: 'Turbo 8 步均衡', steps: 9, turboMode: 'ref2v_turbo8', note: '多图参考推荐 · 9-sigma', supportedModes: ['ref2va'] },
+  { id: 'std_28', label: '标准 25 步精绘', steps: 25, turboMode: '', note: '文生首选 · 电影光影', supportedModes: ['t2va', 'fl2va', 'ref2va'] },
 ];
 
 /** MiniMax-H3 本地实测 4 款运镜与写实 LoRA */

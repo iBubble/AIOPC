@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, Film, ShieldAlert } from 'lucide-react';
+import { api } from '@/lib/api';
 import { ReviewConfirmPanel } from './ReviewConfirmPanel';
 import { SyncComparePlayer } from './SyncComparePlayer';
 import { ENHANCE_MODES, resolveHdTaskMeta, type VideoHdTask } from './types';
@@ -31,13 +32,36 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
     return reviewable;
   }, [reviewable, filter]);
 
-  const activeTask =
+  const [detailMap, setDetailMap] = useState<Record<string, VideoHdTask>>({});
+
+  const baseActiveTask =
     filtered.find((t) => (t.id || t.task_id) === selectedTaskId) ??
     reviewable.find((t) => (t.id || t.task_id) === selectedTaskId) ??
     filtered[0] ??
     null;
 
+  const baseTaskId = baseActiveTask ? baseActiveTask.id || baseActiveTask.task_id || '' : '';
+  const activeTask = baseActiveTask && baseTaskId && detailMap[baseTaskId]
+    ? { ...baseActiveTask, ...detailMap[baseTaskId] }
+    : baseActiveTask;
+
   const activeMeta = activeTask ? resolveHdTaskMeta(activeTask) : null;
+
+  useEffect(() => {
+    if (!baseTaskId || !activeMeta || activeMeta.sourceUrl || detailMap[baseTaskId]) return;
+    let alive = true;
+    api
+      .get<VideoHdTask>(`/api/v1/tasks/${encodeURIComponent(baseTaskId)}`)
+      .then((detail) => {
+        if (alive && detail && (detail.id || detail.task_id)) {
+          setDetailMap((prev) => ({ ...prev, [baseTaskId]: detail }));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [baseTaskId, activeMeta?.sourceUrl, detailMap]);
   const modeLabel =
     ENHANCE_MODES.find((m) => m.id === activeMeta?.enhanceMode)?.label ?? activeMeta?.enhanceMode ?? '';
 

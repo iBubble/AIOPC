@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Clapperboard, History, Loader2, Sparkles } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import type { PaginatedData } from '@/types/api';
 import { CREATIVE_STRATEGIES, PRODUCTION_TEMPLATES, type DirectorScript } from './types';
@@ -27,7 +28,7 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<DirectorScript[]>([]);
 
-  useEffect(() => {
+  const loadHistory = useCallback(() => {
     api
       .get<DirectorScript[] | PaginatedData<DirectorScript>>('/api/v1/director/scripts')
       .then((res) => {
@@ -38,7 +39,13 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
       .catch(() => {
         // 未登录或暂无历史方案时保持空态
       });
+  }, [onSelectScript, selectedScript]);
+
+  useEffect(() => {
+    loadHistory();
   }, []);
+
+  useAuthRefresh(loadHistory);
 
   const applyTemplatePreset = (id: string) => {
     setTemplateId(id);

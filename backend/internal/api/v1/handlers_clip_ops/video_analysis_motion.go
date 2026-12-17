@@ -21,16 +21,39 @@ func handleAnalysisMotionReplica(d *common.Deps) http.HandlerFunc {
 		}
 		var req struct {
 			SourceVideoAssetID string   `json:"source_video_asset_id"`
+			SourceAssetID      string   `json:"source_asset_id"` // 兼容视频分析前端字段
+			SourceName         string   `json:"source_name"`
 			CharacterAssetIDs  []string `json:"character_asset_ids"` // 1-3 张多视图角色图
-			EngineMode         string   `json:"engine_mode"`         // SCAIL-2 | Wan-Animate-2
-			Prompt             string   `json:"prompt"`
-			Quality            string   `json:"quality"` // 512 | 768
-			DurationSec        int      `json:"duration_sec"`
-			Seed               *int64   `json:"seed"`
+			ReferenceViews     []struct {
+				View     string `json:"view"`
+				AssetID  string `json:"asset_id"`
+				Filename string `json:"filename"`
+			} `json:"reference_views"` // 兼容前端多视图参考数组
+			EngineMode  string `json:"engine_mode"` // SCAIL-2 | Wan-Animate-2
+			Algorithm   string `json:"algorithm"`   // 兼容前端字段
+			Prompt      string `json:"prompt"`
+			Quality     string `json:"quality"` // 512 | 768
+			AspectRatio string `json:"aspect_ratio"`
+			Steps       int    `json:"steps"`
+			DurationSec int    `json:"duration_sec"`
+			Seed        *int64 `json:"seed"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
+		}
+		if strings.TrimSpace(req.SourceVideoAssetID) == "" {
+			req.SourceVideoAssetID = strings.TrimSpace(req.SourceAssetID)
+		}
+		if len(req.CharacterAssetIDs) == 0 && len(req.ReferenceViews) > 0 {
+			for _, rv := range req.ReferenceViews {
+				if id := strings.TrimSpace(rv.AssetID); id != "" {
+					req.CharacterAssetIDs = append(req.CharacterAssetIDs, id)
+				}
+			}
+		}
+		if strings.TrimSpace(req.EngineMode) == "" {
+			req.EngineMode = strings.TrimSpace(req.Algorithm)
 		}
 		if strings.TrimSpace(req.SourceVideoAssetID) == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "必须提供源视频 source_video_asset_id")
@@ -75,13 +98,14 @@ func executeMotionReplica(
 	d *common.Deps, workspaceID, userID, taskID, srcVideoID string, charIDs []string,
 	engineMode, prompt string, shortEdge, durSec int, seed *int64,
 ) {
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "多视图动作复刻", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Minute)
 	defer cancel()
-	d.Queue.RegisterCancel(taskID, cancel)
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
 	fail := func(msg string) {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
+		failTaskSafe(d, workspaceID, taskID, msg)
 	}
 	srcVid, err := loadAsset(ctx, d, workspaceID, srcVideoID)
 	if err != nil || srcVid.AbsPath == "" {
@@ -187,7 +211,8 @@ func executeMotionReplica(
 		fail(err.Error())
 		return
 	}
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "多视图动作复刻完成", "", outAsset.ID, map[string]any{
-		"output_asset_id": outAsset.ID, "engine_mode": engineMode, "analysis": analysisInfo,
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "多视图动作复刻完成", "", outAsset.ID, map[string]any{
+		"output_asset_id": outAsset.ID, "video_url": "/api/v1/assets/" + outAsset.ID + "/download?inline=1",
+		"engine_mode": engineMode, "analysis": analysisInfo,
 	})
 }

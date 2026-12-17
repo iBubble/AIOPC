@@ -63,14 +63,15 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		go func() {
+			defer recoverClipOpsPanic(d, claims.WorkspaceID, task.ID, "短视频9:16渲染", nil)
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 			defer cancel()
-			d.Queue.RegisterCancel(task.ID, cancel)
+			d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, task.ID, cancel)
 			defer d.Queue.UnregisterCancel(task.ID)
 
 			src, err := loadAsset(ctx, d, claims.WorkspaceID, req.SourceAssetID)
 			if err != nil {
-				_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 0, 0, err.Error(), err.Error(), "", nil)
+				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
 				return
 			}
 			var voicePath string
@@ -114,7 +115,7 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			}
 			_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusRunning, 40, 1, 2, "调用 Media Worker 合成 9:16 竖屏成片", "", "", nil)
 			if _, err := d.Media.RenderTemplate(ctx, mwReq); err != nil {
-				_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 0, 0, err.Error(), err.Error(), "", nil)
+				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
 				return
 			}
 			// 若配置配音+原声压低 (duck_original)，调用 :29196/v1/media/replace-audio (ambient_volume=0.2) 混音回写
@@ -132,10 +133,12 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 				"template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode, "short_ops": true,
 			})
 			if err != nil {
-				_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 0, 0, err.Error(), err.Error(), "", nil)
+				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
 				return
 			}
-			_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusCompleted, 100, 2, 2, "竖屏短视频合成完成", "", ast.ID, map[string]any{"output_asset_id": ast.ID})
+			_ = d.Queue.UpdateProgress(context.Background(), claims.WorkspaceID, task.ID, queue.StatusCompleted, 100, 2, 2, "竖屏短视频合成完成", "", ast.ID, map[string]any{
+				"output_asset_id": ast.ID, "video_url": "/api/v1/assets/" + ast.ID + "/download?inline=1",
+			})
 		}()
 		common.OK(w, map[string]any{"task_id": task.ID, "template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode})
 	}

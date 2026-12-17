@@ -2,6 +2,40 @@ import type { ApiEnvelope } from '@/types/api';
 
 const TOKEN_STORAGE_KEY = 'opc-auth-token';
 
+/** 全局认证状态变更事件名，供 SseClient 与各模块感知登录/登出/Token 刷新 */
+export const AUTH_CHANGED_EVENT = 'opc:auth-changed';
+
+export interface AuthChangedDetail {
+  hasToken: boolean;
+  token: string | null;
+}
+
+export function subscribeAuthChanged(
+  listener: (detail: AuthChangedDetail) => void,
+): () => void {
+  const onCustom = (ev: Event) => {
+    const detail = (ev as CustomEvent<AuthChangedDetail>).detail;
+    if (detail) {
+      listener(detail);
+    } else {
+      const token = getAuthToken();
+      listener({ hasToken: Boolean(token), token });
+    }
+  };
+  const onStorage = (ev: StorageEvent) => {
+    if (ev.key === TOKEN_STORAGE_KEY) {
+      const token = ev.newValue || null;
+      listener({ hasToken: Boolean(token), token });
+    }
+  };
+  window.addEventListener(AUTH_CHANGED_EVENT, onCustom);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(AUTH_CHANGED_EVENT, onCustom);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
 /** 统一业务错误类，封装 HTTP 状态码与业务错误码 */
 export class ApiError extends Error {
   public readonly code: number;
@@ -36,14 +70,27 @@ export function getAuthToken(): string | null {
 }
 
 export function setAuthToken(token: string | null): void {
+  const normalized = token && token.trim() ? token.trim() : null;
+  const prev = getAuthToken();
   try {
-    if (token) {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    if (normalized) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, normalized);
     } else {
       window.localStorage.removeItem(TOKEN_STORAGE_KEY);
     }
   } catch {
     // 隐私模式无法写入存储时静默降级
+  }
+  if (prev !== normalized || normalized !== null) {
+    try {
+      window.dispatchEvent(
+        new CustomEvent<AuthChangedDetail>(AUTH_CHANGED_EVENT, {
+          detail: { hasToken: Boolean(normalized), token: normalized },
+        }),
+      );
+    } catch {
+      // 非浏览器环境静默忽略
+    }
   }
 }
 

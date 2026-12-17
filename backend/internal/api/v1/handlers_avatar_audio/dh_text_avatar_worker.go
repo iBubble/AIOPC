@@ -17,6 +17,7 @@ func (h *Handler) runTextAvatarWorker(
 	claims *security.Claims, taskID string, req textAvatarReq,
 	imgFilename, imgAbsPath string, imgBytes []byte, tempPart *srvor.FilePart, targetDur int,
 ) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "文字口播数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Minute)
 	if h.d != nil && h.d.Queue != nil {
 		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)

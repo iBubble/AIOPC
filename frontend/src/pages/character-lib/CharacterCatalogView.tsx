@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { CharacterCard } from './CharacterCard';
 import { CharacterDetailModal } from './CharacterDetailModal';
@@ -46,6 +47,8 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useAuthRefresh(() => void loadData());
 
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();

@@ -52,12 +52,13 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
     urls.push(task.output_url);
   }
   if (urls.length === 0 && task.output_asset_id) {
-    urls.push(`/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download`);
+    urls.push(`/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`);
   }
 
   const prompt = String(snap.prompt ?? task.title ?? '');
-  const channel = (snap.channel as ImageChannelId) || 'z_image_turbo';
-  const aspectRatio = (snap.aspect_ratio as AspectRatioId) || '1:1';
+  const rawChannel = String(snap.channel ?? task.engine ?? 'z_image_turbo');
+  const channel = (rawChannel === 'srvor_local' ? 'z_image_turbo' : rawChannel) as ImageChannelId;
+  const aspectRatio = (snap.aspect_ratio as AspectRatioId) || '3:4';
   const loraId = typeof snap.lora_id === 'string' ? snap.lora_id : undefined;
   const loraScale = typeof snap.lora_scale === 'number' ? snap.lora_scale : undefined;
 

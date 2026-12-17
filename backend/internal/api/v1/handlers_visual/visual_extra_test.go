@@ -7,6 +7,10 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,6 +219,10 @@ func TestOrganizeCopyReasoningFallbackAndMaxTokens(t *testing.T) {
 			http.Error(w, "max_tokens too small", http.StatusBadRequest)
 			return
 		}
+		if req.ChatTemplateKwargs == nil || req.ChatTemplateKwargs["enable_thinking"] != false {
+			http.Error(w, "missing enable_thinking=false", http.StatusBadRequest)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id": "cmpl_think_empty",
 			"choices": []map[string]any{{
@@ -258,5 +266,87 @@ func TestOrganizeCopyReasoningFallbackAndMaxTokens(t *testing.T) {
 	data := env.Data.(map[string]any)
 	if data["copy_intro"] == "" || data["copy_detail"] == "" || data["copy_specs"] == "" {
 		t.Fatalf("content 为空兜底后绝不允许返回空三段文案: %+v", data)
+	}
+}
+
+func TestSavedAssetNoAbsPathLeakAndLocalImageProbeSkipsMediaWorker(t *testing.T) {
+	env := newVisualTestEnv(t)
+	defer env.closeFn()
+
+	// 1. 验证文生图响应与 savedAsset 绝对不泄露 abs_path，且本地 PNG 宽高正确识别为 64x48（而非 mock media-worker 的 1280x720）
+	rec, envResp := env.doJSON(t, http.MethodPost, "/api/v1/images/generate", map[string]any{
+		"prompt": "极简氮化镓充电器商业棚拍", "n": 1, "aspect_ratio": "1:1", "sync": true,
+	})
+	if rec.Code != http.StatusOK || envResp.Code != 0 {
+		t.Fatalf("POST /images/generate 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "abs_path") || strings.Contains(rec.Body.String(), "AbsPath") {
+		t.Fatalf("生图响应泄露了宿主机物理绝对路径 abs_path: %s", rec.Body.String())
+	}
+	assets := envResp.Data.(map[string]any)["assets"].([]any)
+	first := assets[0].(map[string]any)
+	if toInt(first["width"]) != 64 || toInt(first["height"]) != 48 {
+		t.Fatalf("图片应走本地 image.DecodeConfig 极速识别为 64x48 而非调远程 media-worker，实际 %vx%v", first["width"], first["height"])
+	}
+
+	// 2. 验证文生视频 t2va 传入 ref2v_turbo8 时自动校准为非 Turbo，不会错挂 Turbo LoRA
+	recT2V, _ := env.doJSON(t, http.MethodPost, "/api/v1/videos/generate", map[string]any{
+		"prompt": "雨夜霓虹咖啡馆蒸汽升腾", "task": "t2va", "duration_sec": 6,
+		"turbo_mode": "ref2v_turbo8", "num_inference_steps": 8, "sync": true,
+	})
+	if recT2V.Code != http.StatusOK {
+		t.Fatalf("t2va 容错校准失败: %d %s", recT2V.Code, recT2V.Body.String())
+	}
+}
+
+func TestStripAudioTrackLossless(t *testing.T) {
+	// 1. 伪造 mock 字节必须安全降级返回原数据，绝不阻断任务
+	mockBytes := []byte("ftypisom-mock-mp4-video-stream")
+	out, stripped := stripAudioTrackLossless(context.Background(), mockBytes)
+	if stripped || !bytes.Equal(out, mockBytes) {
+		t.Fatalf("mock 字节应安全降级返回原数据: stripped=%v len=%d", stripped, len(out))
+	}
+
+	// 2. 本机若具备 ffmpeg 与 ffprobe，构造带 32kHz 音轨的真实 MP4 并实测剥离后音轨数为 0
+	ffBin := resolveFFmpegBinary()
+	fpBin, fpErr := exec.LookPath("ffprobe")
+	if ffBin == "" || fpErr != nil {
+		t.Log("本机无 ffmpeg/ffprobe，跳过真实 MP4 剥离验证")
+		return
+	}
+	tmpDir := t.TempDir()
+	inPath := filepath.Join(tmpDir, "with_noise_audio.mp4")
+	genCmd := exec.Command(ffBin,
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "color=c=white:s=64x64:r=24:d=0.5",
+		"-f", "lavfi", "-i", "anullsrc=r=32000:cl=mono",
+		"-t", "0.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		inPath,
+	)
+	if err := genCmd.Run(); err != nil {
+		t.Skipf("本机 ffmpeg 编码测试样本失败（可能缺少 libx264）: %v", err)
+	}
+	rawMP4, err := os.ReadFile(inPath)
+	if err != nil {
+		t.Fatalf("读取测试 MP4 失败: %v", err)
+	}
+	cleanedMP4, ok := stripAudioTrackLossless(context.Background(), rawMP4)
+	if !ok || len(cleanedMP4) == 0 {
+		t.Fatalf("stripAudioTrackLossless 未能剥离真实 MP4 音轨: ok=%v len=%d", ok, len(cleanedMP4))
+	}
+	outPath := filepath.Join(tmpDir, "muted.mp4")
+	if err := os.WriteFile(outPath, cleanedMP4, 0o600); err != nil {
+		t.Fatalf("写出静音 MP4 失败: %v", err)
+	}
+	probeAudio, err := exec.Command(fpBin, "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", outPath).Output()
+	if err != nil {
+		t.Fatalf("ffprobe 检测音频轨失败: %v", err)
+	}
+	if strings.TrimSpace(string(probeAudio)) != "" {
+		t.Fatalf("剥离后仍存在音频轨: %q", string(probeAudio))
+	}
+	probeVideo, err := exec.Command(fpBin, "-v", "error", "-select_streams", "v", "-show_entries", "stream=codec_type", "-of", "csv=p=0", outPath).Output()
+	if err != nil || !strings.Contains(string(probeVideo), "video") {
+		t.Fatalf("剥离后视频轨缺失: err=%v out=%q", err, string(probeVideo))
 	}
 }

@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AlertTriangle, Film, Image as ImageIcon, Loader2, Package, UploadCloud } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api, ApiError } from '@/lib/api';
+import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { AssetFilterToolbar } from './AssetFilterToolbar';
 import { AssetPreviewModal } from './AssetPreviewModal';
 import { BatchActionBar } from './BatchActionBar';
@@ -56,6 +58,21 @@ const AssetLibPage: React.FC = () => {
 
   useEffect(() => { void loadStats(); }, [loadStats]);
   useEffect(() => { void loadAssets(); }, [loadAssets]);
+
+  useAuthRefresh(() => {
+    void loadStats();
+    void loadAssets();
+  });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents((eventName) => {
+      if (eventName === 'task.completed') {
+        void loadStats();
+        void loadAssets();
+      }
+    });
+    return () => client.close();
+  }, [loadStats, loadAssets]);
 
   const filteredAssets = useMemo(() => {
     const kw = keyword.trim().toLowerCase();

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Clapperboard, Search, Send, Sparkles } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import type { DirectorScript } from './types';
 
@@ -15,7 +16,7 @@ export const TemplatesTab: React.FC<TemplatesTabProps> = ({ onLoadToDesk, onSend
   const [ratio, setRatio] = useState<'ALL' | '9:16' | '16:9'>('ALL');
   const [query, setQuery] = useState('');
 
-  useEffect(() => {
+  const loadTemplates = useCallback(() => {
     setLoading(true);
     api
       .get<DirectorScript[] | { items?: DirectorScript[]; scripts?: DirectorScript[] }>('/api/v1/director/templates')
@@ -26,6 +27,12 @@ export const TemplatesTab: React.FC<TemplatesTabProps> = ({ onLoadToDesk, onSend
       .catch(() => setTemplates([]))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    loadTemplates();
+  }, [loadTemplates]);
+
+  useAuthRefresh(loadTemplates);
 
   const categories = useMemo(() => {
     const set = new Set<string>(['全部']);

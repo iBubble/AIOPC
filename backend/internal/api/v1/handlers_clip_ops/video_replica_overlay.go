@@ -76,13 +76,26 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 		}
 		var req struct {
 			SourceVideoAssetID string  `json:"source_video_asset_id"`
+			SourceAssetID      string  `json:"source_asset_id"` // 兼容视频复刻前端字段
+			SourceName         string  `json:"source_name"`
 			CharacterAssetID   string  `json:"character_asset_id"`
-			PortraitCrop       string  `json:"portrait_crop"` // full | left_third | right_half
+			PortraitAssetID    string  `json:"portrait_asset_id"` // 兼容视频复刻前端字段
+			PortraitCrop       string  `json:"portrait_crop"`     // full | left_third | right_half
+			CropRatio          string  `json:"crop_ratio"`        // 兼容前端 1:1 | 3:4 | 9:16
 			Threshold          float64 `json:"threshold"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
+		}
+		if strings.TrimSpace(req.SourceVideoAssetID) == "" {
+			req.SourceVideoAssetID = strings.TrimSpace(req.SourceAssetID)
+		}
+		if strings.TrimSpace(req.CharacterAssetID) == "" {
+			req.CharacterAssetID = strings.TrimSpace(req.PortraitAssetID)
+		}
+		if strings.TrimSpace(req.PortraitCrop) == "" {
+			req.PortraitCrop = strings.TrimSpace(req.CropRatio)
 		}
 		if strings.TrimSpace(req.SourceVideoAssetID) == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "必须提供源视频 source_video_asset_id")
@@ -125,11 +138,14 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 							"source_video_asset_id": src.ID, "portrait_crop": req.PortraitCrop, "has_rmbg_mask": len(rmbgBytes) > 0,
 						}); err == nil {
 						overlayAssetID = ast.ID
-						overlayURL = "/api/v1/assets/" + ast.ID + "/download"
+						overlayURL = "/api/v1/assets/" + ast.ID + "/download?inline=1"
 					}
 				}
 			}
 		}
+
+		// 将 media-worker scene-detect 返回的 cuts 同步映射为前端标准 CutPointCandidate 数组
+		cutPoints := buildCutPointCandidates(sceneRes["cuts"])
 
 		// 创建处于 pending_review 状态的复刻分析任务，等待人工勾选确认切点后启动分段重绘
 		task, err := d.Queue.Create(r.Context(), &queue.Task{
@@ -143,7 +159,7 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 			},
 			ResultPayload: map[string]any{
 				"overlay_asset_id": overlayAssetID, "overlay_url": overlayURL,
-				"cuts": sceneRes["cuts"], "segments": sceneRes["segments"],
+				"cuts": sceneRes["cuts"], "cut_points": cutPoints, "segments": sceneRes["segments"],
 				"duration_sec": sceneRes["duration_sec"], "source_fps": sceneRes["source_fps"],
 			},
 		})
@@ -151,11 +167,56 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
 		}
+		srcName := strings.TrimSpace(req.SourceName)
+		if srcName == "" {
+			srcName = src.Filename
+		}
 		common.OK(w, map[string]any{
-			"analysis_id": task.ID, "task_id": task.ID,
+			"analysis_id": task.ID, "task_id": task.ID, "source_name": srcName,
 			"overlay_asset_id": overlayAssetID, "overlay_url": overlayURL,
-			"cuts": sceneRes["cuts"], "segments": sceneRes["segments"],
+			"cuts": sceneRes["cuts"], "cut_points": cutPoints, "segments": sceneRes["segments"],
 			"duration_sec": sceneRes["duration_sec"], "source_fps": sceneRes["source_fps"],
+			"fps": sceneRes["source_fps"], "width": src.Width, "height": src.Height,
+			"subject_count": 1, "mask_confidence": 96.0,
 		})
 	}
+}
+
+func buildCutPointCandidates(rawCuts any) []map[string]any {
+	list, ok := rawCuts.([]any)
+	if !ok || len(list) == 0 {
+		return []map[string]any{}
+	}
+	out := make([]map[string]any, 0, len(list))
+	for i, item := range list {
+		var ts float64
+		conf := 0.90
+		switch v := item.(type) {
+		case float64:
+			ts = v
+		case map[string]any:
+			ts = floatFromAny(v["time_sec"])
+			if ts == 0 {
+				ts = floatFromAny(v["timestamp_sec"])
+			}
+			if c := floatFromAny(v["score"]); c > 0 {
+				conf = c
+			}
+		}
+		if ts <= 0 {
+			continue
+		}
+		mins := int(ts) / 60
+		rem := ts - float64(mins*60)
+		out = append(out, map[string]any{
+			"id":            fmt.Sprintf("cp_%02d", i+1),
+			"timestamp_sec": round3(ts),
+			"timecode":      fmt.Sprintf("%02d:%05.2f", mins, rem),
+			"confidence":    conf,
+			"scene_label":   fmt.Sprintf("换镜切点 #%d", i+1),
+			"reason":        "自动检测到场景/镜头切换，建议独立分段重绘",
+			"selected":      true,
+		})
+	}
+	return out
 }

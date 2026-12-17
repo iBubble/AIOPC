@@ -77,6 +77,7 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         progress: 5,
         stage: isEdit ? 'Qwen 多图编辑排队中' : 'Z-Image 文生图排队中',
         params_snapshot: payload,
+        created_at: new Date().toISOString(),
       };
       onTaskCreated(created);
       onRefreshTasks();

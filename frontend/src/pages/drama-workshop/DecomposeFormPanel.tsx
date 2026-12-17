@@ -65,8 +65,10 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
       setHint(
         res.fallback
           ? '拆解引擎暂未响应，已为您生成对应时长切分的导演级演示拆解报告'
-          : `工程「${res.project.title}」拆解任务已提交并自动归档`,
+          : `工程「${res.project.title}」拆解任务已提交，正在实时解析导演思维与逐镜分镜...`,
       );
+    } catch (err) {
+      setHint(err instanceof Error ? err.message : '提交短剧拆解失败，请检查视频链接或登录状态');
     } finally {
       setSubmitting(false);
     }

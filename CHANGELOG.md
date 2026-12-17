@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.1.0] - 2026-12-17
+
+### 全站实时体验与性能全面优化（Performance, Realtime UX & E2E Round 1 Fixes）
+- **[P0] 同步 LLM 极速响应优化（30–85s → 3–8s）**：`backend/internal/srvor` 新增本机 `ChatTemplateKwargs`/`DisableThinking`（向本机 `qwen3.8-27b` 注入 `chat_template_kwargs: {"enable_thinking": false}`），全面覆盖 `07 导演分镜`、`03 电商文案整理`、`04 视频写作`、`02 微信客服`、`06 剪辑分析`、`08 外语翻译`、`09 音乐曲风整理` 与 `19 短剧拆解`，同时保留 `01 AI 智能助手` 深度思考链展示。
+- **[P0] 全站 SSE 零竞态推流与前端双保险轮询**：后端 `sse/broker.go` 先确认 Redis/内存订阅就绪再输出响应头，`queue/manager.go` 广播补齐 `module`/`output_url`/`result_payload` 并加固全部 15 个异步 worker panic 恢复与取消安全写库；前端新增认证事件总线、`SseClient` 登录后即时重连、通用 `useActiveTaskPolling` (2s) 与 `useAuthRefresh`，覆盖全站 21 模块。
+- **[P0] 修复 `01 AI 智能助手` 首条流式空白、`04 MiniMax-H3 ref2v_turbo8` 9-sigma 契约与 `06 口播模板剪辑` 孤岛刷新**：新建会话流式期跳过 `listMessages` 覆写；前后端统一将 `ref2v_turbo8` 步数校准为 `9`（`flow_shift=6, audio_flow_shift=3`）且 `t2va` 默认标准 25 步；口播模板剪辑接入任务队列轮询、SSE 与成片 `<video>` 播放下载。
+- **[P1] 全站图片按需缩略图持久化缓存（`?thumb=1`）与本地 <1ms 图片探测**：新增纯 Go `storage/thumbnail.go`（`≤480px` JPEG Q82 持久化缓存）与 `storage/image_dim.go`（跳过 `media-worker /probe` 往返），`/output/*` 与 `/api/v1/assets/{id}/download` 全面支持 `?thumb=1`，前端 `mediaUrl.ts` 列表走缩略图、预览/下载走原图；同步完成宿主机 `abs_path` 全仓脱敏。
+- **[P1/P2] 真实数据呈现与交互细节打磨**：清除 `19 短剧复刻工坊`、`16 视频复刻`、`20 系统中心` 假数据占位；修复 `11 视频高清` 验收原片流与 `sub_mode` 分辨率识别；`GlobalVoiceFab` 默认贴边收起避让操作按钮；`05 360°商品展示` 无损 FFmpeg `-an` 剥离杂音轨真静音；`13 素材库` 弹窗支持 `Escape` 关闭，`02 微信客服` 规则删除直发 `DELETE` 生效。
+
 ## [1.0.0] - 2026-12-17
 
 ### 正式发布收官修复（Fixed in Prod E2E Round 2）

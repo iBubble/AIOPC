@@ -21,9 +21,9 @@ export const GlobalVoiceFab: React.FC = () => {
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [docked, setDocked] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem(FAB_DOCKED_KEY) === '1';
+      return window.localStorage.getItem(FAB_DOCKED_KEY) !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
 

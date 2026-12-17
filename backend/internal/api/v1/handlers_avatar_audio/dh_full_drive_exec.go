@@ -73,6 +73,7 @@ func (h *Handler) submitExternalFullDrive(ctx context.Context, claims *security.
 
 // runLocalFullDriveWorker 未配置外部 Key 时的 KUNGONG 本地全驱管线：VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 分辨率增强。
 func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remoteID string, req fullDriveSubmitReq, engineLabel string) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "本地全驱数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
 	if h.d != nil && h.d.Queue != nil {
 		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)

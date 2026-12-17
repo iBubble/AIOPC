@@ -12,6 +12,7 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -145,12 +146,19 @@ func registerUploadedAsset(ctx context.Context, d *common.Deps, claims *security
 	var width, height int
 	var durationSec, fps float64
 	var thumbRel string
-	if d.Media != nil && (assetType == "video" || assetType == "audio" || assetType == "image") {
+	probedLocal := false
+	if assetType == "image" && absPath != "" {
+		if w, h, ok := storage.ProbeImageDimensions(absPath); ok {
+			width, height = w, h
+			probedLocal = true
+		}
+	}
+	if d.Media != nil && (assetType == "video" || assetType == "audio" || (assetType == "image" && !probedLocal)) {
 		pCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		if info, err := d.Media.Probe(pCtx, absPath); err == nil {
 			width, height, durationSec, fps = extractProbeMetrics(info)
 		}
-		if assetType == "video" || assetType == "image" {
+		if assetType == "video" {
 			thumbAbs := d.Storage.ThumbnailPath(assetID)
 			if _, err := d.Media.Thumbnail(pCtx, absPath, thumbAbs, 0.5, 480); err == nil {
 				thumbRel = filepath.ToSlash(filepath.Join("thumbnails", filepath.Base(thumbAbs)))

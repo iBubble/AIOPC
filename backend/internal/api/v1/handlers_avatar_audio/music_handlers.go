@@ -55,16 +55,17 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 			},
 			{Role: "user", Content: userPrompt},
 		},
-		Temperature: &temp,
-		MaxTokens:   512,
+		Temperature:     &temp,
+		MaxTokens:       4096,
+		DisableThinking: true,
 	}, false)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "调用 Qwen3.8 整理曲风失败: "+err.Error())
 		return
 	}
 	polished := origStyle
-	if len(resp.Choices) > 0 && strings.TrimSpace(resp.Choices[0].Message.Content) != "" {
-		polished = strings.TrimSpace(resp.Choices[0].Message.Content)
+	if txt := extractLLMText(resp); txt != "" {
+		polished = txt
 	}
 	common.OK(w, map[string]any{
 		"original_style":   origStyle,

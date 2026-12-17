@@ -3,6 +3,7 @@ package handlers_avatar_audio
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -113,6 +114,7 @@ func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 
 // runMusicGenerateWorker 异步提交 YuE2 任务、轮询状态并 SSE 推送，支持用户取消联动调 /cancel 与音频拉取入库。
 func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.CancelFunc, claims *security.Claims, taskID, title string, req musicGenerateReq, outFmt string) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "音乐生成")
 	if h.d != nil && h.d.Queue != nil {
 		defer h.d.Queue.UnregisterCancel(taskID)
 	}
@@ -160,19 +162,30 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 
 	var lastSnap map[string]any
 	progress := 12
+	consecutiveErrs := 0
 	for {
 		select {
 		case <-ctx.Done():
 			cCtx, cCancel := context.WithTimeout(context.Background(), 8*time.Second)
 			_, _ = h.d.SRVOR.CancelMusicTask(cCtx, remoteID)
 			cCancel()
-			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCancelled, progress, 0, 0, "已联动取消 YuE2 任务", "", "", map[string]any{"remote_task_id": remoteID})
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, progress, 0, 0, "YuE2 音乐生成超时", "任务执行超时，已中止上游排队", "", map[string]any{"remote_task_id": remoteID})
+			} else {
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCancelled, progress, 0, 0, "已联动取消 YuE2 任务", "", "", map[string]any{"remote_task_id": remoteID})
+			}
 			return
 		case <-ticker.C:
 			snap, err := h.d.SRVOR.GetMusicTask(ctx, remoteID)
 			if err != nil {
+				consecutiveErrs++
+				if consecutiveErrs >= 15 {
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, progress, 0, 0, "YuE2 状态查询连续失败", err.Error(), "", map[string]any{"remote_task_id": remoteID})
+					return
+				}
 				continue
 			}
+			consecutiveErrs = 0
 			lastSnap = snap
 			st := strings.ToLower(toString(snap["status"]))
 			stage := defaultStr(toString(snap["stage"]), "YuE2-3B 音乐合成中")

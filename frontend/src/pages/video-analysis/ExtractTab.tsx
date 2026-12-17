@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Film, FolderOpen, Play, Upload } from 'lucide-react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { uploadFileChunked } from '@/lib/uploader';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { MediaAsset, TaskRecord } from '@/types/api';
@@ -39,6 +40,10 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
   useEffect(() => {
     void fetchVideoAssets().then(setVideoAssets);
   }, []);
+
+  useAuthRefresh(() => {
+    void fetchVideoAssets().then(setVideoAssets);
+  });
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

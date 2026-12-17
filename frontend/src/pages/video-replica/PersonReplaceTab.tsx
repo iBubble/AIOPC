@@ -8,7 +8,6 @@ import { CutPointsReviewBar } from './CutPointsReviewBar';
 import { MaskCanvasPlayer } from './MaskCanvasPlayer';
 import { PortraitCropPreview } from './PortraitCropPreview';
 import {
-  FALLBACK_ANALYZE_RESULT,
   type CropRatio,
   type CutPointCandidate,
   type OriginalAnalyzeResult,
@@ -27,19 +26,19 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
   onCancelTask,
   onRetryTask,
 }) => {
-  const [sourceName, setSourceName] = useState(FALLBACK_ANALYZE_RESULT.source_name);
+  const [sourceName, setSourceName] = useState('');
   const [sourceAssetId, setSourceAssetId] = useState<string | undefined>(undefined);
   const [videoUrl, setVideoUrl] = useState<string | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
 
   const [cropRatio, setCropRatio] = useState<CropRatio>('3:4');
-  const [portraitName, setPortraitName] = useState('替换目标角色_林夏.png');
+  const [portraitName, setPortraitName] = useState('');
   const [portraitAssetId, setPortraitAssetId] = useState<string | undefined>(undefined);
   const [portraitUrl, setPortraitUrl] = useState<string | undefined>(undefined);
 
-  const [analysis, setAnalysis] = useState<OriginalAnalyzeResult>(FALLBACK_ANALYZE_RESULT);
-  const [cutPoints, setCutPoints] = useState<CutPointCandidate[]>(FALLBACK_ANALYZE_RESULT.cut_points);
-  const [currentTime, setCurrentTime] = useState<number>(4.2);
+  const [analysis, setAnalysis] = useState<OriginalAnalyzeResult | null>(null);
+  const [cutPoints, setCutPoints] = useState<CutPointCandidate[]>([]);
+  const [currentTime, setCurrentTime] = useState<number>(0);
   const [analyzing, setAnalyzing] = useState(false);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -97,9 +96,9 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
           ? Array.from({ length: Math.max(0, resumeTask.seg_idx) }, (_, i) => i + 1)
           : undefined;
       const res = await startOriginalReplica({
-        analysis_id: analysis.analysis_id,
+        analysis_id: analysis?.analysis_id || `anl_${Date.now().toString(36)}`,
         source_asset_id: sourceAssetId,
-        source_name: sourceName,
+        source_name: sourceName || '原视频替换任务',
         portrait_asset_id: portraitAssetId,
         crop_ratio: cropRatio,
         cut_points: cutPoints,
@@ -154,9 +153,11 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-3.5 py-3 hover:border-[var(--accent)]">
               <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{sourceName}</div>
+                <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                  {sourceName || '请上传待替换源视频（MP4 / MOV）'}
+                </div>
                 <div className="text-[11px] text-[var(--text-muted)]">
-                  {uploading ? '源视频分片上传中...' : '上传或替换源视频（MP4 / MOV）'}
+                  {uploading ? '源视频分片上传中...' : sourceName ? '点击可替换为其他源视频' : '支持 10MB 分片断点上传'}
                 </div>
               </div>
               <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
@@ -165,7 +166,7 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
             <PortraitCropPreview
               cropRatio={cropRatio}
               onCropRatioChange={setCropRatio}
-              portraitName={portraitName}
+              portraitName={portraitName || '请上传目标替换人物肖像（PNG / JPG）'}
               portraitUrl={portraitUrl}
               onPortraitUploaded={({ assetId, filename, previewUrl }) => {
                 setPortraitAssetId(assetId);
@@ -206,9 +207,9 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
         <section className="lg:col-span-7">
           <MaskCanvasPlayer
             videoUrl={videoUrl}
-            durationSec={analysis.duration_sec}
+            durationSec={analysis?.duration_sec ?? 15}
             currentTime={currentTime}
-            maskConfidence={analysis.mask_confidence}
+            maskConfidence={analysis?.mask_confidence ?? 0}
             onTimeChange={setCurrentTime}
           />
         </section>
@@ -216,7 +217,7 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
 
       {/* 中间核心交互区：候选换镜切点复核勾选条 */}
       <CutPointsReviewBar
-        durationSec={analysis.duration_sec}
+        durationSec={analysis?.duration_sec ?? 15}
         currentTime={currentTime}
         cutPoints={cutPoints}
         onChange={setCutPoints}
@@ -226,19 +227,25 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
       {/* 下方分段替换任务队列 */}
       <section className="space-y-3">
         <div className="text-xs font-semibold text-[var(--text-primary)]">分段替换任务记录（{tasks.length}）</div>
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {tasks.map((task) => (
-            <TaskProgressCard
-              key={task.id}
-              task={task}
-              onCancel={onCancelTask}
-              onRetry={(t) => {
-                onRetryTask(t);
-                void handleStart(t);
-              }}
-            />
-          ))}
-        </div>
+        {tasks.length === 0 ? (
+          <div className="studio-card rounded-2xl p-6 text-center text-xs text-[var(--text-muted)]">
+            暂无分段替换任务，请上传源视频与目标人物肖像并点击「1. 分析遮罩与切点」。
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {tasks.map((task) => (
+              <TaskProgressCard
+                key={task.id}
+                task={task}
+                onCancel={onCancelTask}
+                onRetry={(t) => {
+                  onRetryTask(t);
+                  void handleStart(t);
+                }}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

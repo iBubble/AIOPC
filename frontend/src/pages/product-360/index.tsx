@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
@@ -40,15 +41,15 @@ const Product360Page: React.FC = () => {
     speed: 'medium',
   });
 
-  const fetchTasks = useCallback(async () => {
-    setLoadingTasks(true);
+  const fetchTasks = useCallback(async (silent = false) => {
+    if (!silent) setLoadingTasks(true);
     try {
       const res = await api.get<unknown>('/api/v1/product-360/tasks');
       setTasks(unwrapTasks(res));
     } catch {
       // 保留当前本地乐观队列
     } finally {
-      setLoadingTasks(false);
+      if (!silent) setLoadingTasks(false);
     }
   }, []);
 
@@ -56,20 +57,32 @@ const Product360Page: React.FC = () => {
     void fetchTasks();
   }, [fetchTasks]);
 
+  useAuthRefresh(() => void fetchTasks());
+  useActiveTaskPolling(tasks, () => fetchTasks(true), { intervalMs: 2000 });
+
   useEffect(() => {
-    const client = subscribeWorkspaceEvents((eventName, raw) => {
-      if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
-      const ev = raw as TaskProgressEvent;
-      if (ev.module && ev.module !== 'orbit_360' && ev.module !== 'product_360') return;
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.id === ev.task_id || t.task_id === ev.task_id
-            ? { ...t, status: ev.status, progress: ev.progress, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
-            : t,
-        ),
-      );
-      if (eventName === 'task.completed' || eventName === 'task.failed') void fetchTasks();
-    });
+    const client = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent;
+        if (ev.module && ev.module !== 'orbit_360' && ev.module !== 'product_360') return;
+        let matched = false;
+        setTasks((prev) => {
+          const exists = prev.some((t) => t.id === ev.task_id || t.task_id === ev.task_id);
+          matched = exists;
+          if (!exists) return prev;
+          return prev.map((t) =>
+            t.id === ev.task_id || t.task_id === ev.task_id
+              ? { ...t, status: ev.status, progress: ev.progress, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
+              : t,
+          );
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void fetchTasks(true);
+        }
+      },
+      { onOpen: () => void fetchTasks(true) },
+    );
     return () => client.close();
   }, [fetchTasks]);
 
@@ -124,6 +137,7 @@ const Product360Page: React.FC = () => {
         progress: 5,
         stage: `正在执行正方形补白与 ${form.steps} 步环绕渲染`,
         params_snapshot: payload,
+        created_at: new Date().toISOString(),
       };
       setTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
       void fetchTasks();

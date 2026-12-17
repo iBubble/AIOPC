@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Film, FolderOpen, Loader2, UploadCloud, X } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { uploadFileChunked, type UploadProgress } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
@@ -14,6 +15,7 @@ interface SourceVideoPickerProps {
 
 /** 源视频选取器：支持 10MB 分片上传与从已有素材库视频挑选 */
 export const SourceVideoPicker: React.FC<SourceVideoPickerProps> = ({ selectedAsset, onSelect, onUploadingChange, onNotify }) => {
+  const { user } = useAuth();
   const [mode, setMode] = useState<'upload' | 'library'>('upload');
   const [libraryVideos, setLibraryVideos] = useState<MediaAsset[]>([]);
   const [loadingLib, setLoadingLib] = useState(false);
@@ -34,7 +36,7 @@ export const SourceVideoPicker: React.FC<SourceVideoPickerProps> = ({ selectedAs
     return () => {
       alive = false;
     };
-  }, [mode]);
+  }, [mode, user?.id]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

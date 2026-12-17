@@ -56,6 +56,7 @@ func handleImportMotionTemplate(d *common.Deps) http.HandlerFunc {
 		var req struct {
 			Name               string `json:"name"`
 			AssetID            string `json:"asset_id"`
+			OutputAssetID      string `json:"output_asset_id"` // 兼容视频分析页传入字段
 			SourceVideoAssetID string `json:"source_video_asset_id"`
 			SourceAudioAssetID string `json:"source_audio_asset_id"`
 			TemplateType       string `json:"template_type"` // white_model | depth
@@ -65,6 +66,9 @@ func handleImportMotionTemplate(d *common.Deps) http.HandlerFunc {
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
+		}
+		if strings.TrimSpace(req.AssetID) == "" {
+			req.AssetID = strings.TrimSpace(req.OutputAssetID)
 		}
 		if strings.TrimSpace(req.Name) == "" || strings.TrimSpace(req.AssetID) == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "导入已有白模时 name 与 asset_id 不能为空")

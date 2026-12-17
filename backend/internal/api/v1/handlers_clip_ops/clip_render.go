@@ -158,16 +158,22 @@ func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.D
 }
 
 func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID string, req talkingRenderPayload) {
+	markProjFailed := func(fCtx context.Context) {
+		if req.ProjectID != "" && d.DB != nil && d.DB.Pool != nil {
+			_, _ = d.DB.Pool.Exec(fCtx, `UPDATE clip_projects SET status='failed', updated_at=NOW() WHERE id=$1`, req.ProjectID)
+		}
+	}
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "口播动效合成", markProjFailed)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	d.Queue.RegisterCancel(taskID, cancel)
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
 	fail := func(msg string) {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
-		if req.ProjectID != "" && d.DB != nil && d.DB.Pool != nil {
-			_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_projects SET status='failed', updated_at=NOW() WHERE id=$1`, req.ProjectID)
-		}
+		failTaskSafe(d, workspaceID, taskID, msg)
+		fCtx, fCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		markProjFailed(fCtx)
+		fCancel()
 	}
 
 	var videoPath, imagePath, audioPath string
@@ -326,8 +332,10 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 			_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_projects SET status='completed', updated_at=NOW() WHERE id=$1`, req.ProjectID)
 		}
 	}
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "渲染交付完成", "", outAsset.ID, map[string]any{
-		"output_asset_id": outAsset.ID, "clean_asset_id": cleanAssetID, "srt_asset_id": srtAssetID,
+	videoURL := "/api/v1/assets/" + outAsset.ID + "/download?inline=1"
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "渲染交付完成", "", outAsset.ID, map[string]any{
+		"output_asset_id": outAsset.ID, "output_url": videoURL, "video_url": videoURL,
+		"clean_asset_id": cleanAssetID, "srt_asset_id": srtAssetID,
 		"template_id": req.TemplateID, "preset": preset, "rmbg": renderRes["rmbg"],
 	})
 }

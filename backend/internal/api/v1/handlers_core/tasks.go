@@ -45,7 +45,8 @@ func handleTasksList(d *common.Deps) http.HandlerFunc {
 		args = append(args, pageSize, (page-1)*pageSize)
 		rows, err := d.DB.Pool.Query(r.Context(), fmt.Sprintf(`
 			SELECT id, module, sub_mode, engine, title, status, progress, seg_idx, seg_total,
-			       stage, error_message, COALESCE(output_asset_id,''), watermark_confirmed, created_at, updated_at
+			       stage, error_message, params_snapshot, result_payload, COALESCE(output_asset_id,''),
+			       watermark_confirmed, created_at, updated_at
 			FROM generation_tasks WHERE %s ORDER BY created_at DESC LIMIT $%d OFFSET $%d
 		`, cond, idx, idx+1), args...)
 		if err != nil {
@@ -59,13 +60,20 @@ func handleTasksList(d *common.Deps) http.HandlerFunc {
 			var id, mod, sub, eng, title, st, stage, errMsg, outID string
 			var prog, segIdx, segTotal int
 			var wm bool
+			var paramsRaw, resRaw []byte
 			var createdAt, updatedAt time.Time
-			if rows.Scan(&id, &mod, &sub, &eng, &title, &st, &prog, &segIdx, &segTotal, &stage, &errMsg, &outID, &wm, &createdAt, &updatedAt) == nil {
+			if rows.Scan(&id, &mod, &sub, &eng, &title, &st, &prog, &segIdx, &segTotal, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &wm, &createdAt, &updatedAt) == nil {
+				params, result := map[string]any{}, map[string]any{}
+				_ = json.Unmarshal(paramsRaw, &params)
+				_ = json.Unmarshal(resRaw, &result)
 				item := map[string]any{
 					"id": id, "task_id": id, "module": mod, "sub_mode": sub, "engine": eng,
 					"title": title, "status": st, "progress": prog, "seg_idx": segIdx, "seg_total": segTotal,
-					"stage": stage, "error_message": errMsg, "output_asset_id": outID,
-					"watermark_confirmed": wm, "created_at": createdAt, "updated_at": updatedAt,
+					"stage": stage, "error_message": errMsg,
+					"params_snapshot": sanitizeSnapshot(params),
+					"result_payload":  sanitizeResultPayload(result),
+					"output_asset_id": outID, "watermark_confirmed": wm,
+					"created_at": createdAt, "updated_at": updatedAt,
 				}
 				if outID != "" {
 					item["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
@@ -134,7 +142,7 @@ func handleTaskDetail(d *common.Deps) http.HandlerFunc {
 			"id": taskID, "task_id": taskID, "module": mod, "sub_mode": sub, "engine": eng,
 			"remote_task_id": remoteID, "title": title, "status": st, "progress": prog,
 			"seg_idx": segIdx, "seg_total": segTotal, "stage": stage, "error_message": errMsg,
-			"params_snapshot": sanitizeSnapshot(params), "result_payload": result,
+			"params_snapshot": sanitizeSnapshot(params), "result_payload": sanitizeResultPayload(result),
 			"output_asset_id": outID, "watermark_confirmed": wm, "segments": segments,
 			"created_at": createdAt, "updated_at": updatedAt,
 		}
@@ -239,7 +247,16 @@ func handleTaskReuse(d *common.Deps) http.HandlerFunc {
 		}
 		params := map[string]any{}
 		_ = json.Unmarshal(raw, &params)
-		common.OK(w, map[string]any{"task_id": taskID, "module": mod, "sub_mode": sub, "params_snapshot": sanitizeSnapshot(params)})
+		clean := sanitizeSnapshot(params)
+		resp := map[string]any{
+			"task_id": taskID, "module": mod, "sub_mode": sub, "params_snapshot": clean,
+		}
+		for k, v := range clean {
+			if _, exists := resp[k]; !exists {
+				resp[k] = v
+			}
+		}
+		common.OK(w, resp)
 	}
 }
 
@@ -247,6 +264,9 @@ func sanitizeSnapshot(in map[string]any) map[string]any {
 	out := make(map[string]any, len(in))
 	for k, v := range in {
 		low := strings.ToLower(k)
+		if low == "abs_path" || low == "abspath" {
+			continue
+		}
 		if strings.Contains(low, "key") || strings.Contains(low, "secret") || strings.Contains(low, "token") || strings.Contains(low, "password") {
 			out[k] = "****"
 			continue
@@ -258,4 +278,38 @@ func sanitizeSnapshot(in map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// sanitizeResultPayload 递归清除历史库中可能残留的宿主机物理路径 abs_path 字段。
+func sanitizeResultPayload(in map[string]any) map[string]any {
+	if len(in) == 0 {
+		return map[string]any{}
+	}
+	cleaned, ok := stripAbsPathAny(in).(map[string]any)
+	if !ok {
+		return map[string]any{}
+	}
+	return cleaned
+}
+
+func stripAbsPathAny(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			if k == "abs_path" || k == "AbsPath" {
+				continue
+			}
+			out[k] = stripAbsPathAny(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = stripAbsPathAny(item)
+		}
+		return out
+	default:
+		return v
+	}
 }

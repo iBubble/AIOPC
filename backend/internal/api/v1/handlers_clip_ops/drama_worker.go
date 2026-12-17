@@ -25,16 +25,22 @@ func executeDramaDecompose(
 	d *common.Deps, workspaceID, userID, projID, taskID, title, inputType, srcAssetID, srcURL string,
 	targetSegSec int, modelOverride string,
 ) {
+	markDramaFailed := func(fCtx context.Context) {
+		if d.DB != nil && d.DB.Pool != nil {
+			_, _ = d.DB.Pool.Exec(fCtx, `UPDATE drama_projects SET status='failed', updated_at=NOW() WHERE id=$1`, projID)
+		}
+	}
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "短剧导演级拆解", markDramaFailed)
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
-	d.Queue.RegisterCancel(taskID, cancel)
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
 	fail := func(msg string) {
-		if d.DB != nil && d.DB.Pool != nil {
-			_, _ = d.DB.Pool.Exec(ctx, `UPDATE drama_projects SET status='failed', updated_at=NOW() WHERE id=$1`, projID)
-		}
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
+		fCtx, fCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		markDramaFailed(fCtx)
+		fCancel()
+		failTaskSafe(d, workspaceID, taskID, msg)
 	}
 
 	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 15, 1, 3, "获取短剧视频与元信息", "", "", nil)
@@ -107,7 +113,7 @@ func executeDramaDecompose(
 			INSERT INTO history_reports(id, workspace_id, user_id, report_type, ref_id, title, duration_sec, resolution, summary, report_payload)
 			VALUES($1,$2,$3,'drama_decompose',$4,$5,$6,$7,$8,$9::jsonb)
 		`, repID, workspaceID, userID, projID, title, durSec, resolution, parsed.Summary, marshalJSON(payload, "{}"))
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "短剧拆解完成并已自动归档至历史项目", "", "", map[string]any{
+		_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "短剧拆解完成并已自动归档至历史项目", "", "", map[string]any{
 			"drama_project_id": projID, "history_report_id": repID, "shot_count": len(parsed.Storyboard),
 		})
 		return

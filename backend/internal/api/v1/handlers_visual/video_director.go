@@ -60,11 +60,11 @@ var allowedDirectorWorkflows = map[string]struct {
 	Steps     int
 	ShortEdge int
 }{
-	"TURBO_8":               {TurboMode: "ref2v_turbo8", Steps: 8, ShortEdge: 768},
-	"VIDEO_REPLICA":         {TurboMode: "ref2v_turbo8", Steps: 8, ShortEdge: 768},
+	"TURBO_8":               {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
+	"VIDEO_REPLICA":         {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
 	"V8_STREAM_1080P":       {TurboMode: "", Steps: 25, ShortEdge: 1080},
-	"DIRECTOR_TESTED8":      {TurboMode: "ref2v_turbo8", Steps: 8, ShortEdge: 768},
-	"DIRECTOR_COOPERATIVE8": {TurboMode: "ref2v_turbo8", Steps: 8, ShortEdge: 768},
+	"DIRECTOR_TESTED8":      {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
+	"DIRECTOR_COOPERATIVE8": {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
 }
 
 func handleDirectorSubmit(d *common.Deps) http.HandlerFunc {

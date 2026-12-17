@@ -23,15 +23,17 @@ func handleAnalysisExtract(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			AssetID     string  `json:"asset_id"`
-			VideoID     string  `json:"video_asset_id"`
-			ExtractType string  `json:"extract_type"` // white_model | depth
-			Name        string  `json:"name"`
-			LongSide    int     `json:"long_side"` // 512 | 768
-			WindowSec   int     `json:"window_sec"`
-			Duration    float64 `json:"duration"`
-			KeepAudio   bool    `json:"keep_audio"`
-			Stride      int     `json:"stride"`
+			AssetID       string  `json:"asset_id"`
+			SourceAssetID string  `json:"source_asset_id"` // 兼容视频分析前端字段
+			VideoID       string  `json:"video_asset_id"`
+			ExtractType   string  `json:"extract_type"` // white_model | depth
+			Name          string  `json:"name"`
+			SourceName    string  `json:"source_name"` // 兼容视频分析前端字段
+			LongSide      int     `json:"long_side"`   // 512 | 768
+			WindowSec     int     `json:"window_sec"`
+			Duration      float64 `json:"duration"`
+			KeepAudio     bool    `json:"keep_audio"`
+			Stride        int     `json:"stride"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -39,11 +41,17 @@ func handleAnalysisExtract(d *common.Deps) http.HandlerFunc {
 		}
 		assetID := strings.TrimSpace(req.AssetID)
 		if assetID == "" {
+			assetID = strings.TrimSpace(req.SourceAssetID)
+		}
+		if assetID == "" {
 			assetID = strings.TrimSpace(req.VideoID)
 		}
 		if assetID == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "必须提供源视频 asset_id")
 			return
+		}
+		if strings.TrimSpace(req.Name) == "" {
+			req.Name = strings.TrimSpace(req.SourceName)
 		}
 		extType := strings.ToLower(strings.TrimSpace(req.ExtractType))
 		if extType == "" {
@@ -85,13 +93,14 @@ func executeAnalysisExtract(
 	d *common.Deps, workspaceID, userID, taskID, assetID, extType, name string,
 	longSide, windowSec int, duration float64, keepAudio bool, stride int,
 ) {
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "视频结构提取", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	d.Queue.RegisterCancel(taskID, cancel)
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
 	fail := func(msg string) {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
+		failTaskSafe(d, workspaceID, taskID, msg)
 	}
 	src, err := loadAsset(ctx, d, workspaceID, assetID)
 	if err != nil || src.AbsPath == "" {
@@ -151,8 +160,9 @@ func executeAnalysisExtract(
 				"motion_template_id": tplID, "output_asset_id": outAsset.ID, "extract_type": extType,
 			}, "{}"))
 	}
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, 2, 2, "提取完成并入库动作模板库", "", outAsset.ID, map[string]any{
-		"motion_template_id": tplID, "output_asset_id": outAsset.ID, "extract_type": extType,
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 2, 2, "提取完成并入库动作模板库", "", outAsset.ID, map[string]any{
+		"motion_template_id": tplID, "output_asset_id": outAsset.ID,
+		"video_url": "/api/v1/assets/" + outAsset.ID + "/download?inline=1", "extract_type": extType,
 	})
 }
 

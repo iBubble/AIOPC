@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -7,9 +7,24 @@ import {
   Loader2,
   RotateCcw,
   Slash,
+  Timer,
   XCircle,
 } from 'lucide-react';
 import type { TaskRecord, TaskStatus } from '@/types/api';
+
+function formatElapsed(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${rem}s`;
+}
+
+function parseTs(iso?: string): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : null;
+}
 
 interface TaskProgressCardProps {
   task: TaskRecord;
@@ -52,6 +67,32 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
   const pct = Math.max(0, Math.min(100, Math.round(task.progress ?? 0)));
   const isActive = task.status === 'queued' || task.status === 'running' || task.status === 'segmented';
   const canRetry = task.status === 'failed' || task.status === 'cancelled';
+  const fallbackStartRef = useRef<number>(Date.now());
+  const startMs = parseTs(task.created_at) ?? fallbackStartRef.current;
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!isActive) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isActive]);
+
+  const elapsedLabel = (() => {
+    if (isActive) {
+      return `已耗时 ${formatElapsed((nowMs - startMs) / 1000)}`;
+    }
+    const endMs = parseTs(task.updated_at);
+    if (task.status === 'completed' && endMs && endMs >= startMs) {
+      const diffSec = (endMs - startMs) / 1000;
+      if (diffSec < 3600) {
+        return diffSec < 10 ? `耗时 ${diffSec.toFixed(1)}s` : `耗时 ${formatElapsed(diffSec)}`;
+      }
+    }
+    return null;
+  })();
+
+  const detailText = [task.stage, task.message || task.error_message].filter(Boolean).join(' · ');
 
   const statusText =
     task.status === 'segmented' && task.seg_idx && task.seg_total
@@ -62,7 +103,7 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
     <div className="studio-card rounded-xl p-4 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
               style={{ color: cfg.color, backgroundColor: cfg.bg }}
@@ -70,6 +111,12 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
               <Icon className={`h-3.5 w-3.5 ${cfg.spin ? 'animate-spin' : ''}`} />
               <span>{statusText}</span>
             </span>
+            {elapsedLabel && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                <Timer className="h-3 w-3 text-[var(--accent)]" />
+                <span>{elapsedLabel}</span>
+              </span>
+            )}
             <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
               {task.id || task.task_id}
             </span>
@@ -78,9 +125,9 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
           <h3 className="mt-2 truncate text-sm font-semibold text-[var(--text-primary)]">
             {task.title || `${task.module} 异步渲染任务`}
           </h3>
-          {(task.stage || task.message) && (
+          {detailText && (
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              {[task.stage, task.message].filter(Boolean).join(' · ')}
+              {detailText}
             </p>
           )}
         </div>

@@ -14,15 +14,16 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/srvor"
+	"github.com/ai-opc/opc-server/internal/storage"
 	"github.com/google/uuid"
 )
 
 type memAssetEntry struct {
-	WorkspaceID string
-	AbsPath     string
-	Filename    string
-	MimeType    string
-	SourceTag   string
+	WorkspaceID string `json:"workspace_id"`
+	AbsPath     string `json:"-"`
+	Filename    string `json:"filename"`
+	MimeType    string `json:"mime_type"`
+	SourceTag   string `json:"source_tag"`
 }
 
 var memAssetIndex = struct {
@@ -63,8 +64,16 @@ func registerExistingFileAsset(
 	assetID := "ast_" + uuid.NewString()[:12]
 	width, height := 0, 0
 	var durationSec, fps float64
-	if d.Media != nil && absPath != "" {
-		probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	isImage := assetType == "image" || strings.HasPrefix(strings.ToLower(mimeType), "image/")
+	probedLocal := false
+	if isImage && absPath != "" {
+		if w, h, ok := storage.ProbeImageDimensions(absPath); ok {
+			width, height = w, h
+			probedLocal = true
+		}
+	}
+	if !probedLocal && d.Media != nil && absPath != "" {
+		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		if info, err := d.Media.Probe(probeCtx, absPath); err == nil && info != nil {
 			width = toInt(info["width"])
 			height = toInt(info["height"])

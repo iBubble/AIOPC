@@ -121,8 +121,35 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			return
 		}
 
+		// 校准 Turbo LoRA 与 task 模式的实测兼容性：fl2v_turbo4 仅适用 fl2va (steps=5)，ref2v_turbo8 仅适用 ref2va (steps=9)，t2va 不挂载 Turbo LoRA
+		effectiveTurbo := strings.TrimSpace(req.TurboMode)
+		effectiveSteps := req.NumInferenceSteps
+		switch h3Task {
+		case "t2va":
+			if effectiveTurbo != "" {
+				effectiveTurbo = ""
+				if effectiveSteps > 0 && effectiveSteps <= 9 {
+					effectiveSteps = 25
+				}
+			}
+		case "fl2va":
+			if effectiveTurbo == "ref2v_turbo8" {
+				effectiveTurbo = "fl2v_turbo4"
+				effectiveSteps = 5
+			} else if effectiveTurbo == "fl2v_turbo4" && (effectiveSteps <= 0 || effectiveSteps == 4) {
+				effectiveSteps = 5
+			}
+		case "ref2va":
+			if effectiveTurbo == "fl2v_turbo4" {
+				effectiveTurbo = "ref2v_turbo8"
+				effectiveSteps = 9
+			} else if effectiveTurbo == "ref2v_turbo8" && (effectiveSteps <= 0 || effectiveSteps == 8) {
+				effectiveSteps = 9
+			}
+		}
+
 		var loraCfg *srvor.LoRAConfig
-		if strings.TrimSpace(req.LoRAID) != "" && req.TurboMode == "" {
+		if strings.TrimSpace(req.LoRAID) != "" && effectiveTurbo == "" {
 			loraCfg, _, err = resolveLoRAConfig(d, req.LoRAID, "video", req.LoRAScale)
 			if err != nil {
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
@@ -153,7 +180,7 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			Height:            req.Height,
 			AspectRatio:       req.AspectRatio,
 			ShortEdge:         req.ShortEdge,
-			NumInferenceSteps: req.NumInferenceSteps,
+			NumInferenceSteps: effectiveSteps,
 			FlowShift:         req.FlowShift,
 			AudioFlowShift:    req.AudioFlowShift,
 			SamplerMode:       req.SamplerMode,
@@ -162,7 +189,7 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			GenerateSound:     req.GenerateSound,
 			InputImages:       refParts,
 			AudioReferenceURL: req.AudioReferenceURL,
-			TurboMode:         req.TurboMode,
+			TurboMode:         effectiveTurbo,
 			LoRA:              loraCfg,
 		}
 		engine := "srvor_local"

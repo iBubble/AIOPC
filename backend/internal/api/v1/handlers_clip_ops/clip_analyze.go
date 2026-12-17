@@ -126,9 +126,15 @@ func executeClipAnalysis(
 	srcAssets []clipSourceAssetReq, existingASR map[string]any,
 	langs, topicKeywords string, targetDurSec, candCount int, autoApprove bool,
 ) {
+	markProjFailed := func(fCtx context.Context) {
+		if d.DB != nil && d.DB.Pool != nil {
+			_, _ = d.DB.Pool.Exec(fCtx, `UPDATE clip_projects SET status='failed', updated_at=NOW() WHERE id=$1`, projID)
+		}
+	}
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "智能剪辑高光分析", markProjFailed)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
-	d.Queue.RegisterCancel(taskID, cancel)
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
 	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 10, 1, 3, "加载源素材与字幕", "", "", nil)
@@ -208,7 +214,7 @@ func executeClipAnalysis(
 				marshalJSON(c.RiskFlags, "[]"), marshalJSON(c.SubtitleCues, "[]"), approval)
 		}
 	}
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "高光分析完成，可进入审片精修", "", "", map[string]any{
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "高光分析完成，可进入审片精修", "", "", map[string]any{
 		"project_id": projID, "candidate_count": len(candidates), "multicam_sync": syncReport,
 	})
 }

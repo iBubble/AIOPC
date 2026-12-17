@@ -2,6 +2,7 @@ package handlers_clip_ops
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -32,19 +33,51 @@ func handleReplicaOriginalStart(d *common.Deps) http.HandlerFunc {
 		var req struct {
 			TaskID             string               `json:"task_id"`
 			AnalysisID         string               `json:"analysis_id"`
+			ResumeFromTaskID   string               `json:"resume_from_task_id"` // 兼容前端断点续跑字段
 			Resume             bool                 `json:"resume"`
 			SourceVideoAssetID string               `json:"source_video_asset_id"`
+			SourceAssetID      string               `json:"source_asset_id"` // 兼容视频复刻前端字段
 			CharacterAssetID   string               `json:"character_asset_id"`
+			PortraitAssetID    string               `json:"portrait_asset_id"` // 兼容视频复刻前端字段
 			Prompt             string               `json:"prompt"`
 			SelectedCuts       []float64            `json:"selected_cuts"`
-			Segments           []replicaSegmentPlan `json:"segments"`
-			Quality            string               `json:"quality"`
+			CutPoints          []struct {
+				TimestampSec float64 `json:"timestamp_sec"`
+				TimeSec      float64 `json:"time_sec"`
+				Selected     bool    `json:"selected"`
+			} `json:"cut_points"` // 兼容前端切点对象数组
+			Segments []replicaSegmentPlan `json:"segments"`
+			Quality  string               `json:"quality"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
 		}
+		if strings.TrimSpace(req.SourceVideoAssetID) == "" {
+			req.SourceVideoAssetID = strings.TrimSpace(req.SourceAssetID)
+		}
+		if strings.TrimSpace(req.CharacterAssetID) == "" {
+			req.CharacterAssetID = strings.TrimSpace(req.PortraitAssetID)
+		}
+		if len(req.SelectedCuts) == 0 && len(req.CutPoints) > 0 {
+			for _, cp := range req.CutPoints {
+				if !cp.Selected {
+					continue
+				}
+				ts := cp.TimestampSec
+				if ts <= 0 {
+					ts = cp.TimeSec
+				}
+				if ts > 0 {
+					req.SelectedCuts = append(req.SelectedCuts, ts)
+				}
+			}
+		}
 		taskID := strings.TrimSpace(req.TaskID)
+		if taskID == "" && strings.TrimSpace(req.ResumeFromTaskID) != "" {
+			taskID = strings.TrimSpace(req.ResumeFromTaskID)
+			req.Resume = true
+		}
 		if taskID == "" {
 			taskID = strings.TrimSpace(req.AnalysisID)
 		}
@@ -152,13 +185,14 @@ func buildReplicaSegmentPlans(explicit []replicaSegmentPlan, cuts []float64, tot
 }
 
 func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID, srcVidID, charID, basePrompt string, shortEdge int) {
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "原视频分段复刻", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	defer cancel()
-	d.Queue.RegisterCancel(taskID, cancel)
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
 	fail := func(msg string) {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
+		failTaskSafe(d, workspaceID, taskID, msg)
 	}
 	srcVid, err := loadAsset(ctx, d, workspaceID, srcVidID)
 	if err != nil {
@@ -209,6 +243,9 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 	segPaths := make([]string, 0, len(segs))
 	for i, seg := range segs {
 		if ctx.Err() != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				fail("原视频分段复刻执行超时（已完成分段可断点续跑）")
+			}
 			return
 		}
 		// 断点续跑核心：已完成且产物存在的分段直接跳过复用！
@@ -282,7 +319,7 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		fail(err.Error())
 		return
 	}
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, len(segs), len(segs), "原视频复刻拼接完成", "", finalAst.ID, map[string]any{
-		"output_asset_id": finalAst.ID, "segment_count": len(segs),
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, len(segs), len(segs), "原视频复刻拼接完成", "", finalAst.ID, map[string]any{
+		"output_asset_id": finalAst.ID, "video_url": "/api/v1/assets/" + finalAst.ID + "/download?inline=1", "segment_count": len(segs),
 	})
 }

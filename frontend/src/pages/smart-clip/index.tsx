@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Scissors } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { FALLBACK_TEMPLATES, SAMPLE_PROJECTS, SMART_CLIP_TABS } from './constants';
@@ -77,16 +78,29 @@ const SmartClipPage: React.FC = () => {
   useEffect(() => {
     void fetchTemplates();
     void fetchProjects();
-    const sse = subscribeWorkspaceEvents((eventName, data) => {
-      if (eventName.startsWith('task.') && data && typeof data === 'object') {
-        const payload = data as { module?: string };
-        if (payload.module === 'clip' || payload.module === 'smart_clip') {
-          void fetchProjects();
-        }
-      }
-    });
-    return () => sse.close();
   }, [fetchTemplates, fetchProjects]);
+
+  useAuthRefresh(() => {
+    void fetchTemplates();
+    void fetchProjects();
+  });
+
+  useActiveTaskPolling(projects, fetchProjects, { intervalMs: 2000 });
+
+  useEffect(() => {
+    const sse = subscribeWorkspaceEvents(
+      (eventName, data) => {
+        if (eventName.startsWith('task.') && data && typeof data === 'object') {
+          const payload = data as { module?: string };
+          if (payload.module === 'clip' || payload.module === 'smart_clip') {
+            void fetchProjects();
+          }
+        }
+      },
+      { onOpen: () => void fetchProjects() },
+    );
+    return () => sse.close();
+  }, [fetchProjects]);
 
   return (
     <div className="space-y-5">
@@ -152,6 +166,7 @@ const SmartClipPage: React.FC = () => {
           selectedTemplateId={selectedTemplateId}
           onSelectTemplate={setSelectedTemplateId}
           onRendered={() => void fetchProjects()}
+          onGoFinished={() => switchTab('finished')}
         />
       )}
 

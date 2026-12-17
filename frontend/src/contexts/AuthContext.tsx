@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, getAuthToken, onUnauthorized, setAuthToken } from '@/lib/api';
+import { api, getAuthToken, onUnauthorized, setAuthToken, subscribeAuthChanged } from '@/lib/api';
 import type { AuthLoginResult, AuthUser, BootstrapData } from '@/types/api';
 
 export type AuthModalTab = 'login' | 'register';
@@ -92,10 +92,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     void refreshBootstrap();
     void refreshMe();
-    return onUnauthorized(() => {
+    const unsubUnauth = onUnauthorized(() => {
       setAuthToken(null);
       setUser(null);
     });
+    const unsubStorage = subscribeAuthChanged(({ hasToken }) => {
+      if (!hasToken) {
+        setUser(null);
+      }
+    });
+    return () => {
+      unsubUnauth();
+      unsubStorage();
+    };
   }, [refreshBootstrap, refreshMe]);
 
   const login = useCallback(async (username: string, password: string): Promise<AuthUser> => {

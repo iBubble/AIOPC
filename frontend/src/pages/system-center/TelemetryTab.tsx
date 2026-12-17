@@ -4,6 +4,7 @@ import type { HostTelemetry } from './types';
 
 interface TelemetryTabProps {
   telemetry: HostTelemetry;
+  loaded?: boolean;
   sseConnected: boolean;
   refreshing: boolean;
   onRefresh: () => void;
@@ -11,10 +12,51 @@ interface TelemetryTabProps {
 
 export const TelemetryTab: React.FC<TelemetryTabProps> = ({
   telemetry,
+  loaded = true,
   sseConnected,
   refreshing,
   onRefresh,
 }) => {
+  if (!loaded) {
+    return (
+      <div className="space-y-5">
+        <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+          <div className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)]">
+            <Radio className="h-4 w-4 animate-pulse text-[var(--accent)]" />
+            <span>正在建立 KUNGONG 实时算力遥测连接，等待首帧主机与 8×NPU 指标到达...</span>
+          </div>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>立即拉取</span>
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="studio-card space-y-3 rounded-2xl p-4">
+              <div className="h-4 w-28 animate-pulse rounded bg-[var(--bg-elevated)]" />
+              <div className="h-7 w-24 animate-pulse rounded bg-[var(--bg-elevated)]" />
+              <div className="h-2 w-full animate-pulse rounded-full bg-[var(--bg-input)]" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div key={idx} className="studio-card space-y-2.5 rounded-2xl p-4">
+              <div className="h-4 w-20 animate-pulse rounded bg-[var(--bg-elevated)]" />
+              <div className="h-5 w-32 animate-pulse rounded bg-[var(--bg-elevated)]" />
+              <div className="h-1.5 w-full animate-pulse rounded-full bg-[var(--bg-input)]" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   const memPct = Math.min(100, Math.round((telemetry.mem_used_gb / Math.max(1, telemetry.mem_total_gb)) * 100));
   const diskPct = Math.min(100, Math.round((telemetry.disk_used_tb / Math.max(0.1, telemetry.disk_total_tb)) * 100));
   const onlineCount = telemetry.srvor_models.filter((m) => m.online).length;

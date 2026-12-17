@@ -35,7 +35,7 @@ type savedAsset struct {
 	MimeType     string  `json:"mime_type"`
 	FileSize     int64   `json:"file_size"`
 	StoragePath  string  `json:"storage_path"`
-	AbsPath      string  `json:"abs_path,omitempty"`
+	AbsPath      string  `json:"-"`
 	Width        int     `json:"width"`
 	Height       int     `json:"height"`
 	DurationSec  float64 `json:"duration_sec,omitempty"`
@@ -96,10 +96,13 @@ func updateTaskProgress(ctx context.Context, d *common.Deps, wsID, taskID, statu
 		evType = "task.cancelled"
 	}
 	payload := map[string]any{
-		"task_id": taskID, "status": status, "progress": progress,
+		"id": taskID, "task_id": taskID, "status": status, "progress": progress,
 		"seg_idx": segIdx, "seg_total": segTotal, "stage": stage,
 		"error_message": errMsg, "output_asset_id": outputAssetID,
 		"result_payload": result, "updated_at": time.Now(),
+	}
+	if outputAssetID != "" {
+		payload["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outputAssetID)
 	}
 	publishTaskSSE(ctx, d, wsID, taskID, evType, payload)
 }
@@ -122,13 +125,15 @@ func launchTaskRunner(d *common.Deps, wsID, taskID string, timeout time.Duration
 	}
 	bgCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	if d != nil && d.Queue != nil {
-		d.Queue.RegisterCancel(taskID, cancel)
+		d.Queue.RegisterWorkspaceCancel(wsID, taskID, cancel)
 	}
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("异步视觉任务发生异常崩溃", "task_id", taskID, "panic", r)
-				updateTaskProgress(context.Background(), d, wsID, taskID, queue.StatusFailed, 0, 0, 0, "任务内部异常", fmt.Sprintf("内部异常: %v", r), "", nil)
+				failCtx, failCancel := context.WithTimeout(context.Background(), 10*time.Second)
+				updateTaskProgress(failCtx, d, wsID, taskID, queue.StatusFailed, 0, 0, 0, "任务内部异常", fmt.Sprintf("内部异常: %v", r), "", nil)
+				failCancel()
 			}
 			if d != nil && d.Queue != nil {
 				d.Queue.UnregisterCancel(taskID)
@@ -136,12 +141,14 @@ func launchTaskRunner(d *common.Deps, wsID, taskID string, timeout time.Duration
 			cancel()
 		}()
 		if err := fn(bgCtx); err != nil {
+			failCtx, failCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer failCancel()
 			if errors.Is(err, context.Canceled) {
-				updateTaskProgress(context.Background(), d, wsID, taskID, queue.StatusCancelled, 0, 0, 0, "任务已取消", "", "", nil)
+				updateTaskProgress(failCtx, d, wsID, taskID, queue.StatusCancelled, 0, 0, 0, "任务已取消", "", "", nil)
 				return
 			}
 			slog.Error("异步视觉任务执行失败", "task_id", taskID, "err", err)
-			updateTaskProgress(context.Background(), d, wsID, taskID, queue.StatusFailed, 0, 0, 0, "执行失败", err.Error(), "", nil)
+			updateTaskProgress(failCtx, d, wsID, taskID, queue.StatusFailed, 0, 0, 0, "执行失败", err.Error(), "", nil)
 		}
 	}()
 }

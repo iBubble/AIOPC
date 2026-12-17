@@ -3,7 +3,6 @@ import type { PaginatedData, TaskRecord } from '@/types/api';
 import {
   FALLBACK_ANALYZE_RESULT,
   FALLBACK_CHARACTERS,
-  FALLBACK_INTERRUPTED_TASK,
   FALLBACK_MOTIONS,
   type AspectLockPolicy,
   type CharacterSummary,
@@ -54,12 +53,14 @@ export async function fetchReplicaTasks(): Promise<{ items: TaskRecord[]; fallba
     const res = await api.get<PaginatedData<TaskRecord> | TaskRecord[]>('/api/v1/tasks', {
       query: { module: 'replica', page: 1, page_size: 20 },
     });
-    const list = !isStub(res) ? (Array.isArray(res) ? res : res.items || []) : [];
-    if (list.length > 0) return { items: list, fallback: false };
+    if (!isStub(res)) {
+      const list = Array.isArray(res) ? res : res.items || [];
+      return { items: list, fallback: false };
+    }
   } catch {
-    // 使用内置含断点示例的任务队列便于演练
+    // 未登录或服务暂未连接时返回空队列，绝不展示虚假中断/失败任务警告
   }
-  return { items: [FALLBACK_INTERRUPTED_TASK], fallback: true };
+  return { items: [], fallback: true };
 }
 
 export interface WhiteModelReplicaPayload {

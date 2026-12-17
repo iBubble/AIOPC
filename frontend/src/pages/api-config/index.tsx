@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, KeyRound, RefreshCw, Shield } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { LocalReferencePanel } from './LocalReferencePanel';
 import { ProviderCard } from './ProviderCard';
@@ -51,6 +52,8 @@ const ApiConfigPage: React.FC = () => {
   useEffect(() => {
     void loadProviders();
   }, [loadProviders]);
+
+  useAuthRefresh(() => void loadProviders());
 
   const configuredCount = useMemo(
     () =>

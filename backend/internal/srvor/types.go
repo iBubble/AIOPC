@@ -17,12 +17,14 @@ type ChatMessage struct {
 
 // ChatRequest 为 LLM/VLM 对话与推理入参。
 type ChatRequest struct {
-	Model       string        `json:"model"`
-	Messages    []ChatMessage `json:"messages"`
-	Temperature *float64      `json:"temperature,omitempty"`
-	MaxTokens   int           `json:"max_tokens,omitempty"`
-	Stream      bool          `json:"stream,omitempty"`
-	Tools       []any         `json:"tools,omitempty"`
+	Model              string         `json:"model"`
+	Messages           []ChatMessage  `json:"messages"`
+	Temperature        *float64       `json:"temperature,omitempty"`
+	MaxTokens          int            `json:"max_tokens,omitempty"`
+	Stream             bool           `json:"stream,omitempty"`
+	Tools              []any          `json:"tools,omitempty"`
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+	DisableThinking    bool           `json:"-"` // 为 true 时自动注入 chat_template_kwargs: {"enable_thinking": false}
 }
 
 // ChatResponse 为非流式 LLM 响应结构（含思考链 reasoning_content）。

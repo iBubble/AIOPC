@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { FALLBACK_CONVERSATIONS, FALLBACK_MESSAGES, isGracefulFallbackError, unwrapItems } from './demoData';
@@ -47,6 +48,11 @@ export function useConversations() {
 
   useEffect(() => { void loadConversations(); }, [loadConversations]);
 
+  useAuthRefresh(() => {
+    setNotice(null);
+    void loadConversations();
+  });
+
   useEffect(() => {
     if (!selectedId) return;
     setHandoverNote(conversations.find((c) => c.id === selectedId)?.handover_note ?? '');
@@ -54,33 +60,43 @@ export function useConversations() {
   }, [selectedId, loadMessages]);
 
   useEffect(() => {
-    const client = subscribeWorkspaceEvents((eventName, data) => {
-      setSseConnected(true);
-      if (eventName !== 'kf.message' || !data || typeof data !== 'object') return;
-      const incoming = data as Partial<KfMessage> & { conversation_id?: string; event?: string; status?: 'ai' | 'human' | 'closed'; handover_note?: string };
-      if (!incoming.conversation_id) return;
-      if (incoming.event === 'takeover_changed' && incoming.status) {
-        setConversations((prev) => prev.map((c) => (c.id === incoming.conversation_id ? { ...c, status: incoming.status!, handover_note: incoming.handover_note ?? c.handover_note } : c)));
-        return;
-      }
-      if (!incoming.content) return;
-      const msg: KfMessage = {
-        id: incoming.id || `sse_${Date.now()}`, conversation_id: incoming.conversation_id,
-        direction: incoming.direction || 'inbound', source: incoming.source || 'customer',
-        msg_type: incoming.msg_type || 'text', content: incoming.content,
-        created_at: incoming.created_at || new Date().toISOString(),
-      };
-      setConversations((prev) => prev.map((c) =>
-        c.id === msg.conversation_id
-          ? { ...c, last_message_preview: msg.content, last_message_at: msg.created_at, unread_count: c.id === selectedId ? 0 : c.unread_count + 1 }
-          : c,
-      ));
-      if (msg.conversation_id === selectedId) {
-        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-      }
-    });
+    const client = subscribeWorkspaceEvents(
+      (eventName, data) => {
+        setSseConnected(true);
+        if (eventName !== 'kf.message' || !data || typeof data !== 'object') return;
+        const incoming = data as Partial<KfMessage> & { conversation_id?: string; event?: string; status?: 'ai' | 'human' | 'closed'; handover_note?: string };
+        if (!incoming.conversation_id) return;
+        if (incoming.event === 'takeover_changed' && incoming.status) {
+          setConversations((prev) => prev.map((c) => (c.id === incoming.conversation_id ? { ...c, status: incoming.status!, handover_note: incoming.handover_note ?? c.handover_note } : c)));
+          return;
+        }
+        if (!incoming.content) return;
+        const msg: KfMessage = {
+          id: incoming.id || `sse_${Date.now()}`, conversation_id: incoming.conversation_id,
+          direction: incoming.direction || 'inbound', source: incoming.source || 'customer',
+          msg_type: incoming.msg_type || 'text', content: incoming.content,
+          created_at: incoming.created_at || new Date().toISOString(),
+        };
+        setConversations((prev) => prev.map((c) =>
+          c.id === msg.conversation_id
+            ? { ...c, last_message_preview: msg.content, last_message_at: msg.created_at, unread_count: c.id === selectedId ? 0 : c.unread_count + 1 }
+            : c,
+        ));
+        if (msg.conversation_id === selectedId) {
+          setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        }
+      },
+      {
+        onOpen: () => {
+          setSseConnected(true);
+          void loadConversations();
+          if (selectedId) void loadMessages(selectedId);
+        },
+        onError: () => setSseConnected(false),
+      },
+    );
     return () => client.close();
-  }, [selectedId]);
+  }, [selectedId, loadConversations, loadMessages]);
 
   const selectConversation = (id: string) => {
     setSelectedId(id);

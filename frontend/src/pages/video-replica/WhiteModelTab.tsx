@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dices, Film, Play, Sparkles, UserRound, Volume2 } from 'lucide-react';
 import { AtMentionComposer } from '@/components/common/AtMentionComposer';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import type { TaskRecord } from '@/types/api';
 import { fetchReplicaResources, submitWhiteModelReplica } from './api';
 import {
@@ -38,7 +39,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
+  const loadResources = useCallback(() => {
     void fetchReplicaResources().then((res) => {
       setCharacters(res.characters);
       setMotions(res.motions);
@@ -46,15 +47,23 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
       const targetMotion = res.motions.find((m) => m.id === initialMotionId) || res.motions[0];
       if (defaultChar) setSelectedCharId((prev) => prev || defaultChar.id);
       if (targetMotion) {
-        setSelectedMotionId(targetMotion.id);
+        setSelectedMotionId((prev) => prev || targetMotion.id);
         if (initialMotionId) {
           const charTok = defaultChar ? `@[character:${defaultChar.id}|${defaultChar.name}] ` : '';
-          setPrompt(`${charTok}参考 @[motion:${targetMotion.id}|${targetMotion.name}] 的完整全身动作与镜头节奏，保持人物脸部与服饰高一致性。`);
+          setPrompt((prev) =>
+            prev || `${charTok}参考 @[motion:${targetMotion.id}|${targetMotion.name}] 的完整全身动作与镜头节奏，保持人物脸部与服饰高一致性。`,
+          );
           setNotice(`已从视频分析动作库自动带入白模资产「${targetMotion.name}」`);
         }
       }
     });
   }, [initialMotionId]);
+
+  useEffect(() => {
+    loadResources();
+  }, [loadResources]);
+
+  useAuthRefresh(loadResources);
 
   const mentionOptions = useMemo(() => buildMentionOptions(characters, motions), [characters, motions]);
 

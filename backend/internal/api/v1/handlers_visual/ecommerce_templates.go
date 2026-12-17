@@ -137,8 +137,9 @@ func handleEcommerceOrganizeCopy(d *common.Deps) http.HandlerFunc {
 				{Role: "system", Content: sysPrompt},
 				{Role: "user", Content: userPrompt},
 			},
-			Temperature: &temp,
-			MaxTokens:   4096,
+			Temperature:     &temp,
+			MaxTokens:       4096,
+			DisableThinking: true,
 		}, false)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "调用 Qwen3.8-27B 整理文案失败: "+err.Error())

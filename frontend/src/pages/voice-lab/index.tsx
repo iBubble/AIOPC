@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AudioLines, Cloud, Library, Mic, ShieldCheck, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { DialectTtsSection } from './DialectTtsSection';
 import { SttTestPanel } from './SttTestPanel';
@@ -74,6 +75,11 @@ const VoiceLabPage: React.FC = () => {
     void loadVoices();
     void loadDialects();
   }, [loadVoices, loadDialects]);
+
+  useAuthRefresh(() => {
+    void loadVoices();
+    void loadDialects();
+  });
 
   const switchTab = (tabId: VoiceLabTabId) => {
     setActiveTab(tabId);

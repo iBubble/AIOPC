@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 )
 
@@ -117,6 +120,8 @@ func loadExternalProvider(ctx context.Context, d *common.Deps, workspaceID, card
 	}, nil
 }
 
+var clipThinkRe = regexp.MustCompile(`(?s)<think>.*?</think>`)
+
 // runLLMChat 优先路由至工作空间配置的外部大模型卡片，否则回落本机 SRVOR Qwen3.8-27B。
 func runLLMChat(
 	ctx context.Context, d *common.Deps, workspaceID, preferredCard, overrideModel string,
@@ -126,11 +131,16 @@ func runLLMChat(
 		return "", "", fmt.Errorf("模型客户端未初始化")
 	}
 	temp := temperature
+	effMaxTokens := maxTokens
+	if effMaxTokens > 0 && effMaxTokens < 4096 {
+		effMaxTokens = 4096 // 防止 Qwen3.8/DeepSeek 思考链耗尽 token 导致 content 为空
+	}
 	req := srvor.ChatRequest{
-		Model:       overrideModel,
-		Messages:    messages,
-		Temperature: &temp,
-		MaxTokens:   maxTokens,
+		Model:           overrideModel,
+		Messages:        messages,
+		Temperature:     &temp,
+		MaxTokens:       effMaxTokens,
+		DisableThinking: !strings.Contains(strings.ToLower(overrideModel), "deepseek"),
 	}
 	if preferredCard != "" {
 		if ext, err := loadExternalProvider(ctx, d, workspaceID, preferredCard); err == nil && ext != nil {
@@ -144,7 +154,7 @@ func runLLMChat(
 				if usedModel == "" {
 					usedModel = ext.ModelID
 				}
-				return strings.TrimSpace(sb.String()), usedModel, nil
+				return strings.TrimSpace(clipThinkRe.ReplaceAllString(sb.String(), "")), usedModel, nil
 			}
 		}
 	}
@@ -156,7 +166,36 @@ func runLLMChat(
 	if len(resp.Choices) == 0 {
 		return "", resp.Model, fmt.Errorf("模型未返回有效内容")
 	}
-	return strings.TrimSpace(resp.Choices[0].Message.Content), resp.Model, nil
+	msg := resp.Choices[0].Message
+	clean := strings.TrimSpace(clipThinkRe.ReplaceAllString(msg.Content, ""))
+	if clean == "" {
+		clean = strings.TrimSpace(clipThinkRe.ReplaceAllString(msg.ReasoningContent, ""))
+	}
+	return clean, resp.Model, nil
+}
+
+// failTaskSafe 使用独立超时上下文安全将任务置为 failed，避免因原 ctx 超时/取消导致写库失败而卡死 running。
+func failTaskSafe(d *common.Deps, workspaceID, taskID, msg string) {
+	if d == nil || d.Queue == nil {
+		return
+	}
+	fCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = d.Queue.UpdateProgress(fCtx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
+}
+
+// recoverClipOpsPanic 统一捕获后台协程 panic 并置任务失败。
+func recoverClipOpsPanic(d *common.Deps, workspaceID, taskID, workerName string, onFail func(ctx context.Context)) {
+	if r := recover(); r != nil {
+		slog.Error("剪辑/复刻/短剧后台任务发生异常崩溃", "worker", workerName, "task_id", taskID, "panic", r)
+		msg := fmt.Sprintf("%s内部异常: %v", workerName, r)
+		failTaskSafe(d, workspaceID, taskID, msg)
+		if onFail != nil {
+			fCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			onFail(fCtx)
+			cancel()
+		}
+	}
 }
 
 // extractJSONBlock 从大模型可能包裹在 ```json ... ``` 或附带解释文本的输出中提取合法 JSON。

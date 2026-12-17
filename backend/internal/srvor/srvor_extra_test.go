@@ -287,3 +287,33 @@ func TestMiniMaxH3NonTurboSamplerFPSDurationAndShortEdgeContract(t *testing.T) {
 		t.Fatalf("fl2v_turbo4 传入 steps=9 必须强制矫正为 5: err=%v steps=%s", err, gotSteps)
 	}
 }
+
+func TestPlanMusicEndpoint(t *testing.T) {
+	var gotPath string
+	var gotPayload map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&gotPayload)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":  "pln_test_01",
+			"abc": "X:1\nM:4/4\nL:1/32\nV: Vocal\nV: Ins\nK:G\nV: Vocal\n\"G\"z32|\nV: Ins\nd8e8g8a8|",
+		})
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{MusicURL: srv.URL})
+	res, err := cli.PlanMusic(context.Background(), map[string]any{
+		"style":  "instrumental, guzheng, 120 BPM",
+		"lyrics": "[Instrumental]",
+	})
+	if err != nil {
+		t.Fatalf("PlanMusic 调用失败: %v", err)
+	}
+	if gotPath != "/v1/music/plan" || gotPayload["model"] != "YuE2-3B" || gotPayload["cot"] != "full" {
+		t.Fatalf("PlanMusic 请求参数异常: path=%s payload=%+v", gotPath, gotPayload)
+	}
+	if res["id"] != "pln_test_01" || !strings.Contains(res["abc"].(string), "V: Vocal") {
+		t.Fatalf("PlanMusic 响应解析异常: %+v", res)
+	}
+}

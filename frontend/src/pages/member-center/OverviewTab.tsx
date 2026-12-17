@@ -16,10 +16,79 @@ const DIST_COLORS = [
   'var(--accent-hover)',
 ];
 
+const MODULE_LABEL_MAP: Record<string, string> = {
+  image: '03 图片生成',
+  ecommerce: '03 电商套图',
+  video: '04 视频生成',
+  director: '04 导演台',
+  orbit_360: '05 360°商品展示',
+  clip: '06 智能剪辑',
+  smart_clip: '06 智能剪辑',
+  short_ops: '02 短视频运营',
+  digital_human: '08 数字人创作',
+  music: '09 音乐创作',
+  voice: '10 语音实验室',
+  upscale: '11 视频高清',
+  character_lib: '12 角色资源库',
+  analysis: '15 视频分析',
+  replica: '16 视频复刻',
+  drama: '19 短剧复刻',
+  chat: '01 AI 智能助手',
+};
+
+interface RawDailyPoint {
+  date?: string;
+  label?: string;
+  points?: number;
+  count?: number;
+  tasks?: number;
+  completed?: number;
+}
+
+interface RawModulePoint {
+  module?: string;
+  label?: string;
+  count?: number;
+  points?: number;
+}
+
 type RawOverviewRes = Partial<MemberOverviewData> & {
   assets?: { total?: number; video?: number; image?: number; audio?: number };
   tasks?: { total?: number; running?: number; completed?: number; failed?: number };
+  daily_trend?: RawDailyPoint[];
+  module_breakdown?: RawModulePoint[];
 };
+
+function normalizeDailyPoints(raw?: RawDailyPoint[]): MemberOverviewData['daily_consumption'] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const rawDate = String(item.date ?? item.label ?? '');
+    const shortLabel = item.label || (rawDate.length >= 10 ? rawDate.slice(5) : rawDate);
+    const value = Number(item.points ?? item.count ?? item.tasks ?? 0);
+    return {
+      date: shortLabel || '--',
+      label: shortLabel,
+      points: Number.isFinite(value) ? value : 0,
+      tasks: item.tasks != null ? Number(item.tasks) : undefined,
+      completed: item.completed != null ? Number(item.completed) : undefined,
+    };
+  });
+}
+
+function normalizeModuleBreakdown(raw?: RawModulePoint[]): ModuleTaskShare[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      const mod = String(item.module ?? 'other');
+      const count = Number(item.count ?? item.points ?? 0);
+      return {
+        module: mod,
+        label: item.label || MODULE_LABEL_MAP[mod] || mod,
+        count: Number.isFinite(count) ? count : 0,
+      };
+    })
+    .filter((item) => item.count > 0);
+}
 
 function normalizeOverview(res: RawOverviewRes): MemberOverviewData {
   const assets = {
@@ -34,6 +103,16 @@ function normalizeOverview(res: RawOverviewRes): MemberOverviewData {
     completed: Number(res.tasks?.completed ?? 0),
     failed: Number(res.tasks?.failed ?? 0),
   };
+  const rawDaily = Array.isArray(res.daily_trend) && res.daily_trend.length > 0
+    ? res.daily_trend
+    : Array.isArray(res.daily_consumption)
+      ? res.daily_consumption
+      : [];
+  const rawModules = Array.isArray(res.module_breakdown) && res.module_breakdown.length > 0
+    ? res.module_breakdown
+    : Array.isArray(res.module_distribution)
+      ? res.module_distribution
+      : [];
   return {
     workspace_id: res.workspace_id,
     tier: res.tier || 'free',
@@ -49,8 +128,8 @@ function normalizeOverview(res: RawOverviewRes): MemberOverviewData {
     ecommerce_projects: Number(res.ecommerce_projects ?? 0),
     active_sessions: Number(res.active_sessions ?? 0),
     valid_until: res.valid_until ?? null,
-    daily_consumption: Array.isArray(res.daily_consumption) ? res.daily_consumption : [],
-    module_distribution: Array.isArray(res.module_distribution) ? res.module_distribution : [],
+    daily_consumption: normalizeDailyPoints(rawDaily),
+    module_distribution: normalizeModuleBreakdown(rawModules),
   };
 }
 
@@ -92,7 +171,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
     data.storage_quota_bytes > 0
       ? Math.min(100, Math.round((data.storage_used_bytes / data.storage_quota_bytes) * 100))
       : 0;
+  const isTaskTrend = data.daily_consumption.some((d) => d.tasks !== undefined);
   const maxDaily = Math.max(1, ...data.daily_consumption.map((d) => d.points));
+  const peakDaily = data.daily_consumption.reduce((m, d) => Math.max(m, d.points), 0);
   const distributionItems: ModuleTaskShare[] =
     data.module_distribution.length > 0
       ? data.module_distribution
@@ -215,10 +296,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
           <div className="mb-3 flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
               <BarChart3 className="h-4 w-4 text-[var(--accent)]" />
-              <span>{data.daily_consumption.length > 0 ? '近 7 日算力消耗趋势（积分）' : '实时任务执行状态汇总'}</span>
+              <span>
+                {data.daily_consumption.length > 0
+                  ? isTaskTrend
+                    ? '近 7 日任务活跃趋势（次）'
+                    : '近 7 日算力消耗趋势（积分）'
+                  : '实时任务执行状态汇总'}
+              </span>
             </h3>
             <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              {data.daily_consumption.length > 0 ? `峰值 ${maxDaily} pts` : `活跃会话 ${data.active_sessions} 个`}
+              {data.daily_consumption.length > 0
+                ? `峰值 ${peakDaily} ${isTaskTrend ? '次' : 'pts'}`
+                : `活跃会话 ${data.active_sessions} 个`}
             </span>
           </div>
 

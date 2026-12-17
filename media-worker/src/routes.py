@@ -111,6 +111,7 @@ def api_upscale(req: UpscaleRequest) -> dict[str, Any]:
         crf=req.crf,
         preset=req.preset,
         keyframe_enhance=req.keyframe_enhance,
+        keep_fps=req.keep_fps,
         keyframe_lora=req.keyframe_lora,
         keyframe_interval_sec=req.keyframe_interval_sec,
     )

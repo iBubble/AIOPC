@@ -19,6 +19,68 @@ import (
 
 const maxDirectUploadBytes = 50 << 20 // 小文件直传上限 50MB
 
+// allowedUploadExtensions 严格限定允许上传的安全文件扩展名白名单，彻底拦截 .exe/.html/.svg/.js 等高危文件。
+var allowedUploadExtensions = map[string]struct{}{
+	// 图片
+	".png": {}, ".jpg": {}, ".jpeg": {}, ".webp": {}, ".gif": {}, ".bmp": {},
+	// 视频
+	".mp4": {}, ".mov": {}, ".webm": {}, ".mkv": {}, ".avi": {}, ".m4v": {},
+	// 音频
+	".mp3": {}, ".wav": {}, ".flac": {}, ".ogg": {}, ".m4a": {}, ".aac": {},
+	// 文档 / 字幕 / 压缩包
+	".pdf": {}, ".txt": {}, ".md": {}, ".csv": {}, ".json": {},
+	".docx": {}, ".doc": {}, ".xlsx": {}, ".pptx": {},
+	".srt": {}, ".vtt": {}, ".ass": {}, ".zip": {},
+}
+
+func validateUploadFilename(filename string) error {
+	name := strings.TrimSpace(filename)
+	if name == "" {
+		return fmt.Errorf("文件名不能为空")
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	if ext == "" {
+		return fmt.Errorf("不支持无扩展名的文件上传，请上传常见图片/音视频/文档/字幕/压缩包")
+	}
+	if _, ok := allowedUploadExtensions[ext]; !ok {
+		return fmt.Errorf("不支持上传 %s 类型文件，仅允许安全的图片/音视频/文档/字幕/压缩包格式", ext)
+	}
+	return nil
+}
+
+func sanitizeUploadedMime(mimeType, filename string) string {
+	mt := strings.ToLower(strings.TrimSpace(strings.Split(mimeType, ";")[0]))
+	if mt == "" || mt == "text/html" || mt == "application/xhtml+xml" || mt == "image/svg+xml" ||
+		mt == "application/javascript" || mt == "text/javascript" || mt == "application/x-javascript" ||
+		mt == "text/xml" || mt == "application/xml" {
+		switch strings.ToLower(filepath.Ext(filename)) {
+		case ".png":
+			return "image/png"
+		case ".jpg", ".jpeg":
+			return "image/jpeg"
+		case ".webp":
+			return "image/webp"
+		case ".gif":
+			return "image/gif"
+		case ".mp4", ".m4v":
+			return "video/mp4"
+		case ".mov":
+			return "video/quicktime"
+		case ".webm":
+			return "video/webm"
+		case ".mp3":
+			return "audio/mpeg"
+		case ".wav":
+			return "audio/wav"
+		case ".pdf":
+			return "application/pdf"
+		default:
+			return "application/octet-stream"
+		}
+	}
+	return mt
+}
+
 func handleUploadInit(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, _ := security.ClaimsFromContext(r.Context())
@@ -34,6 +96,11 @@ func handleUploadInit(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请提供合法的 filename 与 size")
 			return
 		}
+		if err := validateUploadFilename(req.Filename); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+			return
+		}
+		req.MimeType = sanitizeUploadedMime(req.MimeType, req.Filename)
 		if strings.TrimSpace(req.UploadID) != "" {
 			if existing, err := d.Storage.GetUploadSession(req.UploadID); err == nil && existing.WorkspaceID == claims.WorkspaceID && existing.TotalSize == req.Size {
 				common.OK(w, existing)
@@ -89,6 +156,10 @@ func handleUploadComplete(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusForbidden, common.CodeForbidden, "无权完成其他工作空间的上传会话")
 			return
 		}
+		if err := validateUploadFilename(preSess.Filename); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+			return
+		}
 		sess, relPath, absPath, totalSize, sha, err := d.Storage.CompleteChunkUpload(uploadID)
 		if err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
@@ -121,11 +192,15 @@ func handleUploadDirect(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusRequestEntityTooLarge, common.CodePayloadTooBig, "直传文件超过 50MB 上限，请改用 10MB 分片上传")
 			return
 		}
+		if err := validateUploadFilename(header.Filename); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+			return
+		}
 		category := strings.TrimSpace(r.FormValue("category"))
 		if category == "" {
 			category = "general"
 		}
-		mimeType := header.Header.Get("Content-Type")
+		mimeType := sanitizeUploadedMime(header.Header.Get("Content-Type"), header.Filename)
 		relPath, absPath, size, sha, err := d.Storage.SaveBytes(claims.WorkspaceID, category, header.Filename, file)
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "文件落盘失败: "+err.Error())

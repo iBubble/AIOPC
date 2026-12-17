@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.3.1] - 2026-12-17
+
+### 增量安全加固、ABC 乐谱纯音乐零人声与 Round 2 体验精修（Security, Pure-Instrumental ABC & UX Polish）
+- **[P0] 09 音乐纯音乐模式两阶段 ABC 声部静音化（`UBUG-017` 彻底根治）**：`srvor/audio_music.go` 新增 `PlanMusic`（`/v1/music/plan`）；`music_abc_instrumental.go` 实现 `convertABCToPureInstrumental` 精准解析 `M:`/`L:` 拍数、剥离 `w:`/`W:` 歌词与人声段落注释、将 `V: Vocal` 旋律无损移交 `V: Ins` 并强制清空全部人声声部音符（仅留等拍休止与和弦），外置 `abc` 强制 `cot="full"`，同时移除阻塞超时的 `separate-vocals` 重跑。
+- **[P0] 文件上传严格白名单与防同源 Stored XSS（`R2-NEW-01`）**：`handlers_core/uploads.go` 在直传/分片初始化/合并全入口执行严格扩展名白名单校验（拦截 `.exe/.html/.svg/.js/.sh` 等返回 HTTP 400）；`assets_io.go` 与 `static_output.go` 全量注入 `X-Content-Type-Options: nosniff`，`?inline=1` 仅放行安全媒体 MIME 白名单，非安全类型强转 `application/octet-stream` + `attachment`。
+- **[P0/P1] 11 视频高清放大确认门禁与 `keep_fps` 全链路透传（`R2-NEW-02` / `R2-GAP-02`）**：后端 `video_hd.go` 强制校验 `confirm_upscale: true`（未确认返 HTTP 400）并将 `keep_fps` 透传至 `media-worker` `scene_upscale.py` 真实生效；前端 `UpscaleForm.tsx` 补齐提交前显式确认勾选框与 2K 档位诚实描述。
+- **[P0/P1] Round 2 交互与数据对齐精修**：`21 会员中心` 对齐后端 `daily_trend`/`module_breakdown` 真实渲染 7 日趋势与模块分布图；`15 视频分析动作库` 与 `12 角色库视频模板库` 补齐封面、高清弹窗播放与已审实心绿标；`15 动作复刻` 诚实标注本地/外部引擎；`03 图片生成` 归一化 `@` 浮层相对路径根治灰框并消除底部创作坞漏缝；`GlobalTaskCenter` 监听 `opc:tasks-changed` 消除提交 600ms 瞬态空窗。
+
 ## [1.3.0] - 2026-12-17
 
 ### 全站 21 模块深度闭环、6 大资料库真实资产包与 UBUG-001~018 清零（Full-Stack Completeness & Quality Release）

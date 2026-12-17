@@ -45,11 +45,21 @@ func handleVideoHDUpscale(d *common.Deps) http.HandlerFunc {
 			SharpenParams    string `json:"sharpen_params"`
 			CRF              int    `json:"crf"`
 			KeyframeEnhance  bool   `json:"keyframe_enhance"`
+			KeepFPS          *bool  `json:"keep_fps"`
+			ConfirmUpscale   bool   `json:"confirm_upscale"`
 			Sync             bool   `json:"sync"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
+		}
+		if !req.ConfirmUpscale {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请先勾选同意分辨率放大确认后再提交超分任务")
+			return
+		}
+		keepFPS := true
+		if req.KeepFPS != nil {
+			keepFPS = *req.KeepFPS
 		}
 		res := strings.ToLower(strings.TrimSpace(req.TargetResolution))
 		if res == "" {
@@ -79,6 +89,7 @@ func handleVideoHDUpscale(d *common.Deps) http.HandlerFunc {
 			Stage:       "排队执行视频超分增强",
 			ParamsSnapshot: map[string]any{
 				"asset_id": req.AssetID, "target_resolution": res, "keyframe_enhance": req.KeyframeEnhance,
+				"keep_fps": keepFPS, "confirm_upscale": true,
 			},
 		})
 		if err != nil {
@@ -99,6 +110,7 @@ func handleVideoHDUpscale(d *common.Deps) http.HandlerFunc {
 				"output_path":       outAbs,
 				"target_resolution": res,
 				"keyframe_enhance":  req.KeyframeEnhance,
+				"keep_fps":          keepFPS,
 			}
 			if req.DenoiseStrength != "" {
 				upReq["denoise_strength"] = req.DenoiseStrength

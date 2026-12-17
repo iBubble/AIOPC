@@ -186,6 +186,7 @@ func retryUpscaleTask(d *common.Deps, task *queue.Task) error {
 		AssetID          string `json:"asset_id"`
 		TargetResolution string `json:"target_resolution"`
 		KeyframeEnhance  bool   `json:"keyframe_enhance"`
+		KeepFPS          *bool  `json:"keep_fps"`
 	}
 	raw, _ := json.Marshal(task.ParamsSnapshot)
 	_ = json.Unmarshal(raw, &snap)
@@ -210,8 +211,12 @@ func retryUpscaleTask(d *common.Deps, task *queue.Task) error {
 		if err != nil {
 			return err
 		}
+		keepFPS := true
+		if snap.KeepFPS != nil {
+			keepFPS = *snap.KeepFPS
+		}
 		upRes, err := d.Media.Upscale(ctx, map[string]any{
-			"input_path": srcAbs, "output_path": outAbs, "target_resolution": res, "keyframe_enhance": snap.KeyframeEnhance,
+			"input_path": srcAbs, "output_path": outAbs, "target_resolution": res, "keyframe_enhance": snap.KeyframeEnhance, "keep_fps": keepFPS,
 		})
 		if err != nil {
 			return fmt.Errorf("视频高清增强失败: %w", err)

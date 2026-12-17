@@ -143,6 +143,7 @@ def upscale_video(
     crf: int = 18,
     preset: str = "medium",
     keyframe_enhance: bool = False,
+    keep_fps: bool = True,
     keyframe_lora: str | None = None,
     keyframe_interval_sec: float | None = None,
 ) -> dict[str, Any]:
@@ -167,6 +168,8 @@ def upscale_video(
     out = ensure_output_parent(output_path)
     # 严格兼容 FFmpeg 4.2.4 滤镜语法：scale(lanczos) -> hqdn3d -> unsharp
     vf = f"scale={out_w}:{out_h}:flags=lanczos,hqdn3d={denoise_strength},unsharp={sharpen_params}"
+    if not keep_fps:
+        vf += ",fps=30"
     args = [
         "-i",
         input_path,
@@ -196,6 +199,7 @@ def upscale_video(
         "target_resolution": key,
         "source_size": [src_w, src_h],
         "output_size": [out_meta["width"], out_meta["height"]],
+        "keep_fps": keep_fps,
         "filter_chain": vf,
         "keyframe_enhance": {
             "requested": keyframe_enhance,

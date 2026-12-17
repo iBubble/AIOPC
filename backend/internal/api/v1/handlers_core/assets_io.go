@@ -160,13 +160,10 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "读取文件状态失败")
 			return
 		}
-		if mimeType != "" {
-			w.Header().Set("Content-Type", mimeType)
-		}
-		disposition := "attachment"
-		if servedThumb || r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("disposition") == "inline" {
-			disposition = "inline"
-		}
+		wantInline := servedThumb || r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("disposition") == "inline"
+		safeMime, disposition := resolveSafeServeHeaders(mimeType, serveName, wantInline)
+		w.Header().Set("Content-Type", safeMime)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if servedThumb {
 			w.Header().Set("Cache-Control", "private, max-age=3600")
 		}
@@ -175,6 +172,31 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 		// http.ServeContent 原生完整支持 Range 字节断点续传与视频播放器拖动
 		http.ServeContent(w, r, serveName, info.ModTime(), f)
 	}
+}
+
+// resolveSafeServeHeaders 严格拦截同源 Stored XSS：仅安全媒体 MIME 白名单允许 inline 渲染，
+// 其余（尤其 text/html、image/svg+xml、javascript 等）一律强制降级为 application/octet-stream + attachment。
+func resolveSafeServeHeaders(rawMime, filename string, wantInline bool) (contentType, disposition string) {
+	mt := strings.ToLower(strings.TrimSpace(strings.Split(rawMime, ";")[0]))
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(filename)))
+	dangerousExt := ext == ".html" || ext == ".htm" || ext == ".xhtml" || ext == ".svg" ||
+		ext == ".js" || ext == ".mjs" || ext == ".xml" || ext == ".exe" || ext == ".sh"
+	safeInline := false
+	if !dangerousExt {
+		switch {
+		case mt == "image/png" || mt == "image/jpeg" || mt == "image/jpg" || mt == "image/webp" || mt == "image/gif" || mt == "image/bmp" || mt == "application/pdf":
+			safeInline = true
+		case strings.HasPrefix(mt, "video/") || strings.HasPrefix(mt, "audio/"):
+			safeInline = true
+		}
+	}
+	if !safeInline {
+		return "application/octet-stream", "attachment"
+	}
+	if wantInline {
+		return mt, "inline"
+	}
+	return mt, "attachment"
 }
 
 func handleAssetsBatchZIP(d *common.Deps) http.HandlerFunc {

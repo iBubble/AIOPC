@@ -31,9 +31,13 @@ export interface MotionTemplateItem {
   window_sec: number;
   review_status: 'pending_review' | 'approved' | 'rejected' | string;
   preview_url?: string;
+  video_url?: string;
   thumbnail_url?: string;
   thumbnail_path?: string;
   video_path?: string;
+  category?: string;
+  duration_sec?: number;
+  description?: string;
   source_video_asset_id?: string;
   source_audio_asset_id?: string;
   output_asset_id?: string;

@@ -85,6 +85,7 @@ class UpscaleRequest(BaseModel):
     crf: int = Field(default=18, ge=10, le=35)
     preset: str = Field(default="medium")
     keyframe_enhance: bool = Field(default=False)
+    keep_fps: bool = Field(default=True)
     keyframe_lora: str | None = None
     keyframe_interval_sec: float | None = Field(default=None, gt=0.0)
 

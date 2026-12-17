@@ -23,7 +23,9 @@ interface AtMentionPopoverProps {
 
 const MentionThumb: React.FC<{ option: MentionOption }> = ({ option }) => {
   const [failed, setFailed] = useState(false);
-  const src = option.thumbnail_url ? toThumbnailUrl(option.thumbnail_url) : '';
+  const raw = (option.thumbnail_url ?? '').trim();
+  const normalized = raw ? (/^(https?:\/\/|data:|blob:|\/)/i.test(raw) ? raw : `/${raw}`) : '';
+  const src = normalized ? toThumbnailUrl(normalized) : '';
   if (src && !failed) {
     return (
       <img

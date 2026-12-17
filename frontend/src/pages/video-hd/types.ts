@@ -11,6 +11,7 @@ export interface UpscaleSubmitPayload {
   enhance_mode: HdEnhanceMode;
   keyframe_enhance: boolean;
   keep_fps: boolean;
+  confirm_upscale: boolean;
   title?: string;
 }
 
@@ -42,8 +43,8 @@ export const ENHANCE_MODES: {
   },
   {
     id: 'keyframe_2k_sr',
-    label: '叠加 2K 关键帧超分增强',
-    desc: '先提取关键帧进行 2K 深度超分修复纹理，再全帧融合还原毛发与文字边缘',
+    label: '2K 超分放大与关键帧对比增强',
+    desc: '2K 超分放大与关键帧画质对比增强（支持原片/超分前后卷帘复核）',
   },
 ];
 

@@ -1,5 +1,15 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2026-12-17 11:25 CST
+- ✅ Done:
+  - 汇聚 **`v1.3.1`** 增量发布包：09 音乐两阶段 ABC 声部静音化从底层根治纯音乐零人声（`UBUG-017`）、上传扩展名白名单与 `nosniff`/安全内联防同源 Stored XSS（`R2-NEW-01`）、11 高清 `confirm_upscale` 门禁与 `media-worker` `keep_fps` 透传（`R2-NEW-02`）及会员图表/动作库播放/03 创作坞与全局任务 0ms 同步精修。
+  - 全仓 Go 11/11 `-race` PASS（ARM64 二进制 SHA256 `615f9429...`）、`media-worker` 13/13 pytest PASS、前端 `tsc` 0 错误构建就绪、全仓 0 `KUNGONG` / 0 `创业谷`。
+  - 更新 `CHANGELOG.md`（`v1.3.1`）并按 LRU 规则维护最近 3 条状态存档。
+- ⏳ To-Do:
+  - 增量同步 `media-worker/src/` 并平滑重启 `opc-media.service`。
+  - 原子替换 KUNGONG `opc-server`（`chcon -t bin_t`）与 `frontend-releases/v1.3.1` 软链，平滑重启 `opc-backend.service`。
+  - 实测本机与公网 `/healthz`、`/api/v1/public/bootstrap`、新静态包 SHA256 与安全头，回报 `@coordinator [done]`。
+
 ## 📅 2026-12-17 10:47 CST
 - ✅ Done:
   - 汇聚 **`v1.3.0`** 全栈发布包：21 模块假实现/断链与 `UBUG-001~018` 清零（含音乐纯音乐零人声 RMS 质检+25Hz 校准、数字人零鬼画符毫秒级口型对齐、全仓 0 `KUNGONG` / 0 `创业谷`）、`media-worker` 新增深度/文档/渲染路由及 6 大资料库真实资产包（44 姿态实图、12 动作模板、8 短视频封面、8 导演海报、6 示范导演包、8 预置音色样音）。
@@ -17,13 +27,3 @@
   - 执行 KUNGONG `v1.2.0` 原子热更（二进制 + 前端软链 + 迁移 + 资产 + `.env` + 存量库旧名清理）并平滑重启 `opc-backend.service`。
   - 验证 `generation_tasks.stage` 已升级为 `text`、本机与公网 `/healthz` & `/api/v1/public/bootstrap` 返回 `OPC工作站` 0 旧名残留。
   - 向 `@coordinator [done]` 汇报，触发两路全分支穷举实测军团开火。
-
-## 📅 2026-12-17 08:33 CST
-- ✅ Done:
-  - 汇总 `v1.1.0` 全站实时体验与性能优化（后端同步 LLM 关闭思考链 4.87s 提速、SSE 零竞态、`ref2v_turbo8 steps=9`、`?thumb=1` 缩略图缓存、360°真静音与 `abs_path` 脱敏；前端 21 页 `useActiveTaskPolling`+`useAuthRefresh`、首条流式修复、口播成片播放、短剧/复刻/系统中心去假数据与 `GlobalVoiceFab` 贴边收起）。
-  - 修正 `.gitignore` 的 `storage/` 规则为 `/storage/`，将 `backend/internal/storage/` 完整源码纳入版本控制；本地 Go 11/11 包 `-race` 全绿、ARM64 二进制与前端 `dist/` 0 错误构建就绪。
-  - 更新 `CHANGELOG.md`（`v1.1.0`）并准备执行洁净提交与 KUNGONG 原子热更。
-- ⏳ To-Do:
-  - 原子替换 KUNGONG `/mnt/data/opc/bin/opc-server`（`chcon -t bin_t` + 重启 `opc-backend.service`）并切换 `/mnt/data/opc/frontend-dist` 软链。
-  - 实测本机与公网 `/healthz`、`/api/v1/public/bootstrap`、新静态包及 `?thumb=1` 缩略图接口。
-  - 通知 `@e2e-auditor` 启动第二轮公网真 Chrome 21 模块终极闭环复测并回报 `@coordinator`。

@@ -27,7 +27,9 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
   onChange,
   onSubmit,
 }) => (
-  <div className="sticky bottom-0 z-20 -mx-2 -mb-12 bg-[var(--bg-canvas)] px-2 pt-2 pb-4">
+  <div className="sticky bottom-0 z-20 -mx-4 bg-[var(--bg-canvas)] px-4 pt-2 pb-4 lg:-mx-8 lg:px-8">
+    {/* 实色下裙遮挡：无缝覆盖滚动容器底部 pb-12 区域，彻底消除底层画廊漏缝 */}
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full h-14 bg-[var(--bg-canvas)]" />
     <div className="studio-card rounded-2xl p-4 shadow-[var(--shadow-popover)]">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">

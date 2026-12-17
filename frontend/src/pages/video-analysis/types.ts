@@ -15,6 +15,8 @@ export interface ReviewChecklist {
 export interface MotionTemplateItem {
   id: string;
   workspace_id?: string;
+  is_public?: boolean;
+  approved?: boolean;
   name: string;
   template_type: ExtractType;
   source_type: 'extracted' | 'imported' | 'open_dataset';
@@ -25,7 +27,10 @@ export interface MotionTemplateItem {
   window_sec: number;
   duration_sec?: number;
   review_status: ReviewStatus;
-  review_checklist: ReviewChecklist;
+  review_checklist?: Partial<ReviewChecklist>;
+  thumbnail_url?: string;
+  video_url?: string;
+  source_video_url?: string;
   preview_url?: string;
   source_preview_url?: string;
   has_audio?: boolean;

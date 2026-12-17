@@ -122,9 +122,14 @@ func TestVideoDirector360HDAndCharactersModules(t *testing.T) {
 		t.Fatalf("导演脚本导出失败: %d", recExp.Code)
 	}
 
-	// 6. 视频高清处理：强制 pending_review -> confirm 无水印门禁
+	// 6. 视频高清处理：未勾选 confirm_upscale 必须 400 拦截；勾选后强制 pending_review -> confirm 无水印门禁
+	if recNoConfirm, _ := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/upscale", map[string]any{
+		"asset_id": vidSrc.ID, "target_resolution": "1080p", "sync": true,
+	}); recNoConfirm.Code != http.StatusBadRequest {
+		t.Fatalf("未勾选 confirm_upscale 必须返回 400 拦截，实际: %d %s", recNoConfirm.Code, recNoConfirm.Body.String())
+	}
 	recHD, envHD := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/upscale", map[string]any{
-		"asset_id": vidSrc.ID, "target_resolution": "1080p", "keyframe_enhance": true, "sync": true,
+		"asset_id": vidSrc.ID, "target_resolution": "1080p", "keyframe_enhance": true, "keep_fps": true, "confirm_upscale": true, "sync": true,
 	})
 	if recHD.Code != http.StatusOK || envHD.Data.(map[string]any)["status"] != "pending_review" {
 		t.Fatalf("视频高清处理必须停在 pending_review，实际: %d %s", recHD.Code, recHD.Body.String())
@@ -196,7 +201,7 @@ func TestVideoDirector360HDAndCharactersModules(t *testing.T) {
 	}
 	// 视频高清报告有水印必须拦截下载解锁
 	recHD2, envHD2 := env.doJSON(t, http.MethodPost, "/api/v1/video-hd/upscale", map[string]any{
-		"asset_id": vidSrc.ID, "target_resolution": "4k", "sync": true,
+		"asset_id": vidSrc.ID, "target_resolution": "4k", "confirm_upscale": true, "sync": true,
 	})
 	if recHD2.Code != http.StatusOK {
 		t.Fatalf("4K 超分失败: %d", recHD2.Code)

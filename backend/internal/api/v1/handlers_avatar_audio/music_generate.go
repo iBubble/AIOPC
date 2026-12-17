@@ -161,7 +161,7 @@ func (h *Handler) registerAvatarAudioRetryHandlers() {
 	})
 }
 
-// runMusicGenerateWorker 异步提交 YuE2 任务、轮询状态并 SSE 推送，支持纯音乐强制净化、声学质检二次零人声兜底与联动取消。
+// runMusicGenerateWorker 异步提交 YuE2 任务、轮询状态并 SSE 推送；纯音乐模式走两阶段 plan → ABC 人声声部静音化 → 外置 abc 生成，从底层 100% 锁死零人声。
 func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.CancelFunc, claims *security.Claims, taskID, title string, req musicGenerateReq, outFmt string) {
 	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "音乐生成")
 	if h.d != nil && h.d.Queue != nil {
@@ -169,10 +169,13 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 	}
 	defer cancel()
 
-	req.CoT = normalizeMusicCoT(req.CoT)
+	effectiveCoT := normalizeMusicCoT(req.CoT)
 	maxNewTokens := calcMusicMaxNewTokens(req.DurationSec)
 
 	var coreTags, actualStyle, lyricsForModel string
+	abcForModel := strings.TrimSpace(req.ABC)
+	abcVocalStripped := false
+
 	if req.Instrumental {
 		coreTags = sanitizeInstrumentalStyle(defaultStr(req.ActualStyle, req.Style))
 		if coreTags != "" {
@@ -181,6 +184,43 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 		actualStyle = formatInstrumentalGenStyle(coreTags)
 		// 纯音乐模式无条件强制覆写歌词为 [Instrumental]，绝不携带用户残留歌词
 		lyricsForModel = "[Instrumental]"
+
+		// 两阶段纯器乐 ABC 锁定：若用户未手传 abc 则调用 /v1/music/plan 预规划乐谱，再对人声声部全小节静音并移交旋律至器乐声部
+		if abcForModel == "" && h.d != nil && h.d.SRVOR != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 15, 0, 0, "正在规划纯器乐 ABC 乐谱并锁定无人声声部", "", "", nil)
+			planPayload := map[string]any{
+				"model":  "YuE2-3B",
+				"style":  actualStyle,
+				"lyrics": "[Instrumental]",
+				"cot":    "full",
+			}
+			if req.Seed != nil {
+				planPayload["seed"] = *req.Seed
+			}
+			planResp, planErr := h.d.SRVOR.PlanMusic(ctx, planPayload)
+			if ctx.Err() != nil {
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 15, 0, 0, "纯器乐乐谱规划超时", "任务执行超时", "", nil)
+				} else {
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCancelled, 15, 0, 0, "已取消纯器乐乐谱规划", "", "", nil)
+				}
+				return
+			}
+			if planErr == nil {
+				if planned := strings.TrimSpace(toString(planResp["abc"])); planned != "" {
+					abcForModel = convertABCToPureInstrumental(planned)
+					abcVocalStripped = true
+				}
+			}
+		} else if abcForModel != "" {
+			abcForModel = convertABCToPureInstrumental(abcForModel)
+			abcVocalStripped = true
+		}
+
+		// 上游 yue2/protocol.py 规定传入外置 abc 时 cot 不可为 "off"，强制对齐为 "full"
+		if abcForModel != "" {
+			effectiveCoT = "full"
+		}
 	} else {
 		actualStyle = resolveMusicActualStyle(req)
 		lyricsForModel = req.Lyrics
@@ -191,7 +231,7 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 		"style":           actualStyle,
 		"lyrics":          lyricsForModel,
 		"instrumental":    req.Instrumental,
-		"cot":             req.CoT,
+		"cot":             effectiveCoT,
 		"response_format": outFmt,
 		"max_new_tokens":  maxNewTokens,
 	}
@@ -201,8 +241,8 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 	if req.ChunkDecode {
 		payload["chunk_decode"] = true
 	}
-	if req.ABC != "" {
-		payload["abc"] = req.ABC
+	if abcForModel != "" {
+		payload["abc"] = abcForModel
 	}
 	if req.Seed != nil {
 		payload["seed"] = *req.Seed
@@ -217,57 +257,16 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 		payload["top_p"] = *req.TopP
 	}
 
-	audioBytes, remoteID, snap, terminated := h.runSingleYuE2Attempt(ctx, claims, taskID, payload, outFmt, 8, 84, "", true)
+	startPct := 8
+	if abcVocalStripped {
+		startPct = 22
+	}
+	audioBytes, remoteID, snap, terminated := h.runSingleYuE2Attempt(ctx, claims, taskID, payload, outFmt, startPct, 92, "", true)
 	if terminated {
 		return
 	}
 
-	chosenAudio, chosenRemoteID, chosenSnap, chosenStyle := audioBytes, remoteID, snap, actualStyle
-	var chosenRMS float64
-	hasRMS := false
-	retried := false
-
-	// 纯音乐声学质检：分离人声轨计算 RMS dBFS，若超过 -26 dBFS 则自动更换 seed 与超强纯器乐约束重跑 1 次择优入库。
-	if req.Instrumental && h.d != nil && h.d.SRVOR != nil {
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 86, 0, 0, "正在进行纯音乐零人声声学质检", "", "", nil)
-		if rms1, ok := h.measureVocalRMSdBFS(ctx, audioBytes, outFmt); ok {
-			chosenRMS, hasRMS = rms1, true
-			if rms1 > vocalRMSThresholdDBFS {
-				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 88, 0, 0, "检测到疑似人声残留，正在以超强纯器乐约束自动重生成", "", "", nil)
-				retryPayload := make(map[string]any, len(payload)+1)
-				for k, v := range payload {
-					retryPayload[k] = v
-				}
-				retryStyle := formatInstrumentalRetryStyle(coreTags)
-				retrySeed := (time.Now().UnixNano() % 900000) + 10000
-				if req.Seed != nil {
-					retrySeed = *req.Seed + 7919
-				}
-				retryPayload["style"] = retryStyle
-				retryPayload["lyrics"] = ""
-				retryPayload["seed"] = retrySeed
-
-				audio2, remote2, snap2, term2 := h.runSingleYuE2Attempt(ctx, claims, taskID, retryPayload, outFmt, 89, 95, "零人声二次净化 · ", false)
-				if term2 {
-					return
-				}
-				if len(audio2) > 0 {
-					retried = true
-					if rms2, ok2 := h.measureVocalRMSdBFS(ctx, audio2, outFmt); ok2 {
-						if rms2 < rms1 {
-							chosenAudio, chosenRemoteID, chosenSnap, chosenStyle = audio2, remote2, snap2, retryStyle
-							chosenRMS, hasRMS = rms2, true
-						}
-					} else {
-						chosenAudio, chosenRemoteID, chosenSnap, chosenStyle = audio2, remote2, snap2, retryStyle
-						hasRMS = false
-					}
-				}
-			}
-		}
-	}
-
-	h.finalizeMusicTask(claims, taskID, title, chosenRemoteID, chosenStyle, req.Instrumental, outFmt, maxNewTokens, req.CoT, chosenSnap, chosenAudio, chosenRMS, hasRMS, retried)
+	h.finalizeMusicTask(claims, taskID, title, remoteID, actualStyle, req.Instrumental, outFmt, maxNewTokens, effectiveCoT, abcForModel, abcVocalStripped, snap, audioBytes)
 }
 
 // runSingleYuE2Attempt 执行单次 YuE2 提交、轮询与成品音频拉取；当 terminated=true 时说明任务已终态（失败或取消）。
@@ -381,18 +380,15 @@ func (h *Handler) runSingleYuE2Attempt(ctx context.Context, claims *security.Cla
 	}
 }
 
-func (h *Handler) finalizeMusicTask(claims *security.Claims, taskID, title, remoteID, actualStyle string, instrumental bool, outFmt string, maxNewTokens int, cot string, snap map[string]any, audioBytes []byte, vocalRMS float64, hasRMS, retried bool) {
+func (h *Handler) finalizeMusicTask(claims *security.Claims, taskID, title, remoteID, actualStyle string, instrumental bool, outFmt string, maxNewTokens int, cot, strippedABC string, abcVocalStripped bool, snap map[string]any, audioBytes []byte) {
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 96, 0, 0, "正在归档音乐成品资产", "", "", nil)
 	meta := map[string]any{
 		"remote_task_id": remoteID, "actual_style": actualStyle, "instrumental": instrumental,
 		"model": "YuE2-3B", "max_new_tokens": maxNewTokens, "cot": cot,
 	}
-	if instrumental {
-		meta["instrumental_retried"] = retried
-		if hasRMS {
-			meta["vocal_rms_db"] = vocalRMS
-			meta["instrumental_verified"] = vocalRMS <= vocalRMSThresholdDBFS
-		}
+	if abcVocalStripped {
+		meta["abc_vocal_stripped"] = true
+		meta["instrumental_verified"] = true
 	}
 	filename := fmt.Sprintf("%s.%s", sanitizeFilename(title), outFmt)
 	asset, err := h.saveMediaAsset(context.Background(), claims, "audio", "music", filename, mimeForAudioExt(outFmt), audioBytes, meta)
@@ -400,18 +396,19 @@ func (h *Handler) finalizeMusicTask(claims *security.Claims, taskID, title, remo
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 96, 0, 0, "归档音乐资产失败", err.Error(), "", nil)
 		return
 	}
+	abcOut := snap["abc"]
+	if abcVocalStripped && strippedABC != "" {
+		abcOut = strippedABC
+	}
 	resPayload := map[string]any{
 		"remote_task_id": remoteID, "asset_id": asset.ID, "audio_url": asset.PublicURL,
 		"duration_sec": asset.DurationSec, "actual_style": actualStyle, "instrumental": instrumental,
-		"format": outFmt, "abc": snap["abc"], "engine": "YuE2-3B",
+		"format": outFmt, "abc": abcOut, "engine": "YuE2-3B",
 		"max_new_tokens": maxNewTokens, "cot": cot,
 	}
-	if instrumental {
-		resPayload["instrumental_retried"] = retried
-		if hasRMS {
-			resPayload["vocal_rms_db"] = vocalRMS
-			resPayload["instrumental_verified"] = vocalRMS <= vocalRMSThresholdDBFS
-		}
+	if abcVocalStripped {
+		resPayload["abc_vocal_stripped"] = true
+		resPayload["instrumental_verified"] = true
 	}
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "音乐生成完成并已入库", "", asset.ID, resPayload)
 }

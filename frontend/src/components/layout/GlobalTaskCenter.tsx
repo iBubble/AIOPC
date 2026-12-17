@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ListChecks, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveTaskPolling } from '@/hooks/useActiveTaskPolling';
-import { api, getAuthToken } from '@/lib/api';
+import { api, getAuthToken, subscribeTasksChanged } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { PaginatedData, TaskProgressEvent, TaskRecord, TaskStatus } from '@/types/api';
@@ -139,6 +139,14 @@ export const GlobalTaskCenter: React.FC = () => {
   }, [user?.id, fetchTasks]);
 
   useActiveTaskPolling(tasks, () => fetchTasks(true), { intervalMs: 3000 });
+
+  // 监听任意页面 POST/DELETE 任务接口即时派发的变更事件，实现提交 0ms 零延迟同步
+  useEffect(() => {
+    if (!user) return;
+    return subscribeTasksChanged(() => {
+      void fetchTasks(true);
+    });
+  }, [user?.id, fetchTasks]);
 
   useEffect(() => {
     if (!user) return;

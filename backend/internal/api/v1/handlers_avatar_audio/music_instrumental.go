@@ -2,8 +2,6 @@ package handlers_avatar_audio
 
 import (
 	"context"
-	"encoding/binary"
-	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -16,8 +14,6 @@ import (
 const (
 	instrumentalPolishPrefix = "instrumental, purely instrumental, no vocals, no singing, background music"
 	instrumentalGenPrefix    = "instrumental, purely instrumental, no vocals, no singing, no voice, bgm"
-	instrumentalRetryPrefix  = "purely instrumental, no vocals, no singing, no humming, no voice, no choir, solo instruments only"
-	vocalRMSThresholdDBFS    = -26.0
 )
 
 var (
@@ -179,14 +175,6 @@ func formatInstrumentalGenStyle(core string) string {
 	return instrumentalGenPrefix + ", " + c
 }
 
-func formatInstrumentalRetryStyle(core string) string {
-	c := sanitizeInstrumentalStyle(core)
-	if c == "" {
-		c = "ambient cinematic strings, piano, warm reverb"
-	}
-	return instrumentalRetryPrefix + ", " + c
-}
-
 // refineInstrumentalStyleWithLLM 对仍含中文或过长的纯音乐标签执行一次 10s 极速 Qwen3.8 提炼，转换为紧凑纯英文器乐标签；任何失败均回退规则结果。
 func (h *Handler) refineInstrumentalStyleWithLLM(ctx context.Context, cleaned string) string {
 	if h == nil || h.d == nil || h.d.SRVOR == nil {
@@ -222,95 +210,4 @@ func (h *Handler) refineInstrumentalStyleWithLLM(ctx context.Context, cleaned st
 		return cleaned
 	}
 	return txt
-}
-
-// computeWAVRMSdBFS 计算 WAV 音频的均方根能量（RMS dBFS），支持标准 16-bit PCM 与 32-bit IEEE float WAV。
-func computeWAVRMSdBFS(wav []byte) (float64, bool) {
-	if len(wav) <= 44 || string(wav[0:4]) != "RIFF" || string(wav[8:12]) != "WAVE" {
-		return 0, false
-	}
-	audioFormat := uint16(1)
-	bitsPerSample := uint16(16)
-	var pcm []byte
-
-	// 安全扫描 RIFF 子块以定位 fmt 与 data（兼容扩展元数据头）
-	offset := 12
-	for offset+8 <= len(wav) {
-		chunkID := string(wav[offset : offset+4])
-		chunkSize := int(binary.LittleEndian.Uint32(wav[offset+4 : offset+8]))
-		dataStart := offset + 8
-		if chunkSize < 0 || dataStart > len(wav) {
-			break
-		}
-		dataEnd := dataStart + chunkSize
-		if dataEnd > len(wav) {
-			dataEnd = len(wav)
-		}
-		switch chunkID {
-		case "fmt ":
-			if dataEnd-dataStart >= 16 {
-				audioFormat = binary.LittleEndian.Uint16(wav[dataStart : dataStart+2])
-				bitsPerSample = binary.LittleEndian.Uint16(wav[dataStart+14 : dataStart+16])
-			}
-		case "data":
-			pcm = wav[dataStart:dataEnd]
-		}
-		step := chunkSize
-		if step%2 == 1 {
-			step++
-		}
-		offset = dataStart + step
-	}
-	if len(pcm) == 0 {
-		pcm = wav[44:]
-	}
-
-	var sumSq float64
-	var samples int
-	if audioFormat == 3 && bitsPerSample == 32 {
-		n := len(pcm) / 4
-		for i := 0; i < n; i++ {
-			v := float64(math.Float32frombits(binary.LittleEndian.Uint32(pcm[i*4 : i*4+4])))
-			sumSq += v * v
-		}
-		samples = n
-	} else {
-		n := len(pcm) / 2
-		for i := 0; i < n; i++ {
-			s := int16(binary.LittleEndian.Uint16(pcm[i*2 : i*2+2]))
-			v := float64(s) / 32768.0
-			sumSq += v * v
-		}
-		samples = n
-	}
-	if samples == 0 {
-		return 0, false
-	}
-	rms := math.Sqrt(sumSq / float64(samples))
-	if rms <= 1e-6 {
-		return -120.0, true
-	}
-	db := 20.0 * math.Log10(rms)
-	return math.Round(db*100) / 100, true
-}
-
-// measureVocalRMSdBFS 调用 :29110/v1/voices/separate-vocals 分离人声轨并测算 RMS dBFS，任何上游异常不阻断主流程。
-func (h *Handler) measureVocalRMSdBFS(ctx context.Context, audioBytes []byte, outFmt string) (float64, bool) {
-	if h == nil || h.d == nil || h.d.SRVOR == nil || len(audioBytes) == 0 {
-		return 0, false
-	}
-	ext := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(outFmt)), ".")
-	if ext == "" {
-		ext = "mp3"
-	}
-	sepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	res, err := h.d.SRVOR.SeparateVocals(sepCtx, srvor.FilePart{
-		Filename: "instrumental_check." + ext,
-		Data:     audioBytes,
-	})
-	if err != nil || res == nil || !res.IsBinary || len(res.BinaryData) <= 44 {
-		return 0, false
-	}
-	return computeWAVRMSdBFS(res.BinaryData)
 }

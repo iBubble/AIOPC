@@ -2,7 +2,10 @@ export type MemberTabId = 'profile' | 'security' | 'overview' | 'plans' | 'wecha
 
 export interface DailyConsumptionPoint {
   date: string;
+  label?: string;
   points: number;
+  tasks?: number;
+  completed?: number;
 }
 
 export interface ModuleTaskShare {

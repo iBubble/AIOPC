@@ -9,6 +9,11 @@ import { submitMotionReplica } from './api';
 import { MultiViewUploader, type ViewRefItem } from './MultiViewUploader';
 import type { ReplicaAlgo, ShotSubjectAnalysis } from './types';
 
+const ENGINE_LABELS: Record<ReplicaAlgo, string> = {
+  'SCAIL-2': '本地关键帧动作驱动（H3 ref2va · 内置算力）',
+  'Wan-Animate-2': '外部商业动捕驱动（需在 API 接入配置）',
+};
+
 interface MotionReplicaTabProps {
   tasks: TaskRecord[];
   onTaskCreated: (task: TaskRecord) => void;
@@ -83,7 +88,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
         camera_motion: `服务端检测 ${cuts} 处换镜切点 · 时长 ${Number(res?.duration_sec ?? 0).toFixed(1)}s`,
         recommendation:
           views.length >= 2
-            ? `已配置 ${views.length} 张多视图参考，适合 ${algorithm} 多角度一致性复刻`
+            ? `已配置 ${views.length} 张多视图参考，适合使用「${ENGINE_LABELS[algorithm]}」保持多角度人物一致`
             : '当前仅 1 张参考图，若原片含大角度转身建议补传侧面或背面视图',
       });
       setNotice({ ok: true, text: `镜头与人物预分析完成：共 ${cuts + 1} 个镜头片段` });
@@ -116,7 +121,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
         steps,
       });
       onTaskCreated(task);
-      setNotice({ ok: true, text: `任务 ${task.id} 已提交至 ${algorithm} 队列` });
+      setNotice({ ok: true, text: `任务 ${task.id} 已提交至「${ENGINE_LABELS[algorithm]}」队列` });
     } catch (err) {
       setNotice({ ok: false, text: err instanceof Error ? err.message : '提交原片动作复刻失败' });
     } finally {
@@ -185,14 +190,14 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">算法方案</label>
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">驱动引擎方案</label>
               <select
                 value={algorithm}
                 onChange={(e) => setAlgorithm(e.target.value as ReplicaAlgo)}
                 className="studio-input w-full rounded-xl px-3 py-2 text-xs"
               >
-                <option value="SCAIL-2">SCAIL-2（推荐多视图）</option>
-                <option value="Wan-Animate-2">Wan-Animate-2（单图/轻快）</option>
+                <option value="SCAIL-2">{ENGINE_LABELS['SCAIL-2']}</option>
+                <option value="Wan-Animate-2">{ENGINE_LABELS['Wan-Animate-2']}</option>
               </select>
             </div>
             <div>

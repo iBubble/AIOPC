@@ -88,10 +88,17 @@ func newPublicOutputHandler(outputDir string, store *storage.LocalStore) http.Ha
 			}
 		}
 
-		if ext := strings.ToLower(filepath.Ext(resolved)); ext == ".svg" {
+		ext := strings.ToLower(filepath.Ext(resolved))
+		switch ext {
+		case ".html", ".htm", ".xhtml", ".js", ".mjs":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Content-Disposition", "attachment")
+		case ".svg":
 			w.Header().Set("Content-Type", "image/svg+xml")
-		} else if mt := mime.TypeByExtension(ext); mt != "" {
-			w.Header().Set("Content-Type", mt)
+		default:
+			if mt := mime.TypeByExtension(ext); mt != "" {
+				w.Header().Set("Content-Type", mt)
+			}
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "public, max-age=3600")

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, Eye, Film, Import, Loader2, Wand2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Eye, Film, Import, Loader2, Play, Wand2 } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { MotionCreateModal } from './MotionCreateModals';
+import { MotionPreviewModal } from './MotionPreviewModal';
 import { MotionReviewModal } from './MotionReviewModal';
 import { OpenDatasetsPanel } from './OpenDatasetsPanel';
 import {
@@ -22,8 +23,15 @@ export const MotionTemplateView: React.FC = () => {
   const [datasets, setDatasets] = useState<OpenDatasetItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [createMode, setCreateMode] = useState<'from-video' | 'import' | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<MotionTemplateItem | null>(null);
   const [reviewTarget, setReviewTarget] = useState<MotionTemplateItem | null>(null);
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
+
+  const openInReplica = (tpl: MotionTemplateItem) => {
+    navigate(`/video-replica?tab=white-model&motion=${encodeURIComponent(tpl.id)}`, {
+      state: { motionTemplate: tpl },
+    });
+  };
 
   const handleDeleteTemplate = async (tpl: MotionTemplateItem) => {
     setDeleteErr(null);
@@ -103,13 +111,27 @@ export const MotionTemplateView: React.FC = () => {
               ? toThumbnailUrl(/^(https?:\/\/|data:|blob:|\/)/i.test(rawThumb) ? rawThumb : `/${rawThumb}`)
               : '';
             return (
-              <div key={tpl.id} className="studio-card flex flex-col justify-between overflow-hidden rounded-2xl p-4 space-y-3">
+              <div key={tpl.id} className="studio-card group flex flex-col justify-between overflow-hidden rounded-2xl p-4 space-y-3 transition-colors hover:border-[var(--border-strong)]">
                 <div className="space-y-2">
-                  {thumbSrc && (
-                    <div className="aspect-video w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]">
-                      <img src={thumbSrc} alt={tpl.name} loading="lazy" className="h-full w-full object-cover" />
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTarget(tpl)}
+                    title={`点击播放预览：${tpl.name}`}
+                    className="relative block aspect-video w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] text-left"
+                  >
+                    {thumbSrc ? (
+                      <img src={thumbSrc} alt={tpl.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">
+                        <Film className="h-7 w-7 opacity-60" />
+                      </div>
+                    )}
+                    <span className="absolute inset-0 flex items-center justify-center bg-[var(--bg-overlay)]/35 opacity-80 transition-opacity group-hover:opacity-100">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--accent)] shadow-[var(--shadow-card)] transition-transform group-hover:scale-105">
+                        <Play className="ml-0.5 h-4 w-4 fill-current" />
+                      </span>
+                    </span>
+                  </button>
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
@@ -134,7 +156,13 @@ export const MotionTemplateView: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
-                  <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">{tpl.id}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTarget(tpl)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]"
+                  >
+                    <Play className="h-3 w-3" /> 播放预览
+                  </button>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {pending ? (
                       <button type="button" onClick={() => setReviewTarget(tpl)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--status-warn)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)]">
@@ -143,11 +171,7 @@ export const MotionTemplateView: React.FC = () => {
                     ) : (
                       <button
                         type="button"
-                        onClick={() =>
-                          navigate(`/video-replica?tab=white-model&motion=${encodeURIComponent(tpl.id)}`, {
-                            state: { motionTemplate: tpl },
-                          })
-                        }
+                        onClick={() => openInReplica(tpl)}
                         className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors"
                       >
                         送入视频复刻 <ArrowRight className="h-3 w-3" />
@@ -171,6 +195,12 @@ export const MotionTemplateView: React.FC = () => {
 
       <OpenDatasetsPanel datasets={datasets} />
       <MotionCreateModal mode={createMode} onClose={() => setCreateMode(null)} onCreated={() => void loadAll()} />
+      <MotionPreviewModal
+        template={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+        onUseInReplica={openInReplica}
+        onOpenReview={setReviewTarget}
+      />
       <MotionReviewModal
         template={reviewTarget}
         onClose={() => setReviewTarget(null)}

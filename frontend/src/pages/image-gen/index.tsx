@@ -134,13 +134,21 @@ const ImageGenPage: React.FC = () => {
         const chars = unwrapList<CharacterBrief>(res);
         if (chars.length > 0) {
           setMentionOptions(
-            chars.map((c) => ({
-              id: c.id,
-              type: 'character',
-              label: c.name,
-              subtitle: [c.kind, c.category, c.view_angle].filter(Boolean).join(' · '),
-              thumbnail_url: c.image_url || c.image_path,
-            })),
+            chars.map((c) => {
+              const rawThumb = (c.image_url || c.image_path || '').trim();
+              const normalizedThumb = rawThumb
+                ? /^(https?:\/\/|data:|blob:|\/)/i.test(rawThumb)
+                  ? rawThumb
+                  : `/${rawThumb}`
+                : undefined;
+              return {
+                id: c.id,
+                type: 'character',
+                label: c.name,
+                subtitle: [c.kind, c.category, c.view_angle].filter(Boolean).join(' · '),
+                thumbnail_url: normalizedThumb,
+              };
+            }),
           );
         }
       })

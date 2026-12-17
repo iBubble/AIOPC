@@ -16,6 +16,7 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
   const [resolution, setResolution] = useState<HdResolution>('1080p');
   const [enhanceMode, setEnhanceMode] = useState<HdEnhanceMode>('lanczos_denoise');
   const [keepFps, setKeepFps] = useState(true);
+  const [confirmUpscale, setConfirmUpscale] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -35,6 +36,10 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
       setFeedback({ kind: 'err', text: '请先上传源视频或从素材库选择一个视频' });
       return;
     }
+    if (!confirmUpscale) {
+      setFeedback({ kind: 'err', text: '请先勾选同意目标放大分辨率与处理规格确认' });
+      return;
+    }
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -45,6 +50,7 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
         enhance_mode: enhanceMode,
         keyframe_enhance: enhanceMode === 'keyframe_2k_sr',
         keep_fps: keepFps,
+        confirm_upscale: true,
         title: `${selectedAsset.filename || '视频'} · ${resolution.toUpperCase()} 超分`,
       };
       await api.post('/api/v1/video-hd/upscale', payload);
@@ -114,13 +120,28 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
         <input type="checkbox" checked={keepFps} onChange={(e) => setKeepFps(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
       </label>
 
+      <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5">
+        <input
+          type="checkbox"
+          checked={confirmUpscale}
+          onChange={(e) => {
+            setConfirmUpscale(e.target.checked);
+            if (e.target.checked) setFeedback(null);
+          }}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+        />
+        <span className="text-xs leading-relaxed text-[var(--text-primary)]">
+          我已确认目标放大分辨率（<strong className="font-mono text-[var(--accent)]">{resolution.toUpperCase()}</strong>）与处理规格（超分完成后将先经画质复核再解锁无水印导出）
+        </span>
+      </label>
+
       {feedback && (
         <div className="rounded-lg px-3 py-2 text-xs font-medium" style={{ backgroundColor: feedback.kind === 'ok' ? 'var(--status-ok-soft)' : 'var(--status-err-soft)', color: feedback.kind === 'ok' ? 'var(--status-ok)' : 'var(--status-err)' }}>
           {feedback.text}
         </div>
       )}
 
-      <button type="submit" disabled={submitting || uploading || !selectedAsset} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
+      <button type="submit" disabled={submitting || uploading || !selectedAsset || !confirmUpscale} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
         <span>{submitting ? '正在提交超分任务...' : '启动视频高清处理'}</span>
       </button>

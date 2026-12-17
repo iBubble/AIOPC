@@ -28,10 +28,11 @@ export const MotionReviewModal: React.FC<MotionReviewModalProps> = ({ item, onCl
 
   useEffect(() => {
     if (!item) return;
+    const defaultPassed = item.review_status === 'approved' || item.approved === true || item.is_public === true;
     setChecklist({
-      subject_clear: item.review_checklist?.subject_clear ?? false,
-      motion_smooth: item.review_checklist?.motion_smooth ?? false,
-      no_ghosting: item.review_checklist?.no_ghosting ?? false,
+      subject_clear: item.review_checklist?.subject_clear ?? defaultPassed,
+      motion_smooth: item.review_checklist?.motion_smooth ?? defaultPassed,
+      no_ghosting: item.review_checklist?.no_ghosting ?? defaultPassed,
     });
     setNote('');
     const onKeyDown = (e: KeyboardEvent) => {

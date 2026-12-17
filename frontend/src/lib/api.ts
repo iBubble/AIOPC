@@ -5,6 +5,23 @@ const TOKEN_STORAGE_KEY = 'opc-auth-token';
 /** 全局认证状态变更事件名，供 SseClient 与各模块感知登录/登出/Token 刷新 */
 export const AUTH_CHANGED_EVENT = 'opc:auth-changed';
 
+/** 全局异步任务变更事件名，供右上角 GlobalTaskCenter 在任意 POST 提交后 0ms 立即同步 */
+export const TASKS_CHANGED_EVENT = 'opc:tasks-changed';
+
+export function notifyTasksChanged(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT));
+  } catch {
+    // 非浏览器环境静默忽略
+  }
+}
+
+export function subscribeTasksChanged(listener: () => void): () => void {
+  const handler = () => listener();
+  window.addEventListener(TASKS_CHANGED_EVENT, handler);
+  return () => window.removeEventListener(TASKS_CHANGED_EVENT, handler);
+}
+
 export interface AuthChangedDetail {
   hasToken: boolean;
   token: string | null;
@@ -159,6 +176,17 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       response.status,
       payload.data,
     );
+  }
+
+  const method = String(rest.method ?? 'GET').toUpperCase();
+  if (method === 'POST' || method === 'DELETE') {
+    const dataObj = payload.data && typeof payload.data === 'object' ? (payload.data as Record<string, unknown>) : null;
+    const hasTaskHint =
+      Boolean(dataObj && (dataObj.task_id || dataObj.task || dataObj.project_id)) ||
+      /\/(tasks|generate|submit|upscale|render|edit|from-video|decompose|cancel|retry)/i.test(path);
+    if (hasTaskHint) {
+      notifyTasksChanged();
+    }
   }
 
   return payload.data;

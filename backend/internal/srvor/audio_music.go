@@ -15,6 +15,25 @@ import (
 
 // ==================== YuE2-3B + SheetSage2 音乐服务 (:29109) ====================
 
+// PlanMusic 调用 POST /v1/music/plan 预先规划 ABC 乐谱（走长超时 videoClient 避免 NPU 排队短超时）。
+func (c *Client) PlanMusic(ctx context.Context, payload map[string]any) (map[string]any, error) {
+	reqBody := make(map[string]any, len(payload)+2)
+	for k, v := range payload {
+		reqBody[k] = v
+	}
+	if _, ok := reqBody["model"]; !ok {
+		reqBody["model"] = "YuE2-3B"
+	}
+	if _, ok := reqBody["cot"]; !ok {
+		reqBody["cot"] = "full"
+	}
+	cli := c.videoClient
+	if cli == nil {
+		cli = c.httpClient
+	}
+	return c.postJSONMapWithClient(ctx, cli, c.cfg.MusicURL+"/v1/music/plan", reqBody)
+}
+
 // CreateMusicTask 提交异步音乐生成任务 POST /v1/music/tasks。
 func (c *Client) CreateMusicTask(ctx context.Context, payload map[string]any) (map[string]any, error) {
 	if _, ok := payload["model"]; !ok {
@@ -261,13 +280,17 @@ func (c *Client) getJSONMap(ctx context.Context, endpoint string) (map[string]an
 }
 
 func (c *Client) postJSONMap(ctx context.Context, endpoint string, payload any) (map[string]any, error) {
+	return c.postJSONMapWithClient(ctx, c.httpClient, endpoint, payload)
+}
+
+func (c *Client) postJSONMapWithClient(ctx context.Context, cli *http.Client, endpoint string, payload any) (map[string]any, error) {
 	b, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.httpClient.Do(req)
+	resp, err := cli.Do(req)
 	if err != nil {
 		return nil, err
 	}

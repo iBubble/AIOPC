@@ -248,3 +248,57 @@ func TestUploadDirectWithMediaWorkerProbeDurationSec(t *testing.T) {
 		t.Fatalf("回退读取 duration 期望 8.5，实际 %v", durFallback)
 	}
 }
+
+func TestUploadWhitelistAndSafeInlineXSSDefense(t *testing.T) {
+	r, _, sm := newTestRouter(t, "")
+	tok := issueTestToken(t, sm, "usr_sec1", "ws_sec1", "creator")
+
+	// 1. 直传与分片初始化均严格拒绝 .exe/.html/.svg/.js 等高危扩展名
+	for _, badName := range []string{"payload.exe", "xss.html", "vector.svg", "evil.js", "shell.sh", "noext"} {
+		// 直传
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		fw, _ := mw.CreateFormFile("file", badName)
+		_, _ = fw.Write([]byte("<script>alert(1)</script>"))
+		_ = mw.Close()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/uploads/direct", &body)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("直传高危文件 %s 期望 400，实际 %d %s", badName, rec.Code, rec.Body.String())
+		}
+		// 分片初始化
+		initReq := httptest.NewRequest(http.MethodPost, "/api/v1/uploads/init", strings.NewReader(`{"filename":"`+badName+`","size":1024,"mime_type":"text/html"}`))
+		initReq.Header.Set("Authorization", "Bearer "+tok)
+		initReq.Header.Set("Content-Type", "application/json")
+		initRec := httptest.NewRecorder()
+		r.ServeHTTP(initRec, initReq)
+		if initRec.Code != http.StatusBadRequest {
+			t.Fatalf("分片初始化高危文件 %s 期望 400，实际 %d %s", badName, initRec.Code, initRec.Body.String())
+		}
+	}
+
+	// 2. 同源 Stored XSS 拦截：非安全 MIME 即使 ?inline=1 也强转为 application/octet-stream + attachment
+	for _, tc := range []struct {
+		mime, name string
+		wantInline bool
+		expMime    string
+		expDisp    string
+	}{
+		{"text/html; charset=utf-8", "page.html", true, "application/octet-stream", "attachment"},
+		{"image/svg+xml", "icon.svg", true, "application/octet-stream", "attachment"},
+		{"application/javascript", "app.js", true, "application/octet-stream", "attachment"},
+		{"text/plain", "note.txt", true, "application/octet-stream", "attachment"},
+		{"image/png", "photo.png", true, "image/png", "inline"},
+		{"video/mp4", "clip.mp4", true, "video/mp4", "inline"},
+		{"audio/mpeg", "voice.mp3", true, "audio/mpeg", "inline"},
+		{"image/png", "evil.html", true, "application/octet-stream", "attachment"},
+	} {
+		gotMime, gotDisp := resolveSafeServeHeaders(tc.mime, tc.name, tc.wantInline)
+		if gotMime != tc.expMime || gotDisp != tc.expDisp {
+			t.Fatalf("resolveSafeServeHeaders(%q,%q,%v) 期望 (%q,%q)，实际 (%q,%q)", tc.mime, tc.name, tc.wantInline, tc.expMime, tc.expDisp, gotMime, gotDisp)
+		}
+	}
+}

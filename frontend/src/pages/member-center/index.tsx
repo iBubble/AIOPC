@@ -32,7 +32,12 @@ const MEMBER_TABS: Array<{
 const MemberCenterPage: React.FC = () => {
   const { user, openAuthModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = resolveMemberTab(searchParams.get('tab'));
+  const hasWechatCallback = Boolean(searchParams.get('wechat_bind_state') || searchParams.get('code'));
+  const activeTab: MemberTabId = searchParams.get('tab')
+    ? resolveMemberTab(searchParams.get('tab'))
+    : hasWechatCallback
+      ? 'wechat'
+      : 'profile';
   const [overviewRefresh, setOverviewRefresh] = useState(0);
 
   const switchTab = (tab: MemberTabId) => {
@@ -114,7 +119,7 @@ const MemberCenterPage: React.FC = () => {
         })}
       </div>
 
-      {activeTab === 'profile' && <ProfileTab />}
+      {activeTab === 'profile' && <ProfileTab onGoSecurity={() => switchTab('security')} />}
       {activeTab === 'security' && <SecurityTab />}
       {activeTab === 'overview' && <OverviewTab refreshSignal={overviewRefresh} />}
       {activeTab === 'plans' && (

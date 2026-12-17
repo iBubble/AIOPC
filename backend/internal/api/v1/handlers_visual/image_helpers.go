@@ -2,6 +2,7 @@ package handlers_visual
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -63,8 +64,15 @@ func extractFirstImageBytes(ctx context.Context, resp *srvor.ImageGenResponse) (
 }
 
 func callExternalSyncImage(ctx context.Context, d *common.Deps, prov *srvor.ExternalProvider, prompt, size string) ([]byte, error) {
-	endpoint := prov.BaseURL
-	if !strings.HasSuffix(endpoint, "/images/generations") {
+	return callExternalImageWithRefs(ctx, d, prov, "image_std", prompt, size, nil)
+}
+
+func callExternalImageWithRefs(ctx context.Context, d *common.Deps, prov *srvor.ExternalProvider, channel, prompt, size string, refs []srvor.FilePart) ([]byte, error) {
+	if channel == "image_async" && len(refs) == 0 {
+		return callExternalAsyncImage(ctx, d, prov, prompt, size)
+	}
+	endpoint := strings.TrimRight(prov.BaseURL, "/")
+	if !strings.HasSuffix(endpoint, "/images/generations") && !strings.HasSuffix(endpoint, "/images/edits") {
 		if strings.HasSuffix(endpoint, "/v1") {
 			endpoint += "/images/generations"
 		} else {
@@ -75,9 +83,25 @@ func callExternalSyncImage(ctx context.Context, d *common.Deps, prov *srvor.Exte
 	if modelID == "" {
 		modelID = "gpt-image-2.6-flare"
 	}
-	out, err := d.SRVOR.ExternalJSONCall(ctx, http.MethodPost, endpoint, prov.APIKey, nil, map[string]any{
+	if size == "" || size == "auto" {
+		size = "1024x1024"
+	}
+	body := map[string]any{
 		"model": modelID, "prompt": prompt, "n": 1, "size": size, "response_format": "b64_json",
-	})
+	}
+	if len(refs) > 0 {
+		dataURLs := make([]string, 0, len(refs))
+		for _, r := range refs {
+			if len(r.Data) > 0 {
+				dataURLs = append(dataURLs, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(r.Data))
+			}
+		}
+		if len(dataURLs) > 0 {
+			body["image"] = dataURLs[0]
+			body["reference_images"] = dataURLs
+		}
+	}
+	out, err := d.SRVOR.ExternalJSONCall(ctx, http.MethodPost, endpoint, prov.APIKey, nil, body)
 	if err != nil {
 		return nil, err
 	}

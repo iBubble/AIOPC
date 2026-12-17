@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DownloadCloud, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
+import { DownloadCloud, Eye, EyeOff, KeyRound, Lock, Trash2 } from 'lucide-react';
 import { PROTOCOL_OPTIONS, type ProviderCardSpec, type ProviderProtocol } from './types';
 
 interface ProviderCardFieldsProps {
@@ -8,6 +8,8 @@ interface ProviderCardFieldsProps {
   protocol: string;
   modelId: string;
   apiKeyInput: string;
+  clearKeyPending?: boolean;
+  extraConfig?: Record<string, unknown>;
   hasApiKey: boolean;
   apiKeyMasked: string;
   fetchedModels: string[];
@@ -16,6 +18,8 @@ interface ProviderCardFieldsProps {
   onProtocolChange: (val: ProviderProtocol) => void;
   onModelIdChange: (val: string) => void;
   onApiKeyChange: (val: string) => void;
+  onToggleClearKey?: () => void;
+  onExtraConfigChange?: (key: string, val: string) => void;
   onFetchModels: () => void;
 }
 
@@ -25,6 +29,8 @@ export const ProviderCardFields: React.FC<ProviderCardFieldsProps> = ({
   protocol,
   modelId,
   apiKeyInput,
+  clearKeyPending = false,
+  extraConfig = {},
   hasApiKey,
   apiKeyMasked,
   fetchedModels,
@@ -33,6 +39,8 @@ export const ProviderCardFields: React.FC<ProviderCardFieldsProps> = ({
   onProtocolChange,
   onModelIdChange,
   onApiKeyChange,
+  onToggleClearKey,
+  onExtraConfigChange,
   onFetchModels,
 }) => {
   const [showKey, setShowKey] = useState(false);
@@ -121,10 +129,26 @@ export const ProviderCardFields: React.FC<ProviderCardFieldsProps> = ({
             <span>API Key（AES-256-GCM 密文存储）</span>
           </label>
           {hasApiKey && (
-            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--status-ok)]">
-              <Lock className="h-2.5 w-2.5" />
-              {apiKeyMasked || 'sk-****'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--status-ok)]">
+                <Lock className="h-2.5 w-2.5" />
+                {apiKeyMasked || 'sk-****'}
+              </span>
+              {onToggleClearKey && (
+                <button
+                  type="button"
+                  onClick={onToggleClearKey}
+                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    clearKeyPending
+                      ? 'bg-[var(--status-err-soft)] text-[var(--status-err)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--status-err)]'
+                  }`}
+                >
+                  <Trash2 className="h-2.5 w-2.5" />
+                  <span>{clearKeyPending ? '保存时清除密钥（点此取消）' : '清除密钥'}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div className="relative">
@@ -146,11 +170,43 @@ export const ProviderCardFields: React.FC<ProviderCardFieldsProps> = ({
           </button>
         </div>
         <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-          {hasApiKey
-            ? '已配置，留空保持原值；仅在需要轮换新密钥时输入，后端永不返回明文。'
-            : '密钥提交后将由服务端加密托管，后续仅展示脱敏掩码。'}
+          {clearKeyPending
+            ? '已标记清空密钥，点击「独立保存」后将清除服务端密文并回退本机 SRVOR。'
+            : hasApiKey
+              ? '已配置，留空保持原值；仅在需要轮换新密钥时输入，后端永不返回明文。'
+              : '密钥提交后将由服务端加密托管，后续仅展示脱敏掩码。'}
         </p>
       </div>
+
+      {spec.card_type === 'super_agent' && onExtraConfigChange && (
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
+            OpenClaw 网关地址（可选，供 AI 助手 OpenClaw 视图调用）
+          </label>
+          <input
+            type="text"
+            value={String(extraConfig.openclaw_url ?? '')}
+            onChange={(e) => onExtraConfigChange('openclaw_url', e.target.value)}
+            placeholder="https://openclaw.example.com/v1"
+            className="studio-input w-full rounded-lg px-3 py-1.5 font-mono text-xs"
+          />
+        </div>
+      )}
+
+      {spec.card_type === 'volc_tts_v3' && onExtraConfigChange && (
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">
+            火山引擎 AppID（X-Api-App-Id，火山 V3 合成必传）
+          </label>
+          <input
+            type="text"
+            value={String(extraConfig.app_id ?? '')}
+            onChange={(e) => onExtraConfigChange('app_id', e.target.value)}
+            placeholder="输入火山开放平台语音合成 AppID"
+            className="studio-input w-full rounded-lg px-3 py-1.5 font-mono text-xs"
+          />
+        </div>
+      )}
     </div>
   );
 };

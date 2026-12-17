@@ -46,7 +46,6 @@ export const VoiceCloneSection: React.FC<VoiceCloneSectionProps> = ({ onCloned, 
     try {
       const form = new FormData();
       form.append('name', name.trim());
-      form.append('file', recorder.audioFile, recorder.audioFile.name);
       form.append('audio', recorder.audioFile, recorder.audioFile.name);
       form.append('authorized_confirmed', 'true');
       if (recorder.durationSec !== null) form.append('duration_sec', String(recorder.durationSec));

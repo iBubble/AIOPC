@@ -19,7 +19,8 @@ export const LocalReferencePanel: React.FC = () => {
           const base = res.public_base || FALLBACK_LOCAL_REFERENCE.public_base;
           setData({
             public_base: base,
-            auth_scheme: res.auth_scheme || 'Authorization: Bearer <YOUR_JWT_TOKEN>',
+            auth_scheme: res.auth_header || res.auth_scheme || 'Authorization: Bearer <YOUR_JWT_TOKEN>',
+            sse_query: res.sse_query,
             endpoints:
               Array.isArray(res.endpoints) && res.endpoints.length > 0
                 ? res.endpoints
@@ -139,7 +140,14 @@ print(resp.json()["data"])`;
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">{ep.name}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {ep.module && (
+                        <span className="shrink-0 rounded bg-[var(--bg-input)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                          {ep.module}
+                        </span>
+                      )}
+                      <span className="truncate text-xs font-semibold text-[var(--text-primary)]">{ep.name}</span>
+                    </div>
                     <span className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
                       {ep.method}
                     </span>
@@ -154,9 +162,9 @@ print(resp.json()["data"])`;
                   </code>
                   <button
                     type="button"
-                    onClick={() => void copyText(copyKey, fullUrl)}
+                    onClick={() => void copyText(copyKey, ep.curl || fullUrl)}
                     className="shrink-0 text-[var(--text-muted)] hover:text-[var(--accent)]"
-                    aria-label={`复制 ${ep.name} 地址`}
+                    aria-label={ep.curl ? `复制 ${ep.name} cURL` : `复制 ${ep.name} 地址`}
                   >
                     {copiedId === copyKey ? (
                       <Check className="h-3.5 w-3.5 text-[var(--status-ok)]" />

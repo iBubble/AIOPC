@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Globe2, Loader2, Radio, Sparkles } from 'lucide-react';
+import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import type { DialectItem, VoiceProfile } from './types';
@@ -105,18 +106,24 @@ export const DialectTtsSection: React.FC<DialectTtsSectionProps> = ({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">目标音色（共享库）</label>
-          <select
-            value={selectedVoiceId}
-            onChange={(e) => onSelectVoiceId(e.target.value)}
-            className="studio-input w-full rounded-xl px-3 py-2 text-xs"
-          >
-            {voices.length === 0 && <option value="">暂无可用音色</option>}
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}（{v.isSystem ? '系统' : '自定义'}）
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              value={selectedVoiceId}
+              onChange={(e) => onSelectVoiceId(e.target.value)}
+              className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs"
+            >
+              {voices.length === 0 && <option value="">暂无可用音色</option>}
+              {voices.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}（{v.isSystem ? '系统' : '自定义'}）
+                </option>
+              ))}
+            </select>
+            <VoiceAuditionButton
+              voice={voices.find((v) => v.id === selectedVoiceId) ?? null}
+              voiceId={selectedVoiceId}
+            />
+          </div>
         </div>
 
         <div>

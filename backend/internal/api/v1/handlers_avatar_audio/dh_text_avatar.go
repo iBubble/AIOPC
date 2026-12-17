@@ -63,6 +63,9 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		}
 		if tfn, tdata, tfound, terr := readUploadedFile(r, []string{"temp_audio", "reference_audio", "audio"}, maxShortAudio); terr == nil && tfound {
 			tempAudioPart = &srvor.FilePart{Filename: tfn, Data: tdata}
+			if ta, taErr := h.saveMediaAsset(r.Context(), claims, "audio", "digital_human_temp", tfn, mimeForAudioExt(filepath.Ext(tfn)), tdata, map[string]any{"usage": "text_avatar_temp_voice"}); taErr == nil {
+				req.TempAudioAssetID = ta.ID
+			}
 		}
 		req.AvatarID = strings.TrimSpace(r.FormValue("avatar_id"))
 		req.RoleID = strings.TrimSpace(r.FormValue("role_id"))
@@ -149,8 +152,12 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		"script": req.Script, "voice_source": req.VoiceSource, "voice_id": req.VoiceID,
 		"dialect": defaultStr(req.Dialect, "standard"), "language": defaultStr(req.Language, "zh"),
 		"aspect_ratio": req.AspectRatio, "duration_sec": targetDur, "recommended_duration_sec": recSec,
-		"driver_engine": req.DriverEngine, "performance_prompt": req.PerformancePrompt,
+		"driver_engine": req.DriverEngine, "expression_style": req.ExpressionStyle,
+		"performance_prompt": req.PerformancePrompt, "temp_audio_asset_id": req.TempAudioAssetID,
 		"image_asset_id": req.ImageAssetID, "avatar_id": req.AvatarID, "role_id": req.RoleID,
+	}
+	if req.Seed != nil {
+		snapshot["seed"] = *req.Seed
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,

@@ -3,7 +3,7 @@
   "generated_at": "2026-12-17",
   "summary": {
     "total_poses": 44,
-    "svg_visualized_count": 29,
+    "svg_visualized_count": 0,
     "angles_distribution": {
       "正面": 14,
       "斜侧": 13,
@@ -20,7 +20,8 @@
       "国风身段": 5,
       "运动动态": 5,
       "电商模特展示": 5
-    }
+    },
+    "photo_visualized_count": 44
   },
   "skeleton_standard": "OpenPose COCO-18 (with ControlNet color-coded limb mapping)",
   "poses": [
@@ -44,7 +45,8 @@
       },
       "prompt_zh": "正面半身口播人像，身体端正微前倾，双肘自然弯曲，双手掌心向上轻柔摊开于胸前讲解观点，眼神真诚直视镜头，嘴部无任何遮挡，演播室柔和主光",
       "prompt_en": "Front-facing waist-up talking-head portrait, torso upright with slight engaging forward lean, elbows bent naturally at waist, both hands open palms upward in an inviting explanatory gesture at chest level, direct warm eye contact, unobstructed mouth, soft studio key light, 50mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-001.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_001.png"
     },
     {
       "id": "pose_002",
@@ -66,7 +68,8 @@
       },
       "prompt_zh": "正面半身知识博主口播姿态，右手抬至右肩外侧竖起食指强调第一条核心干货，手势位置避开脸颊与唇部，左手自然垂落，表情自信干练，高清棚拍光影",
       "prompt_en": "Front waist-up knowledge creator portrait, right arm raised cleanly to the side of collarbone with index finger pointing upward to emphasize a key takeaway, hand positioned clear of face and lips, left arm relaxed, confident articulate expression, clean studio lighting, 50mm f/2.2",
-      "svg_path": "output/harvested/poses_svg/POSE-002.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_002.png"
     },
     {
       "id": "pose_003",
@@ -88,7 +91,8 @@
       },
       "prompt_zh": "正面半身商业分析师口播姿态，双手掌心相对置于胸前平行比出框架手势，用于界定核心模型与概念边界，姿态沉稳专业，背景现代书房虚化",
       "prompt_en": "Front waist-up business analyst talking pose, both palms facing each other about shoulder-width apart in front of chest framing an invisible concept box, poised authoritative posture, direct eye contact, softly blurred modern study background, 50mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-003.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_003.png"
     },
     {
       "id": "pose_004",
@@ -110,7 +114,8 @@
       },
       "prompt_zh": "斜侧45度头肩口播人像，肩膀斜向微侧，头部自然转向镜头柔和微笑，颈部线条舒展，85mm人像镜头奶油虚化，温馨自然窗光",
       "prompt_en": "Three-quarter 45-degree head-and-shoulders talking portrait, shoulders angled away while head turns naturally toward camera with a warm subtle smile, elongated graceful neckline, soft window key light, creamy 85mm f/1.8 bokeh",
-      "svg_path": "output/harvested/poses_svg/POSE-004.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_004.png"
     },
     {
       "id": "pose_005",
@@ -132,7 +137,8 @@
       },
       "prompt_zh": "斜侧30度半身观点讲解姿态，右手竖掌于胸前做清晰切分对比手势，左手微托辅助，神情专注富有逻辑张力，专业演播室双色柔光",
       "prompt_en": "Three-quarter 30-degree waist-up presenter pose, right hand held vertically in a clean slicing comparison gesture while left hand supports softly below, analytical engaging expression, studio dual-tone soft lighting, 50mm f/2.2",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_005.png"
     },
     {
       "id": "pose_006",
@@ -154,7 +160,8 @@
       },
       "prompt_zh": "高机位俯视30度半身口播姿态，人物坐于书桌前微微抬头仰望镜头互动，单手轻撑桌面自然微笑，显瘦灵动亲切，居家暖调台灯与自然窗光",
       "prompt_en": "High-angle 30-degree top-down waist-up vlog pose, person seated at desk looking slightly upward into camera with bright friendly eyes, one hand resting gently on desk surface, approachable intimate vibe, warm desk lamp and daylight, 35mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-006.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_006.png"
     },
     {
       "id": "pose_007",
@@ -176,7 +183,8 @@
       },
       "prompt_zh": "正面半身美妆护肤带货姿态，主播右手轻托精华液瓶身底部举至右脸斜下方，正面商标清晰完整无手指遮挡，眼神含笑看镜头，明亮洁净直播间柔光",
       "prompt_en": "Front waist-up e-commerce beauty presenter holding a skincare bottle gently by its base near right cheek level, front product label completely unobstructed by fingers, smiling directly at camera, bright clean commercial softbox lighting, 50mm f/2.8",
-      "svg_path": "output/harvested/poses_svg/POSE-007.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_007.png"
     },
     {
       "id": "pose_008",
@@ -198,7 +206,8 @@
       },
       "prompt_zh": "正面半身科技评测博主姿态，双手对称稳握一台极简金属质感平板/相机两侧边框展示于胸前中轴线，画面主体与产品双清晰，暗调科技感冷暖轮廓光",
       "prompt_en": "Front waist-up tech reviewer holding a sleek metallic gadget symmetrically with both hands by its side edges centered at chest height, clear screen and chassis visibility, crisp studio rim lighting on cool dark background, 50mm f/2.8",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_008.png"
     },
     {
       "id": "pose_009",
@@ -220,7 +229,8 @@
       },
       "prompt_zh": "斜侧45度近景特写产品演示，模特侧身低眸注视手中护肤品，左手托瓶右手轻按泵头展示精华质地，手部线条优雅，高级商业广告柔和侧逆光",
       "prompt_en": "Three-quarter 45-degree close-up product demonstration, model gazing softly downward at luxury serum bottle held in left hand while right index finger presses pump to reveal texture, graceful hands, high-end commercial side-backlighting, 85mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-009.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_009.png"
     },
     {
       "id": "pose_010",
@@ -242,7 +252,8 @@
       },
       "prompt_zh": "斜侧七分身时尚单品展示，模特斜身自然站立回眸看向镜头，近侧手臂轻提真皮托特包，包身正面完整展示，建筑廊柱自然午后阳光",
       "prompt_en": "Three-quarter medium-full fashion lookbook pose, model angled at 60 degrees looking back over shoulder toward camera, near hand holding leather tote bag handle with full front face of bag visible, golden afternoon architectural daylight, 85mm f/2.2",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_010.png"
     },
     {
       "id": "pose_011",
@@ -264,7 +275,8 @@
       },
       "prompt_zh": "90度纯侧面半身生活美学展示，人物静立窗边双手温润捧起手工陶瓷咖啡杯轻嗅香气，侧脸轮廓被清晨斜阳勾勒金边，胶片电影质感",
       "prompt_en": "Pure 90-degree side profile waist-up lifestyle shot, person standing by window holding an artisan ceramic coffee cup near chin with both hands, savoring rising steam, warm morning sunlight outlining profile silhouette, cinematic film look, 85mm f/1.8",
-      "svg_path": "output/harvested/poses_svg/POSE-011.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_011.png"
     },
     {
       "id": "pose_012",
@@ -286,7 +298,8 @@
       },
       "prompt_zh": "90度垂直俯拍桌面第一视角开箱特写，双手从画面下方对称伸入轻揭极简礼盒上盖，露出盒内精美商品，浅色胡桃木桌面柔和顶光，高清晰度微距质感",
       "prompt_en": "90-degree bird's-eye top-down POV unboxing close-up, two hands entering symmetrically from bottom frame gently lifting the lid off a minimalist gift box to reveal product inside, warm walnut tabletop, diffused overhead soft light, 35mm f/4.0",
-      "svg_path": "output/harvested/poses_svg/POSE-012.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_012.png"
     },
     {
       "id": "pose_013",
@@ -308,7 +321,8 @@
       },
       "prompt_zh": "正面半身企业创始人商务肖像，身穿剪裁利落深炭灰西装，双臂自然环抱胸前，双肩平展挺拔，眼神笃定自信直视镜头，现代落地窗写字楼柔和轮廓光",
       "prompt_en": "Front waist-up executive corporate portrait in tailored charcoal suit, arms loosely crossed over chest with open confident shoulders, calm assured smile and direct gaze, softly blurred modern glass office background with crisp rim light, 85mm f/2.2",
-      "svg_path": "output/harvested/poses_svg/POSE-013.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_013.png"
     },
     {
       "id": "pose_014",
@@ -330,7 +344,8 @@
       },
       "prompt_zh": "正面七分身商务顾问礼仪站姿，双手优雅轻叠于小腹前，身姿挺拔温润亲切，极简米灰背景摄影棚均匀柔光，商务形象照高级质感",
       "prompt_en": "Front three-quarter-length formal business etiquette stance, hands clasped gracefully in front of lower waist, upright approachable posture with warm professional smile, clean neutral gray studio backdrop with even soft lighting, 50mm f/2.5",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_014.png"
     },
     {
       "id": "pose_015",
@@ -352,7 +367,8 @@
       },
       "prompt_zh": "斜侧45度全身职场精英站姿，单手轻插西裤口袋露大拇指，身体微侧头部正看镜头，剪裁合身海军蓝西装，干净浅灰棚拍背景，自然立体商业光影",
       "prompt_en": "Three-quarter 45-degree full-body business executive standing pose, near hand casually tucked in trouser pocket with thumb visible, torso angled while head faces camera with poised confidence, navy tailored suit, clean light-gray studio backdrop, 50mm f/2.8",
-      "svg_path": "output/harvested/poses_svg/POSE-015.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_015.png"
     },
     {
       "id": "pose_016",
@@ -374,7 +390,8 @@
       },
       "prompt_zh": "斜侧七分身AI产品主理人商务站姿，左手稳托深空灰平板电脑，右手轻触屏幕边角，微笑直视镜头，现代科技感办公空间背景虚化，清爽通透光线",
       "prompt_en": "Three-quarter medium-full tech founder standing pose holding a sleek tablet in left arm while right hand lightly gestures near screen edge, engaging confident gaze toward camera, blurred modern glass tech office background, crisp natural lighting, 50mm f/2.2",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_016.png"
     },
     {
       "id": "pose_017",
@@ -396,7 +413,8 @@
       },
       "prompt_zh": "90度纯侧面七分身企业家沉思站姿，立于高层写字楼全景落地窗前眺望城市晨光，双手微插兜，逆光勾勒利落西装剪影与侧脸轮廓，企业宣传片电影感",
       "prompt_en": "90-degree side profile medium-full shot of an entrepreneur standing before floor-to-ceiling skyscraper windows gazing over city skyline at dawn, hands lightly in pockets, dramatic rim light outlining sharp suit silhouette, corporate film aesthetic, 85mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-017.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_017.png"
     },
     {
       "id": "pose_018",
@@ -418,7 +436,8 @@
       },
       "prompt_zh": "低角度25度仰拍全身科技发布会主讲人站姿，单手有力向前上方展开演讲手势，背后深蓝光束舞台穹顶充满视觉冲击力，广角电影级史诗质感",
       "prompt_en": "Low-angle 25-degree upward full-body keynote speaker stance on dark tech launch stage, right arm extended forward-upward in a commanding visionary gesture, volumetric blue-white stage spotlights behind, wide-angle 28mm f/2.8 heroic perspective",
-      "svg_path": "output/harvested/poses_svg/POSE-018.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_018.png"
     },
     {
       "id": "pose_019",
@@ -440,7 +459,8 @@
       },
       "prompt_zh": "正面半身深度访谈坐姿，人物坐于深色实木桌前上身微前倾，双前臂轻搭桌面十指自然交握，眼神沉静有洞察力，书架暖光背景与领夹麦细节",
       "prompt_en": "Front waist-up interview seated pose at dark wood desk, torso leaning slightly forward in attentive engagement, forearms resting on table with fingers gently interlaced, calm insightful gaze, warm bookshelf studio background, 50mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-019.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_019.png"
     },
     {
       "id": "pose_020",
@@ -462,7 +482,8 @@
       },
       "prompt_zh": "正面七分身播客居家访谈坐姿，人物松弛坐于米白布艺沙发上，一臂轻搭扶手，微笑自然畅谈，温暖午后客厅绿植柔光，电影感浅景深",
       "prompt_en": "Front medium-full relaxed podcast interview seated on cream linen sofa, one arm draped casually along armrest, legs comfortably crossed, genuine conversational smile, warm afternoon living room daylight with indoor plants, 50mm f/2.2",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_020.png"
     },
     {
       "id": "pose_021",
@@ -484,7 +505,8 @@
       },
       "prompt_zh": "斜侧45度人物纪录片标准采访坐姿，受访者坐于复古皮质单人椅中，目光望向镜头侧方采访者，伦勃朗侧光勾勒眼神光与面部纹理，暗调纪实电影氛围",
       "prompt_en": "Three-quarter 45-degree documentary interview seated pose in vintage leather armchair, eyeline directed slightly off-camera toward interviewer, classic Rembrandt side key light with subtle catchlight, rich dark cinematic studio ambiance, 85mm f/1.8",
-      "svg_path": "output/harvested/poses_svg/POSE-021.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_021.png"
     },
     {
       "id": "pose_022",
@@ -506,7 +528,8 @@
       },
       "prompt_zh": "斜侧30度专业播客录播坐姿，人物坐于桌面悬臂黑金麦克风旁微微前倾，口部不被话筒遮挡，右手自然做观点强调手势，暖琥珀与冷蓝双色演播室灯光",
       "prompt_en": "Three-quarter 30-degree podcast studio seated pose leaning naturally toward a boom-arm condenser microphone positioned below mouth line, right hand gesturing rhythmically beside mic, moody amber-and-teal studio accent lighting, 50mm f/2.0",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_022.png"
     },
     {
       "id": "pose_023",
@@ -528,7 +551,8 @@
       },
       "prompt_zh": "90度纯侧面全身咖啡馆高脚椅坐姿，人物轻坐原木吧台高凳，单肘自然撑台交流，双腿错落搭于脚踏拉长线条，玻璃窗自然街景与柔暖光斑",
       "prompt_en": "90-degree side profile full-body seated pose on wooden cafe barstool by sunlit window, one elbow casually resting on counter, one foot perched on stool rung and the other extended down for elegant lines, warm natural window bokeh, 50mm f/2.4",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_023.png"
     },
     {
       "id": "pose_024",
@@ -550,7 +574,8 @@
       },
       "prompt_zh": "正面全身都市时尚街拍抓拍，模特迎着镜头自信阔步前行，长款卡其风衣衣摆随风扬起，发丝微动，城市街景虚化与午后暖阳逆光，杂志大片质感",
       "prompt_en": "Front full-body candid urban street-style shot, fashion model striding confidently straight toward camera, long trench coat hem billowing mid-step, hair lightly tousled, golden afternoon street backlight, editorial magazine photography, 50mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-024.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_024.png"
     },
     {
       "id": "pose_025",
@@ -572,7 +597,8 @@
       },
       "prompt_zh": "斜侧45度全身时尚穿搭姿态，模特单手帅气叉腰勾勒腰线，前腿微伸拉长腿部比例，现代极简清水混凝土建筑街头背景，高级清透自然光",
       "prompt_en": "Three-quarter 45-degree full-body fashion lookbook pose, near hand placed confidently on hip creating a sharp arm triangle, weight shifted onto back leg with front foot extended, minimalist brutalist concrete urban street backdrop, crisp daylight, 50mm f/2.2",
-      "svg_path": "output/harvested/poses_svg/POSE-025.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_025.png"
     },
     {
       "id": "pose_026",
@@ -594,7 +620,8 @@
       },
       "prompt_zh": "斜侧全身慵懒街头时尚大片，青年背靠复古红砖墙站立，一条腿屈膝轻抵墙面，双手插牛仔夹克口袋，眼神冷峻从容，傍晚柔和街灯与蓝调天光",
       "prompt_en": "Three-quarter full-body effortless street style pose, model leaning shoulder casually against vintage brick wall with one knee bent and sole resting on wall, hands tucked in denim jacket pockets, moody blue-hour ambient twilight, 35mm f/2.0",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_026.png"
     },
     {
       "id": "pose_027",
@@ -616,7 +643,8 @@
       },
       "prompt_zh": "侧面七分身高级时装回眸定格，模特侧身行走间蓦然回首直视镜头，长发轻扬，利落露肩剪裁礼服轮廓，夕阳金辉逆光穿透发丝，电影胶片质感",
       "prompt_en": "90-degree side profile medium-full editorial turn-back shot, model glancing sharply over shoulder toward camera mid-turn with flowing hair catching sunset golden rim light, sleek architectural tailoring, cinematic 85mm f/1.8 bokeh",
-      "svg_path": "output/harvested/poses_svg/POSE-027.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_027.png"
     },
     {
       "id": "pose_028",
@@ -638,7 +666,8 @@
       },
       "prompt_zh": "超低角度24mm广角仰拍全身潮流街拍，机能风青年大步跨向镜头俯视下方，鞋底与裤脚形成极具张力的近大远小透视，背后玻璃幕墙摩天楼与晴空白云",
       "prompt_en": "Extreme low-angle 24mm upward full-body streetwear shot, cyber-techwear model taking a dynamic stride right over low camera looking coolly downward, dramatic foreshortening exaggerating leg length against towering skyscrapers and blue sky, f/2.8",
-      "svg_path": "output/harvested/poses_svg/POSE-028.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_028.png"
     },
     {
       "id": "pose_029",
@@ -660,7 +689,8 @@
       },
       "prompt_zh": "低角度仰拍七分身赛博霓虹街拍，潮酷青年身穿反光黑银机能夹克双手插兜微俯视镜头，雨后湿润街道反射青紫霓虹光影，电影级夜景人像",
       "prompt_en": "Low-angle 20-degree upward medium-full cyberpunk night portrait, edgy model in reflective black-silver techwear jacket with hands deep in pockets looking down at camera, rain-slicked neon cyan and magenta city glow behind, 35mm f/1.8",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_029.png"
     },
     {
       "id": "pose_030",
@@ -682,7 +712,8 @@
       },
       "prompt_zh": "正面全身东方国风礼仪身段，身穿月白宋锦广袖汉服端正执抱拳作揖礼，衣袂自然垂坠流畅，水墨竹影庭院晨雾柔和逆光，典雅新中式美学",
       "prompt_en": "Front full-body traditional Chinese etiquette stance, graceful figure in moon-white Song-brocade wide-sleeve Hanfu performing respectful cupped-hand salute at chest height, flowing draped sleeves, misty bamboo courtyard morning light, 50mm f/2.2",
-      "svg_path": "output/harvested/poses_svg/POSE-030.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_030.png"
     },
     {
       "id": "pose_031",
@@ -704,7 +735,8 @@
       },
       "prompt_zh": "斜侧45度七分身新中式国风仕女姿态，右手以柔和兰花指轻执刺绣丝绸团扇置于面颊一侧（面部清晰无遮挡），左手轻抚马面裙飘带，园林粉墙黛瓦柔光",
       "prompt_en": "Three-quarter 45-degree medium-full neo-Chinese classical elegance pose, right hand delicately holding an embroidered silk round fan beside cheek leaving face completely visible, left hand resting softly on Mamian skirt ribbon, Suzhou garden soft daylight, 85mm f/1.8",
-      "svg_path": "output/harvested/poses_svg/POSE-031.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_031.png"
     },
     {
       "id": "pose_032",
@@ -726,7 +758,8 @@
       },
       "prompt_zh": "90度纯侧面半身国风茶艺师烹茶姿态，素雅青瓷茶席前右手执壶温润注水，左手轻拢广袖，热茶白雾袅袅升起，窗棂竹影斜光，极简宋代美学质感",
       "prompt_en": "90-degree side profile waist-up Chinese tea master pouring hot tea gracefully from clay teapot onto celadon tea table, left hand gently gathering wide sleeve, delicate rising steam illuminated by dappled bamboo window sunlight, Song-dynasty minimalist aesthetic, 85mm f/2.0",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_032.png"
     },
     {
       "id": "pose_033",
@@ -748,7 +781,8 @@
       },
       "prompt_zh": "侧面全身国风武侠拔剑起势身段，侠客前弓后箭步稳沉重心，右手长剑斜指下方，左手立剑诀向后舒展，玄黑绯红劲装衣袂飞扬，苍茫古亭竹林风起云涌",
       "prompt_en": "Side profile full-body Chinese wuxia swordsmanship stance, martial artist in low lunging bow stance, right hand extending straight sword diagonally downward while left hand forms sword-finger gesture raised behind for balance, billowing dark crimson robes in misty bamboo forest, 50mm f/2.2",
-      "svg_path": "output/harvested/poses_svg/POSE-033.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_033.png"
     },
     {
       "id": "pose_034",
@@ -770,7 +804,8 @@
       },
       "prompt_zh": "高空45度俯视全身国风油纸伞旋转身段，少女立于微雨江南青石板巷中轻旋素雅油纸伞抬头微笑，刺绣大摆长裙与广袖旋开呈流动花瓣构图，诗意水墨光影",
       "prompt_en": "High-angle 45-degree bird's-eye full-body Chinese Hanfu twirl pose, young woman on wet Jiangnan stone alley gently spinning an oiled-paper umbrella and looking up with radiant smile, embroidered wide skirt swirling radially like lotus petals, poetic soft overcast light, 35mm f/2.8",
-      "svg_path": "output/harvested/poses_svg/POSE-034.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_034.png"
     },
     {
       "id": "pose_035",
@@ -792,7 +827,8 @@
       },
       "prompt_zh": "正面全身瑜伽树式平衡体式，健身女教练身穿雾霾蓝专业瑜伽服，单腿稳立另一脚贴紧大腿内侧，双臂上举头顶合十，明亮落地窗木地板瑜伽馆清晨阳光",
       "prompt_en": "Front full-body yoga Tree Pose (Vrksasana), athletic instructor in dusty-blue activewear balancing steadily on straight right leg with left foot pressed against inner thigh, arms raised gracefully overhead palms pressed together, sunlit wooden yoga studio, 50mm f/2.8",
-      "svg_path": "output/harvested/poses_svg/POSE-035.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_035.png"
     },
     {
       "id": "pose_036",
@@ -814,7 +850,8 @@
       },
       "prompt_zh": "斜侧45度全身健身房哑铃肩推力量训练姿态，专业教练双膝微屈核心绷紧，双手持黑钢哑铃举于肩侧发力，暗调高级健身房硬朗顶部轮廓光，汗珠质感",
       "prompt_en": "Three-quarter 45-degree full-body gym strength training pose, athletic coach performing standing dumbbell shoulder press at 90-degree starting tension, core braced and knees softly unlocked, dramatic overhead gym rim light highlighting athletic definition, 50mm f/2.2",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_036.png"
     },
     {
       "id": "pose_037",
@@ -836,7 +873,8 @@
       },
       "prompt_zh": "90度纯侧面全身高速奔跑腾空定格，运动模特前膝高抬后腿有力蹬离塑胶跑道，双臂标准90度大幅摆臂，背景水平轻微动态模糊，清晨金色低角阳光体育大片",
       "prompt_en": "90-degree side profile full-body sprinting freeze-frame, runner caught mid-stride with high front knee drive and explosive rear push-off, arms pumping sharply at 90 degrees, subtle horizontal motion blur on stadium track, golden sunrise sports commercial, 85mm f/2.0",
-      "svg_path": "output/harvested/poses_svg/POSE-037.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_037.png"
     },
     {
       "id": "pose_038",
@@ -858,7 +896,8 @@
       },
       "prompt_zh": "贴地超低角度仰拍全身运动腾空跃起定格，活力运动员身穿亮色轻量化运动服高高跃离地面，单臂伸向澄澈蓝天，双腿凌空错落舒展，高速快门凝固瞬间，运动品牌TVC大片",
       "prompt_en": "Ground-level 40-degree upward full-body mid-air athletic leap freeze-frame, energetic athlete suspended high above pavement against crisp blue sky, one arm soaring upward, legs dynamically tucked and extended, razor-sharp 1/2000s shutter commercial shot, 24mm f/4.0",
-      "svg_path": "output/harvested/poses_svg/POSE-038.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_038.png"
     },
     {
       "id": "pose_039",
@@ -880,7 +919,8 @@
       },
       "prompt_zh": "高位45度斜俯拍全身标准平板支撑运动教学姿态，健身达人俯身于浅灰瑜伽垫上双肘撑地，头肩背臀腿成标准笔直线条，明亮清爽居家客厅自然光",
       "prompt_en": "High-angle 45-degree downward full-body perfect forearm plank fitness posture on light-gray yoga mat, elbows stacked directly under shoulders, head-spine-hips-heels forming a textbook straight line, bright airy home fitness studio daylight, 35mm f/2.8",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_039.png"
     },
     {
       "id": "pose_040",
@@ -902,7 +942,8 @@
       },
       "prompt_zh": "正面全身电商服装标准Lookbook棚拍姿态，模特自然站立双臂微离腰侧清晰展露外套版型与裙裤垂感，双脚轻开稳立，纯白无影墙均匀商业柔光，无多余遮挡",
       "prompt_en": "Front full-body standard e-commerce apparel studio lookbook pose, model standing naturally with arms slightly away from waist to clearly reveal garment silhouette, lapels, sleeves and drape, clean seamless white cyclorama studio backdrop, even diffused lighting, 70mm f/5.6",
-      "svg_path": "output/harvested/poses_svg/POSE-040.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_040.png"
     },
     {
       "id": "pose_041",
@@ -924,7 +965,8 @@
       },
       "prompt_zh": "正面七分身电商女装高定细节展示姿态，模特右手轻捏奶油白粗花呢小香风外套领口，左手轻放口袋，清晰展现织物肌理与珍珠纽扣，高级暖灰摄影棚柔光",
       "prompt_en": "Front medium-full e-commerce fashion detail pose, model gently touching lapel of a cream tweed jacket with right fingertips while left hand rests casually in pocket, crisp fabric weave and pearl button detail, warm light-gray studio lighting, 85mm f/4.0",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_041.png"
     },
     {
       "id": "pose_042",
@@ -946,7 +988,8 @@
       },
       "prompt_zh": "斜侧45度全身电商显高穿搭展示姿态，模特重心落于后腿、前脚尖自然前伸点地拉长身形，单手轻扶精致斜挎包带，干净极简米色无缝影棚商业柔光",
       "prompt_en": "Three-quarter 45-degree full-body elongating fashion e-commerce stance, weight resting on back leg with front toe pointed slightly forward to lengthen silhouette, one hand resting lightly on crossbody bag strap, seamless warm beige studio backdrop, 50mm f/4.0",
-      "svg_path": "output/harvested/poses_svg/POSE-042.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_042.png"
     },
     {
       "id": "pose_043",
@@ -968,7 +1011,8 @@
       },
       "prompt_zh": "90度纯侧面全身电商服饰版型三视图之侧视图，模特挺拔侧立清晰展示收腰剪裁、袖笼弧度与裙摆侧轮廓，浅灰纯色摄影棚无影平光，极高细节还原度",
       "prompt_en": "Pure 90-degree side profile full-body e-commerce garment turn-around side view, upright poised posture clearly displaying side waist tailoring, sleeve drape and hemline silhouette without arm obstruction, neutral light-gray cyclorama studio lighting, 70mm f/5.6",
-      "svg_path": "output/harvested/poses_svg/POSE-043.svg"
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_043.png"
     },
     {
       "id": "pose_044",
@@ -990,7 +1034,8 @@
       },
       "prompt_zh": "低位微仰15度全身电商连衣裙动态展示，模特轻快微旋双指优雅提起真丝雪纺长裙两侧裙摆，面料轻盈飘逸舒展，清透暖调阳光棚拍商业大片",
       "prompt_en": "Slightly low-angle 15-degree upward full-body e-commerce dress showcase pose, model gracefully lifting both sides of a flowing silk chiffon skirt mid-twirl with bright radiant smile, airy fabric movement, sunlit bright commercial studio backdrop, 50mm f/2.8",
-      "svg_path": null
+      "svg_path": "",
+      "image_path": "output/poses/pose_struct_044.png"
     }
   ]
 }

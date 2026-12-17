@@ -45,11 +45,12 @@ export interface DramaProjectDetail {
   source_url?: string;
   target_segment_sec: number;
   status: 'queued' | 'running' | 'completed' | 'failed';
+  error_message?: string;
+  shot_count?: number;
   director_thinking: DirectorThinking;
   character_bible: CharacterBibleItem[];
   storyboard: StoryboardShot[];
   created_at: string;
-  is_demo?: boolean;
 }
 
 export function formatSecRange(start: number, end: number): string {

@@ -11,7 +11,7 @@ type DialectItem struct {
 	Remarks string `json:"remarks,omitempty"`
 }
 
-// builtinDialects 与 KUNGONG :29110/v1/dialects 实测 19 项通道完全一致。
+// builtinDialects 与本地语音服务 :29110/v1/dialects 实测 19 项通道完全一致。
 var builtinDialects = []DialectItem{
 	{ID: "standard", Name: "普通话", Engine: "seed_vc", Group: "标准"},
 	{ID: "taiwan", Name: "台湾话", Engine: "seed_vc", Group: "东南"},

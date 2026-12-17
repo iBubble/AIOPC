@@ -21,6 +21,8 @@ export interface AssetBible {
 
 export interface DirectorScript {
   id: string;
+  workspace_id?: string;
+  script_kind?: string;
   title: string;
   category?: string;
   production_template?: string;
@@ -46,6 +48,8 @@ export interface BenchmarkWork {
   duration?: string;
   highlight?: string;
   structure?: string;
+  cover_image?: string;
+  linked_script_id?: string;
   takeaways?: string[];
 }
 

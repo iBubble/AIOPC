@@ -30,6 +30,35 @@ func loadPromptCatalogItems(ctx context.Context, d *common.Deps, workspaceID str
 		if strFromAny(cp["category"]) == "" && strFromAny(cp["sub_category"]) != "" {
 			cp["category"] = strFromAny(cp["sub_category"])
 		}
+		// 对 music 模态卡片透传 style / lyrics / duration_preset，并确保 prompt_zh 与 prompt_en 绝不为空串
+		if meta, ok := cp["meta"].(map[string]any); ok {
+			if strFromAny(cp["style"]) == "" && strFromAny(meta["style"]) != "" {
+				cp["style"] = strFromAny(meta["style"])
+			}
+			if strFromAny(cp["lyrics"]) == "" && strFromAny(meta["lyrics"]) != "" {
+				cp["lyrics"] = strFromAny(meta["lyrics"])
+			}
+			if cp["duration_preset"] == nil && meta["duration_preset"] != nil {
+				cp["duration_preset"] = meta["duration_preset"]
+			}
+		}
+		style := strFromAny(cp["style"])
+		lyrics := strFromAny(cp["lyrics"])
+		if strings.EqualFold(strFromAny(cp["modality"]), "music") || style != "" || lyrics != "" {
+			if strFromAny(cp["prompt_en"]) == "" && style != "" {
+				cp["prompt_en"] = style
+			}
+			if strFromAny(cp["prompt_zh"]) == "" {
+				switch {
+				case style != "" && lyrics != "":
+					cp["prompt_zh"] = "曲风：" + style + "\n\n" + lyrics
+				case lyrics != "":
+					cp["prompt_zh"] = lyrics
+				case style != "":
+					cp["prompt_zh"] = style
+				}
+			}
+		}
 		byID[id] = cp
 	}
 
@@ -136,6 +165,8 @@ func handleListMasterPrompts(d *common.Deps) http.HandlerFunc {
 					strFromAny(item["title"]) + " " +
 						strFromAny(item["prompt_zh"]) + " " +
 						strFromAny(item["prompt_en"]) + " " +
+						strFromAny(item["style"]) + " " +
+						strFromAny(item["lyrics"]) + " " +
 						c + " " + string(tagsRaw),
 				)
 				if !strings.Contains(hay, q) {

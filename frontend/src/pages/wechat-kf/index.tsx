@@ -5,7 +5,6 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { DEFAULT_CHANNEL_CONFIG, PRIMARY_TABS, TAB_ALIASES } from './constants';
-import { isGracefulFallbackError } from './demoData';
 import { NoticeBanner } from './NoticeBanner';
 import { ConversationsTab } from './ConversationsTab';
 import { ShortOpsTab } from './ShortOpsTab';
@@ -52,7 +51,7 @@ const WechatKfPage: React.FC = () => {
       const data = await api.get<Partial<KfChannelConfig>>('/api/v1/kf/channel');
       if (data && typeof data === 'object') setChannelConfig((prev) => ({ ...prev, ...data }));
     } catch (err) {
-      if (!isGracefulFallbackError(err)) setGlobalNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载客服渠道配置失败' });
+      setGlobalNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载客服渠道配置失败' });
     }
   }, []);
 
@@ -77,12 +76,7 @@ const WechatKfPage: React.FC = () => {
       setChannelConfig((prev) => mergeChannel(prev, patch, updated));
       setGlobalNotice({ tone: 'ok', text: '微信智能客服配置已保存并加密生效' });
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setChannelConfig((prev) => mergeChannel(prev, patch));
-        setGlobalNotice({ tone: 'warn', text: '渠道保存接口暂未联机，已暂存于当前工作台状态。' });
-      } else {
-        setGlobalNotice({ tone: 'err', text: err instanceof Error ? err.message : '保存配置失败' });
-      }
+      setGlobalNotice({ tone: 'err', text: err instanceof Error ? err.message : '保存配置失败' });
     } finally {
       setSavingChannel(false);
     }

@@ -7,6 +7,8 @@ interface ComposeAdvancedControlsProps {
   onChange: (patch: Partial<MusicComposeForm>) => void;
 }
 
+const DURATION_MIN = 30;
+const DURATION_MAX = 300;
 const DURATION_PRESETS = [30, 60, 120, 180, 240, 300];
 
 /** 时长滑块（30s–300s）、随机种子与 YuE2-3B 高级参数区 */
@@ -34,26 +36,53 @@ export const ComposeAdvancedControls: React.FC<ComposeAdvancedControlsProps> = (
 
         <input
           type="range"
-          min={30}
-          max={300}
+          min={DURATION_MIN}
+          max={DURATION_MAX}
           step={10}
           value={form.durationSec}
           onChange={(e) => onChange({ durationSec: Number(e.target.value) })}
           aria-label="歌曲生成时长滑块"
-          className="mt-2.5 h-1.5 w-full cursor-pointer accent-[var(--accent)]"
+          className="mt-2.5 block h-1.5 w-full cursor-pointer accent-[var(--accent)]"
         />
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+        {/* 与线性滑块圆点中心（16px thumb 补偿）严格 1:1 对齐的刻度短线 */}
+        <div className="relative mt-1 h-1.5 w-full" aria-hidden="true">
           {DURATION_PRESETS.map((sec) => {
+            const pct = (sec - DURATION_MIN) / (DURATION_MAX - DURATION_MIN);
             const active = form.durationSec === sec;
+            return (
+              <span
+                key={`tick-${sec}`}
+                style={{ left: `calc(${pct * 100}% + ${8 - pct * 16}px)` }}
+                className={`absolute top-0 h-1.5 w-px -translate-x-1/2 ${
+                  active ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        {/* 按真实线性比例精准定位的可点按刻度按钮（端点防溢出、30s/1m 零碰撞） */}
+        <div className="relative mt-1 h-7 w-full">
+          {DURATION_PRESETS.map((sec) => {
+            const pct = (sec - DURATION_MIN) / (DURATION_MAX - DURATION_MIN);
+            const active = form.durationSec === sec;
+            const posStyle: React.CSSProperties =
+              sec === DURATION_MIN
+                ? { left: 0 }
+                : sec === DURATION_MAX
+                  ? { right: 0 }
+                  : { left: `calc(${pct * 100}% + ${8 - pct * 16}px)`, transform: 'translateX(-50%)' };
             return (
               <button
                 key={sec}
                 type="button"
+                data-duration-preset={sec}
                 onClick={() => onChange({ durationSec: sec })}
-                className={`rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                style={posStyle}
+                className={`absolute top-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] leading-tight transition-colors ${
                   active
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -113,11 +142,12 @@ export const ComposeAdvancedControls: React.FC<ComposeAdvancedControlsProps> = (
               </label>
               <select
                 value={form.cot}
-                onChange={(e) => onChange({ cot: e.target.value as 'full' | 'none' })}
+                onChange={(e) => onChange({ cot: e.target.value as 'full' | 'melody' | 'off' })}
                 className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
               >
                 <option value="full">Full（完整乐理思维链·推荐）</option>
-                <option value="none">None（极速直出）</option>
+                <option value="melody">Melody（仅旋律规划）</option>
+                <option value="off">Off（极速直出）</option>
               </select>
             </div>
 

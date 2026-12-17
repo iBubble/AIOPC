@@ -1,13 +1,18 @@
 package handlers_core
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/ai-opc/opc-server/internal/srvor"
 )
 
 func TestMemberPlansWechatStateAndWorkflows(t *testing.T) {
@@ -167,5 +172,71 @@ func TestPublicBootstrapLiveComputeStatus(t *testing.T) {
 	}
 	if resp.Data.BrandName == "" || !resp.Data.ComputeStatus.Online || resp.Data.ComputeStatus.ActiveModels != 11 || !resp.Data.ComputeStatus.GatewayOK {
 		t.Fatalf("bootstrap 算力探活状态不符合预期: %+v", resp.Data)
+	}
+}
+
+func TestChatRoutingDocExtractAndTaskDeleteRoute(t *testing.T) {
+	// 1. 聊天路由与模型名映射
+	ext := srvor.ExternalProvider{ModelID: "gpt-4.1-mini"}
+	if got := resolveEffectiveModelID("deepseek-r1-70b", false, true, ext); got != "deepseek-r1-distill-llama-70b" {
+		t.Fatalf("DeepSeek 别名映射错误: %q", got)
+	}
+	if got := resolveEffectiveModelID("custom-super-agent", true, false, ext); got != "gpt-4.1-mini" {
+		t.Fatalf("外部占位名应替换为配置的 ext.ModelID: %q", got)
+	}
+	if got := resolveEffectiveModelID("openclaw-gateway", true, false, ext); got != "gpt-4.1-mini" {
+		t.Fatalf("openclaw 占位名应替换为配置的 ext.ModelID: %q", got)
+	}
+	if _, useExt, err := resolveChatRoute(context.Background(), nil, "ws_1", "openclaw", "openclaw-gateway"); err == nil || useExt {
+		t.Fatalf("未配置 OpenClaw 外部渠道时应报错引导，而非静默放行: useExt=%v err=%v", useExt, err)
+	}
+	if _, useExt, err := resolveChatRoute(context.Background(), nil, "ws_1", "assistant", "qwen3.8-27b"); err != nil || useExt {
+		t.Fatalf("本地 Qwen 模型不应走外部渠道: useExt=%v err=%v", useExt, err)
+	}
+
+	// 2. 文档附件解析：DOCX 纯文本提取成功，二进制文件安全拦截不吐乱码
+	tmpDir := t.TempDir()
+	docxPath := filepath.Join(tmpDir, "brief.docx")
+	f, err := os.Create(docxPath)
+	if err != nil {
+		t.Fatalf("创建临时 docx 失败: %v", err)
+	}
+	zw := zip.NewWriter(f)
+	w, _ := zw.Create("word/document.xml")
+	_, _ = w.Write([]byte(`<w:document><w:body><w:p><w:r><w:t>OPC工作站短视频脚本策划</w:t></w:r></w:p></w:body></w:document>`))
+	_ = zw.Close()
+	_ = f.Close()
+	txt, note := extractDocumentAttachmentText(context.Background(), nil, docxPath, "brief.docx")
+	if !strings.Contains(txt, "OPC工作站短视频脚本策划") || note != "" {
+		t.Fatalf("DOCX 纯文本提取失败: txt=%q note=%q", txt, note)
+	}
+
+	binPath := filepath.Join(tmpDir, "raw.bin")
+	_ = os.WriteFile(binPath, []byte{0x00, 0xFF, 0xFE, 0x12, 0x34}, 0o600)
+	binTxt, binNote := extractDocumentAttachmentText(context.Background(), nil, binPath, "raw.bin")
+	if binTxt != "" || binNote == "" {
+		t.Fatalf("二进制附件必须安全拦截并给出提示: txt=%q note=%q", binTxt, binNote)
+	}
+
+	// 3. DELETE /api/v1/tasks/{id} 路由注册与微信绑定防绕过校验
+	r, _, sm := newTestRouter(t, "")
+	tok := issueTestToken(t, sm, "usr_d1", "ws_d1", "creator")
+
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/v1/tasks/tsk_unit_01?delete_asset=1", nil)
+	delReq.Header.Set("Authorization", "Bearer "+tok)
+	delRec := httptest.NewRecorder()
+	r.ServeHTTP(delRec, delReq)
+	if delRec.Code == http.StatusNotFound || delRec.Code == http.StatusMethodNotAllowed {
+		t.Fatalf("DELETE /api/v1/tasks/{id} 路由未正确注册: %d %s", delRec.Code, delRec.Body.String())
+	}
+
+	// 微信直传 openid 无 code 必须被拒
+	wxReq := httptest.NewRequest(http.MethodPost, "/api/v1/member/wechat-bind", strings.NewReader(`{"state":"fake","wechat_openid":"oBypass123"}`))
+	wxReq.Header.Set("Authorization", "Bearer "+tok)
+	wxReq.Header.Set("Content-Type", "application/json")
+	wxRec := httptest.NewRecorder()
+	r.ServeHTTP(wxRec, wxReq)
+	if wxRec.Code != http.StatusBadRequest {
+		t.Fatalf("微信直传 openid 绕过必须返回 400，实际 %d %s", wxRec.Code, wxRec.Body.String())
 	}
 }

@@ -8,6 +8,9 @@ function parseBackendStatus(raw: Record<string, unknown>, isAdminUser: boolean):
   const enginesRaw = Array.isArray(raw.engines) ? raw.engines : [];
   const yueRaw = (raw.yue2 || raw.music_engine) as Record<string, unknown> | undefined;
   const sheetRaw = (raw.sheetsage2 || raw.transcribe_engine) as Record<string, unknown> | undefined;
+  const serviceOffline = raw.online === false || raw.healthy === false;
+  const queuedTotal = Number(raw.queued_count ?? raw.queued_total ?? raw.queued ?? raw.queue_size ?? 0);
+  const runningTotal = Number(raw.running_count ?? raw.running_total ?? raw.running ?? (raw.busy ? 1 : 0));
 
   const engines: EngineHealthItem[] = enginesRaw.length
     ? enginesRaw.map((item) => {
@@ -16,8 +19,8 @@ function parseBackendStatus(raw: Record<string, unknown>, isAdminUser: boolean):
           name: String(o.name || o.engine || 'Music Engine'),
           model: String(o.model || ''),
           status: (o.status as EngineHealthItem['status']) || (o.online === false ? 'offline' : 'online'),
-          queueDepth: Number(o.queue_depth ?? o.queued ?? 0),
-          runningCount: Number(o.running ?? o.active ?? 0),
+          queueDepth: Number(o.queue_depth ?? o.queued_count ?? o.queued ?? 0),
+          runningCount: Number(o.running_count ?? o.running ?? o.active ?? 0),
           avgLatencySec: o.avg_duration_sec !== undefined ? Number(o.avg_duration_sec) : undefined,
           message: typeof o.message === 'string' ? o.message : undefined,
         };
@@ -26,16 +29,20 @@ function parseBackendStatus(raw: Record<string, unknown>, isAdminUser: boolean):
         {
           name: 'YuE2-3B 音乐生成引擎',
           model: 'YuE2-3B',
-          status: (yueRaw?.status as EngineHealthItem['status']) || (raw.online === false ? 'offline' : raw.busy ? 'busy' : 'online'),
-          queueDepth: Number(yueRaw?.queued ?? raw.queued ?? raw.queue_size ?? 0),
-          runningCount: Number(yueRaw?.running ?? raw.running ?? (raw.busy ? 1 : 0)),
+          status:
+            (yueRaw?.status as EngineHealthItem['status']) ||
+            (serviceOffline || raw.yue2_loaded === false ? 'offline' : runningTotal > 0 || raw.busy ? 'busy' : 'online'),
+          queueDepth: Number(yueRaw?.queued ?? queuedTotal),
+          runningCount: Number(yueRaw?.running ?? runningTotal),
           avgLatencySec: Number(yueRaw?.avg_duration_sec ?? raw.avg_duration_sec ?? 0) || undefined,
           message: typeof yueRaw?.message === 'string' ? yueRaw.message : '长序列人声/纯音乐异步编曲服务',
         },
         {
           name: 'SheetSage2 音频扒谱引擎',
           model: 'SheetSage2',
-          status: (sheetRaw?.status as EngineHealthItem['status']) || (raw.sheetsage_online === false ? 'offline' : 'online'),
+          status:
+            (sheetRaw?.status as EngineHealthItem['status']) ||
+            (serviceOffline || raw.sheetsage_online === false || raw.sheetsage_loaded === false ? 'offline' : 'online'),
           queueDepth: Number(sheetRaw?.queued ?? 0),
           runningCount: Number(sheetRaw?.running ?? 0),
           avgLatencySec: Number(sheetRaw?.avg_duration_sec ?? 0) || undefined,
@@ -59,15 +66,24 @@ function parseBackendStatus(raw: Record<string, unknown>, isAdminUser: boolean):
       endpoint: o.endpoint ? String(o.endpoint) : undefined,
     };
   });
+  if (adminDevices.length === 0 && isAdminUser && (typeof raw.device === 'string' || typeof raw.endpoint === 'string')) {
+    adminDevices.push({
+      id: 'music-npu-0',
+      name: String(raw.device || 'Ascend 910B · YuE2'),
+      status: serviceOffline ? 'offline' : 'online',
+      memoryUsed: typeof raw.vram_used === 'string' ? raw.vram_used : undefined,
+      endpoint: typeof raw.endpoint === 'string' ? raw.endpoint : undefined,
+    });
+  }
 
   return {
     engines,
-    queuedTotal: Number(raw.queued_total ?? raw.queued ?? raw.queue_size ?? 0),
-    runningTotal: Number(raw.running_total ?? raw.running ?? 0),
+    queuedTotal,
+    runningTotal,
     completedToday: Number(raw.completed_today ?? raw.completed_total ?? 0),
     avgDurationSec: raw.avg_duration_sec !== undefined ? Number(raw.avg_duration_sec) : null,
     estimatedWaitSec: raw.estimated_wait_sec !== undefined ? Number(raw.estimated_wait_sec) : null,
-    isAdminView: Boolean(raw.is_admin ?? (isAdminUser && (adminDevices.length > 0 || raw.admin_details))),
+    isAdminView: Boolean(raw.is_admin ?? (isAdminUser && (adminDevices.length > 0 || raw.admin_details || raw.device))),
     summaryNote: typeof raw.summary === 'string' ? raw.summary : typeof raw.note === 'string' ? raw.note : undefined,
     adminDevices,
     updatedAt: new Date().toLocaleTimeString(),

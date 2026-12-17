@@ -9,6 +9,7 @@ interface ReportDetailPanelProps {
   exporting: boolean;
   deleting: boolean;
   onExportSingleMd: (report: HistoryReportItem) => void;
+  onExportSingleMemory: (report: HistoryReportItem) => void;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -18,6 +19,7 @@ export const ReportDetailPanel: React.FC<ReportDetailPanelProps> = ({
   exporting,
   deleting,
   onExportSingleMd,
+  onExportSingleMemory,
   onDelete,
 }) => {
   const [copiedJson, setCopiedJson] = useState(false);
@@ -77,11 +79,20 @@ export const ReportDetailPanel: React.FC<ReportDetailPanelProps> = ({
           <button
             type="button"
             disabled={exporting}
-            onClick={() => onExportSingleMd(report)}
+            onClick={() => onExportSingleMemory(report)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60"
           >
             <Download className="h-3.5 w-3.5" />
-            <span>导出单条记忆 Markdown</span>
+            <span>导出单条记忆 JSON</span>
+          </button>
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => onExportSingleMd(report)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] transition-colors hover:opacity-90 disabled:opacity-60"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Markdown</span>
           </button>
           <button
             type="button"

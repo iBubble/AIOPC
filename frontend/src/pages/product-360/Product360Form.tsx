@@ -1,5 +1,7 @@
-import React, { useRef } from 'react';
-import { Loader2, Orbit, Sparkles, UploadCloud } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { FolderOpen, Loader2, Orbit, Sparkles, UploadCloud } from 'lucide-react';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
+import type { MediaAsset } from '@/types/api';
 import {
   ORBIT_DIRECTIONS,
   ORBIT_LIGHTING_OPTIONS,
@@ -15,6 +17,7 @@ interface Product360FormProps {
   submitting: boolean;
   errorMsg: string | null;
   onUploadFile: (file: File) => void;
+  onSelectAsset?: (asset: MediaAsset) => void;
   onChange: (patch: Partial<Product360FormState>) => void;
   onSubmit: () => void;
 }
@@ -26,10 +29,12 @@ export const Product360Form: React.FC<Product360FormProps> = ({
   submitting,
   errorMsg,
   onUploadFile,
+  onSelectAsset,
   onChange,
   onSubmit,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const needsPad =
     form.naturalWidth > 0 && form.naturalHeight > 0 && form.naturalWidth !== form.naturalHeight;
 
@@ -37,13 +42,24 @@ export const Product360Form: React.FC<Product360FormProps> = ({
     <div className="studio-card space-y-5 rounded-2xl p-5">
       {/* 商品单图上传与正方形补白预览 */}
       <div>
-        <div className="mb-2 flex items-center justify-between text-xs">
+        <div className="mb-2 flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-[var(--text-primary)]">1. 上传单商品图（自动正方形补白去透明）</span>
-          {form.naturalWidth > 0 && (
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">
-              原图 {form.naturalWidth}×{form.naturalHeight}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {form.naturalWidth > 0 && (
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                原图 {form.naturalWidth}×{form.naturalHeight}
+              </span>
+            )}
+            {onSelectAsset && (
+              <button
+                type="button"
+                onClick={() => setLibraryOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
+              >
+                <FolderOpen className="h-3 w-3" /> 从素材库选择
+              </button>
+            )}
+          </div>
         </div>
         <input
           ref={inputRef}
@@ -209,6 +225,17 @@ export const Product360Form: React.FC<Product360FormProps> = ({
         <span>生成 360° 环绕展示短片</span>
         <Sparkles className="h-3.5 w-3.5 opacity-80" />
       </button>
+
+      {onSelectAsset && (
+        <AssetLibraryPickerModal
+          open={libraryOpen}
+          title="从素材库选择商品正面图"
+          category="image"
+          selectedId={form.assetId || null}
+          onClose={() => setLibraryOpen(false)}
+          onSelect={onSelectAsset}
+        />
+      )}
     </div>
   );
 };

@@ -176,6 +176,13 @@ const Product360Page: React.FC = () => {
     }));
   };
 
+  const handleDelete = async (task: TaskRecord) => {
+    const id = task.id || task.task_id;
+    if (!id) return;
+    await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+    setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
+  };
+
   return (
     <div className="mx-auto max-w-[1440px] pb-10">
       <PageHeader
@@ -192,6 +199,18 @@ const Product360Page: React.FC = () => {
             submitting={submitting}
             errorMsg={errorMsg}
             onUploadFile={(f) => void handleUploadFile(f)}
+            onSelectAsset={(asset) => {
+              setErrorMsg(null);
+              const url = asset.url || asset.thumbnail_url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`;
+              setForm((p) => ({
+                ...p,
+                assetId: asset.id,
+                previewUrl: url,
+                filename: asset.filename || asset.id,
+                naturalWidth: asset.width ?? 0,
+                naturalHeight: asset.height ?? 0,
+              }));
+            }}
             onChange={(patch) => setForm((p) => ({ ...p, ...patch }))}
             onSubmit={() => void handleSubmit()}
           />
@@ -202,6 +221,7 @@ const Product360Page: React.FC = () => {
             loading={loadingTasks}
             onRefresh={() => void fetchTasks()}
             onReuse={handleReuse}
+            onDelete={handleDelete}
           />
         </div>
       </div>

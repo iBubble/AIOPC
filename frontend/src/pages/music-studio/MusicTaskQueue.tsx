@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Disc3, Loader2, Radio, RefreshCw } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { TaskRecord } from '@/types/api';
 import { WaveformAudioPlayer } from './WaveformAudioPlayer';
@@ -13,6 +14,7 @@ interface MusicTaskQueueProps {
   onCancel: (task: TaskRecord) => void | Promise<unknown>;
   onRetry: (task: TaskRecord) => void | Promise<unknown>;
   onReuse: (task: TaskRecord) => void | Promise<unknown>;
+  onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 /** 右侧异步音乐生成任务队列：SSE 实时进度 + 已完成波形播放与参数复用 */
@@ -24,6 +26,7 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
   onCancel,
   onRetry,
   onReuse,
+  onDelete,
 }) => {
   const activeCount = tasks.filter(
     (t) => t.status === 'queued' || t.status === 'running' || t.status === 'segmented',
@@ -93,20 +96,35 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                   onCancel={onCancel}
                   onRetry={onRetry}
                   onReuse={onReuse}
+                  onDelete={onDelete}
                 />
               );
             }
 
             const audioUrl = resolveMusicAudioUrl(task);
             const snap = (task.params_snapshot || {}) as Record<string, unknown>;
-            const styleText = typeof snap.style === 'string' ? snap.style : '';
+            const resPayload = (task.result_payload || {}) as Record<string, unknown>;
+            const rawStyleText =
+              typeof resPayload.actual_style === 'string' && resPayload.actual_style.trim()
+                ? resPayload.actual_style.trim()
+                : typeof snap.actual_style === 'string' && snap.actual_style.trim()
+                  ? snap.actual_style.trim()
+                  : typeof snap.style === 'string'
+                    ? snap.style
+                    : '';
+            const styleText = rawStyleText.replace(/\*\*/g, '').trim();
             const seedVal = snap.seed !== undefined && snap.seed !== null ? String(snap.seed) : '';
-            const durVal = typeof snap.duration_sec === 'number'
-              ? snap.duration_sec
-              : typeof snap.duration === 'number'
-                ? snap.duration
-                : 0;
-            const isInst = Boolean(snap.instrumental);
+            const durVal =
+              typeof resPayload.duration_sec === 'number' && resPayload.duration_sec > 0
+                ? resPayload.duration_sec
+                : typeof resPayload.duration === 'number' && resPayload.duration > 0
+                  ? resPayload.duration
+                  : typeof snap.duration_sec === 'number'
+                    ? snap.duration_sec
+                    : typeof snap.duration === 'number'
+                      ? snap.duration
+                      : 0;
+            const isInst = Boolean(resPayload.instrumental ?? snap.instrumental);
 
             return (
               <div key={taskKey} className="studio-card space-y-3 rounded-2xl p-4">
@@ -117,8 +135,8 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                         成曲就绪
                       </span>
                       {isInst && (
-                        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-                          纯音乐
+                        <span className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+                          纯音乐·无人声
                         </span>
                       )}
                       {durVal > 0 && (
@@ -142,14 +160,24 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onReuse(task)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>复用曲风/歌词/种子</span>
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onReuse(task)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>复用曲风/歌词/种子</span>
+                    </button>
+                    {onDelete && (
+                      <InlineDeleteConfirm
+                        title="删除该歌曲与任务记录"
+                        onConfirm={async () => {
+                          await onDelete(task);
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
 
                 <WaveformAudioPlayer

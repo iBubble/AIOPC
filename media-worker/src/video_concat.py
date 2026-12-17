@@ -22,6 +22,8 @@ def _concat_video_clips(
     target_fps: float | None = None,
     replace_audio_path: str | None = None,
     crf: int = 20,
+    mute: bool = False,
+    trim_durations: list[float] | None = None,
 ) -> dict[str, Any]:
     """统一多段视频分辨率/帧率并拼接；支持整体替换完整原声。"""
     if not input_paths:
@@ -42,32 +44,40 @@ def _concat_video_clips(
         args.extend(["-i", p])
 
     audio_input_idx: int | None = None
-    if replace_audio_path:
+    if replace_audio_path and not mute:
         a_meta = probe_media(replace_audio_path)
         if not a_meta["has_audio"]:
             raise MediaWorkerError("replace_audio_path 不含有效音频流", status_code=400)
         audio_input_idx = len(input_paths)
         args.extend(["-i", replace_audio_path])
 
-    keep_orig_audio = (replace_audio_path is None) and any(m["has_audio"] for m in metas)
+    keep_orig_audio = (not mute) and (replace_audio_path is None) and any(m["has_audio"] for m in metas)
     filters: list[str] = []
     v_labels: list[str] = []
     a_labels: list[str] = []
 
     for i, m in enumerate(metas):
+        trim_v = ""
+        trim_a = ""
+        clip_dur = max(0.1, float(m["duration_sec"] or 1.0))
+        if trim_durations and i < len(trim_durations) and trim_durations[i] and float(trim_durations[i]) > 0:
+            t_dur = min(clip_dur, float(trim_durations[i]))
+            if t_dur >= 0.1:
+                clip_dur = t_dur
+                trim_v = f"trim=duration={t_dur:.3f},setpts=PTS-STARTPTS,"
+                trim_a = f"atrim=duration={t_dur:.3f},asetpts=PTS-STARTPTS,"
         vf = (
-            f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
+            f"[{i}:v]{trim_v}scale={w}:{h}:force_original_aspect_ratio=decrease,"
             f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={fps:.3f},format=yuv420p[v{i}]"
         )
         filters.append(vf)
         v_labels.append(f"[v{i}]")
         if keep_orig_audio:
             if m["has_audio"]:
-                filters.append(f"[{i}:a]aformat=sample_rates=44100:channel_layouts=stereo[a{i}]")
+                filters.append(f"[{i}:a]{trim_a}aformat=sample_rates=44100:channel_layouts=stereo[a{i}]")
             else:
-                dur = max(0.1, float(m["duration_sec"] or 1.0))
                 filters.append(
-                    f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{dur:.3f}[a{i}]"
+                    f"anullsrc=channel_layout=stereo:sample_rate=44100,atrim=0:{clip_dur:.3f}[a{i}]"
                 )
             a_labels.append(f"[a{i}]")
 
@@ -121,8 +131,10 @@ def concat_or_align_videos(
     target_height: int | None = None,
     target_fps: float | None = None,
     crf: int = 20,
+    mute: bool = False,
+    trim_durations: list[float] | None = None,
 ) -> dict[str, Any]:
-    """统一入口：支持多段拼接+原声替换（concat）及不露脸配音对齐（faceless_align）。"""
+    """统一入口：支持多段拼接+原声替换/静音精裁（concat）及不露脸配音对齐（faceless_align）。"""
     out = ensure_output_parent(output_path)
     if mode == "concat":
         return _concat_video_clips(
@@ -133,6 +145,8 @@ def concat_or_align_videos(
             target_fps=target_fps,
             replace_audio_path=replace_audio_path,
             crf=crf,
+            mute=mute,
+            trim_durations=trim_durations,
         )
 
     if mode != "faceless_align":

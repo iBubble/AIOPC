@@ -20,16 +20,22 @@ func handleGetClipProject(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		projID := chi.URLParam(r, "id")
-		var id, name, mode, structure, tplID, ratio, res, status string
+		var id, name, mode, structure, tplID, ratio, res, status, outID, cleanID, srtID string
 		var srcRaw, asrRaw, syncRaw, cfgRaw []byte
 		var createdAt, updatedAt time.Time
 		err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT id, name, processing_mode, content_structure, template_id, aspect_ratio, resolution,
-			       status, source_assets, asr_transcript, multicam_sync, render_config, created_at, updated_at
-			FROM clip_projects WHERE id=$1 AND workspace_id=$2
+			SELECT p.id, p.name, p.processing_mode, p.content_structure, p.template_id, p.aspect_ratio, p.resolution,
+			       p.status, p.source_assets, p.asr_transcript, p.multicam_sync, p.render_config, p.created_at, p.updated_at,
+			       COALESCE(NULLIF(p.render_config->>'output_asset_id',''),
+			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='video' AND COALESCE(m.meta->>'variant','packaged') <> 'clean_master' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS out_asset_id,
+			       COALESCE(NULLIF(p.render_config->>'clean_asset_id',''),
+			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='video' AND m.meta->>'variant'='clean_master' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS clean_asset_id,
+			       COALESCE(NULLIF(p.render_config->>'srt_asset_id',''),
+			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='subtitle' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS srt_asset_id
+			FROM clip_projects p WHERE p.id=$1 AND p.workspace_id=$2
 		`, projID, claims.WorkspaceID).Scan(
 			&id, &name, &mode, &structure, &tplID, &ratio, &res, &status,
-			&srcRaw, &asrRaw, &syncRaw, &cfgRaw, &createdAt, &updatedAt,
+			&srcRaw, &asrRaw, &syncRaw, &cfgRaw, &createdAt, &updatedAt, &outID, &cleanID, &srtID,
 		)
 		if err != nil {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "剪辑工程不存在")
@@ -50,6 +56,12 @@ func handleGetClipProject(d *common.Deps) http.HandlerFunc {
 			"asr_transcript":    unmarshalJSONOr(asrRaw, map[string]any{}),
 			"multicam_sync":     unmarshalJSONOr(syncRaw, map[string]any{}),
 			"render_config":     unmarshalJSONOr(cfgRaw, map[string]any{}),
+			"output_asset_id":   outID,
+			"output_url":        assetDownloadURL(outID),
+			"clean_asset_id":    cleanID,
+			"clean_url":         assetDownloadURL(cleanID),
+			"srt_asset_id":      srtID,
+			"srt_url":           assetDownloadURL(srtID),
 			"candidates":        cands,
 			"versions":          versions,
 			"created_at":        createdAt,

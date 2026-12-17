@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { getAuthToken } from '@/lib/api';
 import {
   createSession,
   deleteSession,
@@ -31,6 +32,11 @@ export function useChatController() {
   const activeSession = sessions.find((s) => s.id === activeId) ?? null;
 
   const refreshSessions = useCallback(async () => {
+    if (!getAuthToken()) {
+      setSessions([]);
+      setLoadingSessions(false);
+      return;
+    }
     setLoadingSessions(true);
     try {
       const items = await listSessions();
@@ -173,6 +179,7 @@ export function useChatController() {
         status: 'completed',
       };
       const asstId = `asst_${Date.now()}`;
+      let currentAsstId = asstId;
       const asstMsg: ChatMessage = { id: asstId, session_id: sess.id, role: 'assistant', content: '', reasoning_content: '', status: 'streaming' };
       setMessages((prev) => [...prev, userMsg, asstMsg]);
       if (!overrideText) setInput('');
@@ -186,12 +193,15 @@ export function useChatController() {
         { content: text, agent_view: agentView, preset_mode: modeToUse, model_id: modelId, attachments: readyAtts },
         {
           onDelta: ({ content, reasoning, messageId }) => {
+            const targetId = currentAsstId;
+            const nextId = messageId && messageId !== targetId ? messageId : targetId;
+            if (nextId !== currentAsstId) currentAsstId = nextId;
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === asstId
+                m.id === targetId
                   ? {
                       ...m,
-                      id: messageId && !m.content ? m.id : m.id,
+                      id: nextId,
                       content: m.content + (content || ''),
                       reasoning_content: (m.reasoning_content || '') + (reasoning || ''),
                     }
@@ -200,7 +210,8 @@ export function useChatController() {
             );
           },
           onDone: () => {
-            setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, status: 'completed' } : m)));
+            const finalId = currentAsstId;
+            setMessages((prev) => prev.map((m) => (m.id === finalId ? { ...m, status: 'completed' } : m)));
           },
         },
         ctrl.signal,

@@ -51,7 +51,7 @@ def fetch_foreground_mask(
     if not base_url:
         return RmbgResult(applied=False, foreground=None, reason="未配置 SRVOR_SUBTITLE_URL")
 
-    url = f"{base_url}/v1/image/rmbg"
+    url = base_url if base_url.endswith("/v1/image/rmbg") else f"{base_url}/v1/image/rmbg"
     buf = io.BytesIO()
     frame_image.convert("RGB").save(buf, format="PNG")
     png_bytes = buf.getvalue()

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Download, FolderArchive, Layers, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { Download, Eye, FolderArchive, Layers, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { ImageLightboxModal, type LightboxImageItem } from '@/components/common/ImageLightboxModal';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { ECOM_CATEGORY_META, ECOM_TIERS } from './constants';
 import { downloadWithAuth } from './helpers';
@@ -10,6 +12,7 @@ interface EcommerceProjectListProps {
   loading: boolean;
   onRefresh: () => void;
   onRetryFailed: (projectId: string) => Promise<void>;
+  onDeleteProject?: (projectId: string) => Promise<void>;
 }
 
 const CATEGORIES: ('main' | 'detail' | 'buyer_show' | 'social_long')[] = [
@@ -25,9 +28,45 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
   loading,
   onRefresh,
   onRetryFailed,
+  onDeleteProject,
 }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ items: LightboxImageItem[]; index: number } | null>(null);
+
+  const resolveSlotOriginalUrl = (slot: EcommerceSlotItem): string => {
+    const direct = (slot.asset_url || slot.image_url || '').trim();
+    if (direct) return /^(https?:\/\/|data:|blob:|\/)/i.test(direct) ? direct : `/${direct}`;
+    if (slot.asset_id) return `/api/v1/assets/${encodeURIComponent(slot.asset_id)}/download?inline=1`;
+    return '';
+  };
+
+  const openProjectLightbox = (proj: EcommerceProject, targetSlotKey?: string) => {
+    const slots = Array.isArray(proj.slots) ? proj.slots : [];
+    const collected: LightboxImageItem[] = [];
+    for (const cat of CATEGORIES) {
+      const catSlots = slots.filter(
+        (s) => s.category === cat || (cat === 'social_long' && s.category === 'long_poster'),
+      );
+      const catLabel = ECOM_CATEGORY_META[cat].label;
+      catSlots.forEach((slot, sIdx) => {
+        const url = resolveSlotOriginalUrl(slot);
+        if (!url) return;
+        const key = String(slot.id ?? `${cat}_${slot.index ?? sIdx}`);
+        collected.push({
+          id: key,
+          url,
+          category: catLabel,
+          title: slot.title || `${catLabel} #${sIdx + 1}`,
+          subtitle: proj.product_name,
+          downloadName: `${proj.product_name || proj.id}-${cat}-${sIdx + 1}.png`,
+        });
+      });
+    }
+    if (collected.length === 0) return;
+    const foundIdx = targetSlotKey ? collected.findIndex((x) => x.id === targetSlotKey) : 0;
+    setLightbox({ items: collected, index: foundIdx >= 0 ? foundIdx : 0 });
+  };
 
   const handleRetry = async (projectId: string) => {
     setBusyId(projectId);
@@ -121,6 +160,13 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
                       {downloadingId === proj.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                       <span>下载分类 ZIP</span>
                     </button>
+                    {onDeleteProject && (
+                      <InlineDeleteConfirm
+                        title="删除该电商套图项目"
+                        label="删除"
+                        onConfirm={() => onDeleteProject(proj.id)}
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -148,21 +194,31 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
                         <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{meta.shortDesc}</p>
                         {list.length > 0 && (
                           <div className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
-                            {list.slice(0, 6).map((slot, sIdx) => {
-                              const thumb = slot.asset_url || slot.image_url;
-                              return (
-                                <div
-                                  key={slot.id ?? `${cat}_${slot.index ?? sIdx}`}
-                                  title={`${slot.title} (${slot.status})`}
-                                  className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                            {list.map((slot, sIdx) => {
+                              const origUrl = resolveSlotOriginalUrl(slot);
+                              const slotKey = String(slot.id ?? `${cat}_${slot.index ?? sIdx}`);
+                              return origUrl ? (
+                                <button
+                                  key={slotKey}
+                                  type="button"
+                                  onClick={() => openProjectLightbox(proj, slotKey)}
+                                  title={`点击浏览高清大图：${slot.title}`}
+                                  className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] transition-all hover:border-[var(--accent)]"
                                 >
-                                  {thumb ? (
-                                    <img src={toThumbnailUrl(thumb)} alt={slot.title} loading="lazy" className="h-full w-full object-cover" />
-                                  ) : (
-                                    <div className="flex h-full w-full items-center justify-center font-mono text-[9px] text-[var(--text-muted)]">
-                                      {slot.status === 'failed' ? 'ERR' : '...'}
-                                    </div>
-                                  )}
+                                  <img src={toThumbnailUrl(origUrl)} alt={slot.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105" />
+                                  <span className="absolute inset-0 flex items-center justify-center bg-[var(--bg-overlay)] text-[var(--accent-fg)] opacity-0 transition-opacity group-hover:opacity-100">
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </span>
+                                </button>
+                              ) : (
+                                <div
+                                  key={slotKey}
+                                  title={`${slot.title} (${slot.status})`}
+                                  className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                                >
+                                  <div className="flex h-full w-full items-center justify-center font-mono text-[9px] text-[var(--text-muted)]">
+                                    {slot.status === 'failed' ? 'ERR' : '...'}
+                                  </div>
                                 </div>
                               );
                             })}
@@ -177,6 +233,18 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
           })}
         </div>
       )}
+
+      <ImageLightboxModal
+        items={lightbox?.items ?? []}
+        index={lightbox ? lightbox.index : null}
+        onIndexChange={(nextIdx) => setLightbox((prev) => (prev ? { ...prev, index: nextIdx } : null))}
+        onClose={() => setLightbox(null)}
+        onDownload={(item) =>
+          downloadWithAuth(item.url, item.downloadName || `${item.id}.png`).catch(() => {
+            window.open(item.url, '_blank', 'noopener,noreferrer');
+          })
+        }
+      />
     </div>
   );
 };

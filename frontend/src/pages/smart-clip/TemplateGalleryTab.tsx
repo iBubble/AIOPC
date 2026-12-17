@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Film, Play, Search, Sparkles, X } from 'lucide-react';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { TEMPLATE_CATEGORIES } from './constants';
 import type { TalkingTemplate } from './types';
 
@@ -70,6 +71,15 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
   const [previewTpl, setPreviewTpl] = useState<TalkingTemplate | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    if (!previewTpl) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewTpl(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewTpl]);
+
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     return templates.filter((t) => {
@@ -119,17 +129,24 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filtered.map((tpl) => {
-          const imgSrc = normalizeMediaSrc(tpl.preview_url || tpl.preview_image);
+          const rawImgSrc = normalizeMediaSrc(tpl.preview_url || tpl.preview_image);
+          const imgSrc = toThumbnailUrl(rawImgSrc);
           const imgFailed = !imgSrc || brokenImages[tpl.id];
+          const isPortrait = tpl.aspect_ratio === '9:16';
           const active = tpl.id === selectedTemplateId;
           return (
             <div key={tpl.id} className={`studio-card flex flex-col overflow-hidden rounded-2xl transition-colors ${active ? 'border-[var(--accent)]' : ''}`}>
-              <div className="relative aspect-video overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+              <div
+                className={`relative aspect-video overflow-hidden border-b border-[var(--border-subtle)] ${
+                  isPortrait ? 'bg-[var(--bg-input)]' : 'bg-[var(--bg-elevated)]'
+                }`}
+              >
                 {!imgFailed ? (
                   <img
                     src={imgSrc}
                     alt={tpl.name}
-                    className="h-full w-full object-cover"
+                    loading="lazy"
+                    className={`h-full w-full ${isPortrait ? 'object-contain' : 'object-cover'}`}
                     onError={() => setBrokenImages((prev) => ({ ...prev, [tpl.id]: true }))}
                   />
                 ) : (
@@ -183,8 +200,14 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
       </div>
 
       {previewTpl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4">
-          <div className="studio-card w-full max-w-2xl overflow-hidden rounded-2xl">
+        <div
+          onClick={() => setPreviewTpl(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="studio-card w-full max-w-2xl overflow-hidden rounded-2xl"
+          >
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">{previewTpl.name} · 样片演示</h3>

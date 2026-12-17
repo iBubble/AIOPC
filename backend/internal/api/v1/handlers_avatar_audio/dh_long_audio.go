@@ -11,6 +11,7 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/queue"
+	"github.com/ai-opc/opc-server/internal/security"
 )
 
 type longAudioReq struct {
@@ -125,9 +126,11 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 	}
 
 	snapshot := map[string]any{
-		"image_asset_id": req.ImageAssetID, "avatar_id": req.AvatarID, "audio_asset_id": req.AudioAssetID,
-		"performance_style": defaultStr(req.PerformanceStyle, "calm"), "fixed_camera": req.FixedCamera,
-		"quality": defaultStr(req.Quality, "detail"), "lipsync_mode": lipsyncMode, "segment_sec": req.SegmentSec,
+		"image_asset_id": req.ImageAssetID, "avatar_id": req.AvatarID, "role_id": req.RoleID,
+		"audio_asset_id": req.AudioAssetID, "performance_style": defaultStr(req.PerformanceStyle, "calm"),
+		"performance_prompt": req.PerformancePrompt, "aspect_ratio": req.AspectRatio,
+		"fixed_camera": req.FixedCamera, "quality": defaultStr(req.Quality, "detail"),
+		"lipsync_mode": lipsyncMode, "segment_sec": req.SegmentSec,
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
@@ -140,37 +143,42 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	go func() {
-		defer h.recoverWorkerPanic(claims.WorkspaceID, task.ID, "长音频数字人")
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
-		if h.d != nil && h.d.Queue != nil {
-			h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, task.ID, cancel)
-			defer h.d.Queue.UnregisterCancel(task.ID)
-		}
-		defer cancel()
-		asset, segTotal, runErr := h.runLongAudioPipeline(ctx, claims, task.ID, longAudioPipelineOpts{
-			ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioAbsPath,
-			SegmentSec: req.SegmentSec, PerformanceStyle: req.PerformanceStyle,
-			PerformancePrompt: req.PerformancePrompt, FixedCamera: req.FixedCamera,
-			LipsyncMode: lipsyncMode, Width: wDim, Height: hDim, FPS: 24.0,
-			EngineLabel: "kungong_long_audio_" + lipsyncMode,
-		})
-		if runErr != nil {
-			status := queue.StatusFailed
-			if errors.Is(ctx.Err(), context.Canceled) {
-				status = queue.StatusCancelled
-			}
-			h.updateTaskProgress(context.Background(), claims.WorkspaceID, task.ID, status, 0, 0, segTotal, "长音频数字人任务中止", runErr.Error(), "", nil)
-			return
-		}
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, task.ID, queue.StatusCompleted, 100, segTotal, segTotal, "长音频数字人合成完成（100% 保留原声）", "", asset.ID, map[string]any{
-			"asset_id": asset.ID, "video_url": asset.PublicURL, "seg_total": segTotal,
-			"duration_sec": asset.DurationSec, "original_audio_preserved": true,
-		})
-	}()
+	go h.runLongAudioTaskWorker(claims, task.ID, req, imgAbsPath, imgBytes, audioAbsPath, lipsyncMode, wDim, hDim)
 
 	common.OK(w, map[string]any{
 		"task_id": task.ID, "status": task.Status, "lipsync_mode": lipsyncMode,
 		"segment_sec": req.SegmentSec, "params_snapshot": snapshot,
+	})
+}
+
+func (h *Handler) runLongAudioTaskWorker(
+	claims *security.Claims, taskID string, req longAudioReq,
+	imgAbsPath string, imgBytes []byte, audioAbsPath, lipsyncMode string, wDim, hDim int,
+) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "长音频数字人")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
+	if h.d != nil && h.d.Queue != nil {
+		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)
+		defer h.d.Queue.UnregisterCancel(taskID)
+	}
+	defer cancel()
+	asset, segTotal, runErr := h.runLongAudioPipeline(ctx, claims, taskID, longAudioPipelineOpts{
+		ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioAbsPath,
+		SegmentSec: req.SegmentSec, PerformanceStyle: req.PerformanceStyle,
+		PerformancePrompt: req.PerformancePrompt, FixedCamera: req.FixedCamera,
+		LipsyncMode: lipsyncMode, Width: wDim, Height: hDim, FPS: 24.0,
+		EngineLabel: "local_long_audio_" + lipsyncMode,
+	})
+	if runErr != nil {
+		status := queue.StatusFailed
+		if errors.Is(ctx.Err(), context.Canceled) {
+			status = queue.StatusCancelled
+		}
+		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, status, 0, 0, segTotal, "长音频数字人任务中止", runErr.Error(), "", nil)
+		return
+	}
+	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, segTotal, segTotal, "长音频数字人合成完成（100% 保留原声）", "", asset.ID, map[string]any{
+		"asset_id": asset.ID, "video_url": asset.PublicURL, "seg_total": segTotal,
+		"duration_sec": asset.DurationSec, "original_audio_preserved": true,
 	})
 }

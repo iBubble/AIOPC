@@ -1,54 +1,53 @@
 import { api, getAuthToken } from '@/lib/api';
-import { FALLBACK_DIRECTOR_PACKS, FALLBACK_MASTER_PROMPTS } from './fallbackData';
 import {
   normalizePromptsResponse,
   type DirectorPack,
   type MasterPromptItem,
 } from './types';
 
-function extractPacks(data: unknown): DirectorPack[] | null {
+function extractPacks(data: unknown): DirectorPack[] {
   if (Array.isArray(data)) return data as DirectorPack[];
   if (data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items)) {
     return (data as { items: DirectorPack[] }).items;
   }
-  return null;
+  return [];
 }
 
 export async function fetchPromptLibraryData(): Promise<{
   packs: DirectorPack[];
   prompts: MasterPromptItem[];
-  usingFallback: boolean;
+  error?: string;
 }> {
-  let fallback = false;
-  let packs: DirectorPack[] = FALLBACK_DIRECTOR_PACKS;
-  let prompts: MasterPromptItem[] = FALLBACK_MASTER_PROMPTS;
+  let packs: DirectorPack[] = [];
+  let prompts: MasterPromptItem[] = [];
+  const errors: string[] = [];
 
   try {
     const packRes = await api.get<unknown>('/api/v1/prompt-library/packs');
-    const parsed = extractPacks(packRes);
-    if (parsed) packs = parsed;
-    else fallback = true;
-  } catch {
-    fallback = true;
+    packs = extractPacks(packRes);
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : '加载导演包列表失败');
   }
 
   try {
     const promptRes = await api.get<unknown>('/api/v1/prompt-library/prompts', {
       query: { page_size: 200 },
     });
-    const parsed = normalizePromptsResponse(promptRes);
-    if (parsed && parsed.length > 0) prompts = parsed;
-    else fallback = true;
-  } catch {
-    fallback = true;
+    prompts = normalizePromptsResponse(promptRes) ?? [];
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : '加载大师提示词库失败');
   }
 
-  return { packs, prompts, usingFallback: fallback };
+  return { packs, prompts, error: errors.length > 0 ? errors.join('；') : undefined };
+}
+
+export async function deleteDirectorPack(packId: string): Promise<void> {
+  await api.delete(`/api/v1/prompt-library/packs/${encodeURIComponent(packId)}`);
 }
 
 export async function exportDirectorPackZip(
   pack: DirectorPack,
-): Promise<{ tone: 'ok' | 'warn'; message: string }> {
+): Promise<{ tone: 'ok' | 'err'; message: string }> {
   try {
     const token = getAuthToken();
     const headers = new Headers();
@@ -62,18 +61,13 @@ export async function exportDirectorPackZip(
       triggerDownload(blob, `${pack.name || pack.id}.zip`);
       return { tone: 'ok', message: `已导出导演包压缩包 ${pack.name || pack.id}.zip` };
     }
-  } catch {
-    // 进入本地 JSON 清单回退
+    return { tone: 'err', message: `导出导演包 ZIP 失败（HTTP ${resp.status}）` };
+  } catch (err) {
+    return {
+      tone: 'err',
+      message: err instanceof Error ? `导出失败：${err.message}` : '导出导演包 ZIP 失败，请检查网络连接。',
+    };
   }
-
-  const blob = new Blob([JSON.stringify(pack, null, 2)], {
-    type: 'application/json;charset=utf-8',
-  });
-  triggerDownload(blob, `${pack.id}-director-pack.json`);
-  return {
-    tone: 'warn',
-    message: '服务端 ZIP 打包通道暂未联机，已回退导出导演包 JSON 清单。',
-  };
 }
 
 function triggerDownload(blob: Blob, filename: string): void {

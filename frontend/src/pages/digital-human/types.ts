@@ -12,7 +12,114 @@ export interface VoiceItem {
   source?: string;
   dialect?: string;
   language?: string;
+  gender?: string;
   sample_url?: string;
+  preview_url?: string;
+  sample_asset_id?: string;
+  is_system?: boolean;
+}
+
+/** 归一化 /api/v1/voices 列表，保留并规范化 sample_url 供一键秒播试听 */
+export function normalizeDhVoices(raw: unknown): VoiceItem[] {
+  const arr = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).items)
+      ? ((raw as Record<string, unknown>).items as unknown[])
+      : raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).voices)
+        ? ((raw as Record<string, unknown>).voices as unknown[])
+        : [];
+  return arr
+    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+    .map((o, idx) => {
+      const id = String(o.id ?? o.voice_id ?? `voice-${idx}`);
+      const source = typeof o.source === 'string' ? o.source : 'system';
+      const isSystem = Boolean(o.is_system ?? o.is_builtin ?? (o.workspace_id === null || source === 'system'));
+      const assetId = typeof o.sample_asset_id === 'string' ? o.sample_asset_id : '';
+      const rawSample =
+        (typeof o.sample_url === 'string' && o.sample_url.trim()) ||
+        (typeof o.preview_url === 'string' && o.preview_url.trim()) ||
+        (typeof o.sample_audio_url === 'string' && o.sample_audio_url.trim()) ||
+        (assetId ? `/api/v1/assets/${encodeURIComponent(assetId)}/download` : '') ||
+        (id && !id.startsWith('default_') ? `/api/v1/voices/${encodeURIComponent(id)}/sample` : '');
+      return {
+        id,
+        name: String(o.name ?? o.label ?? `音色 ${idx + 1}`),
+        source,
+        dialect: typeof o.dialect === 'string' ? o.dialect : undefined,
+        language: typeof o.language === 'string' ? o.language : undefined,
+        gender: typeof o.gender === 'string' ? o.gender : undefined,
+        sample_url: normalizeMediaUrl(rawSample) || undefined,
+        sample_asset_id: assetId || undefined,
+        is_system: isSystem,
+      };
+    });
+}
+
+const FEMALE_AVATAR_IDS = new Set([
+  'beauty_host',
+  'fitness_coach',
+  'finance_blogger',
+  'home_blogger',
+  'education_blogger',
+  'tea_master',
+]);
+const MALE_AVATAR_IDS = new Set(['tech_reviewer', 'bilingual_founder']);
+
+/** 从公共主播/自定义角色/人像文件名推断性别（female | male | null） */
+export function inferAvatarGender(meta?: {
+  id?: string;
+  name?: string;
+  gender?: string;
+  role_tag?: string;
+  recommended_voice?: string;
+} | null): 'female' | 'male' | null {
+  if (!meta) return null;
+  const g = (meta.gender ?? '').trim().toLowerCase();
+  if (g === '女' || g === '女性' || g === 'female' || g === 'f') return 'female';
+  if (g === '男' || g === '男性' || g === 'male' || g === 'm') return 'male';
+
+  const rec = (meta.recommended_voice ?? '').trim();
+  if (rec.includes('女')) return 'female';
+  if (rec.includes('男')) return 'male';
+
+  const id = (meta.id ?? '').trim().toLowerCase();
+  if (FEMALE_AVATAR_IDS.has(id)) return 'female';
+  if (MALE_AVATAR_IDS.has(id)) return 'male';
+
+  const hay = `${meta.id ?? ''} ${meta.name ?? ''} ${meta.role_tag ?? ''}`;
+  if (/女|美妆|知识女|带货主播|茶艺师|甜美|知性|温柔|female|avatar_0[1-5]|avatar_07/i.test(hay)) return 'female';
+  if (/男|极客|高管|先生|总裁|male|avatar_06|avatar_08/i.test(hay)) return 'male';
+  return null;
+}
+
+function isVoiceGender(v: VoiceItem, target: 'female' | 'male'): boolean {
+  const g = (v.gender ?? '').trim().toLowerCase();
+  if (target === 'female') {
+    return g === '女' || g === '女性' || g === 'female' || g === 'f' || v.name.includes('女');
+  }
+  return g === '男' || g === '男性' || g === 'male' || g === 'm' || v.name.includes('男');
+}
+
+/** 根据主播性别优先挑选匹配的标准普通话音色（女声优先 preset_02，男声优先 preset_01/preset_03） */
+export function pickVoiceForGender(voices: VoiceItem[], target: 'female' | 'male' | null): VoiceItem | null {
+  if (voices.length === 0) return null;
+  if (target === 'female') {
+    return (
+      voices.find((v) => v.id === 'preset_02') ||
+      voices.find((v) => isVoiceGender(v, 'female') && (!v.dialect || v.dialect === 'standard')) ||
+      voices.find((v) => isVoiceGender(v, 'female')) ||
+      voices[0]
+    );
+  }
+  if (target === 'male') {
+    return (
+      voices.find((v) => v.id === 'preset_01' || v.id === 'preset_03') ||
+      voices.find((v) => isVoiceGender(v, 'male') && (!v.dialect || v.dialect === 'standard')) ||
+      voices.find((v) => isVoiceGender(v, 'male')) ||
+      voices[0]
+    );
+  }
+  return voices[0];
 }
 
 export interface PublicAvatar {

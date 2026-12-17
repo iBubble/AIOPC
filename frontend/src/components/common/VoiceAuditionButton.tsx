@@ -1,0 +1,209 @@
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Loader2, Square, Volume2 } from 'lucide-react';
+
+export interface VoiceAuditionTarget {
+  id?: string;
+  name?: string;
+  sample_url?: string;
+  sampleUrl?: string;
+  preview_url?: string;
+  previewUrl?: string;
+  sample_asset_id?: string;
+}
+
+export interface VoiceAuditionButtonProps {
+  voice?: VoiceAuditionTarget | null;
+  voiceId?: string;
+  sampleUrl?: string;
+  variant?: 'default' | 'purple';
+  compact?: boolean;
+  className?: string;
+  onError?: (msg: string) => void;
+}
+
+const AUDITION_BUS_EVENT = 'opc:voice-audition-start';
+
+function normalizeUrl(raw?: string): string {
+  const s = (raw ?? '').trim();
+  if (!s) return '';
+  if (/^(https?:\/\/|data:|blob:|\/)/i.test(s)) return s;
+  return `/${s}`;
+}
+
+export function resolveVoiceSampleUrl(
+  voice?: VoiceAuditionTarget | null,
+  voiceId?: string,
+  overrideUrl?: string,
+): string {
+  const direct = normalizeUrl(
+    overrideUrl || voice?.sample_url || voice?.sampleUrl || voice?.preview_url || voice?.previewUrl,
+  );
+  if (direct) return direct;
+  if (voice?.sample_asset_id) {
+    return `/api/v1/assets/${encodeURIComponent(voice.sample_asset_id)}/download`;
+  }
+  const id = (voice?.id || voiceId || '').trim();
+  if (id && !id.startsWith('default_')) {
+    return `/api/v1/voices/${encodeURIComponent(id)}/sample`;
+  }
+  return '';
+}
+
+/**
+ * 全站共享音色秒播试听按钮：
+ * 点击秒播预存样音（0.1s 直出），支持停止、多按钮互斥、切换音色/卸载自动停播与双主题样式。
+ */
+export const VoiceAuditionButton: React.FC<VoiceAuditionButtonProps> = ({
+  voice,
+  voiceId,
+  sampleUrl,
+  variant = 'default',
+  compact = false,
+  className = '',
+  onError,
+}) => {
+  const instanceId = useId();
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [errTip, setErrTip] = useState<string | null>(null);
+
+  const resolvedUrl = useMemo(
+    () => resolveVoiceSampleUrl(voice, voiceId, sampleUrl),
+    [voice, voiceId, sampleUrl],
+  );
+
+  const stopAudio = () => {
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+    setState('idle');
+  };
+
+  // 切换音色或卸载时自动停播并释放
+  useEffect(() => {
+    setErrTip(null);
+    stopAudio();
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
+      }
+    };
+  }, [resolvedUrl]);
+
+  // 全站多按钮互斥：其他按钮开始播放时自动停止当前实例
+  useEffect(() => {
+    const onOtherStart = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail;
+      if (detail && detail !== instanceId) {
+        stopAudio();
+      }
+    };
+    window.addEventListener(AUDITION_BUS_EVENT, onOtherStart);
+    return () => window.removeEventListener(AUDITION_BUS_EVENT, onOtherStart);
+  }, [instanceId]);
+
+  const handleClick = async () => {
+    setErrTip(null);
+    if (state === 'playing' || state === 'loading') {
+      stopAudio();
+      return;
+    }
+    if (!resolvedUrl) {
+      const msg = '当前音色暂无可试听参考样音';
+      setErrTip(msg);
+      onError?.(msg);
+      window.setTimeout(() => setErrTip((c) => (c === msg ? null : c)), 3000);
+      return;
+    }
+
+    window.dispatchEvent(new CustomEvent(AUDITION_BUS_EVENT, { detail: instanceId }));
+    setState('loading');
+
+    let el = audioRef.current;
+    if (!el) {
+      el = new Audio();
+      el.preload = 'auto';
+      audioRef.current = el;
+    }
+    el.onplaying = () => setState('playing');
+    el.onended = () => setState('idle');
+    el.onpause = () => setState((prev) => (prev === 'playing' ? 'idle' : prev));
+    el.onerror = () => {
+      setState('idle');
+      const msg = '样音暂不可播，请先在语音实验室生成或更换音色';
+      setErrTip(msg);
+      onError?.(msg);
+      window.setTimeout(() => setErrTip((c) => (c === msg ? null : c)), 3500);
+    };
+
+    try {
+      if (el.getAttribute('src') !== resolvedUrl) {
+        el.src = resolvedUrl;
+      }
+      el.currentTime = 0;
+      el.load();
+      await el.play();
+      setState('playing');
+    } catch {
+      setState('idle');
+      const msg = '无法播放当前音色样音';
+      setErrTip(msg);
+      onError?.(msg);
+      window.setTimeout(() => setErrTip((c) => (c === msg ? null : c)), 3000);
+    }
+  };
+
+  const isPurple = variant === 'purple';
+  const activeCls = isPurple
+    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-accent)] text-[var(--accent-fg)]'
+    : 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]';
+  const idleCls = isPurple
+    ? 'border-[var(--avatar-border)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)] hover:opacity-90'
+    : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-90';
+
+  const label = state === 'playing' ? '停止' : state === 'loading' ? '加载' : '试听';
+  const titleText =
+    errTip ||
+    (state === 'playing'
+      ? `停止试听${voice?.name ? `「${voice.name}」` : ''}`
+      : `一键试听${voice?.name ? `「${voice.name}」` : '所选音色'}样音`);
+
+  return (
+    <span className="relative inline-flex shrink-0 items-center">
+      <button
+        type="button"
+        onClick={() => void handleClick()}
+        disabled={!resolvedUrl && state === 'idle'}
+        title={titleText}
+        aria-label={titleText}
+        className={
+          className ||
+          `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+            compact ? 'px-2.5 py-1.5 text-[11px] font-medium' : 'px-3 py-2 text-xs font-medium'
+          } ${state === 'playing' ? activeCls : idleCls}`
+        }
+      >
+        {state === 'loading' ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : state === 'playing' ? (
+          <Square className="h-3 w-3 fill-current" />
+        ) : (
+          <Volume2 className="h-3.5 w-3.5" />
+        )}
+        <span>{label}</span>
+      </button>
+      {errTip && (
+        <span
+          role="status"
+          className="pointer-events-none absolute right-0 top-full z-30 mt-1 whitespace-nowrap rounded-lg border border-[var(--status-err)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--status-err)] shadow-[var(--shadow-popover)]"
+        >
+          {errTip}
+        </span>
+      )}
+    </span>
+  );
+};

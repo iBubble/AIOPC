@@ -1,28 +1,80 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
-import { DH_TABS, type DhMode, type VoiceItem } from './types';
+import { DH_TABS, normalizeDhVoices, type DhMode, type VoiceItem } from './types';
 import { TaskQueuePanel } from './TaskQueuePanel';
 import { LongAudioForm, TextAvatarForm } from './ClassicFormsA';
 import { FacelessDubbingForm, HdFixedForm, VideoAvatarForm } from './ClassicFormsB';
 import { FullDriveWizard } from './FullDriveWizard';
 
+function normalizeDhMode(raw: string | null): DhMode {
+  if (raw && DH_TABS.some((t) => t.id === raw)) return raw as DhMode;
+  return 'text-avatar';
+}
+
 /** 08 数字人全站旗舰工作台：6 大生产模式 + 紫韵全驱三步向导 + SSE 分段队列 */
 const DigitalHumanPage: React.FC = () => {
-  const [mode, setMode] = useState<DhMode>('text-avatar');
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [mode, setMode] = useState<DhMode>(() => normalizeDhMode(searchParams.get('tab')));
   const [voices, setVoices] = useState<VoiceItem[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [reuseSeed, setReuseSeed] = useState<Record<string, unknown> | null>(null);
 
+  const switchMode = useCallback(
+    (next: DhMode) => {
+      setMode(next);
+      setSearchParams({ tab: next }, { replace: true });
+    },
+    [setSearchParams],
+  );
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t && DH_TABS.some((item) => item.id === t)) {
+      setMode(t as DhMode);
+    }
+  }, [searchParams]);
+
+  // 接收 18 提示词库「送入数字人台」masterPrompt（含 sessionStorage 一次性兜底）
+  useEffect(() => {
+    const state = location.state as {
+      masterPrompt?: { prompt_zh?: string; prompt_en?: string; modality?: string };
+    } | null;
+    let mp = state?.masterPrompt;
+    if (!mp) {
+      try {
+        const cached = window.sessionStorage.getItem('opc-selected-prompt');
+        if (cached) {
+          const parsed = JSON.parse(cached) as { prompt_zh?: string; prompt_en?: string; modality?: string };
+          if (parsed && (!parsed.modality || parsed.modality === 'digital_human' || parsed.modality === 'avatar' || parsed.modality === 'tts')) {
+            mp = parsed;
+            window.sessionStorage.removeItem('opc-selected-prompt');
+          }
+        }
+      } catch {
+        // 忽略存储异常
+      }
+    } else {
+      try { window.sessionStorage.removeItem('opc-selected-prompt'); } catch { /* ignore */ }
+    }
+    const text = mp?.prompt_zh || mp?.prompt_en || '';
+    if (text) {
+      setMode('text-avatar');
+      setReuseSeed({ script: text, text, _seq: Date.now() });
+    }
+  }, [location.state]);
+
   const loadVoices = useCallback(() => {
     api
-      .get<VoiceItem[] | PaginatedData<VoiceItem>>('/api/v1/voices')
-      .then((res) => setVoices(Array.isArray(res) ? res : res?.items ?? []))
+      .get<unknown>('/api/v1/voices')
+      .then((res) => setVoices(normalizeDhVoices(res)))
       .catch(() => {});
   }, []);
 
@@ -95,14 +147,27 @@ const DigitalHumanPage: React.FC = () => {
     }
   };
 
+  const handleDelete = async (task: TaskRecord) => {
+    const id = task.id || task.task_id;
+    if (!id) return;
+    await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+    setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
+  };
+
   const handleReuse = async (task: TaskRecord) => {
     const id = task.id || task.task_id;
     if (!id) return;
+    if (task.sub_mode === 'text_avatar') switchMode('text-avatar');
+    else if (task.sub_mode === 'long_audio') switchMode('long-audio');
+    else if (task.sub_mode === 'video_avatar') switchMode('video-avatar');
+    else if (task.sub_mode === 'faceless_dubbing') switchMode('faceless-dubbing');
+    else if (task.sub_mode === 'hd_fixed') switchMode('hd-fixed');
+    else if (task.sub_mode === 'full_drive') switchMode('full-drive');
     try {
       const snap = await api.get<Record<string, unknown>>(`/api/v1/tasks/${encodeURIComponent(id)}/reuse`);
-      setReuseSeed(snap);
+      setReuseSeed({ ...snap, _seq: Date.now() });
     } catch {
-      if (task.params_snapshot) setReuseSeed(task.params_snapshot);
+      if (task.params_snapshot) setReuseSeed({ ...task.params_snapshot, _seq: Date.now() });
     }
   };
 
@@ -126,7 +191,7 @@ const DigitalHumanPage: React.FC = () => {
             <button
               key={t.id}
               type="button"
-              onClick={() => setMode(t.id)}
+              onClick={() => switchMode(t.id)}
               title={t.desc}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all ${
                 active
@@ -154,6 +219,7 @@ const DigitalHumanPage: React.FC = () => {
               onCancel={handleCancel}
               onRetry={handleRetry}
               onReuse={handleReuse}
+              onDelete={handleDelete}
             />
           </div>
         </div>
@@ -174,6 +240,7 @@ const DigitalHumanPage: React.FC = () => {
               onCancel={handleCancel}
               onRetry={handleRetry}
               onReuse={handleReuse}
+              onDelete={handleDelete}
             />
           </div>
         </div>

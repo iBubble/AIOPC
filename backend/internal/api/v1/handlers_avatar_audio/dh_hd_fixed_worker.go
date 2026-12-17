@@ -6,12 +6,62 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/ai-opc/opc-server/internal/srvor"
 )
+
+type hdFixedH3Profile struct {
+	Task        string
+	TurboMode   string
+	Steps       int
+	SamplerMode string
+	FlowShift   float64
+	Width       int
+	Height      int
+}
+
+// resolveHDFixedH3Profile 将 4 种 sampling_mode 与辅助侧脸图真实映射至 MiniMax-H3 推理契约参数。
+func resolveHDFixedH3Profile(samplingMode string, hasSideProfile bool, wDim, hDim int) hdFixedH3Profile {
+	task := "fl2va"
+	turbo := "fl2v_turbo4"
+	if hasSideProfile {
+		// 存在辅助侧脸参考图时使用 ref2va 多图参考接口（input_references: [主图, 侧脸图]），避免 fl2va 误将侧脸图当尾帧
+		task = "ref2va"
+		turbo = "ref2v_turbo8"
+	}
+	prof := hdFixedH3Profile{
+		Task: task, Width: wDim, Height: hDim,
+	}
+	switch strings.ToLower(strings.TrimSpace(samplingMode)) {
+	case "full_frame":
+		// 全帧高精模式：关闭 Turbo，走完整 25 步 res_multistep 高保真推理
+		prof.TurboMode = ""
+		prof.Steps = 25
+		prof.SamplerMode = "res_multistep"
+		prof.FlowShift = 12.0
+	case "full_stream":
+		// 流式极速模式：启用官方 Turbo LoRA 低延迟出片
+		prof.TurboMode = turbo
+	case "full_offload":
+		// 全卸载低显存稳态模式：启用 Turbo 并将高分辨率画布按 32px 对齐温和限幅以降低峰值显存
+		prof.TurboMode = turbo
+		if prof.Width > 576 && prof.Height > 576 {
+			scale := 512.0 / float64(min(prof.Width, prof.Height))
+			prof.Width = max(256, (int(math.Round(float64(prof.Width)*scale))/32)*32)
+			prof.Height = max(256, (int(math.Round(float64(prof.Height)*scale))/32)*32)
+		}
+	default: // spatial_tile：空间分块精细采样（非 Turbo 20 步 euler 保留面部细节与空间一致性）
+		prof.TurboMode = ""
+		prof.Steps = 20
+		prof.SamplerMode = "euler"
+		prof.FlowShift = 9.0
+	}
+	return prof
+}
 
 // runHDFixedWorker 执行模式 5 异步管线：MiniMax-H3 fl2va 固定首尾帧构图约束 + Ditto LivePortrait 强口型驱动。
 func (h *Handler) runHDFixedWorker(
@@ -54,43 +104,70 @@ func (h *Handler) runHDFixedWorker(
 		return
 	}
 
-	// 1. MiniMax-H3 fl2va 固定首尾帧构图约束（若传主图则以主图锁定首尾帧构图，传侧脸图时融合辅助视角约束）
-	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 35, 0, 0, "正在调用 MiniMax-H3 fl2va 生成高清固定构图底片", "", "", nil)
+	// 1. MiniMax-H3 构图/多视角参考推理：有辅助侧脸图时真实送入 [mainBytes, sideBytes]（ref2va 多图参考），
+	// 并严格按 sampling_mode 映射真实推理步数、采样器与显存/加速配置。
+	hasSide := len(sideBytes) > 0
+	prof := resolveHDFixedH3Profile(req.SamplingMode, hasSide, wDim, hDim)
+	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 35, 0, 0, fmt.Sprintf("正在调用 MiniMax-H3 %s 生成高清固定构图底片（%s）", prof.Task, req.SamplingMode), "", "", nil)
 	genSound := false
 	h3Dur := int(math.Round(alignedSec))
-	if h3Dur < 3 {
-		h3Dur = 3
+	if h3Dur < 4 {
+		h3Dur = 4
 	}
 	if h3Dur > 12 {
 		h3Dur = 12
 	}
-	refImages := []srvor.FilePart{
-		{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
-		{Filename: "end_" + ensureExt(mainFn, ".png"), Data: mainBytes}, // 首尾同图强锁定固定构图
+	var refImages []srvor.FilePart
+	if hasSide {
+		sideName := sideFn
+		if strings.TrimSpace(sideName) == "" {
+			sideName = "side_profile.png"
+		}
+		refImages = []srvor.FilePart{
+			{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
+			{Filename: "side_" + ensureExt(sideName, ".png"), Data: sideBytes},
+		}
+	} else {
+		refImages = []srvor.FilePart{
+			{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
+			{Filename: "end_" + ensureExt(mainFn, ".png"), Data: mainBytes}, // 首尾同图强锁定固定构图
+		}
 	}
-	prompt := fmt.Sprintf("Locked tripod fixed camera framing, high definition portrait presenter, %s, sampling=%s, crisp facial details, zero camera drift",
-		buildStylePrompt(req.ExpressionStyle, ""), req.SamplingMode)
-	if len(sideBytes) > 0 && sideFn != "" {
-		prompt += ", consistent 3D facial geometry aligned with side profile reference"
+	prompt := buildSafeH3PortraitPrompt(fmt.Sprintf("Locked tripod fixed camera framing, high definition portrait, %s, crisp facial details, zero camera drift",
+		buildStylePrompt(req.ExpressionStyle, "")))
+	if hasSide {
+		prompt += ", consistent 3D facial identity and jawline geometry matching both front portrait and side profile reference images"
+	}
+
+	targetAudioDur := alignedSec
+	if exactDur := h.probeDurationSec(ctx, audioAsset.AbsPath, nil); exactDur > 0 {
+		targetAudioDur = exactDur
 	}
 
 	var baseMP4 []byte
 	h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
-		Prompt:        prompt,
-		Task:          "fl2va",
-		Duration:      h3Dur,
-		FPS:           24,
-		Width:         wDim,
-		Height:        hDim,
-		Seed:          req.Seed,
-		GenerateSound: &genSound,
-		TurboMode:     "fl2v_turbo4",
-		InputImages:   refImages,
+		Prompt:            prompt,
+		Task:              prof.Task,
+		Duration:          h3Dur,
+		FPS:               24,
+		Width:             prof.Width,
+		Height:            prof.Height,
+		Seed:              req.Seed,
+		GenerateSound:     &genSound,
+		TurboMode:         prof.TurboMode,
+		NumInferenceSteps: prof.Steps,
+		SamplerMode:       prof.SamplerMode,
+		FlowShift:         prof.FlowShift,
+		InputImages:       refImages,
 	})
 	if h3Err == nil && len(h3Res.MP4Bytes) > 0 {
 		baseMP4 = h3Res.MP4Bytes
+		// 喂给 Ditto 前必须按真实音频浮点时长精确对齐并剥离杂音轨，杜绝整数秒漂移导致口型错位
+		if aligned, aErr := h.alignAndMuteH3Bytes(ctx, baseMP4, targetAudioDur, wDim, hDim, 24.0); aErr == nil && len(aligned) > 0 {
+			baseMP4 = aligned
+		}
 	} else {
-		// H3 繁忙或离线时平滑降级为 media-worker 24fps 静态固定底片
+		// H3 繁忙或离线时平滑降级为 media-worker 24fps 精确浮点时长静态纯净底片
 		workDir, wErr := h.allocTempWorkDir("hdfix")
 		if wErr != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "创建临时目录失败", wErr.Error(), "", nil)
@@ -98,7 +175,7 @@ func (h *Handler) runHDFixedWorker(
 		}
 		defer os.RemoveAll(workDir)
 		tmpBase := filepath.Join(workDir, "fixed_base.mp4")
-		if bErr := h.buildBaseDriverVideo(ctx, mainAbs, mainBytes, prompt, alignedSec, wDim, hDim, 24.0, true, tmpBase); bErr != nil {
+		if bErr := h.buildBaseDriverVideo(ctx, mainAbs, mainBytes, prompt, targetAudioDur, wDim, hDim, 24.0, false, tmpBase); bErr != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 48, 0, 0, "生成固定镜头底片失败", bErr.Error(), "", nil)
 			return
 		}
@@ -120,10 +197,13 @@ func (h *Handler) runHDFixedWorker(
 		return
 	}
 
+	engineName := fmt.Sprintf("minimax_h3_%s+ditto_liveportrait", prof.Task)
 	asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "hd_fixed_"+taskID+".mp4", "video/mp4", lipRes.BinaryData, map[string]any{
 		"mode": "hd_fixed", "fps": 24, "aligned_frames": alignedFrames,
 		"aligned_duration_sec": alignedSec, "sampling_mode": req.SamplingMode,
-		"has_side_profile": len(sideBytes) > 0, "engine": "minimax_h3_fl2va+ditto_liveportrait",
+		"h3_task": prof.Task, "h3_turbo_mode": prof.TurboMode, "h3_steps": prof.Steps,
+		"h3_sampler_mode": prof.SamplerMode, "ref_image_count": len(refImages),
+		"has_side_profile": hasSide, "engine": engineName,
 	})
 	if err != nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 94, 0, 0, "归档成片失败", err.Error(), "", nil)
@@ -132,5 +212,7 @@ func (h *Handler) runHDFixedWorker(
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "高清固定镜头数字人生成完成", "", asset.ID, map[string]any{
 		"asset_id": asset.ID, "video_url": asset.PublicURL, "fps": 24,
 		"aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec, "duration_sec": asset.DurationSec,
+		"sampling_mode": req.SamplingMode, "h3_task": prof.Task, "has_side_profile": hasSide,
+		"ref_image_count": len(refImages),
 	})
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, Mic, Play, Square, Upload, Volume2 } from 'lucide-react';
+import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
 import { LANGUAGES_8, type VoiceItem } from './types';
@@ -108,7 +109,8 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = ({
       const uploaded = await uploadFileDirect(sampleBlob, 'voice_clone');
       const created = await api.post<VoiceItem>('/api/v1/voices/clone', {
         name: cloneName.trim(),
-        sample_asset_id: uploaded.id,
+        audio_asset_id: uploaded.id,
+        authorized_confirmed: true,
         authorized: true,
         language,
       });
@@ -165,19 +167,28 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = ({
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        <select value={voiceId} onChange={(e) => onVoiceChange(e.target.value)} className="studio-input min-w-[220px] flex-1 rounded-xl px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={voiceId} onChange={(e) => onVoiceChange(e.target.value)} className="studio-input min-w-[200px] flex-1 rounded-xl px-3 py-2 text-xs">
           {voices.length === 0 && <option value="default_zh_female">共享默认主播女声</option>}
-          {voices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
+          {voices.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}{v.gender ? ` · ${v.gender}` : ''}{v.dialect ? ` · ${v.dialect}` : ''}
+            </option>
+          ))}
         </select>
+        <VoiceAuditionButton
+          voice={voices.find((v) => v.id === voiceId) ?? null}
+          voiceId={voiceId}
+          variant="purple"
+        />
         <button
           type="button"
           onClick={() => void handlePreviewTts()}
           disabled={previewLoading}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--avatar-accent)] hover:opacity-90"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--avatar-accent)] hover:text-[var(--avatar-accent)]"
         >
           {previewLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-          <span>试听配音</span>
+          <span>合成台词试听</span>
         </button>
       </div>
 

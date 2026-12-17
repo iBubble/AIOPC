@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
+import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { api } from '@/lib/api';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import type { VoiceItem } from './types';
@@ -13,6 +14,11 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
+  }, [voices, voiceId]);
+  const selectedVoice = voices.find((v) => v.id === voiceId) ?? null;
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -57,9 +63,13 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
         <MediaUploadField label="目标配音音频" hint={subMode === 'video_motion' ? '≤5s 且不长于原片' : '支持长音频分段'} accept="audio/*" kind="audio" maxMb={100} value={audio} onChange={setAudio} />
       ) : (
         <div className="space-y-2">
-          <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
-            {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
+          <div className="flex items-center gap-2">
+            <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs">
+              {voices.length === 0 && <option value="default_zh_female">共享默认女声</option>}
+              {voices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
+            </select>
+            <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
+          </div>
           <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="输入新台词..." className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
         </div>
       )}
@@ -80,6 +90,11 @@ export const FacelessDubbingForm: React.FC<{ voices: VoiceItem[]; onSubmitted: (
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
+  }, [voices, voiceId]);
+  const selectedVoice = voices.find((v) => v.id === voiceId) ?? null;
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -118,9 +133,13 @@ export const FacelessDubbingForm: React.FC<{ voices: VoiceItem[]; onSubmitted: (
         <MediaUploadField label="旁白解说音轨" accept="audio/*" kind="audio" maxMb={100} value={audio} onChange={setAudio} />
       ) : (
         <div className="space-y-2">
-          <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
-            {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
+          <div className="flex items-center gap-2">
+            <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs">
+              {voices.length === 0 && <option value="default_zh_female">共享默认女声</option>}
+              {voices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
+            </select>
+            <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
+          </div>
           <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="输入完整产品解说旁白..." className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
         </div>
       )}

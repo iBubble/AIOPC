@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Clapperboard, History, Loader2, Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronDown, ChevronUp, Clapperboard, History, KeyRound, Loader2, Sparkles } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import type { PaginatedData } from '@/types/api';
@@ -8,7 +10,7 @@ import { ScriptViewer } from './ScriptViewer';
 
 interface DirectorDeskTabProps {
   selectedScript: DirectorScript | null;
-  onSelectScript: (script: DirectorScript) => void;
+  onSelectScript: (script: DirectorScript | null) => void;
   onSendToConsole: (script: DirectorScript) => void;
 }
 
@@ -17,6 +19,7 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
   onSelectScript,
   onSendToConsole,
 }) => {
+  const navigate = useNavigate();
   const [brief, setBrief] = useState('');
   const [templateId, setTemplateId] = useState(PRODUCTION_TEMPLATES[0].id);
   const [strategyId, setStrategyId] = useState(CREATIVE_STRATEGIES[0].id);
@@ -24,6 +27,12 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
   const [segSec, setSegSec] = useState(10);
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9'>('16:9');
   const [h3Mode, setH3Mode] = useState<'t2va' | 'fl2va' | 'ref2va'>('t2va');
+  const [dialogueRule, setDialogueRule] = useState<'no_dialogue' | 'narration' | 'dialogue'>('no_dialogue');
+  const [targetAudience, setTargetAudience] = useState('');
+  const [coreGoal, setCoreGoal] = useState('');
+  const [styleConstraint, setStyleConstraint] = useState('');
+  const [showM4Config, setShowM4Config] = useState(false);
+  const [m4ModelOverride, setM4ModelOverride] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<DirectorScript[]>([]);
@@ -75,6 +84,13 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
         segment_duration_sec: Math.min(10, Math.max(3, segSec)),
         aspect_ratio: aspectRatio,
         h3_mode: h3Mode,
+        dialogue_policy: dialogueRule,
+        dialogue_limit: dialogueRule,
+        target_audience: targetAudience.trim() || undefined,
+        core_goal: coreGoal.trim() || undefined,
+        communication_goal: coreGoal.trim() || undefined,
+        constraints: styleConstraint.trim() || undefined,
+        model: m4ModelOverride.trim() || undefined,
       });
       setHistory((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
       onSelectScript(created);
@@ -85,15 +101,59 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
     }
   };
 
+  const handleDeleteScript = async (item: DirectorScript) => {
+    setError(null);
+    try {
+      await api.delete(`/api/v1/director/scripts/${encodeURIComponent(item.id)}`);
+      setHistory((prev) => {
+        const next = prev.filter((x) => x.id !== item.id);
+        if (selectedScript?.id === item.id) {
+          onSelectScript(next[0] ?? null);
+        }
+        return next;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '删除分镜方案失败');
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
       <form onSubmit={handleGenerate} className="studio-card space-y-4 rounded-2xl p-5 xl:col-span-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">AI 导演分镜策划台</h2>
-          <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)]">
-            M4 / Qwen3.8 自动路由
-          </span>
+          <button
+            type="button"
+            onClick={() => setShowM4Config((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)] hover:opacity-90"
+          >
+            <KeyRound className="h-3 w-3" />
+            <span>M4 密钥设置</span>
+            {showM4Config ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </button>
         </div>
+
+        {showM4Config && (
+          <div className="space-y-2 rounded-xl border border-[var(--accent-border)] bg-[var(--bg-elevated)] p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--text-primary)]">MiniMax-M4 / 本地 Qwen3.8 路由</span>
+              <button
+                type="button"
+                onClick={() => navigate('/api-config')}
+                className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+              >
+                前往 API 接入配置密钥 →
+              </button>
+            </div>
+            <input
+              type="text"
+              value={m4ModelOverride}
+              onChange={(e) => setM4ModelOverride(e.target.value)}
+              placeholder="可选：临时覆盖模型标识（留空自动优先 M4 / Qwen3.8）"
+              className="studio-input w-full rounded-lg px-2.5 py-1.5 font-mono text-[11px]"
+            />
+          </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
@@ -181,6 +241,55 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
           </div>
         </div>
 
+        <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">对白限制</span>
+              <select
+                value={dialogueRule}
+                onChange={(e) => setDialogueRule(e.target.value as 'no_dialogue' | 'narration' | 'dialogue')}
+                className="studio-input w-full rounded-lg px-2 py-1 text-xs"
+              >
+                <option value="no_dialogue">纯画面+环境拟音（无对白）</option>
+                <option value="narration">精简旁白解说</option>
+                <option value="dialogue">含人物对白台词</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">目标受众</span>
+              <input
+                type="text"
+                value={targetAudience}
+                onChange={(e) => setTargetAudience(e.target.value)}
+                placeholder="如：25-35 岁新中产"
+                className="studio-input w-full rounded-lg px-2 py-1 text-xs"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">传播目标</span>
+              <input
+                type="text"
+                value={coreGoal}
+                onChange={(e) => setCoreGoal(e.target.value)}
+                placeholder="如：新品种草转化"
+                className="studio-input w-full rounded-lg px-2 py-1 text-xs"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">镜头/合规约束</span>
+              <input
+                type="text"
+                value={styleConstraint}
+                onChange={(e) => setStyleConstraint(e.target.value)}
+                placeholder="如：禁夸大词、自然光"
+                className="studio-input w-full rounded-lg px-2 py-1 text-xs"
+              />
+            </label>
+          </div>
+        </div>
+
         {error && <div className="rounded-xl bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{error}</div>}
 
         <button
@@ -199,19 +308,39 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
               <span>已生成方案 ({history.length})</span>
             </div>
             <div className="max-h-40 space-y-1 overflow-y-auto">
-              {history.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectScript(item)}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs ${
-                    selectedScript?.id === item.id ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  <span className="truncate">{item.title}</span>
-                  <span className="ml-2 shrink-0 font-mono text-[10px]">{item.segments?.length ?? 0}镜</span>
-                </button>
-              ))}
+              {history.map((item) => {
+                const canDelete = item.script_kind !== 'template' && (Boolean(item.workspace_id) || item.script_kind === 'generated' || !item.id.startsWith('tpl'));
+                return (
+                  <div
+                    key={item.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSelectScript(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectScript(item);
+                      }
+                    }}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs ${
+                      selectedScript?.id === item.id ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="font-mono text-[10px]">{item.segments?.length ?? 0}镜</span>
+                      {canDelete && (
+                        <InlineDeleteConfirm
+                          compact
+                          title="删除该分镜方案"
+                          confirmLabel="删"
+                          onConfirm={() => handleDeleteScript(item)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

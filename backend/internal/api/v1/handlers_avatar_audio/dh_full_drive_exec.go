@@ -3,8 +3,12 @@ package handlers_avatar_audio
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,7 +19,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// submitExternalFullDrive 真实代理提交外部全驱渠道（主站/中转站），自动为本地上传人像/音频签发 HMAC 公网直链。
+// fullDrivePollInterval 为外部全驱云端任务后台轮询间隔（测试可覆盖）。
+var fullDrivePollInterval = 3 * time.Second
+
+// submitExternalFullDrive 真实代理提交外部全驱渠道（主站/中转站），自动为本地上传人像/公共主播/音频签发 HMAC 公网直链。
 func (h *Handler) submitExternalFullDrive(ctx context.Context, claims *security.Claims, ch *channelSecret, req fullDriveSubmitReq) (string, map[string]any, error) {
 	imageURL := strings.TrimSpace(req.ImageURL)
 	if imageURL == "" && req.ImageAssetID != "" {
@@ -31,6 +38,13 @@ func (h *Handler) submitExternalFullDrive(ctx context.Context, claims *security.
 			}
 			if imageURL == "" {
 				imageURL = pubURL
+			}
+		}
+	}
+	if imageURL == "" && req.AvatarID != "" {
+		if fn, _, data, err := h.resolveAvatarImage(ctx, claims.WorkspaceID, "", req.AvatarID, ""); err == nil && len(data) > 0 {
+			if a, sErr := h.saveMediaAsset(ctx, claims, "image", "digital_human", ensureExt(fn, ".png"), "image/png", data, map[string]any{"usage": "full_drive_public_avatar", "avatar_id": req.AvatarID}); sErr == nil && a.PublicURL != "" {
+				imageURL = a.PublicURL
 			}
 		}
 	}
@@ -71,7 +85,155 @@ func (h *Handler) submitExternalFullDrive(ctx context.Context, claims *security.
 	return remoteID, resp, nil
 }
 
-// runLocalFullDriveWorker 未配置外部 Key 时的 KUNGONG 本地全驱管线：VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 分辨率增强。
+// runExternalFullDrivePoller 外部全驱云端任务后台轮询协程：周期查询远端进度，完成时下载成片并归档写入 output_asset_id。
+func (h *Handler) runExternalFullDrivePoller(claims *security.Claims, taskID, remoteID string, ch *channelSecret, req fullDriveSubmitReq) {
+	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "外部全驱云端轮询")
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+	if h.d != nil && h.d.Queue != nil {
+		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)
+		defer h.d.Queue.UnregisterCancel(taskID)
+	}
+	defer cancel()
+
+	ticker := time.NewTicker(fullDrivePollInterval)
+	defer ticker.Stop()
+
+	progress := 18
+	consecutiveErrs := 0
+	for {
+		select {
+		case <-ctx.Done():
+			status := queue.StatusCancelled
+			stage := "外部全驱任务已取消"
+			errMsg := ""
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				status, stage, errMsg = queue.StatusFailed, "外部全驱云端渲染超时", "超过 45 分钟等待上限"
+			}
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, status, progress, 0, 0, stage, errMsg, "", map[string]any{"remote_task_id": remoteID})
+			return
+		case <-ticker.C:
+			extResp, err := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, ch.BaseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil)
+			if err != nil {
+				consecutiveErrs++
+				if consecutiveErrs >= 15 {
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, progress, 0, 0, "外部全驱状态轮询连续失败", err.Error(), "", map[string]any{"remote_task_id": remoteID})
+					return
+				}
+				continue
+			}
+			consecutiveErrs = 0
+			st, remoteErr, remotePct := parseExternalTaskState(extResp)
+			switch st {
+			case "completed", "succeeded", "success", "done":
+				asset, videoURL, archErr := h.archiveExternalFullDriveResult(ctx, claims, taskID, remoteID, extResp)
+				resPayload := map[string]any{
+					"remote_task_id": remoteID, "channel_type": ch.ChannelType,
+					"resolution": req.Resolution, "remote_data": extResp,
+				}
+				if archErr != nil {
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 92, 0, 0, "外部全驱成片归档失败", archErr.Error(), "", resPayload)
+					return
+				}
+				outID := ""
+				if asset != nil {
+					outID = asset.ID
+					resPayload["asset_id"] = asset.ID
+					resPayload["video_url"] = asset.PublicURL
+					resPayload["duration_sec"] = asset.DurationSec
+				} else if videoURL != "" {
+					resPayload["video_url"] = videoURL
+				}
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "外部全驱云端渲染完成并已归档", "", outID, resPayload)
+				return
+			case "failed", "error":
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, progress, 0, 0, "外部全驱云端渲染失败", defaultStr(remoteErr, "远端返回失败状态"), "", map[string]any{
+					"remote_task_id": remoteID, "remote_data": extResp,
+				})
+				return
+			case "cancelled", "canceled":
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCancelled, progress, 0, 0, "外部全驱云端任务已取消", "", "", map[string]any{
+					"remote_task_id": remoteID, "remote_data": extResp,
+				})
+				return
+			default:
+				if remotePct > progress && remotePct < 95 {
+					progress = remotePct
+				} else if progress < 88 {
+					progress += 5
+				}
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, progress, 0, 0, "外部全驱云端渲染中", "", "", map[string]any{
+					"remote_task_id": remoteID, "channel_type": ch.ChannelType, "remote_data": extResp,
+				})
+			}
+		}
+	}
+}
+
+func parseExternalTaskState(resp map[string]any) (status, errMsg string, pct int) {
+	src := resp
+	if d, ok := resp["data"].(map[string]any); ok {
+		if toString(d["status"]) != "" {
+			src = d
+		}
+	}
+	status = strings.ToLower(strings.TrimSpace(toString(src["status"])))
+	errMsg = defaultStr(toString(src["error"]), toString(src["error_message"]))
+	if errMsg == "" {
+		errMsg = toString(src["message"])
+	}
+	pct = toInt(src["progress"])
+	return status, errMsg, pct
+}
+
+func extractExternalVideoURL(resp map[string]any) string {
+	candidates := []map[string]any{resp}
+	if d, ok := resp["data"].(map[string]any); ok {
+		candidates = append(candidates, d)
+	}
+	if r, ok := resp["result"].(map[string]any); ok {
+		candidates = append(candidates, r)
+	}
+	for _, m := range candidates {
+		for _, k := range []string{"video_url", "output_url", "result_url", "download_url", "url"} {
+			if u := strings.TrimSpace(toString(m[k])); strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+				return u
+			}
+		}
+	}
+	return ""
+}
+
+func (h *Handler) archiveExternalFullDriveResult(ctx context.Context, claims *security.Claims, taskID, remoteID string, extResp map[string]any) (*assetInfo, string, error) {
+	videoURL := extractExternalVideoURL(extResp)
+	if videoURL == "" {
+		return nil, "", errors.New("外部全驱任务已完成，但响应中未返回成片 video_url")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, videoURL, nil)
+	if err != nil {
+		return nil, videoURL, fmt.Errorf("构造外部成片下载请求失败: %w", err)
+	}
+	resp, err := h.extHTTP.Do(req)
+	if err != nil {
+		return nil, videoURL, fmt.Errorf("下载外部全驱成片失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, videoURL, fmt.Errorf("下载外部全驱成片返回 HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 512<<20))
+	if err != nil || len(data) == 0 {
+		return nil, videoURL, fmt.Errorf("读取外部全驱成片字节流失败: %v", err)
+	}
+	asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "full_drive_"+taskID+".mp4", "video/mp4", data, map[string]any{
+		"mode": "full_drive", "engine": "avatar_api", "remote_task_id": remoteID, "source_video_url": videoURL,
+	})
+	if err != nil {
+		return nil, videoURL, err
+	}
+	return asset, asset.PublicURL, nil
+}
+
+// runLocalFullDriveWorker 未配置外部 Key 时的本地全驱管线：VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 分辨率增强。
 func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remoteID string, req fullDriveSubmitReq, engineLabel string) {
 	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "本地全驱数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
@@ -88,8 +250,9 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		return
 	}
 
-	// 2. 准备口播音频（优先已有音频，否则走 VoiceClone/CosyVoice3 合成）
+	// 2. 准备口播音频（完整支持 audio_asset_id / tts_task_id / audio_url / script 四种来源）
 	audioPath := ""
+	var tmpAudioDir string
 	if req.AudioAssetID != "" {
 		a, aErr := h.loadAsset(ctx, claims.WorkspaceID, req.AudioAssetID)
 		if aErr != nil {
@@ -97,8 +260,37 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 			return
 		}
 		audioPath = a.AbsPath
-	} else {
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 10, 0, 0, "正在通过 KUNGONG 语音引擎合成全驱配音", "", "", nil)
+	} else if strings.TrimSpace(req.TTSTaskID) != "" && h.hasDB() {
+		var outID string
+		if qErr := h.d.DB.Pool.QueryRow(ctx, `SELECT COALESCE(output_asset_id,'') FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, strings.TrimSpace(req.TTSTaskID), claims.WorkspaceID).Scan(&outID); qErr == nil && outID != "" {
+			if a, aErr := h.loadAsset(ctx, claims.WorkspaceID, outID); aErr == nil {
+				audioPath = a.AbsPath
+			}
+		}
+	} else if u := strings.TrimSpace(req.AudioURL); u != "" {
+		if dir, dErr := h.allocTempWorkDir("fd_audio"); dErr == nil {
+			tmpAudioDir = dir
+			defer os.RemoveAll(tmpAudioDir)
+			if dlReq, rErr := http.NewRequestWithContext(ctx, http.MethodGet, u, nil); rErr == nil {
+				if dlResp, doErr := h.extHTTP.Do(dlReq); doErr == nil {
+					raw, readErr := io.ReadAll(io.LimitReader(dlResp.Body, 100<<20))
+					_ = dlResp.Body.Close()
+					if readErr == nil && dlResp.StatusCode < 400 && len(raw) > 0 {
+						p := filepath.Join(tmpAudioDir, "source_audio.wav")
+						if os.WriteFile(p, raw, 0o600) == nil {
+							audioPath = p
+						}
+					}
+				}
+			}
+		}
+	}
+	if audioPath == "" {
+		if strings.TrimSpace(req.Script) == "" {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 10, 0, 0, "缺少有效口播音频或文案", "无法从 audio_asset_id / tts_task_id / audio_url 加载音频且 script 为空", "", nil)
+			return
+		}
+		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 10, 0, 0, "正在通过本地语音引擎合成全驱配音", "", "", nil)
 		primaryLang := "zh"
 		if len(req.Languages) > 0 && req.Languages[0] != "" {
 			primaryLang = req.Languages[0]
@@ -114,7 +306,7 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		audioPath = synth.Asset.AbsPath
 	}
 
-	// 3. 映射 720p/1080p/2k 目标增强档位并执行分段 Ditto LivePortrait + Media Worker 分辨率增强
+	// 3. 映射 720p/1080p/2k 目标增强档位并执行分段 Ditto LivePortrait + 整秒时间轴分镜驱动 + Media Worker 分辨率增强
 	upscaleTarget := "1080p"
 	switch req.Resolution {
 	case "720p":
@@ -122,21 +314,28 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 	case "2k":
 		upscaleTarget = "4k"
 	}
+	sortedTimeline := normalizeTimelineActions(req.TimelineActions)
 	motionHint := fmt.Sprintf("visible_body=%s, motion_mode=%s", req.VisibleBody, req.MotionMode)
+	// 默认 auto 模式无自定义时间轴时走毫秒级纯净底片 + Ditto LivePortrait（杜绝 H3 乱码字幕与错拍）；
+	// 仅当 motion_mode == "timeline" 且配置了有效时间轴动作时启用受控闭口对齐 H3。
+	useFixedPureBase := !(strings.EqualFold(req.MotionMode, "timeline") && len(sortedTimeline) > 0)
 	asset, segTotal, err := h.runLongAudioPipeline(ctx, claims, taskID, longAudioPipelineOpts{
 		ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioPath,
-		SegmentSec: 7.0, PerformancePrompt: motionHint, FixedCamera: false,
+		SegmentSec: 7.0, PerformancePrompt: motionHint, FixedCamera: useFixedPureBase,
 		LipsyncMode: "strong", FPS: 24.0, TargetUpscaleRes: upscaleTarget,
-		EngineLabel: "kungong_local_full_drive",
+		EngineLabel: "local_full_drive",
+		TimelineActions: sortedTimeline, VisibleBody: req.VisibleBody,
+		MotionMode: req.MotionMode, AIAutoMotion: req.AIAutoMotion,
 	})
 	if err != nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 50, 0, segTotal, "本地全驱管线执行失败", err.Error(), "", nil)
 		return
 	}
-	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, segTotal, segTotal, "KUNGONG 本地全驱数字人生成完成", "", asset.ID, map[string]any{
+	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, segTotal, segTotal, "本地全驱数字人生成完成", "", asset.ID, map[string]any{
 		"remote_task_id": remoteID, "asset_id": asset.ID, "video_url": asset.PublicURL,
-		"engine": "kungong_local_full_drive", "engine_label": engineLabel,
+		"engine": "local_full_drive", "engine_label": engineLabel,
 		"resolution": req.Resolution, "upscale_applied": upscaleTarget, "seg_total": segTotal,
+		"timeline_actions_applied": len(sortedTimeline),
 	})
 }
 
@@ -179,7 +378,7 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	} else {
-		common.OK(w, map[string]any{"remote_task_id": remoteID, "status": queue.StatusQueued, "engine": "kungong_local_full_drive"})
+		common.OK(w, map[string]any{"remote_task_id": remoteID, "status": queue.StatusQueued, "engine": "local_full_drive"})
 		return
 	}
 
@@ -187,18 +386,31 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 	_ = json.Unmarshal(snapRaw, &snap)
 	_ = json.Unmarshal(resRaw, &res)
 
-	// 外部云端未终态任务实时同步远端进度
-	if engine == "avatar_api" && status != queue.StatusCompleted && status != queue.StatusFailed && status != queue.StatusCancelled {
+	// 外部云端未终态任务（或已完成但尚未归档 output_asset_id）实时同步远端进度并归档成片
+	if engine == "avatar_api" && ((status != queue.StatusCompleted && status != queue.StatusFailed && status != queue.StatusCancelled) || (status == queue.StatusCompleted && outAssetID == "")) {
 		if ch, ok := h.resolveActiveExternalChannel(ctx, claims.WorkspaceID, toString(snap["channel_type"])); ok {
 			if extResp, extErr := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, ch.BaseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil); extErr == nil {
 				if res == nil {
 					res = map[string]any{}
 				}
 				res["remote_data"] = extResp
-				if st := strings.ToLower(toString(extResp["status"])); st == "completed" || st == "succeeded" {
-					status, progress, stage = queue.StatusCompleted, 100, "外部全驱云端渲染完成"
-				} else if st == "failed" {
-					status, stage, errMsg = queue.StatusFailed, "外部全驱云端渲染失败", toString(extResp["error"])
+				st, remoteErr, remotePct := parseExternalTaskState(extResp)
+				if st == "completed" || st == "succeeded" || st == "success" || st == "done" {
+					if outAssetID == "" {
+						if asset, vidURL, archErr := h.archiveExternalFullDriveResult(ctx, claims, taskID, remoteID, extResp); archErr == nil && asset != nil {
+							outAssetID = asset.ID
+							res["asset_id"] = asset.ID
+							res["video_url"] = asset.PublicURL
+							res["duration_sec"] = asset.DurationSec
+						} else if vidURL != "" {
+							res["video_url"] = vidURL
+						}
+					}
+					status, progress, stage = queue.StatusCompleted, 100, "外部全驱云端渲染完成并已归档"
+				} else if st == "failed" || st == "error" {
+					status, stage, errMsg = queue.StatusFailed, "外部全驱云端渲染失败", defaultStr(remoteErr, "远端返回失败状态")
+				} else if remotePct > progress && remotePct < 95 {
+					progress = remotePct
 				}
 				h.updateTaskProgress(ctx, claims.WorkspaceID, taskID, status, progress, 0, 0, stage, errMsg, outAssetID, res)
 			}

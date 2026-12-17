@@ -44,6 +44,8 @@ export const GlobalVoiceFab: React.FC = () => {
   const chunksRef = useRef<BlobPart[]>([]);
   const lastInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const f1HeldRef = useRef(false);
+  const startRequestIdRef = useRef(0);
+  const startingRef = useRef(false);
   const stateRef = useRef<VoiceState>('idle');
   stateRef.current = state;
 
@@ -76,9 +78,16 @@ export const GlobalVoiceFab: React.FC = () => {
   }, [state]);
 
   const stopRecording = useCallback(() => {
+    // 若仍在等待 getUserMedia 权限返回，推进请求序号使其落盘后自动停止释放麦克风
+    startRequestIdRef.current += 1;
+    startingRef.current = false;
     const rec = recorderRef.current;
     if (rec && rec.state !== 'inactive') {
       rec.stop();
+    } else if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      setState('idle');
     }
   }, []);
 
@@ -114,14 +123,23 @@ export const GlobalVoiceFab: React.FC = () => {
     [showNotice],
   );
 
-  const startRecording = useCallback(async () => {
-    if (stateRef.current !== 'idle') return;
+  const startRecording = useCallback(async (fromF1 = false) => {
+    if (stateRef.current !== 'idle' || startingRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       showNotice('当前浏览器环境不支持麦克风录音');
       return;
     }
+    const reqId = ++startRequestIdRef.current;
+    startingRef.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      startingRef.current = false;
+      // 若在异步授权期间用户已松开 F1 或取消，立即释放音轨并复位非录音态，绝不卡死
+      if (reqId !== startRequestIdRef.current || (fromF1 && !f1HeldRef.current)) {
+        stream.getTracks().forEach((t) => t.stop());
+        setState('idle');
+        return;
+      }
       streamRef.current = stream;
       chunksRef.current = [];
       const rec = new MediaRecorder(stream);
@@ -132,6 +150,7 @@ export const GlobalVoiceFab: React.FC = () => {
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
+        recorderRef.current = null;
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
         if (blob.size > 0) {
           void uploadAndFill(blob);
@@ -142,10 +161,21 @@ export const GlobalVoiceFab: React.FC = () => {
       rec.start();
       setState('recording');
     } catch {
+      startingRef.current = false;
       showNotice('麦克风权限被拒绝或未检测到录音设备');
       setState('idle');
     }
   }, [showNotice, uploadAndFill]);
+
+  // 组件卸载时释放麦克风资源
+  useEffect(() => {
+    return () => {
+      startRequestIdRef.current += 1;
+      const rec = recorderRef.current;
+      if (rec && rec.state !== 'inactive') rec.stop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
 
   // 全局监听 F1（按住录音、松开提交；密码框不拦截）
   useEffect(() => {
@@ -154,16 +184,16 @@ export const GlobalVoiceFab: React.FC = () => {
       const active = document.activeElement;
       if (active instanceof HTMLInputElement && active.type.toLowerCase() === 'password') return;
       ev.preventDefault();
-      if (!f1HeldRef.current && stateRef.current === 'idle') {
+      if (!f1HeldRef.current && stateRef.current === 'idle' && !startingRef.current) {
         f1HeldRef.current = true;
-        void startRecording();
+        void startRecording(true);
       }
     };
     const onKeyUp = (ev: KeyboardEvent) => {
       if (ev.key !== 'F1' || !f1HeldRef.current) return;
       ev.preventDefault();
       f1HeldRef.current = false;
-      if (stateRef.current === 'recording') stopRecording();
+      if (stateRef.current === 'recording' || startingRef.current) stopRecording();
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);

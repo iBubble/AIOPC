@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Loader2, UploadCloud, X } from 'lucide-react';
+import { FolderOpen, Loader2, UploadCloud, X } from 'lucide-react';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { api } from '@/lib/api';
 import { uploadFileChunked, type UploadProgress } from '@/lib/uploader';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface MotionCreateModalProps {
   mode: 'from-video' | 'import' | null;
@@ -21,7 +23,9 @@ export const MotionCreateModal: React.FC<MotionCreateModalProps> = ({ mode, onCl
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'main' | 'source' | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  useEscapeKey(Boolean(mode) && !pickerTarget, onClose);
   if (!mode) return null;
 
   const isFromVideo = mode === 'from-video';
@@ -79,10 +83,19 @@ export const MotionCreateModal: React.FC<MotionCreateModalProps> = ({ mode, onCl
         <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5 text-center">
           <input ref={inputRef} type="file" accept="video/*" onChange={handleUpload} className="hidden" />
           <UploadCloud className="mx-auto h-5 w-5 text-[var(--accent)]" />
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">{filename ? `已上传：${filename}` : isFromVideo ? '上传彩色动作原片（10MB 分片上传）' : '上传已有白模 MP4'}</p>
-          <button type="button" disabled={uploading} onClick={() => inputRef.current?.click()} className="mt-2 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] disabled:opacity-50">
-            {uploading ? '分片上传中...' : '选择视频文件'}
-          </button>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">{filename ? `已选：${filename}` : isFromVideo ? '上传彩色动作原片（10MB 分片上传）或从素材库选择' : '上传已有白模 MP4 或从素材库选择'}</p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <button type="button" disabled={uploading} onClick={() => inputRef.current?.click()} className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] disabled:opacity-50">
+              {uploading ? '分片上传中...' : '选择本地视频'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPickerTarget('main')}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+            >
+              <FolderOpen className="h-3.5 w-3.5" /> 从素材库选择
+            </button>
+          </div>
           {uploadProg && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--bg-input)]"><div className="h-full bg-[var(--accent)]" style={{ width: `${uploadProg.percent}%` }} /></div>}
         </div>
         {isFromVideo ? (
@@ -105,7 +118,16 @@ export const MotionCreateModal: React.FC<MotionCreateModalProps> = ({ mode, onCl
             </div>
           </div>
         ) : (
-          <input value={sourceVideoAssetId} onChange={(e) => setSourceVideoAssetId(e.target.value)} placeholder="可选：关联原始彩色视频资产 ID（用于保留原片与原声）" className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
+          <div className="flex items-center gap-2">
+            <input value={sourceVideoAssetId} onChange={(e) => setSourceVideoAssetId(e.target.value)} placeholder="可选：关联原始彩色视频资产 ID（用于保留原片与原声）" className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs" />
+            <button
+              type="button"
+              onClick={() => setPickerTarget('source')}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
+            >
+              <FolderOpen className="h-3.5 w-3.5" /> 选原片
+            </button>
+          </div>
         )}
         {error && <div className="rounded-lg bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{error}</div>}
         <div className="flex justify-end gap-2">
@@ -115,6 +137,22 @@ export const MotionCreateModal: React.FC<MotionCreateModalProps> = ({ mode, onCl
           </button>
         </div>
       </form>
+      <AssetLibraryPickerModal
+        open={pickerTarget !== null}
+        title={pickerTarget === 'source' ? '从素材库选择关联彩色原片' : isFromVideo ? '从素材库选择彩色动作原片' : '从素材库选择白模视频'}
+        category="video"
+        selectedId={pickerTarget === 'source' ? sourceVideoAssetId || null : assetId || null}
+        onClose={() => setPickerTarget(null)}
+        onSelect={(asset) => {
+          if (pickerTarget === 'source') {
+            setSourceVideoAssetId(asset.id);
+          } else {
+            setAssetId(asset.id);
+            setFilename(asset.filename || asset.id);
+            if (!name) setName((asset.filename || asset.id).replace(/\.[^.]+$/, ''));
+          }
+        }}
+      />
     </div>
   );
 };

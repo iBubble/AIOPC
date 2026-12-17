@@ -204,15 +204,26 @@ func handleExportPromptPack(d *common.Deps) http.HandlerFunc {
 		var cpRaw, segRaw, refRaw []byte
 		err := d.DB.Pool.QueryRow(r.Context(), `
 			SELECT id, name, description, workflow_id, common_params, segments, asset_refs, created_at, updated_at
-			FROM director_packs WHERE id=$1 AND workspace_id=$2
+			FROM director_packs WHERE id=$1 AND (workspace_id=$2 OR workspace_id IS NULL)
 		`, packID, claims.WorkspaceID).Scan(&rec.ID, &rec.Name, &rec.Description, &rec.WorkflowID, &cpRaw, &segRaw, &refRaw, &rec.CreatedAt, &rec.UpdatedAt)
 		if err != nil {
-			common.Error(w, http.StatusNotFound, common.CodeNotFound, "导演包不存在")
-			return
+			foundDisk := false
+			for _, dp := range loadDiskPublicDirectorPacks(d) {
+				if dp.ID == packID {
+					rec = dp
+					foundDisk = true
+					break
+				}
+			}
+			if !foundDisk {
+				common.Error(w, http.StatusNotFound, common.CodeNotFound, "导演包不存在")
+				return
+			}
+		} else {
+			rec.CommonParams = unmarshalJSONOr(cpRaw, map[string]any{})
+			rec.Segments = unmarshalJSONOr(segRaw, []map[string]any{})
+			rec.AssetRefs = unmarshalJSONOr(refRaw, []map[string]any{})
 		}
-		rec.CommonParams = unmarshalJSONOr(cpRaw, map[string]any{})
-		rec.Segments = unmarshalJSONOr(segRaw, []map[string]any{})
-		rec.AssetRefs = unmarshalJSONOr(refRaw, []map[string]any{})
 
 		zipBytes, err := buildDirectorPackZIP(r.Context(), d, claims.WorkspaceID, rec)
 		if err != nil {
@@ -262,8 +273,19 @@ func handleImportPromptPack(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
+		pack.IsPublic = false
+		pack.Deletable = true
 		common.OK(w, map[string]any{
 			"pack":            pack,
+			"id":              pack.ID,
+			"name":            pack.Name,
+			"description":     pack.Description,
+			"workflow_id":     pack.WorkflowID,
+			"common_params":   pack.CommonParams,
+			"segments":        pack.Segments,
+			"asset_refs":      pack.AssetRefs,
+			"is_public":       false,
+			"deletable":       true,
 			"asset_id_map":    mapping,
 			"remapped_assets": len(mapping),
 		})

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Download, Eye, Image as ImageIcon } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { downloadWithAuth, ratioToAspectClass } from './helpers';
 import type { GeneratedImageItem } from './types';
@@ -8,13 +9,15 @@ interface SmartImageGalleryProps {
   items: GeneratedImageItem[];
   onPreview: (item: GeneratedImageItem) => void;
   onReuse: (item: GeneratedImageItem) => void;
+  onDelete?: (item: GeneratedImageItem) => Promise<void> | void;
 }
 
-/** 作品轨道网格：双击高清验收 Modal + 参数回显 + 一键复用 + 下载 */
+/** 作品轨道网格：双击高清验收 Modal + 参数回显 + 一键复用 + 下载 + 安全删除 */
 export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
   items,
   onPreview,
   onReuse,
+  onDelete,
 }) => (
   <section className="space-y-3">
     <div className="flex items-center justify-between">
@@ -95,9 +98,16 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
               <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-primary)]">
                 {item.prompt || '未命名作品'}
               </p>
-              <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-                <span>{item.aspectRatio}</span>
-                <span className="truncate">{item.loraId || item.channel}</span>
+              <div className="mt-1.5 flex items-center justify-between gap-1 font-mono text-[10px] text-[var(--text-muted)]">
+                <span className="truncate">{item.aspectRatio} · {item.loraId || item.channel}</span>
+                {onDelete && (
+                  <InlineDeleteConfirm
+                    compact
+                    title="删除该生成图片及任务记录"
+                    confirmLabel="确认删除"
+                    onConfirm={() => onDelete(item)}
+                  />
+                )}
               </div>
             </div>
           </div>

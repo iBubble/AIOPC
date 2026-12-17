@@ -25,7 +25,8 @@ func (c *Client) ExternalChatStream(ctx context.Context, p ExternalProvider, req
 	if base == "" {
 		return c.ChatStream(ctx, req, false, onDelta)
 	}
-	if req.Model == "" && p.ModelID != "" {
+	lowModel := strings.ToLower(strings.TrimSpace(req.Model))
+	if (lowModel == "" || lowModel == "custom-super-agent" || lowModel == "openclaw-gateway") && p.ModelID != "" {
 		req.Model = p.ModelID
 	}
 	endpoint := base

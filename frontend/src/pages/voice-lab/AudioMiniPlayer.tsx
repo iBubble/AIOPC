@@ -6,6 +6,8 @@ interface AudioMiniPlayerProps {
   label?: string;
   downloadName?: string;
   autoPlay?: boolean;
+  playTrigger?: number;
+  onLoadError?: () => void;
 }
 
 function fmtSec(sec: number): string {
@@ -20,6 +22,8 @@ export const AudioMiniPlayer: React.FC<AudioMiniPlayerProps> = ({
   label,
   downloadName = 'voice-audio.mp3',
   autoPlay = false,
+  playTrigger,
+  onLoadError,
 }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -30,10 +34,14 @@ export const AudioMiniPlayer: React.FC<AudioMiniPlayerProps> = ({
     setPlaying(false);
     setCur(0);
     setDur(0);
-    if (autoPlay && src && audioRef.current) {
-      audioRef.current.play().catch(() => undefined);
+    const el = audioRef.current;
+    if (!el || !src) return;
+    el.load();
+    if (autoPlay) {
+      el.currentTime = 0;
+      el.play().catch(() => undefined);
     }
-  }, [src, autoPlay]);
+  }, [src, autoPlay, playTrigger]);
 
   const toggle = async () => {
     const el = audioRef.current;
@@ -59,6 +67,10 @@ export const AudioMiniPlayer: React.FC<AudioMiniPlayerProps> = ({
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
+        onError={() => {
+          setPlaying(false);
+          onLoadError?.();
+        }}
       />
 
       {label && (

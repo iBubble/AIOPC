@@ -63,6 +63,7 @@ export interface GridCellItem {
   asset_id?: string;
   selected: boolean;
   editPrompt: string;
+  inpaintPrompt?: string;
 }
 
 export interface DirectorSegment {
@@ -117,16 +118,35 @@ export interface IncomingDirectorPayload {
     h3Mode?: string;
     mode?: DirectorMode;
     workflowId?: DirectorWorkflowId;
+    assetBible?: string[];
     segments?: IncomingSegmentLike[];
   };
   directorPack?: {
+    id?: string;
     name?: string;
     workflow_id?: DirectorWorkflowId;
     common_params?: { mode?: DirectorMode; aspect_ratio?: string };
     segments?: IncomingSegmentLike[];
   };
+  fromDramaProject?: {
+    id?: string;
+    title?: string;
+    target_segment_sec?: number;
+    storyboard?: Array<{
+      shot_no?: number;
+      start_sec?: number;
+      end_sec?: number;
+      shot_size?: string;
+      camera_movement?: string;
+      visual_desc?: string;
+      h3_prompt?: string;
+    }>;
+  };
   masterPrompt?: {
+    title?: string;
     prompt_zh?: string;
     prompt_en?: string;
+    modality?: string;
+    recommended_lora?: string | { name?: string; scale?: number };
   };
 }

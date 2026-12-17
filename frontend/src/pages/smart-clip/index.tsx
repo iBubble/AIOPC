@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
-import { FALLBACK_TEMPLATES, SAMPLE_PROJECTS, SMART_CLIP_TABS } from './constants';
+import { FALLBACK_TEMPLATES, SMART_CLIP_TABS } from './constants';
 import { AutoClipTab } from './AutoClipTab';
 import { TemplateGalleryTab } from './TemplateGalleryTab';
 import { TalkingClipTab } from './TalkingClipTab';
@@ -31,22 +31,16 @@ const SmartClipPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const resolveTab = (raw: string | null): SmartClipTabId => (raw && TAB_ALIAS[raw]) || 'auto-clip';
 
-  const [activeTab, setActiveTab] = useState<SmartClipTabId>(() => resolveTab(searchParams.get('tab')));
+  const activeTab: SmartClipTabId = resolveTab(searchParams.get('tab'));
   const [templates, setTemplates] = useState<TalkingTemplate[]>(FALLBACK_TEMPLATES);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('glass_star_orbit');
-  const [projects, setProjects] = useState<ClipProject[]>(SAMPLE_PROJECTS);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(SAMPLE_PROJECTS[0]?.id ?? null);
+  const [projects, setProjects] = useState<ClipProject[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState<boolean>(true);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [analyticsProjectId, setAnalyticsProjectId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const param = searchParams.get('tab');
-    if (param && TAB_ALIAS[param]) {
-      setActiveTab(TAB_ALIAS[param]);
-    }
-  }, [searchParams]);
-
   const switchTab = (tab: SmartClipTabId) => {
-    setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
 
@@ -58,20 +52,27 @@ const SmartClipPage: React.FC = () => {
         setTemplates(list);
       }
     } catch {
-      // 后端不可达时优雅回退至与 talking_templates.json 完全对齐的 24 套内置目录
+      // 保留静态模板目录参考
     }
   }, []);
 
   const fetchProjects = useCallback(async () => {
+    setProjectsLoading(true);
+    setProjectsError(null);
     try {
       const res = await api.get<{ items?: ClipProject[] } | ClipProject[]>('/api/v1/clips/projects');
       const list = Array.isArray(res) ? res : res.items ?? [];
-      if (list.length > 0) {
-        setProjects(list);
-        setSelectedProjectId((prev) => prev || list[0].id);
-      }
-    } catch {
-      // 离线保持演示工程
+      setProjects(list);
+      setSelectedProjectId((prev) => {
+        if (prev && list.some((p) => p.id === prev)) return prev;
+        return list[0]?.id ?? null;
+      });
+    } catch (err) {
+      setProjects([]);
+      setSelectedProjectId(null);
+      setProjectsError(err instanceof Error ? err.message : '获取剪辑工程列表失败');
+    } finally {
+      setProjectsLoading(false);
     }
   }, []);
 
@@ -101,6 +102,15 @@ const SmartClipPage: React.FC = () => {
     );
     return () => sse.close();
   }, [fetchProjects]);
+
+  const handleDeleteProject = useCallback(async (projectId: string) => {
+    await api.delete(`/api/v1/clips/projects/${encodeURIComponent(projectId)}`);
+    setProjects((prev) => {
+      const next = prev.filter((p) => p.id !== projectId);
+      setSelectedProjectId((cur) => (cur === projectId ? next[0]?.id ?? null : cur));
+      return next;
+    });
+  }, []);
 
   return (
     <div className="space-y-5">
@@ -173,12 +183,15 @@ const SmartClipPage: React.FC = () => {
       {activeTab === 'tasks' && (
         <TaskCenterTab
           projects={projects}
+          loading={projectsLoading}
+          loadError={projectsError}
           selectedProjectId={selectedProjectId}
           onSelectProject={setSelectedProjectId}
           onRefreshProjects={() => void fetchProjects()}
-          onProjectRendered={(pid) => {
-            setProjects((prev) => prev.map((p) => (p.id === pid ? { ...p, status: 'completed' } : p)));
-            switchTab('finished');
+          onCreateProject={() => switchTab('auto-clip')}
+          onDeleteProject={handleDeleteProject}
+          onProjectRendered={() => {
+            void fetchProjects();
           }}
         />
       )}
@@ -186,6 +199,9 @@ const SmartClipPage: React.FC = () => {
       {activeTab === 'finished' && (
         <FinishedExportsTab
           projects={projects}
+          onGoCreate={() => switchTab('auto-clip')}
+          onGoTasks={() => switchTab('tasks')}
+          onDeleteProject={handleDeleteProject}
           onGoAnalytics={(pid) => {
             setAnalyticsProjectId(pid);
             switchTab('analytics');

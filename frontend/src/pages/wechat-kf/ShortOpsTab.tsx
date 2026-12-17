@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { FALLBACK_TEMPLATES, SHORT_OPS_SUB_TABS } from './constants';
-import { FALLBACK_ACCOUNTS, FALLBACK_PUBLISH_TASKS, isGracefulFallbackError, unwrapItems } from './demoData';
+import { unwrapItems } from './utils';
 import { NoticeBanner } from './NoticeBanner';
 import { ShortOpsStudioSubTab } from './ShortOpsStudioSubTab';
 import { ShortOpsAccountsSubTab } from './ShortOpsAccountsSubTab';
@@ -21,10 +21,14 @@ export const ShortOpsTab: React.FC = () => {
   const [subTab, setSubTab] = useState<ShortOpsSubTabId>(() => resolveSubTab(searchParams.get('sub')));
   const [templates, setTemplates] = useState<OpsTemplate[]>(FALLBACK_TEMPLATES);
   const [selectedTemplateId, setSelectedTemplateId] = useState(FALLBACK_TEMPLATES[0].id);
-  const [accounts, setAccounts] = useState<SocialAccount[]>(FALLBACK_ACCOUNTS);
-  const [tasks, setTasks] = useState<PublishTask[]>(FALLBACK_PUBLISH_TASKS);
+  const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [tasks, setTasks] = useState<PublishTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
+
+  useEffect(() => {
+    setSubTab(resolveSubTab(searchParams.get('sub')));
+  }, [searchParams]);
 
   const switchSubTab = (next: ShortOpsSubTabId) => {
     setSubTab(next);
@@ -36,22 +40,28 @@ export const ShortOpsTab: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     setLoadingTasks(true);
-    let fallbackHit = false;
+    const errors: string[] = [];
     await Promise.all([
       api.get<unknown>('/api/v1/ops/templates')
         .then((res) => {
           const list = unwrapItems<OpsTemplate>(res);
           if (list.length > 0) setTemplates(list.map((t) => ({ ...t, highlights: t.highlights ?? ['9:16 竖屏', '自动排版'] })));
         })
-        .catch((err) => { if (isGracefulFallbackError(err)) fallbackHit = true; }),
+        .catch(() => undefined),
       api.get<unknown>('/api/v1/ops/accounts')
-        .then((res) => { const list = unwrapItems<SocialAccount>(res); if (list.length > 0) setAccounts(list); })
-        .catch((err) => { if (isGracefulFallbackError(err)) fallbackHit = true; }),
+        .then((res) => { setAccounts(unwrapItems<SocialAccount>(res)); })
+        .catch((err) => {
+          setAccounts([]);
+          errors.push(err instanceof Error ? err.message : '加载运营账号失败');
+        }),
       api.get<unknown>('/api/v1/ops/publish-tasks')
-        .then((res) => { const list = unwrapItems<PublishTask>(res); if (list.length > 0) setTasks(list); })
-        .catch((err) => { if (isGracefulFallbackError(err)) fallbackHit = true; }),
+        .then((res) => { setTasks(unwrapItems<PublishTask>(res)); })
+        .catch((err) => {
+          setTasks([]);
+          errors.push(err instanceof Error ? err.message : '加载发布队列失败');
+        }),
     ]);
-    if (fallbackHit) setNotice({ tone: 'info', text: '短视频运营部分接口待联机，已加载 8 套竖屏模板与演示运营队列。' });
+    if (errors.length > 0) setNotice({ tone: 'err', text: errors[0] });
     setLoadingTasks(false);
   }, []);
 
@@ -87,6 +97,7 @@ export const ShortOpsTab: React.FC = () => {
         <ShortOpsStudioSubTab
           templates={templates} accounts={accounts} selectedTemplateId={selectedTemplateId}
           onSelectTemplate={setSelectedTemplateId}
+          onGoAccounts={() => switchSubTab('accounts')}
           onTaskCreated={(task) => { setTasks((prev) => [task, ...prev]); switchSubTab('tasks'); }}
           onNotice={setNotice}
         />
@@ -95,6 +106,7 @@ export const ShortOpsTab: React.FC = () => {
         <ShortOpsAccountsSubTab
           accounts={accounts}
           onAccountAdded={(acc) => setAccounts((prev) => [acc, ...prev])}
+          onAccountDeleted={(id) => setAccounts((prev) => prev.filter((a) => a.id !== id))}
           onNotice={setNotice}
         />
       )}
@@ -109,7 +121,13 @@ export const ShortOpsTab: React.FC = () => {
         />
       )}
       {subTab === 'tasks' && (
-        <ShortOpsTasksSubTab tasks={tasks} loading={loadingTasks} onRefresh={() => void loadAll()} onNotice={setNotice} />
+        <ShortOpsTasksSubTab
+          tasks={tasks}
+          loading={loadingTasks}
+          onRefresh={() => void loadAll()}
+          onTaskDeleted={(id) => setTasks((prev) => prev.filter((t) => t.id !== id))}
+          onNotice={setNotice}
+        />
       )}
     </div>
   );

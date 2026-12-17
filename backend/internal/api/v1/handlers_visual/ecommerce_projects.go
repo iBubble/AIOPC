@@ -3,6 +3,7 @@ package handlers_visual
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,7 +38,7 @@ var memEcomStore = struct {
 	items map[string]*ecommerceProjectView
 }{items: map[string]*ecommerceProjectView{}}
 
-func buildEcommerceSlots(productName string, plat ecommercePlatform, tier ecommerceTier, selling, audience, styleNotes string) []ecommerceSlot {
+func buildEcommerceSlots(productName string, plat ecommercePlatform, tier ecommerceTier, selling, audience, styleNotes, copyIntro, copyDetail, copySpecs string) []ecommerceSlot {
 	mainTitles := []string{"核心主视觉", "场景主图", "卖点主图", "规格主图", "材质特写", "使用演示", "组合陈列", "品牌氛围", "活动封面"}
 	detailTitles := []string{"核心亮点海报", "场景痛点对比", "材质工艺特写", "功能结构解析", "尺寸规格示意", "多角度实拍", "适用人群展示", "包装礼盒展示", "品牌保障收尾"}
 	buyerTitles := []string{"客厅自然光实拍", "桌面开箱场景", "户外随身使用", "居家日常搭配", "近景手持展示"}
@@ -45,27 +46,34 @@ func buildEcommerceSlots(productName string, plat ecommercePlatform, tier ecomme
 
 	baseConstraint := fmt.Sprintf("严格保持参考商品母图「%s」的外观轮廓、颜色、结构与商标完全一致，绝不变形；风格：%s；卖点：%s；受众：%s；补充：%s。",
 		productName, plat.StyleGuide, selling, audience, styleNotes)
+	introHint := strings.TrimSpace(copyIntro)
+	detailHint := strings.TrimSpace(copyDetail)
+	specsHint := strings.TrimSpace(copySpecs)
 	slots := make([]ecommerceSlot, 0, tier.Total)
 	idx := 1
-	addGroup := func(cat, dir, size string, titles []string, count int, suffix string) {
+	addGroup := func(cat, dir, size string, titles []string, count int, suffix, copyCtx string) {
 		for i := 0; i < count; i++ {
 			title := titles[i%len(titles)]
+			extra := ""
+			if copyCtx != "" {
+				extra = " 文案视觉呼应：" + truncateRunes(copyCtx, 120) + "。"
+			}
 			slots = append(slots, ecommerceSlot{
 				Index:    idx,
 				Category: cat,
 				DirName:  dir,
 				Title:    title,
 				Size:     size,
-				Prompt:   fmt.Sprintf("%s 本图用途：%s（%s）。%s", baseConstraint, title, dir, suffix),
+				Prompt:   fmt.Sprintf("%s 本图用途：%s（%s）。%s%s", baseConstraint, title, dir, suffix, extra),
 				Status:   queue.StatusQueued,
 			})
 			idx++
 		}
 	}
-	addGroup("main", "01_商品主图", "1024x1024", mainTitles, tier.Breakdown["main"], "商业电商 1:1 高清主图构图，突出商品主体，画面干净无乱码文字。")
-	addGroup("detail", "02_商品详情页", "896x1152", detailTitles, tier.Breakdown["detail"], "3:4 电商详情页独立版式视觉底图，预留干净排版留白，画质锐利。")
-	addGroup("buyer_show", "03_AI买家秀", "896x1152", buyerTitles, tier.Breakdown["buyer_show"], "真实自然光日常实拍买家秀质感，手机/单反自然景深，亲切可信。")
-	addGroup("long_poster", "04_电商超长图", "768x1344", longTitles, tier.Breakdown["long_poster"], "9:16 竖版社交媒体种草长图视觉构图，层次分明高转化。")
+	addGroup("main", "01_商品主图", "1024x1024", mainTitles, tier.Breakdown["main"], "商业电商 1:1 高清主图构图，突出商品主体，画面干净无乱码文字。", introHint)
+	addGroup("detail", "02_商品详情页", "896x1152", detailTitles, tier.Breakdown["detail"], "3:4 电商详情页独立版式视觉底图，预留干净排版留白，画质锐利。", strings.TrimSpace(detailHint+" "+specsHint))
+	addGroup("buyer_show", "03_AI买家秀", "896x1152", buyerTitles, tier.Breakdown["buyer_show"], "真实自然光日常实拍买家秀质感，手机/单反自然景深，亲切可信。", introHint)
+	addGroup("long_poster", "04_电商超长图", "768x1344", longTitles, tier.Breakdown["long_poster"], "9:16 竖版社交媒体种草长图视觉构图，层次分明高转化。", strings.TrimSpace(introHint+" "+detailHint))
 	return slots
 }
 
@@ -135,7 +143,7 @@ func handleCreateEcommerceProject(d *common.Deps) http.HandlerFunc {
 			return
 		}
 
-		slots := buildEcommerceSlots(req.ProductName, plat, tier, req.CoreSelling, req.TargetAudience, req.StyleNotes)
+		slots := buildEcommerceSlots(req.ProductName, plat, tier, req.CoreSelling, req.TargetAudience, req.StyleNotes, req.CopyIntro, req.CopyDetail, req.CopySpecs)
 		now := time.Now()
 		proj := &ecommerceProjectView{
 			ID:               "ecp_" + uuid.NewString()[:12],

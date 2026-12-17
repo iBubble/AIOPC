@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,7 +17,72 @@ import (
 	"github.com/google/uuid"
 )
 
-// handleListVoices GET /voices：融合 :29110 内置声纹库与当前工作空间 voice_profiles 表（与数字人实时同步）。
+// dirtyVoiceKeywords 屏蔽底层 :29110 服务中遗留的测试/隐私脏声纹，确保音色库 100% 规范专业。
+var dirtyVoiceKeywords = []string{
+	"核桃箐路", "皮休科技", "微信语音", "第1镜", "第2镜", "老权道侣", "校园小侦探",
+}
+
+func isDirtyVoiceName(name string) bool {
+	n := strings.TrimSpace(name)
+	if n == "" {
+		return false
+	}
+	for _, kw := range dirtyVoiceKeywords {
+		if strings.Contains(n, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+type presetVoiceItem struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	RemoteVoiceID string  `json:"remote_voice_id"`
+	Dialect       string  `json:"dialect"`
+	Language      string  `json:"language"`
+	Gender        string  `json:"gender"`
+	StyleTag      string  `json:"style_tag"`
+	DurationSec   float64 `json:"duration_sec"`
+	SamplePath    string  `json:"sample_path"`
+	SampleURL     string  `json:"sample_url"`
+	Description   string  `json:"description"`
+}
+
+func (h *Handler) loadPresetVoicesCatalog() []presetVoiceItem {
+	var paths []string
+	if h.d != nil && h.d.Config != nil && h.d.Config.AssetsDir != "" {
+		paths = append(paths, filepath.Join(h.d.Config.AssetsDir, "catalog", "preset_voices.json"))
+	}
+	paths = append(paths, "assets/catalog/preset_voices.json", "../assets/catalog/preset_voices.json")
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil || len(raw) == 0 {
+			continue
+		}
+		var wrap struct {
+			Items  []presetVoiceItem `json:"items"`
+			Voices []presetVoiceItem `json:"voices"`
+		}
+		var list []presetVoiceItem
+		if json.Unmarshal(raw, &wrap) == nil {
+			if len(wrap.Items) > 0 {
+				list = wrap.Items
+			} else if len(wrap.Voices) > 0 {
+				list = wrap.Voices
+			}
+		}
+		if len(list) == 0 {
+			_ = json.Unmarshal(raw, &list)
+		}
+		if len(list) > 0 {
+			return list
+		}
+	}
+	return nil
+}
+
+// handleListVoices GET /voices：优先加载规范预置音色（preset_voices.json 秒播），融合当前工作空间 voice_profiles 并过滤 :29110 测试脏声纹。
 func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 	claims, ok := requireClaims(w, r)
 	if !ok {
@@ -53,7 +119,7 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				entry := map[string]any{
 					"id": id, "workspace_id": wsID, "name": name, "source": source,
 					"dialect": dialect, "language": lang, "remote_voice_id": remoteID,
-					"sample_asset_id": sampleAssetID, "sample_url": h.signURL(samplePath, filepath.Base(samplePath), 6*time.Hour),
+					"sample_asset_id": sampleAssetID, "sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(id)),
 					"duration_sec": dur, "authorized_confirmed": authOK, "clone_status": cloneStatus,
 					"deletable": wsID == claims.WorkspaceID, "meta": nonNilMap(meta), "created_at": createdAt,
 				}
@@ -66,9 +132,11 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 2. 实时拉取 KUNGONG :29110/v1/voices 融合内置 13 个真实声纹
+	// 2. 实时拉取本地语音服务 :29110/v1/voices 获取在线态与底层声纹元数据，并过滤测试/隐私脏声纹
 	srvorOnline := false
 	builtinCount := 0
+	remoteByID := map[string]map[string]any{}
+	rawRemoteList := make([]map[string]any, 0)
 	if h.d != nil && h.d.SRVOR != nil {
 		qCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		res, err := h.d.SRVOR.ListVoices(qCtx)
@@ -85,22 +153,68 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 					if vid == "" {
 						continue
 					}
+					remoteByID[vid] = m
 					if idx, exists := seenRemote[vid]; exists {
 						items[idx]["pitch_label"] = toString(m["pitch_label"])
 						items[idx]["f0_median_hz"] = toFloat(m["f0_median_hz"])
 						continue
 					}
-					builtinCount++
-					items = append(items, map[string]any{
-						"id": vid, "workspace_id": "", "name": toString(m["name"]),
-						"source": "system", "dialect": "standard", "language": "zh",
-						"remote_voice_id": vid, "duration_sec": toFloat(m["duration_s"]),
-						"pitch_label": toString(m["pitch_label"]), "f0_median_hz": toFloat(m["f0_median_hz"]),
-						"embedding_dim": toInt(m["embedding_dim"]), "authorized_confirmed": true,
-						"clone_status": "ready", "deletable": false,
-					})
+					if isDirtyVoiceName(toString(m["name"])) {
+						continue
+					}
+					rawRemoteList = append(rawRemoteList, m)
 				}
 			}
+		}
+	}
+
+	// 3. 优先加载规范系统预置音色目录 assets/catalog/preset_voices.json（每条自带 0.1s 本地秒播 sample_url）
+	presets := h.loadPresetVoicesCatalog()
+	if len(presets) > 0 {
+		for _, pv := range presets {
+			if strings.TrimSpace(pv.ID) == "" || strings.TrimSpace(pv.Name) == "" {
+				continue
+			}
+			sampleURL := strings.TrimSpace(pv.SampleURL)
+			if sampleURL == "" && strings.TrimSpace(pv.SamplePath) != "" {
+				sampleURL = "/" + strings.TrimLeft(filepath.ToSlash(strings.TrimSpace(pv.SamplePath)), "/")
+			}
+			if sampleURL == "" {
+				sampleURL = fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(pv.ID))
+			}
+			entry := map[string]any{
+				"id": pv.ID, "workspace_id": "", "name": pv.Name,
+				"source": "system", "dialect": defaultStr(pv.Dialect, "standard"),
+				"language": defaultStr(pv.Language, "zh"), "gender": pv.Gender,
+				"style_tag": pv.StyleTag, "description": pv.Description,
+				"remote_voice_id": defaultStr(pv.RemoteVoiceID, pv.ID),
+				"sample_url": sampleURL, "duration_sec": pv.DurationSec,
+				"authorized_confirmed": true, "clone_status": "ready", "deletable": false,
+			}
+			if rm, ok := remoteByID[pv.RemoteVoiceID]; ok {
+				entry["pitch_label"] = toString(rm["pitch_label"])
+				entry["f0_median_hz"] = toFloat(rm["f0_median_hz"])
+				entry["embedding_dim"] = toInt(rm["embedding_dim"])
+				if pv.DurationSec <= 0 {
+					entry["duration_sec"] = toFloat(rm["duration_s"])
+				}
+			}
+			builtinCount++
+			items = append(items, entry)
+		}
+	} else {
+		for _, m := range rawRemoteList {
+			vid := toString(m["id"])
+			builtinCount++
+			items = append(items, map[string]any{
+				"id": vid, "workspace_id": "", "name": toString(m["name"]),
+				"source": "system", "dialect": "standard", "language": "zh",
+				"remote_voice_id": vid, "sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(vid)),
+				"duration_sec": toFloat(m["duration_s"]),
+				"pitch_label": toString(m["pitch_label"]), "f0_median_hz": toFloat(m["f0_median_hz"]),
+				"embedding_dim": toInt(m["embedding_dim"]), "authorized_confirmed": true,
+				"clone_status": "ready", "deletable": false,
+			})
 		}
 	}
 
@@ -136,7 +250,7 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 		name = strings.TrimSpace(r.FormValue("name"))
 		dialect = strings.TrimSpace(r.FormValue("dialect"))
 		language = strings.TrimSpace(r.FormValue("language"))
-		audioAssetID = strings.TrimSpace(r.FormValue("audio_asset_id"))
+		audioAssetID = defaultStr(r.FormValue("audio_asset_id"), r.FormValue("sample_asset_id"))
 		authStr := strings.ToLower(strings.TrimSpace(r.FormValue("authorized")))
 		if authStr == "" {
 			authStr = strings.ToLower(strings.TrimSpace(r.FormValue("authorized_confirmed")))
@@ -148,6 +262,7 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 			Dialect             string `json:"dialect"`
 			Language            string `json:"language"`
 			AudioAssetID        string `json:"audio_asset_id"`
+			SampleAssetID       string `json:"sample_asset_id"`
 			Authorized          bool   `json:"authorized"`
 			AuthorizedConfirmed bool   `json:"authorized_confirmed"`
 		}
@@ -155,7 +270,8 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体 JSON 格式非法")
 			return
 		}
-		name, dialect, language, audioAssetID = strings.TrimSpace(req.Name), strings.TrimSpace(req.Dialect), strings.TrimSpace(req.Language), strings.TrimSpace(req.AudioAssetID)
+		name, dialect, language = strings.TrimSpace(req.Name), strings.TrimSpace(req.Dialect), strings.TrimSpace(req.Language)
+		audioAssetID = defaultStr(req.AudioAssetID, req.SampleAssetID)
 		authorized = req.Authorized || req.AuthorizedConfirmed
 	}
 
@@ -208,6 +324,10 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.d == nil || h.d.SRVOR == nil {
+		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "声音克隆服务客户端未就绪")
+		return
+	}
 	learned, err := h.d.SRVOR.LearnVoice(r.Context(), srvor.FilePart{Filename: filename, Data: audioBytes}, name)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "提取 CAM++ 声纹失败: "+err.Error())
@@ -239,7 +359,8 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 	}
 	common.OK(w, map[string]any{
 		"id": profileID, "name": name, "source": "srvor_voiceclone", "dialect": dialect, "language": language,
-		"remote_voice_id": remoteID, "sample_asset_id": sampleAsset.ID, "sample_url": sampleAsset.PublicURL,
+		"remote_voice_id": remoteID, "sample_asset_id": sampleAsset.ID,
+		"sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(profileID)),
 		"duration_sec": dur, "authorized_confirmed": true, "clone_status": "ready", "voice_meta": learned["voice"],
 	})
 }

@@ -209,6 +209,18 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		fail("读取角色图失败: " + err.Error())
 		return
 	}
+	// 读取 portrait_crop 快照并对角色参考图做真实区域裁切
+	var cropMode string
+	if d.DB != nil && d.DB.Pool != nil {
+		var snapRaw []byte
+		if d.DB.Pool.QueryRow(ctx, `SELECT params_snapshot FROM generation_tasks WHERE id=$1`, taskID).Scan(&snapRaw) == nil {
+			snap := unmarshalJSONOr(snapRaw, map[string]any{})
+			cropMode = strFromAny(snap["portrait_crop"])
+		}
+	}
+	if cropMode != "" && cropMode != "full" {
+		charRaw = cropPortraitImage(charRaw, cropMode)
+	}
 
 	type segRow struct {
 		ID, Status, Prompt, OutputAssetID string
@@ -241,6 +253,8 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		aspectRatio = "16:9"
 	}
 	segPaths := make([]string, 0, len(segs))
+	trimDurs := make([]float64, 0, len(segs))
+	totalKeyframesUsed := 0
 	for i, seg := range segs {
 		if ctx.Err() != nil {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -248,11 +262,13 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 			}
 			return
 		}
+		segSpan := math.Max(0.5, seg.EndSec-seg.StartSec)
 		// 断点续跑核心：已完成且产物存在的分段直接跳过复用！
 		if seg.Status == "completed" && seg.OutputAssetID != "" {
 			if existingAst, err := loadAsset(ctx, d, workspaceID, seg.OutputAssetID); err == nil && existingAst.AbsPath != "" {
 				if _, stErr := os.Stat(existingAst.AbsPath); stErr == nil {
 					segPaths = append(segPaths, existingAst.AbsPath)
+					trimDurs = append(trimDurs, round3(segSpan))
 					continue
 				}
 			}
@@ -260,12 +276,19 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 
 		pct := 15 + int(float64(i)/float64(len(segs))*70.0)
 		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusSegmented, pct, i+1, len(segs),
-			fmt.Sprintf("正在重绘第 %d/%d 段 (%.1fs-%.1fs)", i+1, len(segs), seg.StartSec, seg.EndSec), "", "", nil)
+			fmt.Sprintf("抽取第 %d/%d 段源视频关键帧并执行角色替换重绘 (%.1fs-%.1fs)", i+1, len(segs), seg.StartSec, seg.EndSec), "", "", nil)
 		_, _ = d.DB.Pool.Exec(ctx, `UPDATE task_segments SET status='running', updated_at=NOW() WHERE id=$1`, seg.ID)
 
-		dur := int(math.Round(seg.EndSec - seg.StartSec))
+		// 从源视频对应区间 [seg.StartSec, seg.EndSec] 抽取首尾关键帧与角色图联合驱动，绝不只传单张静态角色图盲生
+		segKFs := extractSegmentReferenceFrames(ctx, d, srcVid.AbsPath, seg.StartSec, seg.EndSec)
+		totalKeyframesUsed += len(segKFs)
+		segInputs := make([]srvor.FilePart, 0, 1+len(segKFs))
+		segInputs = append(segInputs, srvor.FilePart{Filename: charAst.Filename, Data: charRaw})
+		segInputs = append(segInputs, segKFs...)
+
+		dur := int(math.Round(segSpan))
 		if dur < 4 {
-			dur = 5
+			dur = 4
 		}
 		if dur > 10 {
 			dur = 10
@@ -275,13 +298,13 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 			segPrompt = strings.TrimSpace(basePrompt)
 		}
 		if segPrompt == "" {
-			segPrompt = "将视频中的主角无缝替换为参考人物，完整保留背景光线、镜头运动与动作节奏。"
+			segPrompt = "将后续源视频参考帧中的主角无缝替换为首张参考人物，完整保留源视频场景背景、光照氛围、构图与动作节奏。"
 		}
 		genSound := false
 		res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
 			Prompt: segPrompt, Task: "ref2va", Duration: dur, FPS: 24, AspectRatio: aspectRatio,
 			ShortEdge: shortEdge, TurboMode: "ref2v_turbo8", GenerateSound: &genSound,
-			InputImages: []srvor.FilePart{{Filename: charAst.Filename, Data: charRaw}},
+			InputImages: segInputs,
 		})
 		if err != nil {
 			_, _ = d.DB.Pool.Exec(ctx, `UPDATE task_segments SET status='failed', error_message=$2, updated_at=NOW() WHERE id=$1`, seg.ID, err.Error())
@@ -289,37 +312,54 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 			return
 		}
 		segAst, err := registerAssetFromBytes(ctx, d, workspaceID, userID, "video", "gen_video",
-			fmt.Sprintf("replica_%s_seg%02d.mp4", taskID, seg.Idx), "video/mp4", "", res.MP4Bytes, map[string]any{"task_id": taskID, "seg_index": seg.Idx})
+			fmt.Sprintf("replica_%s_seg%02d.mp4", taskID, seg.Idx), "video/mp4", "", res.MP4Bytes, map[string]any{
+				"task_id": taskID, "seg_index": seg.Idx, "keyframes_used": len(segKFs),
+			})
 		if err != nil {
 			fail(err.Error())
 			return
 		}
 		_, _ = d.DB.Pool.Exec(ctx, `UPDATE task_segments SET status='completed', output_asset_id=$2, error_message='', updated_at=NOW() WHERE id=$1`, seg.ID, segAst.ID)
 		segPaths = append(segPaths, segAst.AbsPath)
+		trimDurs = append(trimDurs, round3(segSpan))
 	}
 
-	// 拼接全段并保留原视频完整音轨
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 90, len(segs), len(segs), "拼接分段成片并保留原声音轨", "", "", nil)
+	// 按每段精确原片时长 trim_durations 裁切拼接全段并无缝保留原视频完整音轨
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 90, len(segs), len(segs), "按原片时长精准裁切拼接全段并保留原声音轨", "", "", nil)
 	outRel := filepath.Join("assets", workspaceID, "gen_video", fmt.Sprintf("replica_final_%s.mp4", taskID))
 	outAbs, _ := d.Storage.SafePath(outRel)
 	_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
-	concatReq := map[string]any{"input_paths": segPaths, "output_path": outAbs, "mode": "concat", "replace_audio_path": srcVid.AbsPath}
+	audioPreserved := true
+	concatReq := map[string]any{
+		"input_paths":        segPaths,
+		"output_path":        outAbs,
+		"mode":               "concat",
+		"trim_durations":     trimDurs,
+		"replace_audio_path": srcVid.AbsPath,
+	}
 	if _, err := d.Media.ConcatVideo(ctx, concatReq); err != nil {
-		// 若原视频无音轨导致 replace_audio_path 报错，则无音频拼接兜底
+		// 若原视频无音轨导致 replace_audio_path 报错，剥离原音轨覆盖仅按精准时长拼接
+		audioPreserved = false
 		delete(concatReq, "replace_audio_path")
 		if _, err2 := d.Media.ConcatVideo(ctx, concatReq); err2 != nil {
 			fail("分段拼接失败: " + err2.Error())
 			return
 		}
 	}
+	localEngine := "minimax_h3_ref2va_segmented_keyframe_guided"
 	finalAst, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "gen_video", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", map[string]any{
 		"source_video_asset_id": srcVidID, "segment_count": len(segs),
+		"local_engine": localEngine, "source_keyframes_used": totalKeyframesUsed,
+		"original_audio_preserved": audioPreserved, "portrait_crop": cropMode,
 	})
 	if err != nil {
 		fail(err.Error())
 		return
 	}
+	outURL := assetDownloadURL(finalAst.ID)
 	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, len(segs), len(segs), "原视频复刻拼接完成", "", finalAst.ID, map[string]any{
-		"output_asset_id": finalAst.ID, "video_url": "/api/v1/assets/" + finalAst.ID + "/download?inline=1", "segment_count": len(segs),
+		"output_asset_id": finalAst.ID, "output_url": outURL, "video_url": outURL,
+		"segment_count": len(segs), "local_engine": localEngine,
+		"source_keyframes_used": totalKeyframesUsed, "original_audio_preserved": audioPreserved,
 	})
 }

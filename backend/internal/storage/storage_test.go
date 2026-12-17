@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,5 +159,39 @@ func TestEnsureImageThumbnailCacheAndResize(t *testing.T) {
 	}
 	if hitElapsed > 10*time.Millisecond {
 		t.Fatalf("缩略图磁盘缓存命中耗时过长: %v", hitElapsed)
+	}
+}
+
+func TestEnsureVideoThumbnail(t *testing.T) {
+	if !IsThumbnailSupportedVideo("clip.mp4", "video/mp4") || IsThumbnailSupportedVideo("photo.png", "image/png") {
+		t.Fatalf("IsThumbnailSupportedVideo 判定异常")
+	}
+	ffBin := resolveThumbFFmpeg()
+	if ffBin == "" {
+		t.Skip("本机未检测到 ffmpeg，跳过真实视频首帧缩略图生成验证")
+	}
+	dir := t.TempDir()
+	store, err := NewLocalStore(dir, "https://opc.liukun.com", "test-secret")
+	if err != nil {
+		t.Fatalf("NewLocalStore 失败: %v", err)
+	}
+	mp4Path := filepath.Join(dir, "sample.mp4")
+	cmd := exec.Command(ffBin, "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "color=c=blue:s=320x180:r=24:d=0.4",
+		"-t", "0.4", "-c:v", "libx264", "-pix_fmt", "yuv420p", mp4Path)
+	if err := cmd.Run(); err != nil {
+		t.Skipf("本机 ffmpeg 无法生成测试 MP4: %v", err)
+	}
+	thumb1, err := store.EnsureVideoThumbnail(mp4Path, 240)
+	if err != nil {
+		t.Fatalf("EnsureVideoThumbnail 失败: %v", err)
+	}
+	st, err := os.Stat(thumb1)
+	if err != nil || st.Size() < 100 {
+		t.Fatalf("生成的视频缩略图无效: err=%v size=%d", err, st.Size())
+	}
+	thumb2, err := store.EnsureVideoThumbnail(mp4Path, 240)
+	if err != nil || thumb2 != thumb1 {
+		t.Fatalf("视频缩略图缓存未命中: t1=%s t2=%s err=%v", thumb1, thumb2, err)
 	}
 }

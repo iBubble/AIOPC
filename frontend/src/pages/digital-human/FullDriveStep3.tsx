@@ -11,6 +11,11 @@ interface FullDriveStep3Props {
   onMotionModeChange: (m: 'auto' | 'timeline') => void;
   timeline: TimelineCue[];
   onTimelineChange: (next: TimelineCue[]) => void;
+  summary?: {
+    avatarName: string;
+    voiceLabel: string;
+    scriptText: string;
+  };
   submitting: boolean;
   error: string | null;
   onSubmit: () => void;
@@ -25,6 +30,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
   onMotionModeChange,
   timeline,
   onTimelineChange,
+  summary,
   submitting,
   error,
   onSubmit,
@@ -118,7 +124,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
 
         {motionMode === 'auto' ? (
           <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs text-[var(--text-secondary)]">
-            AI 将根据口播语调重音与停顿自动编排自然眨眼、头部微动与配合手势。未配置外部云渠道密钥时，将自动无缝路由至 KUNGONG 本地全驱管线渲染。
+            AI 将根据口播语调重音与停顿自动编排自然眨眼、头部微动与配合手势。未配置外部云渠道密钥时，将自动无缝路由至本地全驱管线渲染。
           </div>
         ) : (
           <div className="space-y-2.5 rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] p-3.5">
@@ -165,6 +171,28 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
           </div>
         )}
       </div>
+
+      {summary && (
+        <div
+          data-testid="full-drive-submit-summary"
+          className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs"
+        >
+          <span className="rounded-md bg-[var(--avatar-surface)] px-2 py-0.5 font-medium text-[var(--avatar-accent)]">
+            形象：{summary.avatarName}
+          </span>
+          <span className="text-[var(--text-muted)]">·</span>
+          <span className="font-medium text-[var(--text-primary)]">音色：{summary.voiceLabel}</span>
+          <span className="text-[var(--text-muted)]">·</span>
+          {summary.scriptText ? (
+            <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]" title={summary.scriptText}>
+              文案：「{summary.scriptText.slice(0, 24)}{summary.scriptText.length > 24 ? '…' : ''}」
+              <span className="ml-1 font-mono text-[11px] text-[var(--text-muted)]">（共 {summary.scriptText.length} 字）</span>
+            </span>
+          ) : (
+            <span className="font-medium text-[var(--status-warn)]">尚未填写口播文案（请返回第 2 步补充）</span>
+          )}
+        </div>
+      )}
 
       {error && <div className="rounded-xl bg-[var(--status-err-soft)] px-3.5 py-2.5 text-xs text-[var(--status-err)]">{error}</div>}
 

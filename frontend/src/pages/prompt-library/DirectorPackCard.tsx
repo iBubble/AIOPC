@@ -1,21 +1,27 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Clapperboard, Download, Layers, Send } from 'lucide-react';
-import type { DirectorPack } from './types';
+import { ChevronDown, ChevronUp, Clapperboard, Download, Layers, Send, Trash2 } from 'lucide-react';
+import { isBuiltinDirectorPack, type DirectorPack } from './types';
 
 interface DirectorPackCardProps {
   pack: DirectorPack;
   exportingId: string | null;
+  deletingId: string | null;
   onSendToDirector: (pack: DirectorPack) => void;
   onExportZip: (pack: DirectorPack) => void;
+  onDeletePack: (pack: DirectorPack) => void;
 }
 
 export const DirectorPackCard: React.FC<DirectorPackCardProps> = ({
   pack,
   exportingId,
+  deletingId,
   onSendToDirector,
   onExportZip,
+  onDeletePack,
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const isBuiltin = isBuiltinDirectorPack(pack);
   const segList = Array.isArray(pack.segments) ? pack.segments : [];
   const totalSec = segList.reduce((acc, s) => acc + (Number(s.duration_sec) || 0), 0);
 
@@ -93,6 +99,39 @@ export const DirectorPackCard: React.FC<DirectorPackCardProps> = ({
           <Download className="h-3.5 w-3.5" />
           <span>{exportingId === pack.id ? '导出中...' : '导出 ZIP'}</span>
         </button>
+        {!isBuiltin && (
+          confirmDelete ? (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={deletingId === pack.id}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  onDeletePack(pack);
+                }}
+                className="rounded-lg bg-[var(--status-err)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+              >
+                {deletingId === pack.id ? '删除中' : '确认删除'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-lg border border-[var(--border-subtle)] px-2 py-1.5 text-xs text-[var(--text-secondary)]"
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-muted)] hover:text-[var(--status-err)]"
+              aria-label={`删除导演包 ${pack.name}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )
+        )}
       </div>
     </article>
   );

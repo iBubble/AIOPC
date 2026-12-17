@@ -7,20 +7,19 @@ import { downloadHistoryExport } from './exportUtils';
 import { HistoryToolbar } from './HistoryToolbar';
 import { ReportDetailPanel } from './ReportDetailPanel';
 import { ReportListPanel } from './ReportListPanel';
-import { FALLBACK_HISTORY_REPORTS, type HistoryReportItem, type HistoryReportType } from './types';
+import type { HistoryReportItem, HistoryReportType } from './types';
 
-function extractReportList(data: unknown): HistoryReportItem[] | null {
+function extractReportList(data: unknown): HistoryReportItem[] {
   if (Array.isArray(data)) return data as HistoryReportItem[];
   if (data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items)) {
     return (data as { items: HistoryReportItem[] }).items;
   }
-  return null;
+  return [];
 }
 
 const HistoryProjectsPage: React.FC = () => {
   const [reports, setReports] = useState<HistoryReportItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [offlineMode, setOfflineMode] = useState(false);
   const [filterType, setFilterType] = useState<HistoryReportType>('all');
   const [keyword, setKeyword] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -30,6 +29,20 @@ const HistoryProjectsPage: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
+  const fetchReportDetail = useCallback(async (id: string) => {
+    setDetailLoading(true);
+    try {
+      const detail = await api.get<HistoryReportItem>(`/api/v1/history/reports/${encodeURIComponent(id)}`);
+      if (detail?.id) {
+        setReports((prev) => prev.map((item) => (item.id === detail.id ? { ...item, ...detail } : item)));
+      }
+    } catch (err) {
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '拉取历史报告详情失败' });
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
   const loadReports = useCallback(async () => {
     setLoading(true);
     try {
@@ -37,23 +50,23 @@ const HistoryProjectsPage: React.FC = () => {
         query: { report_type: filterType === 'all' ? undefined : filterType, q: keyword.trim() || undefined },
       });
       const list = extractReportList(res);
-      if (list) {
-        setReports(list);
-        setOfflineMode(false);
-        setSelectedId((prev) => (prev && list.some((r) => r.id === prev) ? prev : list[0]?.id ?? null));
-      } else {
-        setReports(FALLBACK_HISTORY_REPORTS);
-        setOfflineMode(true);
-        setSelectedId((prev) => prev ?? FALLBACK_HISTORY_REPORTS[0]?.id ?? null);
+      setReports(list);
+      let nextSelected: string | null = null;
+      setSelectedId((prev) => {
+        nextSelected = prev && list.some((r) => r.id === prev) ? prev : list[0]?.id ?? null;
+        return nextSelected;
+      });
+      if (nextSelected) {
+        void fetchReportDetail(nextSelected);
       }
-    } catch {
-      setReports(FALLBACK_HISTORY_REPORTS);
-      setOfflineMode(true);
-      setSelectedId((prev) => prev ?? FALLBACK_HISTORY_REPORTS[0]?.id ?? null);
+    } catch (err) {
+      setReports([]);
+      setSelectedId(null);
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载历史项目报告列表失败，请确认登录状态' });
     } finally {
       setLoading(false);
     }
-  }, [filterType, keyword]);
+  }, [fetchReportDetail, filterType, keyword]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadReports(), 150);
@@ -77,18 +90,7 @@ const HistoryProjectsPage: React.FC = () => {
 
   const handleSelectReport = async (report: HistoryReportItem) => {
     setSelectedId(report.id);
-    if (offlineMode) return;
-    setDetailLoading(true);
-    try {
-      const detail = await api.get<HistoryReportItem>(`/api/v1/history/reports/${encodeURIComponent(report.id)}`);
-      if (detail?.id) {
-        setReports((prev) => prev.map((item) => (item.id === detail.id ? { ...item, ...detail } : item)));
-      }
-    } catch {
-      // 保留列表态已有数据
-    } finally {
-      setDetailLoading(false);
-    }
+    await fetchReportDetail(report.id);
   };
 
   const toggleCheck = (id: string) =>
@@ -108,13 +110,13 @@ const HistoryProjectsPage: React.FC = () => {
   const handleInvert = () =>
     setCheckedIds((prev) => new Set(filteredReports.filter((r) => !prev.has(r.id)).map((r) => r.id)));
 
-  const handleExport = async (format: 'md' | 'jsonl', explicitIds?: string[]) => {
+  const handleExport = async (format: 'md' | 'jsonl' | 'memory', explicitIds?: string[]) => {
     const ids = explicitIds ?? (checkedIds.size > 0 ? Array.from(checkedIds) : filteredReports.map((r) => r.id));
     if (ids.length === 0) return setNotice({ tone: 'warn', text: '当前没有可导出的报告条目。' });
     setExporting(true);
     try {
-      const res = await downloadHistoryExport(format, ids, reports);
-      setNotice({ tone: res.fallback ? 'warn' : 'ok', text: res.message });
+      const res = await downloadHistoryExport(format, ids);
+      setNotice({ tone: res.ok ? 'ok' : 'err', text: res.message });
     } finally {
       setExporting(false);
     }
@@ -123,18 +125,25 @@ const HistoryProjectsPage: React.FC = () => {
   const handleDelete = async (id: string) => {
     setDeleting(true);
     try {
-      if (!offlineMode) await api.delete(`/api/v1/history/reports/${encodeURIComponent(id)}`);
+      await api.delete(`/api/v1/history/reports/${encodeURIComponent(id)}`);
+      let nextSelected: string | null = null;
       setReports((prev) => {
         const next = prev.filter((item) => item.id !== id);
-        setSelectedId((cur) => (cur === id ? next[0]?.id ?? null : cur));
+        setSelectedId((cur) => {
+          nextSelected = cur === id ? next[0]?.id ?? null : cur;
+          return nextSelected;
+        });
         return next;
       });
+      if (nextSelected && nextSelected !== selectedId) {
+        void fetchReportDetail(nextSelected);
+      }
       setCheckedIds((prev) => {
         const next = new Set(prev);
         next.delete(id);
         return next;
       });
-      setNotice({ tone: 'ok', text: offlineMode ? '已从当前预览列表移除该报告。' : '历史报告已永久删除。' });
+      setNotice({ tone: 'ok', text: '历史报告已永久删除。' });
     } catch (err) {
       setNotice({ tone: 'err', text: err instanceof Error ? err.message : '删除失败，请稍后重试。' });
     } finally {
@@ -149,14 +158,8 @@ const HistoryProjectsPage: React.FC = () => {
         title="历史项目"
         subtitle="统一归档与检索短剧拆解、视频分析与提示词提取报告，支持结构化还原查阅、单条记忆导出与智能体 JSONL 打包。"
         badge={
-          <span
-            className={`rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] font-medium ${
-              offlineMode
-                ? 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]'
-                : 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
-            }`}
-          >
-            {offlineMode ? '演示记忆预览' : `已同步 ${reports.length} 条归档`}
+          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--status-ok-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-ok)]">
+            已同步 {reports.length} 条归档
           </span>
         }
         actions={
@@ -220,6 +223,7 @@ const HistoryProjectsPage: React.FC = () => {
             exporting={exporting}
             deleting={deleting}
             onExportSingleMd={(r) => void handleExport('md', [r.id])}
+            onExportSingleMemory={(r) => void handleExport('memory', [r.id])}
             onDelete={handleDelete}
           />
         </section>

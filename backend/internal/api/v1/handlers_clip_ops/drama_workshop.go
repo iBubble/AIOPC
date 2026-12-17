@@ -42,9 +42,11 @@ func handleDramaDecompose(d *common.Deps) http.HandlerFunc {
 				inputType = "local_video"
 			}
 		}
-		if inputType == "video_url" && !strings.HasPrefix(req.SourceURL, "http://") && !strings.HasPrefix(req.SourceURL, "https://") {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "视频直链必须以 http:// 或 https:// 开头")
-			return
+		if inputType == "video_url" {
+			if _, vErr := validateSafePublicURL(r.Context(), req.SourceURL); vErr != nil {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, vErr.Error())
+				return
+			}
 		}
 		if req.TargetSegmentSec == 0 {
 			req.TargetSegmentSec = 10
@@ -107,7 +109,7 @@ func handleListDramaProjects(d *common.Deps) http.HandlerFunc {
 
 		rows, err := d.DB.Pool.Query(r.Context(), `
 			SELECT id, title, input_type, COALESCE(source_asset_id,''), source_url,
-			       target_segment_sec, status, created_at, updated_at
+			       target_segment_sec, status, COALESCE(jsonb_array_length(storyboard), 0), created_at, updated_at
 			FROM drama_projects WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3
 		`, claims.WorkspaceID, size, offset)
 		if err != nil {
@@ -118,13 +120,13 @@ func handleListDramaProjects(d *common.Deps) http.HandlerFunc {
 		items := make([]map[string]any, 0)
 		for rows.Next() {
 			var id, title, inType, srcID, srcURL, status string
-			var segSec int
+			var segSec, shotCount int
 			var creAt, updAt time.Time
-			if rows.Scan(&id, &title, &inType, &srcID, &srcURL, &segSec, &status, &creAt, &updAt) == nil {
+			if rows.Scan(&id, &title, &inType, &srcID, &srcURL, &segSec, &status, &shotCount, &creAt, &updAt) == nil {
 				items = append(items, map[string]any{
 					"id": id, "title": title, "input_type": inType, "source_asset_id": srcID,
 					"source_url": srcURL, "target_segment_sec": segSec, "status": status,
-					"created_at": creAt, "updated_at": updAt,
+					"shot_count": shotCount, "created_at": creAt, "updated_at": updAt,
 				})
 			}
 		}
@@ -160,5 +162,26 @@ func handleGetDramaProject(d *common.Deps) http.HandlerFunc {
 			"storyboard":        unmarshalJSONOr(sbRaw, []map[string]any{}),
 			"created_at":        creAt, "updated_at": updAt,
 		})
+	}
+}
+
+// handleDeleteDramaProject DELETE /drama/projects/{id}：按工作空间隔离安全删除短剧拆解项目。
+func handleDeleteDramaProject(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok || !requireDB(w, d) {
+			return
+		}
+		id := strings.TrimSpace(chi.URLParam(r, "id"))
+		if id == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "缺少短剧项目 ID")
+			return
+		}
+		tag, err := d.DB.Pool.Exec(r.Context(), `DELETE FROM drama_projects WHERE id=$1 AND workspace_id=$2`, id, claims.WorkspaceID)
+		if err != nil || tag.RowsAffected() == 0 {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "短剧拆解项目不存在")
+			return
+		}
+		common.OK(w, map[string]any{"id": id, "deleted": true})
 	}
 }

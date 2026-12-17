@@ -157,8 +157,9 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
 
-	extProvider, useExternal := resolveSuperAgentExternal(r.Context(), d, workspaceID, view, modelID)
+	extProvider, useExternal, routeErr := resolveChatRoute(r.Context(), d, workspaceID, view, modelID)
 	useDeepSeek := !useExternal && strings.Contains(strings.ToLower(modelID), "deepseek")
+	effectiveModel := resolveEffectiveModelID(modelID, useExternal, useDeepSeek, extProvider)
 	routeName := "srvor_qwen3.8"
 	if useDeepSeek {
 		routeName = "srvor_deepseek_r1"
@@ -167,12 +168,25 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 	}
 
 	writeSSEJSON(w, flusher, "chat.start", map[string]any{
-		"session_id": sessID, "user_message_id": userMsgID, "assistant_message_id": assistantMsgID,
-		"model": modelID, "route": routeName,
+		"session_id": sessID, "user_message_id": userMsgID,
+		"assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+		"model": effectiveModel, "route": routeName,
 	})
 
+	if routeErr != nil {
+		saveCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		usageJSON, _ := json.Marshal(map[string]any{"route": routeName, "error": routeErr.Error()})
+		_, _ = d.DB.Pool.Exec(saveCtx, `UPDATE chat_messages SET status='failed', token_usage=$2::jsonb WHERE id=$1`, assistantMsgID, string(usageJSON))
+		cancel()
+		writeSSEJSON(w, flusher, "chat.error", map[string]any{
+			"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+			"status": "failed", "error": routeErr.Error(),
+		})
+		return
+	}
+
 	chatReq := srvor.ChatRequest{
-		Model: modelID, Messages: messages, Temperature: req.Temperature, MaxTokens: req.MaxTokens, Stream: true,
+		Model: effectiveModel, Messages: messages, Temperature: req.Temperature, MaxTokens: req.MaxTokens, Stream: true,
 	}
 	var contentBuf, reasoningBuf strings.Builder
 	onDelta := func(delta srvor.ChatStreamDelta) error {
@@ -184,7 +198,7 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 		}
 		if delta.Content != "" || delta.ReasoningContent != "" {
 			writeSSEJSON(w, flusher, "chat.delta", map[string]any{
-				"session_id": sessID, "message_id": assistantMsgID,
+				"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
 				"content": delta.Content, "reasoning_content": delta.ReasoningContent,
 			})
 		}
@@ -225,13 +239,14 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 
 	if finalStatus == "failed" {
 		writeSSEJSON(w, flusher, "chat.error", map[string]any{
-			"session_id": sessID, "message_id": assistantMsgID, "status": finalStatus, "error": streamErr.Error(),
+			"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+			"status": finalStatus, "error": streamErr.Error(),
 		})
 		return
 	}
 	writeSSEJSON(w, flusher, "chat.done", map[string]any{
-		"session_id": sessID, "message_id": assistantMsgID, "status": finalStatus,
-		"content_length": utf8.RuneCountInString(contentBuf.String()),
+		"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+		"status": finalStatus, "content_length": utf8.RuneCountInString(contentBuf.String()),
 	})
 }
 
@@ -257,11 +272,50 @@ func buildPromptHistory(ctx context.Context, d *common.Deps, sessID, excludeMsgI
 	return msgs
 }
 
+func resolveEffectiveModelID(rawModel string, useExternal, useDeepSeek bool, ext srvor.ExternalProvider) string {
+	m := strings.TrimSpace(rawModel)
+	low := strings.ToLower(m)
+	if useExternal {
+		if m == "" || low == "custom-super-agent" || low == "openclaw-gateway" || low == "qwen3.8-27b" {
+			if strings.TrimSpace(ext.ModelID) != "" {
+				return strings.TrimSpace(ext.ModelID)
+			}
+		}
+		return m
+	}
+	if useDeepSeek {
+		if m == "" || low == "deepseek-r1-70b" || low == "deepseek-r1" {
+			return "deepseek-r1-distill-llama-70b"
+		}
+		return m
+	}
+	if m == "" || low == "qwen3.8-27b" || low == "local" || low == "srvor_local" {
+		return "qwen3.8-27b"
+	}
+	return m
+}
+
+func resolveChatRoute(ctx context.Context, d *common.Deps, workspaceID, view, modelID string) (srvor.ExternalProvider, bool, error) {
+	low := strings.ToLower(strings.TrimSpace(modelID))
+	// 显式选择本地模型且非 OpenClaw 视图时，严禁被已启用的外部 super_agent 渠道劫持
+	if view != "openclaw" && (low == "" || low == "qwen3.8-27b" || strings.Contains(low, "deepseek")) {
+		return srvor.ExternalProvider{}, false, nil
+	}
+	ext, ok := resolveSuperAgentExternal(ctx, d, workspaceID, view, modelID)
+	if ok {
+		return ext, true, nil
+	}
+	if view == "openclaw" || low == "custom-super-agent" || low == "openclaw-gateway" {
+		return srvor.ExternalProvider{}, false, errors.New("尚未配置或启用外部「超级智能体 / OpenClaw」API 渠道，请先前往「14 API 接入」配置，或切换回本地 Qwen3.8-27B 模型")
+	}
+	return srvor.ExternalProvider{}, false, nil
+}
+
 func resolveSuperAgentExternal(ctx context.Context, d *common.Deps, workspaceID, view, modelID string) (srvor.ExternalProvider, bool) {
 	if strings.Contains(strings.ToLower(modelID), "deepseek") && view != "openclaw" {
 		return srvor.ExternalProvider{}, false
 	}
-	if d.DB == nil || d.DB.Pool == nil {
+	if d == nil || d.DB == nil || d.DB.Pool == nil {
 		return srvor.ExternalProvider{}, false
 	}
 	var baseURL, cfgModel, proto, encKey string

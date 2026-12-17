@@ -14,6 +14,7 @@ import (
 
 type imageEditReq struct {
 	Prompt            string   `json:"prompt"`
+	Channel           string   `json:"channel"`
 	ReferenceAssetIDs []string `json:"reference_asset_ids"`
 	ImagesBase64      []string `json:"images_base64"`
 	N                 int      `json:"n"`
@@ -27,6 +28,17 @@ type imageEditReq struct {
 	LoRAName          string   `json:"lora_name"`
 	LoRAScale         *float64 `json:"lora_scale"`
 	Sync              bool     `json:"sync"`
+}
+
+// loadRefAssetOrCharacter 加载参考图：优先查 media_assets，未命中时自动回退查 character_catalog（兼容 12 角色库直接跳转）。
+func loadRefAssetOrCharacter(ctx context.Context, d *common.Deps, wsID, refID string) (srvor.FilePart, string, error) {
+	if fp, _, err := loadAssetFilePart(ctx, d, wsID, refID); err == nil && len(fp.Data) > 0 {
+		return fp, "", nil
+	}
+	if fp, desc, err := loadCharacterImageAndDesc(ctx, d, wsID, refID); err == nil && len(fp.Data) > 0 {
+		return fp, desc, nil
+	}
+	return srvor.FilePart{}, "", fmt.Errorf("未找到工作空间内资产或角色参考图: %s", refID)
 }
 
 func handleImageEdit(d *common.Deps) http.HandlerFunc {
@@ -46,15 +58,28 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			return
 		}
 
-		// 聚合全部参考图：显式 asset_id + base64 + @character/@asset 解析图，严格限制 1–9 张
+		// 聚合全部参考图：显式 asset_id（兼容角色库 ID）+ base64 + @character/@asset 解析图，严格限制 1–9 张
 		allParts := make([]srvor.FilePart, 0, len(req.ReferenceAssetIDs)+len(req.ImagesBase64)+len(mentionParts))
+		seenRefIDs := map[string]bool{}
+		var extraCharDescs []string
 		for _, aid := range req.ReferenceAssetIDs {
-			fp, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, aid)
+			aid = strings.TrimSpace(aid)
+			if aid == "" || seenRefIDs[aid] {
+				continue
+			}
+			seenRefIDs[aid] = true
+			fp, desc, err := loadRefAssetOrCharacter(r.Context(), d, claims.WorkspaceID, aid)
 			if err != nil {
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 				return
 			}
 			allParts = append(allParts, fp)
+			if desc != "" {
+				extraCharDescs = append(extraCharDescs, desc)
+			}
+		}
+		if len(extraCharDescs) > 0 {
+			cleanPrompt = cleanPrompt + "，" + strings.Join(extraCharDescs, "；")
 		}
 		for idx, b64 := range req.ImagesBase64 {
 			raw, err := decodeBase64Payload(b64)
@@ -65,8 +90,30 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			allParts = append(allParts, srvor.FilePart{Filename: fmt.Sprintf("upload_%d.png", idx+1), Data: raw})
 		}
 		allParts = append(allParts, mentionParts...)
-		if len(allParts) == 0 || len(allParts) > 9 {
+
+		channel := strings.ToLower(strings.TrimSpace(req.Channel))
+		if channel == "" || channel == "qwen_image_edit" || channel == "local" {
+			channel = "srvor_local"
+		}
+		var extProv *srvor.ExternalProvider
+		if channel == "image_std" || channel == "image_26" || channel == "image_async" {
+			prov, found, pErr := loadExternalProvider(r.Context(), d, claims.WorkspaceID, channel)
+			if pErr != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, pErr.Error())
+				return
+			}
+			if !found {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("尚未在 API 接入中配置并启用 %s 渠道", channel))
+				return
+			}
+			extProv = prov
+		}
+		if extProv == nil && (len(allParts) == 0 || len(allParts) > 9) {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("参考图总数须为 1–9 张，当前为 %d 张", len(allParts)))
+			return
+		}
+		if extProv != nil && len(allParts) > 9 {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("参考图总数须不超过 9 张，当前为 %d 张", len(allParts)))
 			return
 		}
 
@@ -83,7 +130,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			loraKey = strings.TrimSpace(req.LoRAName)
 		}
 		var loraCfg *srvor.LoRAConfig
-		if loraKey != "" {
+		if loraKey != "" && extProv == nil {
 			var err error
 			loraCfg, _, err = resolveLoRAConfig(d, loraKey, "i2i", req.LoRAScale)
 			if err != nil {
@@ -105,18 +152,28 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			size = "auto"
 		}
 
+		engineName := "srvor_local"
+		subMode := "i2i_qwen_edit"
+		if extProv != nil {
+			engineName = "cloud_api"
+			subMode = "i2i_" + channel
+		}
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
 			WorkspaceID: claims.WorkspaceID,
 			UserID:      claims.UserID,
 			Module:      "image",
-			SubMode:     "i2i_qwen_edit",
-			Engine:      "srvor_local",
+			SubMode:     subMode,
+			Engine:      engineName,
 			Title:       "图生图 · " + truncateRunes(cleanPrompt, 40),
 			SegTotal:    req.N,
 			Stage:       "排队等待多图参考编辑",
 			ParamsSnapshot: map[string]any{
-				"prompt": req.Prompt, "ref_count": len(allParts), "model_ref_count": len(selectedParts),
-				"size": size, "n": req.N, "lora_id": loraKey, "mentions": refs,
+				"prompt": req.Prompt, "channel": channel, "reference_asset_ids": req.ReferenceAssetIDs,
+				"ref_count": len(allParts), "model_ref_count": len(selectedParts),
+				"size": size, "aspect_ratio": req.AspectRatio, "n": req.N,
+				"negative_prompt": req.NegativePrompt, "num_inference_steps": req.NumInferenceSteps,
+				"guidance_scale": req.GuidanceScale, "lora_id": loraKey, "lora_scale": req.LoRAScale,
+				"seed": req.Seed, "mentions": refs,
 			},
 		})
 		if err != nil {
@@ -125,48 +182,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 		}
 
 		runFn := func(ctx context.Context) ([]*savedAsset, error) {
-			assets := make([]*savedAsset, 0, req.N)
-			updateTaskProgress(ctx, d, claims.WorkspaceID, task.ID, queue.StatusRunning, 10, 0, req.N, "Qwen-Image-Edit-2511 推理中", "", "", nil)
-			for i := 0; i < req.N; i++ {
-				var seedPtr *int64
-				if req.Seed != nil {
-					s := *req.Seed + int64(i)
-					seedPtr = &s
-				}
-				resp, err := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
-					Prompt:            cleanPrompt,
-					Images:            selectedParts,
-					Size:              size,
-					N:                 1,
-					Seed:              seedPtr,
-					NumInferenceSteps: req.NumInferenceSteps,
-					GuidanceScale:     req.GuidanceScale,
-					NegativePrompt:    req.NegativePrompt,
-					LoRA:              loraCfg,
-				})
-				if err != nil {
-					return nil, err
-				}
-				rawBytes, err := extractFirstImageBytes(ctx, resp)
-				if err != nil {
-					return nil, err
-				}
-				fname := fmt.Sprintf("edit_%s_%02d.png", task.ID[len(task.ID)-6:], i+1)
-				saved, err := saveAndRegisterAsset(ctx, d, claims.WorkspaceID, claims.UserID, "image", "gen_image", fname, "image/png", task.ID, "i2i", rawBytes, map[string]any{
-					"task_id": task.ID, "prompt": cleanPrompt, "ref_count": len(allParts), "lora": loraKey,
-				})
-				if err != nil {
-					return nil, err
-				}
-				assets = append(assets, saved)
-				updateTaskProgress(ctx, d, claims.WorkspaceID, task.ID, queue.StatusRunning, 20+((i+1)*75)/req.N, i+1, req.N, fmt.Sprintf("已完成第 %d/%d 张编辑图", i+1, req.N), "", saved.ID, nil)
-			}
-			firstID := ""
-			if len(assets) > 0 {
-				firstID = assets[0].ID
-			}
-			updateTaskProgress(ctx, d, claims.WorkspaceID, task.ID, queue.StatusCompleted, 100, req.N, req.N, "图像编辑完成", "", firstID, map[string]any{"assets": assets, "mentions": refs})
-			return assets, nil
+			return executeImageEdit(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, req.NumInferenceSteps, req.GuidanceScale, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, len(allParts), refs)
 		}
 
 		if req.Sync {
@@ -185,4 +201,64 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 		})
 		common.OK(w, map[string]any{"task_id": task.ID, "status": task.Status, "ref_total": len(allParts), "model_ref_used": len(selectedParts), "mentions": refs})
 	}
+}
+
+func executeImageEdit(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, cleanPrompt, size, channel string,
+	n int, baseSeed *int64, numSteps *int, guidance *float64, negPrompt, loraKey string,
+	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, totalRefs int, refs []mentionRef,
+) ([]*savedAsset, error) {
+	assets := make([]*savedAsset, 0, n)
+	stageMsg := "Qwen-Image-Edit-2511 推理中"
+	if extProv != nil {
+		stageMsg = fmt.Sprintf("外部图像渠道 (%s) 参考编辑推理中", channel)
+	}
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10, 0, n, stageMsg, "", "", nil)
+	for i := 0; i < n; i++ {
+		var seedPtr *int64
+		if baseSeed != nil {
+			s := *baseSeed + int64(i)
+			seedPtr = &s
+		}
+		var rawBytes []byte
+		var err error
+		if extProv != nil {
+			rawBytes, err = callExternalImageWithRefs(ctx, d, extProv, channel, cleanPrompt, size, selectedParts)
+		} else {
+			resp, rErr := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
+				Prompt:            cleanPrompt,
+				Images:            selectedParts,
+				Size:              size,
+				N:                 1,
+				Seed:              seedPtr,
+				NumInferenceSteps: numSteps,
+				GuidanceScale:     guidance,
+				NegativePrompt:    negPrompt,
+				LoRA:              loraCfg,
+			})
+			if rErr != nil {
+				err = rErr
+			} else {
+				rawBytes, err = extractFirstImageBytes(ctx, resp)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		fname := fmt.Sprintf("edit_%s_%02d.png", taskID[len(taskID)-6:], i+1)
+		saved, err := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "gen_image", fname, "image/png", taskID, "i2i", rawBytes, map[string]any{
+			"task_id": taskID, "prompt": cleanPrompt, "channel": channel, "ref_count": totalRefs, "lora": loraKey,
+		})
+		if err != nil {
+			return nil, err
+		}
+		assets = append(assets, saved)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 20+((i+1)*75)/n, i+1, n, fmt.Sprintf("已完成第 %d/%d 张编辑图", i+1, n), "", saved.ID, nil)
+	}
+	firstID := ""
+	if len(assets) > 0 {
+		firstID = assets[0].ID
+	}
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, n, n, "图像编辑完成", "", firstID, map[string]any{"assets": assets, "mentions": refs})
+	return assets, nil
 }

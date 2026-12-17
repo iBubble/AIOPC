@@ -29,6 +29,9 @@ func registerVisualRetryHandlers(d *common.Deps) {
 	d.Queue.RegisterRetryHandler("upscale", func(task *queue.Task) error {
 		return retryUpscaleTask(d, task)
 	})
+	d.Queue.RegisterRetryHandler("ecommerce", func(task *queue.Task) error {
+		return retryEcommerceTask(d, task)
+	})
 }
 
 func retryProduct360Task(d *common.Deps, task *queue.Task) error {
@@ -38,6 +41,8 @@ func retryProduct360Task(d *common.Deps, task *queue.Task) error {
 		Steps       int    `json:"steps"`
 		DurationSec int    `json:"duration_sec"`
 		OutputSize  int    `json:"output_size"`
+		Lighting    string `json:"lighting"`
+		Direction   string `json:"direction"`
 		Seed        *int64 `json:"seed"`
 	}
 	raw, _ := json.Marshal(task.ParamsSnapshot)
@@ -54,24 +59,27 @@ func retryProduct360Task(d *common.Deps, task *queue.Task) error {
 	if snap.DurationSec < 5 || snap.DurationSec > 8 {
 		snap.DurationSec = 5
 	}
-	loadCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	loadCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	rawPart, _, err := loadAssetFilePart(loadCtx, d, task.WorkspaceID, snap.AssetID)
 	if err != nil {
 		return fmt.Errorf("加载商品母图失败: %w", err)
 	}
-	squarePNG, err := padImageToWhiteSquare(rawPart.Data, snap.OutputSize)
+	squarePNG, err := padImageToWhiteSquareWithDeps(loadCtx, d, rawPart.Data, snap.OutputSize)
 	if err != nil {
 		return err
 	}
 	launchTaskRunner(d, task.WorkspaceID, task.ID, 35*time.Minute, func(ctx context.Context) error {
-		_, _, err := executeProduct360(ctx, d, task.WorkspaceID, task.UserID, task.ID, snap.ProductName, squarePNG, snap.Steps, snap.DurationSec, snap.OutputSize, snap.Seed)
+		_, _, err := executeProduct360(ctx, d, task.WorkspaceID, task.UserID, task.ID, snap.ProductName, squarePNG, snap.Steps, snap.DurationSec, snap.OutputSize, snap.Lighting, snap.Direction, snap.Seed)
 		return err
 	})
 	return nil
 }
 
 func retryImageTask(d *common.Deps, task *queue.Task) error {
+	if strings.HasPrefix(task.SubMode, "i2i_") {
+		return retryImageEditTask(d, task)
+	}
 	var snap struct {
 		Prompt    string   `json:"prompt"`
 		N         int      `json:"n"`
@@ -119,6 +127,12 @@ func retryImageTask(d *common.Deps, task *queue.Task) error {
 }
 
 func retryVideoTask(d *common.Deps, task *queue.Task) error {
+	if task.SubMode == "grid_storyboard_compose" {
+		return retryGridComposeTask(d, task)
+	}
+	if strings.HasPrefix(task.SubMode, "director_") {
+		return retryDirectorTask(d, task)
+	}
 	var snap videoGenerateReq
 	raw, _ := json.Marshal(task.ParamsSnapshot)
 	_ = json.Unmarshal(raw, &snap)
@@ -209,10 +223,20 @@ func retryUpscaleTask(d *common.Deps, task *queue.Task) error {
 		if err != nil {
 			return err
 		}
+		var compareAsset *savedAsset
+		if snap.KeyframeEnhance && d.SRVOR != nil {
+			updateTaskProgress(ctx, d, task.WorkspaceID, task.ID, queue.StatusRunning, 80, 2, 2, "正在抽取关键帧进行 Qwen 2K 无损超分对比", "", hdAsset.ID, nil)
+			compareAsset = runKeyframe2KCompare(ctx, d, task.WorkspaceID, task.UserID, task.ID, srcAbs)
+		}
+		resMap := map[string]any{
+			"preview_asset": hdAsset, "keyframe_2k_compare": compareAsset, "target_resolution": res,
+			"requires_confirmation": true, "upscale_detail": upRes,
+		}
+		if compareAsset != nil {
+			resMap["keyframe_2k_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", compareAsset.ID)
+		}
 		updateTaskProgress(ctx, d, task.WorkspaceID, task.ID, queue.StatusPendingReview, 100, 2, 2,
-			"高清增强已完成，请播放预览并确认无水印以解锁正式下载", "", hdAsset.ID, map[string]any{
-				"preview_asset": hdAsset, "target_resolution": res, "requires_confirmation": true, "upscale_detail": upRes,
-			})
+			"高清增强已完成，请播放预览并确认无水印以解锁正式下载", "", hdAsset.ID, resMap)
 		return nil
 	})
 	return nil

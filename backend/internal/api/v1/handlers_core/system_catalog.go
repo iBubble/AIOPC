@@ -59,7 +59,7 @@ func handleSystemPlugins(d *common.Deps) http.HandlerFunc {
 			{"name": "PostgreSQL 16 关系数据库", "type": "database", "online": d.DB != nil && d.DB.Pool != nil, "readonly": true},
 			{"name": "Redis 7 会话与 SSE 总线", "type": "cache_pubsub", "online": d.Redis != nil, "readonly": true},
 			{"name": "Python Media-Worker 媒体侧车", "type": "media_worker", "endpoint": d.Config.MediaWorkerURL, "online": mediaOnline, "readonly": true},
-			{"name": "KUNGONG SRVOR 推理网关", "type": "srvor_gateway", "endpoint": d.Config.SRVOR.GatewayURL, "online": srvorSnap["online_count"].(int) > 0, "readonly": true},
+			{"name": "本地全模态推理网关", "type": "srvor_gateway", "endpoint": d.Config.SRVOR.GatewayURL, "online": srvorSnap["online_count"].(int) > 0, "readonly": true},
 		}
 
 		common.OK(w, map[string]any{

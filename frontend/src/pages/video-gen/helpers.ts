@@ -24,7 +24,7 @@ export function resolveVideoUrl(task: TaskRecord): string | null {
   if (assetObj && typeof assetObj.url === 'string' && assetObj.url) return assetObj.url;
   if (typeof payload.output_url === 'string' && payload.output_url) return payload.output_url;
   if (typeof payload.video_url === 'string' && payload.video_url) return payload.video_url;
-  if (task.output_asset_id) return `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download`;
+  if (task.output_asset_id) return `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`;
   return null;
 }
 

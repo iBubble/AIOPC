@@ -1,4 +1,4 @@
-import type { ClipCandidate, ClipProject, PublishAnalytic, SmartClipTabId, TalkingTemplate } from './types';
+import type { SmartClipTabId, TalkingTemplate } from './types';
 
 export const SMART_CLIP_TABS: { id: SmartClipTabId; label: string; hint: string }[] = [
   { id: 'auto-clip', label: '自动剪辑', hint: '≤100素材 + SRT + 3模式' },
@@ -88,91 +88,6 @@ export const FALLBACK_TEMPLATES: TalkingTemplate[] = [
   T('vertical_breaking_news', '竖屏新闻快讯条', 'short_ops', '9:16', '顶部醒目赤红热点快讯 BREAKING 栏头 + 底部滚动快讯条与话题胶囊', false, false),
   T('vertical_review_card', '竖屏种草测评卡', 'short_ops', '9:16', '顶部柔和玫粉星级评分徽章 + 中下方毛玻璃优缺点实测对比浮卡（支持 RMBG）', true, false),
   T('vertical_numbered_tips', '竖屏干货编号条', 'short_ops', '9:16', '顶部 01/02/03 荧光青分段编号进度胶囊 + 安全区避让双行硬字幕', false, false),
-];
-
-export const SAMPLE_PROJECTS: ClipProject[] = [
-  {
-    id: 'clp_demo_01',
-    name: 'OPC工作站发布会 · 玻璃星轨口播精剪',
-    processing_mode: 'multi_replay_best',
-    content_structure: 'golden_hook',
-    template_id: 'glass_star_orbit',
-    aspect_ratio: '16:9',
-    resolution: '1080p',
-    status: 'reviewing',
-    source_assets: [
-      { asset_id: 'ast_cam_a', filename: '主讲人主机位_4K.mp4', role: 'primary', duration_sec: 420 },
-      { asset_id: 'ast_cam_b', filename: '侧景特写机位_1080p.mp4', role: 'primary', duration_sec: 418 },
-      { asset_id: 'ast_demo_1', filename: '产品界面录屏.mp4', role: 'screen_demo', duration_sec: 95 },
-    ],
-    multicam_sync: {
-      enabled: true,
-      tracks: [
-        { track_name: '主机位 Cam-A (基准)', offset_ms: 0, confidence: 1.0 },
-        { track_name: '侧景机位 Cam-B', offset_ms: -142, confidence: 0.97 },
-      ],
-    },
-    created_at: '2026-12-17 00:30:00',
-  },
-];
-
-export const SAMPLE_CANDIDATES: ClipCandidate[] = [
-  {
-    id: 'cand_demo_01',
-    project_id: 'clp_demo_01',
-    title: '高光片段 #1 · 为什么全栈 Agent 能降本 80%',
-    start_frame: 360,
-    end_frame: 1860,
-    fps: 30,
-    semantic_score: 0.94,
-    risk_flags: ['语速偏快建议微调入点 +4 帧'],
-    framing_mode: 'face_track',
-    approval_status: 'approved',
-    audio_config: { voice_gain_db: 1.5, bgm_gain_db: -16, sfx_gain_db: -6, normalize_lufs: -14 },
-    subtitle_cues: [
-      { id: 'c1', start_sec: 12.0, end_sec: 16.5, text: '很多团队卡在剪辑，不是缺创意，而是缺自动化包装流水线。' },
-      { id: 'c2', start_sec: 16.5, end_sec: 22.0, text: '接入本地算力后，口播素材 3 分钟即可自动生成玻璃星轨动效成片。' },
-      { id: 'c3', start_sec: 22.0, end_sec: 28.4, text: '同时还能一键导出剪映草稿和标准 OTIO 工程，交给后期二次精修。' },
-    ],
-  },
-  {
-    id: 'cand_demo_02',
-    project_id: 'clp_demo_01',
-    title: '高光片段 #2 · 多机位音频毫秒级自动对齐实测',
-    start_frame: 2400,
-    end_frame: 3750,
-    fps: 30,
-    semantic_score: 0.89,
-    risk_flags: [],
-    framing_mode: 'keep_full',
-    approval_status: 'pending',
-    audio_config: { voice_gain_db: 0, bgm_gain_db: -18, sfx_gain_db: -8, normalize_lufs: -14 },
-    subtitle_cues: [
-      { id: 'c4', start_sec: 80.0, end_sec: 85.2, text: '通过 FFT 互相关频谱对齐，双机位声画误差控制在 5 毫秒以内。' },
-      { id: 'c5', start_sec: 85.2, end_sec: 91.0, text: '审片时还能前后扩展 20 秒上下文试听，彻底杜绝截断金句。' },
-    ],
-  },
-];
-
-export const SAMPLE_ANALYTICS: PublishAnalytic[] = [
-  {
-    id: 'ana_demo_01',
-    clip_project_id: 'clp_demo_01',
-    platform: 'douyin',
-    account_name: 'AI-OPC 官方主理人',
-    post_url: 'https://www.douyin.com/video/745000123',
-    metric_scope: '7d',
-    views: 128400,
-    valid_views: 84200,
-    watch_total_sec: 1940200,
-    likes: 6420,
-    comments: 518,
-    shares: 1290,
-    revenue_amount: 3260,
-    revenue_currency: 'CNY',
-    notes: '玻璃星轨模板前 3 秒留存率达 68%',
-    recorded_at: '2026-12-16 21:00',
-  },
 ];
 
 export function formatFrameTimecode(frame: number, fps = 30): string {

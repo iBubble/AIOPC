@@ -171,15 +171,22 @@ func resolvePromptMentions(ctx context.Context, d *common.Deps, wsID, prompt str
 
 // loadCharacterImageAndDesc 从数据库或本地种子角色库查找角色图与描述，用于 @character 引用真实注入。
 func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID string) (srvor.FilePart, string, error) {
-	var imgPath, promptZH string
+	var imgPath, promptZH, linkedAssetID string
 	if hasDB(d) {
 		_ = d.DB.Pool.QueryRow(ctx, `
-			SELECT image_path, prompt_zh FROM character_catalog
+			SELECT COALESCE(image_path,''), COALESCE(prompt_zh,''), COALESCE(asset_id,'') FROM character_catalog
 			WHERE (id=$1 OR code=$1) AND (workspace_id IS NULL OR workspace_id=$2)
 			LIMIT 1
-		`, charID, wsID).Scan(&imgPath, &promptZH)
+		`, charID, wsID).Scan(&imgPath, &promptZH, &linkedAssetID)
+	} else {
+		memPrivateChars.RLock()
+		if it, ok := memPrivateChars.items[charID]; ok && (it.WorkspaceID == "" || it.WorkspaceID == wsID) {
+			imgPath = it.ImagePath
+			promptZH = it.PromptZH
+		}
+		memPrivateChars.RUnlock()
 	}
-	if imgPath == "" {
+	if imgPath == "" && linkedAssetID == "" {
 		for _, item := range loadSeedCharacterItems(d) {
 			if strings.EqualFold(item.ID, charID) || strings.EqualFold(item.Code, charID) {
 				imgPath = item.ImagePath
@@ -188,8 +195,13 @@ func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID
 			}
 		}
 	}
-	if imgPath == "" && promptZH == "" {
+	if imgPath == "" && linkedAssetID == "" && promptZH == "" {
 		return srvor.FilePart{}, "", errors.New("未找到对应角色")
+	}
+	if linkedAssetID != "" {
+		if fp, _, err := loadAssetFilePart(ctx, d, wsID, linkedAssetID); err == nil && len(fp.Data) > 0 {
+			return fp, promptZH, nil
+		}
 	}
 	if imgPath != "" {
 		abs := resolveLocalAssetOrOutputPath(d, imgPath)

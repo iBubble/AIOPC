@@ -21,6 +21,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/ecommerce/projects", handleListEcommerceProjects(d))
 		pr.Post("/ecommerce/projects", handleCreateEcommerceProject(d))
 		pr.Get("/ecommerce/projects/{id}", handleGetEcommerceProject(d))
+		pr.Delete("/ecommerce/projects/{id}", handleDeleteEcommerceProject(d))
 		pr.Post("/ecommerce/projects/{id}/retry-failed", handleRetryEcommerceFailed(d))
 		pr.Get("/ecommerce/projects/{id}/zip", handleDownloadEcommerceZIP(d))
 
@@ -41,6 +42,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/director/templates", handleDirectorTemplates(d))
 		pr.Get("/director/works", handleDirectorWorks(d))
 		pr.Get("/director/scripts", handleListDirectorScripts(d))
+		pr.Delete("/director/scripts/{id}", handleDeleteDirectorScript(d))
 		pr.Get("/director/scripts/{id}/export", handleExportDirectorScript(d))
 
 		// 模块 11：视频高清处理
@@ -55,6 +57,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Post("/motion-templates/from-video", handleMotionTemplateFromVideo(d))
 		pr.Post("/motion-templates/import", handleImportMotionTemplate(d))
 		pr.Post("/motion-templates/{id}/approve", handleApproveMotionTemplate(d))
+		pr.Delete("/motion-templates/{id}", handleDeleteMotionTemplate(d))
 		pr.Get("/motion-templates/open-datasets", handleMotionOpenDatasets(d))
 	})
 }

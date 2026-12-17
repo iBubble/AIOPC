@@ -36,7 +36,7 @@ func handleMemberPlans(d *common.Deps) http.HandlerFunc {
 		}
 
 		plans := []map[string]any{
-			{"tier": "free", "name": "创作者免费版", "price_cny": 0, "storage_gb": 100, "monthly_points": 1000, "features": []string{"KUNGONG 本地全模态大模型基础配额", "单工作空间素材库 100GB", "基础 AI 智能助手与文生图"}},
+			{"tier": "free", "name": "创作者免费版", "price_cny": 0, "storage_gb": 100, "monthly_points": 1000, "features": []string{"本地全模态大模型基础配额", "单工作空间素材库 100GB", "基础 AI 智能助手与文生图"}},
 			{"tier": "pro", "name": "专业创作版 Pro", "price_cny": 199, "storage_gb": 500, "monthly_points": 5000, "features": []string{"MiniMax-H3 高速视频与数字人优先队列", "电商一键套图与导演分镜全功能", "500GB 空间与无水印高清视频验收"}},
 			{"tier": "studio", "name": "工作室旗舰版 Studio", "price_cny": 599, "storage_gb": 2048, "monthly_points": 20000, "features": []string{"多并发异步任务队列与 2TB 素材存储", "全套动效模板剪辑与剪映/OTIO 导出", "微信智能客服与多平台短视频矩阵"}},
 			{"tier": "enterprise", "name": "企业私有算力版", "price_cny": 1999, "storage_gb": 10240, "monthly_points": 100000, "features": []string{"独享 8×昇腾 910B4 算力调度与高并发", "自定义品牌白标与企业级安全审计", "专属 API 开放通道与技术支持"}},
@@ -176,16 +176,10 @@ func handleWechatBindQR(d *common.Deps) http.HandlerFunc {
 
 func handleWechatBindConfirm(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.DB == nil || d.DB.Pool == nil {
-			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
-			return
-		}
 		claims, _ := security.ClaimsFromContext(r.Context())
 		var req struct {
 			State          string `json:"state"`
 			Code           string `json:"code"`
-			WechatOpenID   string `json:"wechat_openid"`
-			WechatUnionID  string `json:"wechat_unionid"`
 			WechatNickname string `json:"wechat_nickname"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
@@ -196,24 +190,26 @@ func handleWechatBindConfirm(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "无效或已过期的微信扫码会话 state")
 			return
 		}
-		openID, unionID, wxNick := strings.TrimSpace(req.WechatOpenID), strings.TrimSpace(req.WechatUnionID), strings.TrimSpace(req.WechatNickname)
-		if req.Code != "" && openID == "" {
-			appID, secret := loadWechatOpenCreds(r.Context(), d, claims.WorkspaceID)
-			if appID == "" || secret == "" {
-				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "未配置微信开放平台 AppID 与 AppSecret，无法向微信换取授权信息")
-				return
-			}
-			var err error
-			openID, unionID, err = exchangeWechatOAuth(r.Context(), appID, secret, req.Code)
-			if err != nil {
-				common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
-				return
-			}
-		}
-		if openID == "" {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "缺少微信授权 code 或 openid")
+		code := strings.TrimSpace(req.Code)
+		if code == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "缺少微信 OAuth 回调授权 code，禁止直接传入 openid 绕过认证")
 			return
 		}
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		appID, secret := loadWechatOpenCreds(r.Context(), d, claims.WorkspaceID)
+		if appID == "" || secret == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "未配置微信开放平台 AppID 与 AppSecret，无法向微信换取授权信息")
+			return
+		}
+		openID, unionID, err := exchangeWechatOAuth(r.Context(), appID, secret, code)
+		if err != nil {
+			common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
+			return
+		}
+		wxNick := strings.TrimSpace(req.WechatNickname)
 		if _, err := d.DB.Pool.Exec(r.Context(), `
 			UPDATE users SET wechat_openid=$2, wechat_unionid=$3, wechat_nickname=$4, updated_at=NOW() WHERE id=$1
 		`, claims.UserID, openID, unionID, wxNick); err != nil {

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { CheckCircle2, FileAudio, FileVideo, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileAudio, FileVideo, FolderOpen, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
 import { normalizeMediaUrl } from './types';
@@ -35,6 +36,7 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const handleFile = async (file: File) => {
     if (file.size > maxMb * 1024 * 1024) {
@@ -75,9 +77,19 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
 
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <label className="text-xs font-medium text-[var(--text-secondary)]">{label}</label>
-        {hint && <span className="text-[11px] text-[var(--text-muted)]">{hint}</span>}
+        <div className="flex items-center gap-2">
+          {hint && <span className="text-[11px] text-[var(--text-muted)]">{hint}</span>}
+          <button
+            type="button"
+            onClick={() => setPickerOpen((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
+          >
+            <FolderOpen className="h-3 w-3" />
+            <span>{pickerOpen ? '收起素材库' : '从素材库选择'}</span>
+          </button>
+        </div>
       </div>
 
       <input
@@ -135,6 +147,27 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
             </>
           )}
         </button>
+      )}
+
+      {pickerOpen && (
+        <div className="mt-2">
+          <AssetLibraryPicker
+            category={kind}
+            selectedId={value?.assetId ?? null}
+            onSelect={(asset) => {
+              onChange({
+                assetId: asset.id,
+                filename: asset.filename || asset.id,
+                size: asset.size ?? 0,
+                previewUrl: normalizeMediaUrl(asset.thumbnail_url || asset.url) || undefined,
+              });
+              setPickerOpen(false);
+            }}
+            gridClassName="grid-cols-2"
+            maxHeightClass="max-h-56"
+            showSelectedSummary={false}
+          />
+        </div>
       )}
 
       {error && <p className="mt-1 text-[11px] text-[var(--status-err)]">{error}</p>}

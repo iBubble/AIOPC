@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, ShieldCheck, X } from 'lucide-react';
 import { api, getAuthToken } from '@/lib/api';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { MotionTemplateItem } from './types';
 
 interface MotionReviewModalProps {
@@ -27,6 +28,8 @@ export const MotionReviewModal: React.FC<MotionReviewModalProps> = ({ template, 
     setNote('');
     setError(null);
   }, [template?.id]);
+
+  useEscapeKey(Boolean(template), onClose);
 
   if (!template) return null;
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExternalLink, Grid3X3, ListTree, PersonStanding, Wand2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
@@ -13,8 +13,10 @@ import type { LongWriteSegment, SmartVideoFormState } from './types';
 interface SmartVideoTabProps {
   tasks: TaskRecord[];
   mentionOptions: MentionOption[];
+  incomingPrompt?: { prompt: string; modality?: string; loraId?: string; loraScale?: number; seq: number } | null;
   onRefreshTasks: () => void;
   onTaskCreated: (task: TaskRecord) => void;
+  onDeleteTask: (task: TaskRecord) => Promise<void>;
   onSendLongToDirector: (segments: LongWriteSegment[], title: string) => void;
 }
 
@@ -22,8 +24,10 @@ interface SmartVideoTabProps {
 export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
   tasks,
   mentionOptions,
+  incomingPrompt,
   onRefreshTasks,
   onTaskCreated,
+  onDeleteTask,
   onSendLongToDirector,
 }) => {
   const navigate = useNavigate();
@@ -48,6 +52,18 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
     lastFrame: null,
     refImages: [],
   });
+
+  useEffect(() => {
+    if (!incomingPrompt?.prompt) return;
+    setForm((prev) => ({
+      ...prev,
+      prompt: incomingPrompt.prompt,
+      mode: incomingPrompt.modality === 'i2v' ? 'fl2va' : prev.mode,
+      stepPreset: incomingPrompt.modality === 'i2v' ? 'turbo_4' : prev.stepPreset,
+      loraId: incomingPrompt.loraId || prev.loraId,
+      loraScale: incomingPrompt.loraScale ?? prev.loraScale,
+    }));
+  }, [incomingPrompt]);
 
   const handleSubmit = async () => {
     if (!form.prompt.trim()) return;
@@ -186,7 +202,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
           />
         </div>
         <div className="xl:col-span-6">
-          <SmartVideoQueue tasks={tasks} onRefresh={onRefreshTasks} onReuseTask={handleReuseTask} />
+          <SmartVideoQueue tasks={tasks} onRefresh={onRefreshTasks} onReuseTask={handleReuseTask} onDeleteTask={onDeleteTask} />
         </div>
       </div>
 

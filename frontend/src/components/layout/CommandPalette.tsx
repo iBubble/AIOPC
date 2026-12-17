@@ -22,12 +22,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
   const filtered = useMemo<ModuleMeta[]>(() => {
     const q = query.trim().toLowerCase();
     if (!q) return ALL_MODULES;
-    return ALL_MODULES.filter((mod) => {
-      const groupName = getGroupById(mod.group)?.label ?? '';
-      const tabText = mod.tabs.map((t) => `${t.label} ${t.description}`).join(' ');
-      const haystack = `${mod.code} ${mod.name} ${mod.slug} ${mod.eyebrow} ${groupName} ${mod.description} ${tabText}`.toLowerCase();
-      return haystack.includes(q);
-    });
+    const scored: { mod: ModuleMeta; score: number }[] = [];
+    for (const mod of ALL_MODULES) {
+      const code = mod.code.toLowerCase();
+      const name = mod.name.toLowerCase();
+      const slug = mod.slug.toLowerCase();
+      const eyebrow = mod.eyebrow.toLowerCase();
+      const groupName = (getGroupById(mod.group)?.label ?? '').toLowerCase();
+      const desc = mod.description.toLowerCase();
+      const tabText = mod.tabs.map((t) => `${t.label} ${t.description}`).join(' ').toLowerCase();
+
+      let score = 0;
+      if (code === q) score = 100;
+      else if (code.startsWith(q)) score = 85;
+      else if (name.startsWith(q)) score = 75;
+      else if (name.includes(q)) score = 60;
+      else if (slug.includes(q)) score = 45;
+      else if (groupName.includes(q) || eyebrow.includes(q)) score = 30;
+      else if (tabText.includes(q) || desc.includes(q)) score = 15;
+
+      if (score > 0) scored.push({ mod, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((s) => s.mod);
   }, [query]);
 
   useEffect(() => {

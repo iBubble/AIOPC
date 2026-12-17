@@ -43,7 +43,7 @@ var allowedFullDriveLangs = map[string]bool{
 	"fr": true, "ru": true, "th": true, "ar": true,
 }
 
-// handleFullDriveSubmit POST /digital-human/full-drive/submit：全驱数字人三步向导统一提交（外部云端代理 + KUNGONG 本地全驱优雅路由）。
+// handleFullDriveSubmit POST /digital-human/full-drive/submit：全驱数字人三步向导统一提交（外部云端代理 + 本地全驱优雅路由）。
 func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) {
 	claims, ok := requireClaims(w, r)
 	if !ok {
@@ -119,11 +119,11 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则优雅路由至 KUNGONG 本地全驱管线
+	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则优雅路由至本地全驱管线
 	extChan, hasExternal := h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, req.ChannelType)
-	engine := "kungong_local_full_drive"
-	engineLabel := "KUNGONG 本地全驱管线（VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 增强）"
-	remoteID := "kg_fd_" + uuid.NewString()[:12]
+	engine := "local_full_drive"
+	engineLabel := "本地全驱管线（VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 增强）"
+	remoteID := "fd_local_" + uuid.NewString()[:12]
 	routedChannel := "local"
 	if hasExternal {
 		engine = "avatar_api"
@@ -134,8 +134,12 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 
 	snapshot := map[string]any{
 		"avatar_id": req.AvatarID, "role_id": req.RoleID, "image_asset_id": req.ImageAssetID,
+		"image_url": req.ImageURL, "audio_source": req.AudioSource, "script": req.Script,
+		"voice_id": req.VoiceID, "voice_source": req.VoiceSource, "dialect": req.Dialect,
+		"audio_asset_id": req.AudioAssetID, "audio_url": req.AudioURL, "tts_task_id": req.TTSTaskID,
 		"resolution": req.Resolution, "motion_mode": req.MotionMode, "visible_body": req.VisibleBody,
-		"languages": req.Languages, "timeline_actions": req.TimelineActions,
+		"ai_auto_motion": req.AIAutoMotion, "languages": req.Languages,
+		"timeline_actions": req.TimelineActions,
 		"channel_type": routedChannel, "engine": engine, "engine_label": engineLabel,
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
@@ -162,6 +166,7 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		h.updateTaskProgress(r.Context(), claims.WorkspaceID, task.ID, queue.StatusRunning, 15, 0, 0, "外部全驱云端渲染中", "", "", map[string]any{
 			"remote_task_id": remoteID, "channel_type": extChan.ChannelType, "submit_response": submitResp,
 		})
+		go h.runExternalFullDrivePoller(claims, task.ID, remoteID, extChan, req)
 	} else {
 		h.setTaskRemoteID(r.Context(), task.ID, remoteID)
 		go h.runLocalFullDriveWorker(claims, task.ID, remoteID, req, engineLabel)

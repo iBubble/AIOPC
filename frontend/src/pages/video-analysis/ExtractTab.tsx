@@ -1,18 +1,28 @@
-import React, { useEffect, useState } from 'react';
-import { Film, FolderOpen, Play, Upload } from 'lucide-react';
-import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import React, { useMemo, useState } from 'react';
+import { Film, FolderOpen, Play, Trash2, Upload } from 'lucide-react';
 import { uploadFileChunked } from '@/lib/uploader';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { MediaAsset, TaskRecord } from '@/types/api';
-import { fetchVideoAssets, submitExtractTask } from './api';
+import { submitExtractTask } from './api';
 import { ExtractPreviewCard } from './ExtractPreviewCard';
 import type { ExtractType, LongSideOption, WindowSecOption } from './types';
+
+function resolveTaskVideoUrl(task?: TaskRecord): string | undefined {
+  if (!task) return undefined;
+  const payload = (task.result_payload ?? {}) as Record<string, unknown>;
+  const direct = task.output_url || (typeof payload.output_url === 'string' ? payload.output_url : '');
+  if (direct) return direct;
+  const aid = task.output_asset_id || (typeof payload.output_asset_id === 'string' ? payload.output_asset_id : '');
+  return aid ? `/api/v1/assets/${encodeURIComponent(aid)}/download?inline=1` : undefined;
+}
 
 interface ExtractTabProps {
   tasks: TaskRecord[];
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
   onRetryTask: (task: TaskRecord) => void;
+  onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
 export const ExtractTab: React.FC<ExtractTabProps> = ({
@@ -20,11 +30,11 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
   onTaskCreated,
   onCancelTask,
   onRetryTask,
+  onDeleteTask,
 }) => {
   const [sourceMode, setSourceMode] = useState<'upload' | 'library'>('upload');
-  const [videoAssets, setVideoAssets] = useState<MediaAsset[]>([]);
   const [selectedAssetId, setSelectedAssetId] = useState('');
-  const [sourceName, setSourceName] = useState('电商口播样例_01.mp4');
+  const [sourceName, setSourceName] = useState('');
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | undefined>(undefined);
   const [uploadPct, setUploadPct] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -33,25 +43,22 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
   const [longSide, setLongSide] = useState<LongSideOption>(768);
   const [windowSec, setWindowSec] = useState<WindowSecOption>(5);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [latestOutputUrl, setLatestOutputUrl] = useState<string | undefined>(undefined);
-  const [hasResult, setHasResult] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    void fetchVideoAssets().then(setVideoAssets);
-  }, []);
-
-  useAuthRefresh(() => {
-    void fetchVideoAssets().then(setVideoAssets);
-  });
+  const latestCompletedTask = useMemo(
+    () => tasks.find((t) => t.status === 'completed' && Boolean(resolveTaskVideoUrl(t))),
+    [tasks],
+  );
+  const latestOutputUrl = resolveTaskVideoUrl(latestCompletedTask);
+  const hasResult = Boolean(latestOutputUrl);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setSourceName(file.name);
-    setSourcePreviewUrl(URL.createObjectURL(file));
     setUploading(true);
-    setNotice('');
+    setNotice(null);
     try {
       const asset = await uploadFileChunked({
         file,
@@ -59,43 +66,42 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
         onProgress: (p) => setUploadPct(p.percent),
       });
       setSelectedAssetId(asset.id);
-      if (asset.url) setSourcePreviewUrl(asset.url);
-    } catch {
-      setUploadPct(100);
-      setNotice('分片上传端点离线，已载入本地视频预览并支持演示提取');
+      setSourceName(asset.filename || file.name);
+      setSourcePreviewUrl(asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`);
+      setNotice({ ok: true, text: `源视频「${file.name}」上传完成，可启动深度/白模提取。` });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '源视频上传失败，请检查登录状态后重试' });
     } finally {
       setUploading(false);
     }
   };
 
-  const handleSelectAsset = (id: string) => {
-    setSelectedAssetId(id);
-    const found = videoAssets.find((a) => a.id === id);
-    if (found) {
-      setSourceName(found.filename);
-      setSourcePreviewUrl(found.url);
-    }
+  const handleSelectAsset = (asset: MediaAsset) => {
+    setSelectedAssetId(asset.id);
+    setSourceName(asset.filename || asset.id);
+    setSourcePreviewUrl(asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`);
+    setNotice({ ok: true, text: `已从素材库选用源视频「${asset.filename || asset.id}」` });
   };
 
   const handleSubmit = async () => {
+    if (!selectedAssetId) {
+      setNotice({ ok: false, text: '请先上传源视频或从素材库选择一个视频素材。' });
+      return;
+    }
     setSubmitting(true);
-    setNotice('');
+    setNotice(null);
     try {
-      const res = await submitExtractTask({
-        source_asset_id: selectedAssetId || undefined,
-        source_name: sourceName,
+      const task = await submitExtractTask({
+        source_asset_id: selectedAssetId,
+        source_name: sourceName || '源视频',
         extract_type: extractType,
         long_side: longSide,
         window_sec: windowSec,
       });
-      onTaskCreated(res.task);
-      setHasResult(true);
-      setLatestOutputUrl(res.task.output_url);
-      setNotice(
-        res.fallback
-          ? '后端提取接口暂未响应，已切换至交互式对比预览模式'
-          : `提取任务 ${res.task.id} 已加入算力队列`,
-      );
+      onTaskCreated(task);
+      setNotice({ ok: true, text: `提取任务 ${task.id} 已加入算力队列，完成后将自动加载真实对比视频。` });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '提交提取任务失败' });
     } finally {
       setSubmitting(false);
     }
@@ -106,7 +112,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
     if (snap.extract_type === 'white_model' || snap.extract_type === 'depth') setExtractType(snap.extract_type);
     if (snap.long_side === 512 || snap.long_side === 768) setLongSide(snap.long_side);
     if (snap.window_sec === 5 || snap.window_sec === 8) setWindowSec(snap.window_sec);
-    setNotice(`已从任务 ${task.id} 回填提取参数`);
+    setNotice({ ok: true, text: `已从任务 ${task.id} 回填提取参数` });
   };
 
   return (
@@ -134,7 +140,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
           {sourceMode === 'upload' ? (
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] p-5 text-center hover:border-[var(--accent)]">
               <Upload className="mb-2 h-5 w-5 text-[var(--accent)]" />
-              <span className="text-xs font-medium text-[var(--text-primary)]">{sourceName}</span>
+              <span className="text-xs font-medium text-[var(--text-primary)]">{sourceName || '请上传源视频（MP4 / MOV）'}</span>
               <span className="mt-1 text-[11px] text-[var(--text-muted)]">
                 {uploading ? `10MB 分片上传中 · ${uploadPct}%` : '点击上传 MP4 / MOV 源视频（断点续传）'}
               </span>
@@ -144,18 +150,16 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                 <FolderOpen className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span>从视频素材库选择</span>
+                <span>从视频素材库可视化选取（支持选前缩略图与在线播放）</span>
               </div>
-              <select
-                value={selectedAssetId}
-                onChange={(e) => handleSelectAsset(e.target.value)}
-                className="studio-input w-full rounded-xl px-3 py-2 text-xs"
-              >
-                <option value="">{videoAssets.length ? '请选择素材库视频...' : '暂无远端视频，可使用默认样例'}</option>
-                {videoAssets.map((a) => (
-                  <option key={a.id} value={a.id}>{a.filename}</option>
-                ))}
-              </select>
+              <AssetLibraryPicker
+                category="video"
+                selectedId={selectedAssetId || null}
+                onSelect={handleSelectAsset}
+                gridClassName="grid-cols-2"
+                maxHeightClass="max-h-64"
+                emptyText="素材库暂无视频，请先切回本地上传"
+              />
             </div>
           )}
 
@@ -225,8 +229,14 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
           </div>
 
           {notice && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-              {notice}
+            <div
+              className={`rounded-xl border px-3 py-2 text-xs ${
+                notice.ok
+                  ? 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  : 'border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+              }`}
+            >
+              {notice.text}
             </div>
           )}
 
@@ -263,15 +273,57 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
               暂无提取任务，配置左侧参数后点击「启动深度 / 白模提取」开始处理。
             </div>
           ) : (
-            tasks.map((task) => (
-              <TaskProgressCard
-                key={task.id}
-                task={task}
-                onCancel={onCancelTask}
-                onRetry={onRetryTask}
-                onReuse={handleReuse}
-              />
-            ))
+            tasks.map((task) => {
+              const tid = task.id || task.task_id || '';
+              return (
+                <div key={tid} className="space-y-1.5">
+                  <TaskProgressCard
+                    task={task}
+                    onCancel={onCancelTask}
+                    onRetry={onRetryTask}
+                    onReuse={handleReuse}
+                  />
+                  <div className="flex justify-end gap-1.5">
+                    {confirmDeleteId === tid ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={deletingId === tid}
+                          onClick={async () => {
+                            setDeletingId(tid);
+                            try {
+                              await onDeleteTask(task);
+                            } finally {
+                              setDeletingId(null);
+                              setConfirmDeleteId(null);
+                            }
+                          }}
+                          className="rounded-md bg-[var(--status-err)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {deletingId === tid ? '删除中...' : '确认删除'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(tid)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>删除任务</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       </section>

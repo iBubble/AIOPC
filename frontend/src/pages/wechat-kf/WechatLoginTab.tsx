@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, QrCode, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, ExternalLink, QrCode, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api';
-import { isGracefulFallbackError } from './demoData';
 import { NoticeBanner } from './NoticeBanner';
 import type { NoticeState, WechatBindQrData } from './types';
 
@@ -25,45 +24,51 @@ export const WechatLoginTab: React.FC = () => {
     setLoading(true);
     try {
       const res = await api.get<WechatBindQrData>('/api/v1/member/wechat-bind-qr');
-      setQrData(res); setCountdown(res.expires_in ?? 120);
+      setQrData(res);
+      setCountdown(res.expires_in ?? 600);
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setQrData({ state: `wx_state_${Date.now().toString().slice(-6)}`, expires_in: 120, bound: false });
-        setCountdown(120);
-        setNotice({ tone: 'info', text: '微信绑定接口暂未联机，已生成本地演示扫码状态（配置 AppID 后输出正式二维码）。' });
-      } else setNotice({ tone: 'err', text: err instanceof Error ? err.message : '获取微信扫码二维码失败' });
+      setQrData(null);
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '获取微信绑定状态失败，请登录后重试' });
     } finally { setLoading(false); }
   }, []);
 
   useEffect(() => { void fetchQr(); }, [fetchQr]);
 
   useEffect(() => {
-    if (!qrData || qrData.bound || countdown <= 0) return;
+    if (!qrData || qrData.bound || !qrData.configured || countdown <= 0) return;
     const timer = window.setInterval(() => setCountdown((p) => (p > 0 ? p - 1 : 0)), 1000);
     return () => window.clearInterval(timer);
   }, [qrData, countdown]);
 
   const handleConfirmBind = async () => {
-    if (!qrData) return;
+    if (!qrData?.state) return;
+    const code = codeInput.trim();
+    if (!code) {
+      setNotice({ tone: 'warn', text: '请先扫码完成授权，并粘贴微信开放平台回调返回的 OAuth code。' });
+      return;
+    }
     setConfirming(true);
     try {
-      const res = await api.post<Partial<WechatBindQrData>>('/api/v1/member/wechat-bind', { state: qrData.state, code: codeInput.trim() || undefined });
-      setQrData((prev) => ({ ...(prev ?? { state: '' }), ...res, bound: res.bound ?? true, wechat_nickname: res.wechat_nickname || '已认证微信创作者', wechat_openid: res.wechat_openid || 'oWx****892a' }));
+      const res = await api.post<Partial<WechatBindQrData>>('/api/v1/member/wechat-bind', { state: qrData.state, code });
+      setQrData((prev) => ({ ...(prev ?? { state: '' }), ...res, bound: res.bound ?? true }));
+      setCodeInput('');
       setNotice({ tone: 'ok', text: '个人微信扫码绑定已确认生效' });
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setQrData((prev) => ({ ...(prev ?? { state: '' }), bound: true, wechat_nickname: '演示创作者（本地模拟）', wechat_openid: 'oDemo****6109' }));
-        setNotice({ tone: 'warn', text: '绑定接口未联机，已切换为本地已绑定演示状态。' });
-      } else {
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '扫码绑定确认失败' });
-      }
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '扫码绑定确认失败' });
     } finally {
       setConfirming(false);
     }
   };
 
-  const expired = !qrData?.bound && countdown <= 0;
-  const badgeCls = qrData?.bound ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' : expired ? 'bg-[var(--status-err-soft)] text-[var(--status-err)]' : 'bg-[var(--accent-soft)] text-[var(--accent)]';
+  const isConfigured = Boolean(qrData?.configured && qrData?.qr_url);
+  const expired = Boolean(isConfigured && !qrData?.bound && countdown <= 0);
+  const badgeCls = qrData?.bound
+    ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+    : !isConfigured
+      ? 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]'
+      : expired
+        ? 'bg-[var(--status-err-soft)] text-[var(--status-err)]'
+        : 'bg-[var(--accent-soft)] text-[var(--accent)]';
 
   return (
     <div className="space-y-4">
@@ -74,34 +79,55 @@ export const WechatLoginTab: React.FC = () => {
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">个人微信网页扫码登录 / 绑定</h3>
             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${badgeCls}`}>
               {qrData?.bound ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-              <span>{qrData?.bound ? '已绑定个人微信' : expired ? '二维码已过期' : `等待扫码 · ${countdown}s`}</span>
+              <span>
+                {qrData?.bound
+                  ? '已绑定个人微信'
+                  : !isConfigured
+                    ? '未配置开放平台 AppID'
+                    : expired
+                      ? '会话已过期'
+                      : `授权就绪 · ${countdown}s`}
+              </span>
             </span>
           </div>
 
-          <div className="relative my-3 flex h-52 w-52 items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-4">
+          <div className="relative my-3 flex min-h-48 w-full max-w-sm flex-col items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-5">
             {qrData?.bound ? (
               <div className="space-y-2 text-center">
                 <CheckCircle2 className="mx-auto h-12 w-12 text-[var(--status-ok)]" />
-                <div className="text-sm font-semibold text-[var(--text-primary)]">{qrData.wechat_nickname}</div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">{qrData.wechat_nickname || '已绑定微信账号'}</div>
                 <div className="font-mono text-[11px] text-[var(--text-muted)]">{qrData.wechat_openid}</div>
               </div>
-            ) : qrData?.qr_url && (qrData.qr_url.startsWith('data:image') || /\.(png|jpe?g|svg|webp)(\?|$)/i.test(qrData.qr_url)) ? (
-              <img src={qrData.qr_url} alt="微信扫码绑定二维码" className="h-full w-full rounded-lg object-contain" />
+            ) : isConfigured ? (
+              <div className="flex flex-col items-center gap-2.5 text-[var(--text-secondary)]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--status-ok-soft)] text-[var(--status-ok)]">
+                  <QrCode className="h-6 w-6" />
+                </div>
+                <div className="text-xs font-semibold text-[var(--text-primary)]">微信开放平台扫码授权已就绪</div>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">STATE: {qrData?.state}</span>
+                <a
+                  href={qrData?.qr_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                >
+                  <span>打开微信官方扫码页</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             ) : (
-              <div className="flex flex-col items-center gap-2 text-[var(--text-secondary)]">
-                <QrCode className="h-24 w-24 text-[var(--text-primary)] opacity-85" />
-                <span className="font-mono text-[10px] text-[var(--text-muted)]">STATE: {qrData?.state || 'loading'}</span>
-                {qrData?.qr_url && (
-                  <a href={qrData.qr_url} target="_blank" rel="noreferrer" className="rounded-lg bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent)] hover:underline">
-                    打开微信官方扫码页 ↗
-                  </a>
-                )}
+              <div className="flex flex-col items-center gap-2 text-center">
+                <AlertCircle className="h-8 w-8 text-[var(--status-warn)]" />
+                <div className="text-xs font-semibold text-[var(--text-primary)]">尚未配置微信开放平台 AppID</div>
+                <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  {qrData?.hint || '请先在「渠道配置」中填写微信开放平台 AppID 与 AppSecret 后再发起真实扫码绑定。'}
+                </p>
               </div>
             )}
             {expired && (
               <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-overlay)] backdrop-blur-[1px]">
                 <button type="button" onClick={() => void fetchQr()} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-medium text-[var(--accent-fg)]">
-                  <RefreshCw className="h-3.5 w-3.5" />点击刷新二维码
+                  <RefreshCw className="h-3.5 w-3.5" />刷新绑定会话
                 </button>
               </div>
             )}
@@ -109,15 +135,22 @@ export const WechatLoginTab: React.FC = () => {
 
           <div className="mt-2 flex w-full max-w-sm flex-col gap-2">
             {!qrData?.bound && (
-              <input type="text" value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="可选：手动粘贴微信 OAuth 回调授权码（code）" className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
+              <input
+                type="text"
+                disabled={!isConfigured}
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder={isConfigured ? '粘贴微信 OAuth 回调授权码（code）' : '请先完成微信开放平台凭据配置'}
+                className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs disabled:opacity-60"
+              />
             )}
             <div className="flex gap-2">
               <button type="button" disabled={loading} onClick={() => void fetchQr()} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-2 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50">
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /><span>{qrData?.bound ? '重新生成绑定码' : '刷新二维码'}</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /><span>刷新授权状态</span>
               </button>
               {!qrData?.bound && (
-                <button type="button" disabled={confirming || expired} onClick={() => void handleConfirmBind()} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
-                  <Smartphone className="h-3.5 w-3.5" /><span>{confirming ? '确认中...' : '确认已完成扫码'}</span>
+                <button type="button" disabled={confirming || expired || !isConfigured || !codeInput.trim()} onClick={() => void handleConfirmBind()} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
+                  <Smartphone className="h-3.5 w-3.5" /><span>{confirming ? '确认中...' : '确认完成绑定'}</span>
                 </button>
               )}
             </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { PolishStyleResult } from './types';
 
 interface PolishStyleModalProps {
@@ -25,6 +26,8 @@ export const PolishStyleModal: React.FC<PolishStyleModalProps> = ({
     if (result) setDraft(result.polishedStyle);
   }, [result]);
 
+  useEscapeKey(Boolean(open && result), onClose);
+
   if (!open || !result) return null;
 
   return (
@@ -33,8 +36,12 @@ export const PolishStyleModal: React.FC<PolishStyleModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="polish-style-title"
+      onClick={onClose}
     >
-      <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)]">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
+      >
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">

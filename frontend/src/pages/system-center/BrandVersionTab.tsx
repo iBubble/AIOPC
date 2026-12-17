@@ -88,7 +88,7 @@ export const BrandVersionTab: React.FC<BrandVersionTabProps> = ({ versionInfo })
               disabled={!isAdmin}
               value={copyrightText}
               onChange={(e) => setCopyrightText(e.target.value)}
-              placeholder="例如：© 2026 AI-OPC Studio · Powered by KUNGONG SRVOR"
+              placeholder="例如：© 2026 OPC工作站 · 全模态 AI 创作平台"
               className="studio-input w-full rounded-xl px-3.5 py-2 text-xs disabled:opacity-60"
             />
           </label>

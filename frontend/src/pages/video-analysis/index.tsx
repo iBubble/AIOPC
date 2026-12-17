@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { PageHeader } from '@/components/common/PageHeader';
 import type { TaskProgressEvent, TaskRecord } from '@/types/api';
-import { fetchAnalysisTasks } from './api';
+import { deleteAnalysisTask, fetchAnalysisTasks } from './api';
 import { ExtractTab } from './ExtractTab';
 import { MotionLibTab } from './MotionLibTab';
 import { MotionReplicaTab } from './MotionReplicaTab';
@@ -31,16 +31,17 @@ function normalizeTab(raw: string | null): AnalysisTabId {
 /** 15 视频分析模块：提取深度/白模、动作素材库、原片动作复刻、开源模型与许可 */
 const VideoAnalysisPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<AnalysisTabId>(() => normalizeTab(searchParams.get('tab')));
+  const activeTab: AnalysisTabId = normalizeTab(searchParams.get('tab'));
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
-
-  useEffect(() => {
-    setActiveTab(normalizeTab(searchParams.get('tab')));
-  }, [searchParams]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadTasks = useCallback(async () => {
-    const res = await fetchAnalysisTasks();
-    setTasks(res.items);
+    try {
+      const list = await fetchAnalysisTasks();
+      setTasks(list);
+    } catch {
+      setTasks([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -89,7 +90,6 @@ const VideoAnalysisPage: React.FC = () => {
   }, [loadTasks]);
 
   const switchTab = (tabId: AnalysisTabId) => {
-    setActiveTab(tabId);
     setSearchParams({ tab: tabId }, { replace: true });
   };
 
@@ -98,23 +98,35 @@ const VideoAnalysisPage: React.FC = () => {
   };
 
   const handleCancelTask = async (task: TaskRecord) => {
+    setActionError(null);
     try {
       await api.post(`/api/v1/tasks/${encodeURIComponent(task.id)}/cancel`);
-    } catch {
-      // 离线本地状态同步取消
+      await loadTasks();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '取消任务失败');
     }
-    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: 'cancelled', message: '已取消' } : t)));
   };
 
   const handleRetryTask = async (task: TaskRecord) => {
+    setActionError(null);
     try {
       await api.post(`/api/v1/tasks/${encodeURIComponent(task.id)}/retry`);
-    } catch {
-      // 离线本地状态同步重试
+      await loadTasks();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '断点重试失败');
     }
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, status: 'running', progress: Math.max(t.progress, 25), message: '正在断点重试' } : t)),
-    );
+  };
+
+  const handleDeleteTask = async (task: TaskRecord) => {
+    setActionError(null);
+    const id = task.id || task.task_id;
+    if (!id) return;
+    try {
+      await deleteAnalysisTask(id);
+      setTasks((prev) => prev.filter((t) => (t.id || t.task_id) !== id));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '删除任务失败');
+    }
   };
 
   return (
@@ -153,12 +165,19 @@ const VideoAnalysisPage: React.FC = () => {
         })}
       </div>
 
+      {actionError && (
+        <div className="rounded-xl border border-[var(--status-err)] bg-[var(--status-err-soft)] px-4 py-2 text-xs text-[var(--status-err)]">
+          {actionError}
+        </div>
+      )}
+
       {activeTab === 'extract' && (
         <ExtractTab
           tasks={tasks}
           onTaskCreated={handleTaskCreated}
           onCancelTask={handleCancelTask}
           onRetryTask={handleRetryTask}
+          onDeleteTask={handleDeleteTask}
         />
       )}
       {activeTab === 'motion-lib' && <MotionLibTab />}
@@ -168,6 +187,7 @@ const VideoAnalysisPage: React.FC = () => {
           onTaskCreated={handleTaskCreated}
           onCancelTask={handleCancelTask}
           onRetryTask={handleRetryTask}
+          onDeleteTask={handleDeleteTask}
         />
       )}
       {activeTab === 'open-models' && <OpenModelsTab />}

@@ -51,7 +51,7 @@
         "characters": "28岁独立内容主理人林晨，穿炭黑简约卫衣，眼神从焦虑转为笃定",
         "scenes": "深夜微暗创意工作室过渡到通透明亮的未来感数字协同空间",
         "props": "超宽曲面屏、黑金电容麦、悬浮全息分镜卡片",
-        "lighting": "前段低饱和冷蓝电脑屏反光，中后段引入酸橙荧光绿(#D7FF45)与暖白轮廓光破暗",
+        "lighting": "前段低饱和冷蓝电脑屏反光，中后段引入星辉靛蓝(#6366F1)与暖白轮廓光破暗",
         "sound_rules": "机械键盘敲击与焦虑低频心跳过渡至清脆科技合成音与昂扬弦乐"
       },
       "segments": [
@@ -76,7 +76,7 @@
           "action": "林晨轻敲回车键，屏幕上AI导演分镜、角色三视图与数字人口型轨道瞬间有序展开，一束酸橙绿光晕照亮桌面。",
           "dialogue": "旁白（节奏加快）：“当全模态智能体接管分镜、生图、数字人与剪辑，你的工作台不再是一个人的孤岛。”",
           "audio_bgm": "清脆玻璃共振解锁音效，明快极简电子脉冲节拍切入。",
-          "prompt_zh": "平滑右移过肩镜头，暗夜毛玻璃深蓝界面上分镜脚本、多视角人像卡与音频波形依次点亮，酸橙荧光绿进度条流畅推进，科技未来感写实光影。",
+          "prompt_zh": "平滑右移过肩镜头，暗夜毛玻璃深蓝界面上分镜脚本、多视角人像卡与音频波形依次点亮，星辉靛蓝进度条流畅推进，科技未来感写实光影。",
           "prompt_en": "Smooth lateral tracking over-the-shoulder shot as the creator presses Enter; sleek dark glassmorphic AI studio interface illuminates with organized storyboards, character sheets and lime-green progress pulses casting crisp glow on desk, futuristic clean commercial lighting, rhythmic soft synth beat."
         },
         {

@@ -42,7 +42,7 @@ func (h *Handler) handleGetChannels(w http.ResponseWriter, r *http.Request) {
 	common.OK(w, map[string]any{
 		"channels":       channels,
 		"local_fallback": true,
-		"notice":         "未配置外部全驱密钥时，提交任务将自动优雅路由至 KUNGONG 本地全驱管线",
+		"notice":         "未配置外部全驱密钥时，提交任务将自动优雅路由至本地全驱管线",
 	})
 }
 
@@ -60,14 +60,14 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 		ChannelType string         `json:"channel_type"` // main | relay
 		BaseURL     string         `json:"base_url"`
 		APIKey      string         `json:"api_key"` // 留空保留数据库原有密文
-		IsDefault   bool           `json:"is_default"`
+		IsDefault   *bool          `json:"is_default"`
 		ExtraConfig map[string]any `json:"extra_config"`
 	}
 	var rawBody struct {
 		ChannelType string         `json:"channel_type"`
 		BaseURL     string         `json:"base_url"`
 		APIKey      string         `json:"api_key"`
-		IsDefault   bool           `json:"is_default"`
+		IsDefault   *bool          `json:"is_default"`
 		ExtraConfig map[string]any `json:"extra_config"`
 		Channels    []channelInput `json:"channels"`
 	}
@@ -105,11 +105,16 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var existEnc, existMask string
+		var existDefault bool
 		if h.hasDB() {
 			_ = h.d.DB.Pool.QueryRow(ctx, `
-				SELECT COALESCE(api_key_encrypted,''), COALESCE(api_key_masked,'')
+				SELECT COALESCE(api_key_encrypted,''), COALESCE(api_key_masked,''), COALESCE(is_default, FALSE)
 				FROM avatar_channel_configs WHERE workspace_id=$1 AND channel_type=$2
-			`, claims.WorkspaceID, ct).Scan(&existEnc, &existMask)
+			`, claims.WorkspaceID, ct).Scan(&existEnc, &existMask, &existDefault)
+		}
+		isDefVal := existDefault
+		if in.IsDefault != nil {
+			isDefVal = *in.IsDefault
 		}
 		newEnc, newMask, err := h.d.Cipher.ResolveSecretUpdate(in.APIKey, existEnc, existMask)
 		if err != nil {
@@ -118,8 +123,8 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 		}
 		extraBytes, _ := json.Marshal(nonNilMap(in.ExtraConfig))
 		if h.hasDB() {
-			if in.IsDefault {
-				_, _ = h.d.DB.Pool.Exec(ctx, `UPDATE avatar_channel_configs SET is_default=FALSE WHERE workspace_id=$1`, claims.WorkspaceID)
+			if isDefVal {
+				_, _ = h.d.DB.Pool.Exec(ctx, `UPDATE avatar_channel_configs SET is_default=FALSE WHERE workspace_id=$1 AND channel_type<>$2`, claims.WorkspaceID, ct)
 			}
 			_, err = h.d.DB.Pool.Exec(ctx, `
 				INSERT INTO avatar_channel_configs(id, workspace_id, channel_type, base_url, api_key_encrypted, api_key_masked, is_default, extra_config)
@@ -128,7 +133,7 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 				DO UPDATE SET base_url=EXCLUDED.base_url, api_key_encrypted=EXCLUDED.api_key_encrypted,
 				              api_key_masked=EXCLUDED.api_key_masked, is_default=EXCLUDED.is_default,
 				              extra_config=EXCLUDED.extra_config, updated_at=NOW()
-			`, "ch_"+uuid.NewString()[:12], claims.WorkspaceID, ct, baseURL, newEnc, newMask, in.IsDefault, string(extraBytes))
+			`, "ch_"+uuid.NewString()[:12], claims.WorkspaceID, ct, baseURL, newEnc, newMask, isDefVal, string(extraBytes))
 			if err != nil {
 				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "保存全驱渠道配置失败: "+err.Error())
 				return
@@ -136,7 +141,7 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 		}
 		saved = append(saved, channelDTO{
 			ChannelType: ct, DisplayName: channelDisplayName(ct), BaseURL: baseURL,
-			HasAPIKey: newEnc != "", APIKeyMasked: newMask, IsDefault: in.IsDefault, ExtraConfig: in.ExtraConfig,
+			HasAPIKey: newEnc != "", APIKeyMasked: newMask, IsDefault: isDefVal, ExtraConfig: in.ExtraConfig,
 		})
 	}
 
@@ -158,6 +163,8 @@ func (h *Handler) listMaskedChannels(ctx context.Context, wsID string) []channel
 		`, wsID)
 		if err == nil {
 			defer rows.Close()
+			anyDefaultInDB := false
+			loadedTypes := map[string]bool{}
 			for rows.Next() {
 				var ct, base, masked string
 				var hasKey, isDef bool
@@ -171,6 +178,19 @@ func (h *Handler) listMaskedChannels(ctx context.Context, wsID string) []channel
 					ChannelType: ct, DisplayName: channelDisplayName(ct), BaseURL: base,
 					HasAPIKey: hasKey, APIKeyMasked: masked, IsDefault: isDef, ExtraConfig: extra,
 				}
+				loadedTypes[ct] = true
+				if isDef {
+					anyDefaultInDB = true
+				}
+			}
+			// 若数据库中已将某一渠道设为默认，则取消未入库默认项的占位 is_default 标志，避免出现双默认
+			if anyDefaultInDB {
+				for ct, dto := range byType {
+					if !loadedTypes[ct] && dto.IsDefault {
+						dto.IsDefault = false
+						byType[ct] = dto
+					}
+				}
 			}
 		}
 	}
@@ -178,25 +198,43 @@ func (h *Handler) listMaskedChannels(ctx context.Context, wsID string) []channel
 }
 
 func (h *Handler) resolveActiveExternalChannel(ctx context.Context, wsID, preferred string) (*channelSecret, bool) {
-	if !h.hasDB() || h.d.Cipher == nil || strings.EqualFold(preferred, "local") {
+	pref := strings.ToLower(strings.TrimSpace(preferred))
+	if !h.hasDB() || h.d.Cipher == nil || pref == "local" {
 		return nil, false
 	}
-	order := []string{"main", "relay"}
-	if preferred == "relay" {
-		order = []string{"relay", "main"}
+	var query string
+	var args []any
+	if pref == "main" || pref == "relay" {
+		query = `
+			SELECT channel_type, base_url, api_key_encrypted, is_default
+			FROM avatar_channel_configs
+			WHERE workspace_id=$1 AND api_key_encrypted <> ''
+			ORDER BY CASE WHEN channel_type=$2 THEN 0 ELSE 1 END, is_default DESC, updated_at DESC
+		`
+		args = []any{wsID, pref}
+	} else {
+		// auto 或留空时严格优先遵循用户设定的 is_default=TRUE 默认渠道
+		query = `
+			SELECT channel_type, base_url, api_key_encrypted, is_default
+			FROM avatar_channel_configs
+			WHERE workspace_id=$1 AND api_key_encrypted <> ''
+			ORDER BY is_default DESC, updated_at DESC, CASE WHEN channel_type='main' THEN 0 ELSE 1 END
+		`
+		args = []any{wsID}
 	}
-	for _, ct := range order {
-		var base, enc string
+	rows, err := h.d.DB.Pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ct, base, enc string
 		var isDef bool
-		err := h.d.DB.Pool.QueryRow(ctx, `
-			SELECT base_url, api_key_encrypted, is_default FROM avatar_channel_configs
-			WHERE workspace_id=$1 AND channel_type=$2 AND api_key_encrypted <> ''
-		`, wsID, ct).Scan(&base, &enc, &isDef)
-		if err != nil || enc == "" {
+		if scanErr := rows.Scan(&ct, &base, &enc, &isDef); scanErr != nil || enc == "" {
 			continue
 		}
-		plain, err := h.d.Cipher.Decrypt(enc)
-		if err == nil && strings.TrimSpace(plain) != "" {
+		plain, decErr := h.d.Cipher.Decrypt(enc)
+		if decErr == nil && strings.TrimSpace(plain) != "" {
 			return &channelSecret{ChannelType: ct, BaseURL: strings.TrimRight(base, "/"), APIKey: strings.TrimSpace(plain), IsDefault: isDef}, true
 		}
 	}

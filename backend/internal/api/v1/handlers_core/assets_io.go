@@ -26,17 +26,21 @@ func handleAssetSignedURL(d *common.Deps) http.HandlerFunc {
 		}
 		claims, _ := security.ClaimsFromContext(r.Context())
 		assetID := chi.URLParam(r, "id")
-		var filename, relPath string
+		var filename, relPath, sourceTag string
 		err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT filename, storage_path FROM media_assets
+			SELECT filename, storage_path, source_tag FROM media_assets
 			WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
-		`, assetID, claims.WorkspaceID).Scan(&filename, &relPath)
+		`, assetID, claims.WorkspaceID).Scan(&filename, &relPath, &sourceTag)
 		if errors.Is(err, errNoRows) {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "素材不存在")
 			return
 		}
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询素材路径失败")
+			return
+		}
+		if sourceTag == "upscale_pending" || sourceTag == "upscale_rejected" {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, "该视频尚未通过无水印人工验收，禁止签发公网下载直链")
 			return
 		}
 		ttlSec, _ := strconv.Atoi(r.URL.Query().Get("ttl"))
@@ -63,11 +67,11 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 		}
 		claims, _ := security.ClaimsFromContext(r.Context())
 		assetID := chi.URLParam(r, "id")
-		var filename, mimeType, relPath, thumbPath string
+		var filename, mimeType, relPath, thumbPath, sourceTag string
 		err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT filename, mime_type, storage_path, thumbnail_path FROM media_assets
+			SELECT filename, mime_type, storage_path, thumbnail_path, source_tag FROM media_assets
 			WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
-		`, assetID, claims.WorkspaceID).Scan(&filename, &mimeType, &relPath, &thumbPath)
+		`, assetID, claims.WorkspaceID).Scan(&filename, &mimeType, &relPath, &thumbPath, &sourceTag)
 		if errors.Is(err, errNoRows) {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "素材不存在")
 			return
@@ -75,6 +79,18 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询素材失败")
 			return
+		}
+		// 无水印强制验收门禁：upscale_rejected 彻底禁止访问；upscale_pending 仅放行 inline=1 在线验收预览，严禁附件下载
+		if sourceTag == "upscale_rejected" {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, "该视频已被标记存在水印并隔离，禁止访问或下载")
+			return
+		}
+		if sourceTag == "upscale_pending" {
+			isInlinePreview := r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("preview_task") != ""
+			if !isInlinePreview || r.URL.Query().Get("download") == "1" {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "该高清成片尚未通过无水印人工验收，请先在验收台播放确认无水印后再下载")
+				return
+			}
 		}
 
 		targetRel := relPath
@@ -104,6 +120,33 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 				mimeType = "image/jpeg"
 				serveName = assetID + "_thumb.jpg"
 				servedThumb = true
+			}
+		}
+		if wantThumb && !servedThumb && storage.IsThumbnailSupportedVideo(absPath, mimeType) {
+			if cachedThumb, tErr := d.Storage.EnsureVideoThumbnail(absPath, maxW); tErr == nil {
+				absPath = cachedThumb
+				mimeType = "image/jpeg"
+				serveName = assetID + "_thumb.jpg"
+				servedThumb = true
+			} else if d.Media != nil {
+				thumbAbs := d.Storage.ThumbnailPath(assetID)
+				tCtx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+				_, mErr := d.Media.Thumbnail(tCtx, absPath, thumbAbs, 0.2, maxW)
+				cancel()
+				if mErr == nil {
+					if st, stErr := os.Stat(thumbAbs); stErr == nil && st.Size() > 0 {
+						absPath = thumbAbs
+						mimeType = "image/jpeg"
+						serveName = assetID + "_thumb.jpg"
+						servedThumb = true
+						newThumbRel := filepath.ToSlash(filepath.Join("thumbnails", filepath.Base(thumbAbs)))
+						_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE media_assets SET thumbnail_path=$2 WHERE id=$1 AND workspace_id=$3 AND thumbnail_path=''`, assetID, newThumbRel, claims.WorkspaceID)
+					}
+				}
+			}
+			if !servedThumb {
+				common.Error(w, http.StatusNotFound, common.CodeNotFound, "暂未能生成该视频的封面缩略图")
+				return
 			}
 		}
 		f, err := os.Open(absPath)
@@ -156,7 +199,7 @@ func handleAssetsBatchZIP(d *common.Deps) http.HandlerFunc {
 			return
 		}
 
-		where := []string{"workspace_id=$1", "deleted_at IS NULL"}
+		where := []string{"workspace_id=$1", "deleted_at IS NULL", "source_tag NOT IN ('upscale_pending','upscale_rejected')"}
 		args := []any{claims.WorkspaceID}
 		idx := 2
 		if len(req.AssetIDs) > 0 {
@@ -295,6 +338,9 @@ func checkAssetReferences(ctx context.Context, d *common.Deps, assetID string) m
 		"generation_tasks":    `SELECT COUNT(*) FROM generation_tasks WHERE output_asset_id=$1`,
 		"drama_projects":      `SELECT COUNT(*) FROM drama_projects WHERE source_asset_id=$1`,
 		"publish_tasks":       `SELECT COUNT(*) FROM publish_tasks WHERE source_asset_id=$1 OR rendered_asset_id=$1`,
+		"character_catalog":   `SELECT COUNT(*) FROM character_catalog WHERE asset_id=$1`,
+		"clip_projects":       `SELECT COUNT(*) FROM clip_projects WHERE source_assets::text LIKE '%' || $1 || '%'`,
+		"director_packs":      `SELECT COUNT(*) FROM director_packs WHERE assets_manifest::text LIKE '%' || $1 || '%'`,
 	}
 	refs := map[string]int64{}
 	for name, sqlStr := range queries {

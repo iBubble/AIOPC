@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dices, Film, Play, Sparkles, UserRound, Volume2 } from 'lucide-react';
+import { Dices, Eye, Film, Play, Sparkles, Trash2, UserRound, Volume2, X } from 'lucide-react';
 import { AtMentionComposer } from '@/components/common/AtMentionComposer';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import type { TaskRecord } from '@/types/api';
 import { fetchReplicaResources, submitWhiteModelReplica } from './api';
 import {
   buildMentionOptions,
+  resolveCharacterThumb,
+  resolveMotionThumbUrl,
+  resolveMotionVideoUrl,
   type AspectLockPolicy,
   type CharacterSummary,
   type MotionSummary,
@@ -18,6 +22,7 @@ interface WhiteModelTabProps {
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
   onRetryTask: (task: TaskRecord) => void;
+  onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
 export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
@@ -26,6 +31,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   onTaskCreated,
   onCancelTask,
   onRetryTask,
+  onDeleteTask,
 }) => {
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [motions, setMotions] = useState<MotionSummary[]>([]);
@@ -37,7 +43,21 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   const [consistency, setConsistency] = useState(0.85);
   const [seed, setSeed] = useState(20261216);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [previewItem, setPreviewItem] = useState<
+    { kind: 'character'; item: CharacterSummary } | { kind: 'motion'; item: MotionSummary } | null
+  >(null);
+
+  useEffect(() => {
+    if (!previewItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewItem(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewItem]);
 
   const loadResources = useCallback(() => {
     void fetchReplicaResources().then((res) => {
@@ -53,7 +73,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
           setPrompt((prev) =>
             prev || `${charTok}参考 @[motion:${targetMotion.id}|${targetMotion.name}] 的完整全身动作与镜头节奏，保持人物脸部与服饰高一致性。`,
           );
-          setNotice(`已从视频分析动作库自动带入白模资产「${targetMotion.name}」`);
+          setNotice({ ok: true, text: `已从视频分析动作库自动带入白模资产「${targetMotion.name}」` });
         }
       }
     });
@@ -73,10 +93,14 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   };
 
   const handleSubmit = async () => {
+    if (!selectedCharId && !selectedMotionId && !prompt.trim()) {
+      setNotice({ ok: false, text: '请先选择目标人物角色、驱动动作白模或输入迁移指令。' });
+      return;
+    }
     setSubmitting(true);
-    setNotice('');
+    setNotice(null);
     try {
-      const res = await submitWhiteModelReplica({
+      const task = await submitWhiteModelReplica({
         prompt: prompt.trim() || '按所选 @角色 与 @白模 执行全身动作迁移复刻',
         character_id: selectedCharId || undefined,
         motion_template_id: selectedMotionId || undefined,
@@ -85,12 +109,10 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
         consistency_strength: consistency,
         seed,
       });
-      onTaskCreated(res.task);
-      setNotice(
-        res.fallback
-          ? `任务 ${res.task.id} 已加入本地分段预览队列（后端推理节点离线）`
-          : `白模动作迁移任务 ${res.task.id} 已成功提交`,
-      );
+      onTaskCreated(task);
+      setNotice({ ok: true, text: `白模动作迁移任务 ${task.id} 已成功提交` });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '提交白模动作迁移失败' });
     } finally {
       setSubmitting(false);
     }
@@ -102,7 +124,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
     if (typeof snap.keep_motion_audio === 'boolean') setKeepMotionAudio(snap.keep_motion_audio);
     if (typeof snap.consistency_strength === 'number') setConsistency(snap.consistency_strength);
     if (typeof snap.seed === 'number') setSeed(snap.seed);
-    setNotice(`已复用任务 ${task.id} 的迁移配置快照`);
+    setNotice({ ok: true, text: `已复用任务 ${task.id} 的迁移配置快照` });
   };
 
   return (
@@ -118,48 +140,226 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                <UserRound className="h-3.5 w-3.5 text-[var(--avatar-accent)]" />
-                <span>目标人物角色（@角色）</span>
-              </label>
-              <select
-                value={selectedCharId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setSelectedCharId(id);
-                  const found = characters.find((c) => c.id === id);
-                  if (found) appendToken('character', found.id, found.name);
-                }}
-                className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
-              >
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
+            {/* 目标人物角色（可视化缩略图 + 一键预览） */}
+            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  <UserRound className="h-3.5 w-3.5 text-[var(--avatar-accent)]" />
+                  <span>目标人物角色（@角色）</span>
+                </label>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">{characters.length} 项</span>
+              </div>
+              {characters.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-[11px] text-[var(--text-muted)]">
+                  角色库暂无可用角色
+                </div>
+              ) : (
+                <div className="grid max-h-48 grid-cols-3 gap-1.5 overflow-y-auto pr-0.5">
+                  {characters.map((c) => {
+                    const active = c.id === selectedCharId;
+                    const thumb = toThumbnailUrl(resolveCharacterThumb(c));
+                    return (
+                      <div
+                        key={c.id}
+                        className={`group relative overflow-hidden rounded-lg border transition-colors ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCharId(c.id);
+                            appendToken('character', c.id, c.name);
+                          }}
+                          className="block w-full text-left"
+                        >
+                          <div className="aspect-[3/4] w-full overflow-hidden bg-[var(--bg-surface)]">
+                            {thumb ? (
+                              <img src={thumb} alt={c.name} loading="lazy" className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="flex h-full items-center justify-center text-[var(--text-muted)]">
+                                <UserRound className="h-5 w-5" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="truncate px-1.5 py-1 text-[10px] font-medium text-[var(--text-primary)]">{c.name}</div>
+                        </button>
+                        <button
+                          type="button"
+                          title="查看大图预览"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewItem({ kind: 'character', item: c });
+                          }}
+                          className="absolute right-1 top-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-primary)] opacity-85 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <Eye className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                <Film className="h-3.5 w-3.5 text-[var(--accent)]" />
-                <span>驱动动作白模（@白模）</span>
-              </label>
-              <select
-                value={selectedMotionId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setSelectedMotionId(id);
-                  const found = motions.find((m) => m.id === id);
-                  if (found) appendToken('motion', found.id, found.name);
-                }}
-                className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
-              >
-                {motions.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
+            {/* 驱动动作白模（可视化封面/视频首帧 + 一键播放预览） */}
+            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  <Film className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>驱动动作白模（@白模）</span>
+                </label>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">{motions.length} 项</span>
+              </div>
+              {motions.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-[11px] text-[var(--text-muted)]">
+                  动作库暂无白模，请先提取或导入
+                </div>
+              ) : (
+                <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+                  {motions.map((m) => {
+                    const active = m.id === selectedMotionId;
+                    const thumb = toThumbnailUrl(resolveMotionThumbUrl(m));
+                    const videoSrc = resolveMotionVideoUrl(m);
+                    return (
+                      <div
+                        key={m.id}
+                        className={`group relative overflow-hidden rounded-lg border transition-colors ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMotionId(m.id);
+                            appendToken('motion', m.id, m.name);
+                          }}
+                          className="block w-full text-left"
+                        >
+                          <div className="aspect-video w-full overflow-hidden bg-[var(--bg-surface)]">
+                            {thumb ? (
+                              <img src={thumb} alt={m.name} loading="lazy" className="h-full w-full object-cover" />
+                            ) : videoSrc ? (
+                              <video
+                                src={`${videoSrc}#t=0.1`}
+                                preload="metadata"
+                                muted
+                                playsInline
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full items-center justify-center text-[var(--text-muted)]">
+                                <Film className="h-5 w-5" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-1 px-1.5 py-1">
+                            <span className="truncate text-[10px] font-medium text-[var(--text-primary)]">{m.name}</span>
+                            {m.duration_sec ? (
+                              <span className="shrink-0 font-mono text-[9px] text-[var(--text-muted)]">{m.duration_sec}s</span>
+                            ) : null}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          title="选前播放预览白模动作"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewItem({ kind: 'motion', item: m });
+                          }}
+                          className="absolute right-1 top-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 text-[var(--text-primary)] opacity-85 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <Play className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
+
+          {previewItem && (
+            <div
+              onClick={() => setPreviewItem(null)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="studio-card w-full max-w-lg overflow-hidden rounded-2xl p-4 shadow-[var(--shadow-popover)]"
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                    {previewItem.kind === 'character' ? `角色预览 · ${previewItem.item.name}` : `白模预览 · ${previewItem.item.name}`}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewItem(null)}
+                    className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {previewItem.kind === 'character' ? (
+                  resolveCharacterThumb(previewItem.item) ? (
+                    <img
+                      src={resolveCharacterThumb(previewItem.item)}
+                      alt={previewItem.item.name}
+                      className="max-h-[60vh] w-full rounded-xl bg-[var(--bg-input)] object-contain"
+                    />
+                  ) : (
+                    <div className="py-10 text-center text-xs text-[var(--text-muted)]">暂无可预览角色图</div>
+                  )
+                ) : resolveMotionVideoUrl(previewItem.item) ? (
+                  <video
+                    src={resolveMotionVideoUrl(previewItem.item)}
+                    poster={resolveMotionThumbUrl(previewItem.item) || undefined}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="max-h-[60vh] w-full rounded-xl bg-[var(--bg-input)] object-contain"
+                  />
+                ) : resolveMotionThumbUrl(previewItem.item) ? (
+                  <img
+                    src={resolveMotionThumbUrl(previewItem.item)}
+                    alt={previewItem.item.name}
+                    className="max-h-[60vh] w-full rounded-xl bg-[var(--bg-input)] object-contain"
+                  />
+                ) : (
+                  <div className="py-10 text-center text-xs text-[var(--text-muted)]">暂无可播放白模视频</div>
+                )}
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewItem(null)}
+                    className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
+                  >
+                    关闭
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (previewItem.kind === 'character') {
+                        setSelectedCharId(previewItem.item.id);
+                        appendToken('character', previewItem.item.id, previewItem.item.name);
+                      } else {
+                        setSelectedMotionId(previewItem.item.id);
+                        appendToken('motion', previewItem.item.id, previewItem.item.name);
+                      }
+                      setPreviewItem(null);
+                    }}
+                    className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)]"
+                  >
+                    选用此资产
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">迁移导演指令</label>
@@ -238,8 +438,14 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
           </div>
 
           {notice && (
-            <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--text-primary)]">
-              {notice}
+            <div
+              className={`rounded-xl border px-3 py-2 text-xs ${
+                notice.ok
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                  : 'border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+              }`}
+            >
+              {notice.text}
             </div>
           )}
 
@@ -262,15 +468,57 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
             暂无迁移任务，配置左侧 @角色 与 @白模 后提交。
           </div>
         ) : (
-          tasks.map((task) => (
-            <TaskProgressCard
-              key={task.id}
-              task={task}
-              onCancel={onCancelTask}
-              onRetry={onRetryTask}
-              onReuse={handleReuse}
-            />
-          ))
+          tasks.map((task) => {
+            const tid = task.id || task.task_id || '';
+            return (
+              <div key={tid} className="space-y-1.5">
+                <TaskProgressCard
+                  task={task}
+                  onCancel={onCancelTask}
+                  onRetry={onRetryTask}
+                  onReuse={handleReuse}
+                />
+                <div className="flex justify-end gap-1.5">
+                  {confirmDeleteId === tid ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={deletingId === tid}
+                        onClick={async () => {
+                          setDeletingId(tid);
+                          try {
+                            await onDeleteTask(task);
+                          } finally {
+                            setDeletingId(null);
+                            setConfirmDeleteId(null);
+                          }
+                        }}
+                        className="rounded-md bg-[var(--status-err)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                      >
+                        {deletingId === tid ? '删除中...' : '确认删除'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(tid)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>删除任务</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
         )}
       </section>
     </div>

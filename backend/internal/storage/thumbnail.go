@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -10,9 +11,11 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -198,4 +201,75 @@ func resizeImageHighQuality(src image.Image, maxWidth int) *image.RGBA {
 		}
 	}
 	return dst
+}
+
+// IsThumbnailSupportedVideo 判断文件扩展名或 MIME 是否为可抽取首帧封面的视频文件。
+func IsThumbnailSupportedVideo(pathOrName, mimeType string) bool {
+	ext := strings.ToLower(filepath.Ext(pathOrName))
+	switch ext {
+	case ".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi":
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "video/")
+}
+
+func resolveThumbFFmpeg() string {
+	for _, cand := range []string{"ffmpeg", "/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"} {
+		if p, err := exec.LookPath(cand); err == nil && p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+// EnsureVideoThumbnail 按需从视频抽取首帧并持久化缓存为 <=maxWidth 的 JPEG 缩略图。
+func (s *LocalStore) EnsureVideoThumbnail(srcAbsPath string, maxWidth int) (string, error) {
+	if s == nil || s.baseDir == "" {
+		return "", fmt.Errorf("本地存储未初始化")
+	}
+	if maxWidth <= 0 {
+		maxWidth = defaultThumbMaxWidth
+	}
+	if maxWidth < minThumbMaxWidth {
+		maxWidth = minThumbMaxWidth
+	}
+	if maxWidth > maxThumbMaxWidth {
+		maxWidth = maxThumbMaxWidth
+	}
+	st, err := os.Stat(srcAbsPath)
+	if err != nil || st.IsDir() {
+		return "", fmt.Errorf("源视频不存在: %w", err)
+	}
+	key := fmt.Sprintf("vid|%s|%d|%d", srcAbsPath, st.ModTime().UnixNano(), st.Size())
+	sum := sha256.Sum256([]byte(key))
+	thumbsDir := filepath.Join(s.baseDir, "thumbs")
+	cachePath := filepath.Join(thumbsDir, fmt.Sprintf("%s_v_%d.jpg", hex.EncodeToString(sum[:12]), maxWidth))
+	if cst, err := os.Stat(cachePath); err == nil && cst.Size() > 0 {
+		return cachePath, nil
+	}
+	ffBin := resolveThumbFFmpeg()
+	if ffBin == "" {
+		return "", fmt.Errorf("本机未检测到 ffmpeg")
+	}
+	if err := os.MkdirAll(thumbsDir, 0o755); err != nil {
+		return "", err
+	}
+	tmpPath := filepath.Join(thumbsDir, fmt.Sprintf("tmp_vthumb_%s_%d.jpg", hex.EncodeToString(sum[:6]), time.Now().UnixNano()))
+	defer func() { _ = os.Remove(tmpPath) }()
+	vf := fmt.Sprintf("scale='min(%d,iw)':-2", maxWidth)
+	for _, seek := range []string{"0.2", "0"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		cmd := exec.CommandContext(ctx, ffBin, "-hide_banner", "-loglevel", "error", "-y", "-ss", seek, "-i", srcAbsPath, "-vframes", "1", "-vf", vf, "-q:v", "4", tmpPath)
+		runErr := cmd.Run()
+		cancel()
+		if runErr == nil {
+			if fst, fErr := os.Stat(tmpPath); fErr == nil && fst.Size() > 0 {
+				if err := os.Rename(tmpPath, cachePath); err != nil {
+					return "", err
+				}
+				return cachePath, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("ffmpeg 抽取视频首帧缩略图失败")
 }

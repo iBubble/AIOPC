@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Loader2, Sparkles, Wand2, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { LongWriteSegment } from './types';
 
 interface AiWriteDrawerProps {
@@ -26,6 +27,8 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
   const [singleResult, setSingleResult] = useState('');
   const [longSegments, setLongSegments] = useState<LongWriteSegment[]>([]);
 
+  useEscapeKey(Boolean(mode), onClose);
+
   if (!mode) return null;
 
   const handleGenerate = async () => {
@@ -45,7 +48,8 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
         const res = await api.post<{ segments?: Array<Record<string, unknown>> }>('/api/v1/videos/long-write', {
           story: idea.trim(),
           style,
-          segment_duration: targetDuration === 20 ? 20 : 10,
+          total_duration_sec: targetDuration,
+          segment_duration: 10,
           segment_count: segmentCount,
           aspect_ratio: '16:9',
         });

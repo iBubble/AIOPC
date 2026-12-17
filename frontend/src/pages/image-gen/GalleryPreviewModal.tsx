@@ -1,29 +1,51 @@
 import React, { useEffect } from 'react';
-import { Copy, Download, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Sparkles, X } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { IMAGE_CHANNELS } from './constants';
 import { downloadWithAuth } from './helpers';
 import type { GeneratedImageItem } from './types';
 
 interface GalleryPreviewModalProps {
   item: GeneratedImageItem | null;
+  items?: GeneratedImageItem[];
+  onSelectItem?: (item: GeneratedImageItem) => void;
   onClose: () => void;
   onReuse: (item: GeneratedImageItem) => void;
+  onDelete?: (item: GeneratedImageItem) => Promise<void> | void;
 }
 
-/** 高清大图验收弹窗：支持全屏预览、参数回显、一键复用与原图下载 */
+/** 高清大图验收弹窗：支持全屏预览、上下张及方向键切换、参数回显、一键复用、删除与原图下载 */
 export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
   item,
+  items = [],
+  onSelectItem,
   onClose,
   onReuse,
+  onDelete,
 }) => {
+  const currentIndex = item ? items.findIndex((x) => x.id === item.id) : -1;
+  const canNavigate = Boolean(onSelectItem) && items.length > 1 && currentIndex >= 0;
+
   useEffect(() => {
     if (!item) return;
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose();
+      if (ev.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ev.key === 'ArrowLeft' && canNavigate && onSelectItem) {
+        ev.preventDefault();
+        onSelectItem(items[(currentIndex - 1 + items.length) % items.length]);
+      } else if (ev.key === 'ArrowRight' && canNavigate && onSelectItem) {
+        ev.preventDefault();
+        onSelectItem(items[(currentIndex + 1) % items.length]);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [item, onClose]);
+  }, [item, onClose, canNavigate, onSelectItem, items, currentIndex]);
 
   if (!item) return null;
 
@@ -47,11 +69,38 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="relative flex flex-1 items-center justify-center bg-[var(--bg-elevated)] p-4">
+          {canNavigate && onSelectItem && (
+            <button
+              type="button"
+              onClick={() => onSelectItem(items[(currentIndex - 1 + items.length) % items.length])}
+              aria-label="上一张"
+              title="上一张 (←)"
+              className="absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
           <img
             src={item.url}
             alt={item.prompt || '生成图片预览'}
             className="max-h-[72vh] w-auto rounded-xl border border-[var(--border-subtle)] object-contain shadow-[var(--shadow-card)]"
           />
+          {canNavigate && onSelectItem && (
+            <button
+              type="button"
+              onClick={() => onSelectItem(items[(currentIndex + 1) % items.length])}
+              aria-label="下一张"
+              title="下一张 (→)"
+              className="absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          )}
+          {canNavigate && (
+            <span className="absolute left-3 top-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+              {currentIndex + 1} / {items.length}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -119,6 +168,13 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
               <Download className="h-3.5 w-3.5" />
               <span>下载</span>
             </button>
+            {onDelete && (
+              <InlineDeleteConfirm
+                title="删除该成片及任务记录"
+                confirmLabel="确认删除"
+                onConfirm={() => onDelete(item)}
+              />
+            )}
           </div>
         </aside>
       </div>

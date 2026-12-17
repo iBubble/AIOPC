@@ -9,6 +9,7 @@ interface Product360QueueProps {
   loading: boolean;
   onRefresh: () => void;
   onReuse: (task: TaskRecord) => void;
+  onDelete?: (task: TaskRecord) => Promise<void>;
 }
 
 function resolveOrbitVideoUrl(task: TaskRecord): string | null {
@@ -46,6 +47,7 @@ export const Product360Queue: React.FC<Product360QueueProps> = ({
   loading,
   onRefresh,
   onReuse,
+  onDelete,
 }) => (
   <div className="space-y-4">
     <div className="flex items-center justify-between">
@@ -95,6 +97,7 @@ export const Product360Queue: React.FC<Product360QueueProps> = ({
                   }
                 }}
                 onReuse={onReuse}
+                onDelete={onDelete}
               />
               {videoUrl && (
                 <div className="studio-card overflow-hidden rounded-2xl p-3.5">

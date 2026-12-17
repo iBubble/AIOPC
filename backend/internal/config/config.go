@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// SRVORConfig 封装 KUNGONG 本机 SRVOR 全模态大模型服务地址与可选密钥。
+// SRVORConfig 封装本机 SRVOR 全模态大模型服务地址与可选密钥。
 type SRVORConfig struct {
 	GatewayURL     string
 	WebUIKey       string
@@ -58,7 +58,7 @@ type Config struct {
 	SRVOR              SRVORConfig
 }
 
-// Load 从环境变量加载配置，并为开发与 KUNGONG 生产环境提供一致默认值。
+// Load 从环境变量加载配置，并为开发与生产算力节点环境提供一致默认值。
 func Load() (*Config, error) {
 	aesRaw := envOrDefault("AES_MASTER_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 	aesKey, err := decodeAESKey(aesRaw)
@@ -76,7 +76,7 @@ func Load() (*Config, error) {
 		OutputDir:          envOrDefault("OPC_OUTPUT_DIR", "../output"),
 		BrandName:          envOrDefault("BRAND_NAME", "OPC工作站"),
 		BrandSubtitle:      envOrDefault("BRAND_SUBTITLE", "新媒体 Agent 智能创作平台"),
-		CopyrightText:      envOrDefault("COPYRIGHT_TEXT", "AI-OPC Studio · 专业新媒体创作工作台"),
+		CopyrightText:      envOrDefault("COPYRIGHT_TEXT", "© 2026 OPC工作站 · 全模态 AI 创作平台"),
 		AppVersion:         envOrDefault("OPC_APP_VERSION", "0.1.0"),
 		DatabaseURL:        envOrDefault("DATABASE_URL", "postgres://opc:opc@127.0.0.1:29233/opc?sslmode=disable"),
 		RedisURL:           envOrDefault("REDIS_URL", "redis://127.0.0.1:29280/0"),
@@ -109,7 +109,11 @@ func Load() (*Config, error) {
 		},
 	}
 
-	// 可选只读加载 KUNGONG 宿主机 SRVOR 网关热密钥文件（本地开发不存在则跳过）
+	// 兜底净化环境变量中遗留的旧基础设施版权文案
+	if ctUp := strings.ToUpper(cfg.CopyrightText); strings.Contains(ctUp, "SRVOR") || strings.Contains(ctUp, "POWERED BY") {
+		cfg.CopyrightText = "© 2026 OPC工作站 · 全模态 AI 创作平台"
+	}
+	// 可选只读加载宿主机 SRVOR 网关热密钥文件（本地开发不存在则跳过）
 	cfg.SRVOR.ServiceAPIKeys = loadSRVORKeys(cfg.SRVOR.APIKeysFile)
 	return cfg, nil
 }

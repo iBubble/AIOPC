@@ -34,7 +34,12 @@ export const MotionReviewModal: React.FC<MotionReviewModalProps> = ({ item, onCl
       no_ghosting: item.review_checklist?.no_ghosting ?? false,
     });
     setNote('');
-  }, [item]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [item, onClose]);
 
   if (!item) return null;
 
@@ -55,8 +60,14 @@ export const MotionReviewModal: React.FC<MotionReviewModalProps> = ({ item, onCl
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4">
-      <div className="studio-card w-full max-w-lg rounded-2xl p-5 shadow-[var(--shadow-popover)]">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="studio-card w-full max-w-lg rounded-2xl p-5 shadow-[var(--shadow-popover)]"
+      >
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />

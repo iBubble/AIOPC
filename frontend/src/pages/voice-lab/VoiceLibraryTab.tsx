@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe2, Loader2, Mic2, Play, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { Globe2, Loader2, Mic2, Play, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { api } from '@/lib/api';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
@@ -37,7 +38,15 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
 }) => {
   const [keyword, setKeyword] = useState('');
   const [sourceFilter, setSourceFilter] = useState<VoiceSourceFilter>('all');
-  const [playingVoice, setPlayingVoice] = useState<{ id: string; name: string; url: string; isBlob?: boolean } | null>(null);
+  const [playingVoice, setPlayingVoice] = useState<{
+    id: string;
+    name: string;
+    url: string;
+    isBlob?: boolean;
+    seq: number;
+    voice?: VoiceProfile;
+    fallbackTried?: boolean;
+  } | null>(null);
   const [auditioningId, setAuditioningId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -49,7 +58,17 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
     };
   }, []);
 
-  const updatePlaying = (next: { id: string; name: string; url: string; isBlob?: boolean } | null) => {
+  const updatePlaying = (
+    next: {
+      id: string;
+      name: string;
+      url: string;
+      isBlob?: boolean;
+      seq: number;
+      voice?: VoiceProfile;
+      fallbackTried?: boolean;
+    } | null,
+  ) => {
     if (lastBlobRef.current && lastBlobRef.current !== next?.url) {
       URL.revokeObjectURL(lastBlobRef.current);
       lastBlobRef.current = '';
@@ -67,12 +86,7 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
     });
   }, [voices, keyword, sourceFilter]);
 
-  const handleAudition = async (voice: VoiceProfile) => {
-    setErrorMsg('');
-    if (voice.sampleUrl) {
-      updatePlaying({ id: voice.id, name: voice.name, url: voice.sampleUrl, isBlob: false });
-      return;
-    }
+  const runRealtimeTtsAudition = async (voice: VoiceProfile) => {
     setAuditioningId(voice.id);
     try {
       const res = await postAudioEndpoint('/api/v1/voices/tts', {
@@ -82,7 +96,15 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
         text: `你好，我是${voice.name}，当前正在共享音色库进行实时语音试听。`,
       });
       if (!res.url) throw new Error('暂未返回可播放试听音频');
-      updatePlaying({ id: voice.id, name: voice.name, url: res.url, isBlob: res.isBlobUrl });
+      updatePlaying({
+        id: voice.id,
+        name: voice.name,
+        url: res.url,
+        isBlob: res.isBlobUrl,
+        seq: Date.now(),
+        voice,
+        fallbackTried: true,
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '音色试听失败');
     } finally {
@@ -90,9 +112,25 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
     }
   };
 
+  const handleAudition = async (voice: VoiceProfile) => {
+    setErrorMsg('');
+    if (voice.sampleUrl) {
+      updatePlaying({
+        id: voice.id,
+        name: voice.name,
+        url: voice.sampleUrl,
+        isBlob: false,
+        seq: Date.now(),
+        voice,
+        fallbackTried: false,
+      });
+      return;
+    }
+    await runRealtimeTtsAudition(voice);
+  };
+
   const handleDelete = async (voice: VoiceProfile) => {
     if (voice.isSystem) return;
-    if (!window.confirm(`确认删除自定义音色「${voice.name}」吗？删除后将与数字人模块同步移除。`)) return;
     setDeletingId(voice.id);
     setErrorMsg('');
     try {
@@ -164,7 +202,18 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
       </div>
 
       {playingVoice && (
-        <AudioMiniPlayer src={playingVoice.url} label={`正在试听：${playingVoice.name}`} downloadName={`${playingVoice.name}.mp3`} autoPlay />
+        <AudioMiniPlayer
+          src={playingVoice.url}
+          label={`正在试听：${playingVoice.name}`}
+          downloadName={`${playingVoice.name}.mp3`}
+          autoPlay
+          playTrigger={playingVoice.seq}
+          onLoadError={() => {
+            if (!playingVoice.isBlob && !playingVoice.fallbackTried && playingVoice.voice) {
+              void runRealtimeTtsAudition(playingVoice.voice);
+            }
+          }}
+        />
       )}
 
       {errorMsg && (
@@ -176,7 +225,7 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
       {loading && voices.length === 0 ? (
         <div className="studio-card flex items-center justify-center rounded-2xl py-16 text-xs text-[var(--text-muted)]">
           <Loader2 className="mr-2 h-4 w-4 animate-spin text-[var(--accent)]" />
-          正在同步 KUNGONG 预置音色与自定义声纹档案...
+          正在同步系统预置音色与自定义声纹档案...
         </div>
       ) : filtered.length === 0 ? (
         <div className="studio-card rounded-2xl py-14 text-center text-xs text-[var(--text-muted)]">
@@ -232,15 +281,13 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
                   </div>
 
                   {!isSystem && (
-                    <button
-                      type="button"
+                    <InlineDeleteConfirm
+                      compact
+                      title={`删除自定义音色「${voice.name}」`}
+                      confirmLabel="确认删除"
                       disabled={deletingId === voice.id}
-                      onClick={() => void handleDelete(voice)}
-                      aria-label={`删除 ${voice.name}`}
-                      className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--status-err-soft)] hover:text-[var(--status-err)]"
-                    >
-                      {deletingId === voice.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                    </button>
+                      onConfirm={() => handleDelete(voice)}
+                    />
                   )}
                 </div>
               </div>

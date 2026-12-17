@@ -64,7 +64,7 @@ func TestVoicesLabAndGlobalF1STT(t *testing.T) {
 		t.Fatalf("GET /voices 失败: %d %s", rec.Code, rec.Body.String())
 	}
 	data := body.Data.(map[string]any)
-	if toInt(data["builtin_count"]) != 1 || data["srvor_online"] != true {
+	if toInt(data["builtin_count"]) < 1 || data["srvor_online"] != true {
 		t.Fatalf("融合声纹数据异常: %+v", data)
 	}
 

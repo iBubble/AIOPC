@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookmarkPlus, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { CommonAssetsState, DirectorEnhancements, DirectorMode, DirectorSegment, DirectorWorkflowId } from './types';
 
 interface SaveDirectorPackModalProps {
@@ -33,6 +34,8 @@ export const SaveDirectorPackModal: React.FC<SaveDirectorPackModalProps> = ({
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 

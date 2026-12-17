@@ -47,8 +47,12 @@ docs/*.png
 docs/*.jpg
 output/avatars/
 output/characters/
+output/director_works/
+output/motion_templates/
 output/outfits/
 output/poses/
+output/short_ops/
 output/templates/demos/
 output/templates/previews/
+output/voices/
 output/qa_runs/

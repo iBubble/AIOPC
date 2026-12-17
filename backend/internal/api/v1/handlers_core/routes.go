@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,6 +58,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		})
 		pr.Get("/tasks", handleTasksList(d))
 		pr.Get("/tasks/{id}", handleTaskDetail(d))
+		pr.Delete("/tasks/{id}", handleTaskDelete(d))
 		pr.Post("/tasks/{id}/cancel", handleTaskCancel(d))
 		pr.Post("/tasks/{id}/retry", handleTaskRetry(d))
 		pr.Post("/tasks/{id}/review", handleTaskReview(d))
@@ -122,6 +124,9 @@ func handlePublicBootstrap(d *common.Deps) http.HandlerFunc {
 			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='branding'`).Scan(&raw); err == nil {
 				_ = json.Unmarshal(raw, &brand)
 			}
+			if ct := strings.ToUpper(brand["copyright_text"]); ct == "" || strings.Contains(ct, "SRVOR") || strings.Contains(ct, "POWERED BY") {
+				brand["copyright_text"] = "© 2026 OPC工作站 · 全模态 AI 创作平台"
+			}
 			var navRaw []byte
 			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='nav_switches'`).Scan(&navRaw); err == nil {
 				_ = json.Unmarshal(navRaw, &navSwitches)
@@ -163,7 +168,7 @@ func cachedBootstrapComputeStatus(ctx context.Context, d *common.Deps) map[strin
 	}
 	label := fmt.Sprintf("本地开发环境 · 在线模型 %d/%d", onlineModels, totalModels)
 	if onlineModels > 0 {
-		label = fmt.Sprintf("KUNGONG 算力在线 (%d/%d 模型就绪)", onlineModels, totalModels)
+		label = fmt.Sprintf("本地算力在线 (%d/%d 模型就绪)", onlineModels, totalModels)
 	}
 	val := map[string]any{
 		"online":        onlineModels > 0,

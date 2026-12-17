@@ -20,10 +20,11 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var req struct {
-		Style     string `json:"style"`
-		Lyrics    string `json:"lyrics"`
-		GenreHint string `json:"genre_hint"`
-		Mood      string `json:"mood"`
+		Style        string `json:"style"`
+		Lyrics       string `json:"lyrics"`
+		GenreHint    string `json:"genre_hint"`
+		Mood         string `json:"mood"`
+		Instrumental bool   `json:"instrumental"`
 	}
 	if err := common.DecodeJSON(r, &req); err != nil {
 		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体 JSON 格式非法")
@@ -45,18 +46,20 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 	if strings.TrimSpace(req.Mood) != "" {
 		userPrompt += fmt.Sprintf("\n情绪氛围：%s", strings.TrimSpace(req.Mood))
 	}
-	temp := 0.35
+	sysPrompt := "你是资深音乐制作人与 YuE2-3B 风格提示词专家。请将用户输入整理为适合 YuE2-3B 的单行紧凑英文（或简短中英）逗号分隔风格标签，涵盖流派、节奏 BPM、核心乐器、编配氛围、人声质感与混音质感。严禁输出任何 Markdown（严禁使用 **粗体**、# 标题、列表符号、代码块或多段落说明书），严禁生成、改写或输出任何歌词，仅直接返回单行逗号分隔标签文本。"
+	if req.Instrumental {
+		userPrompt += "\n模式要求：纯器乐无人声（Instrumental Only），严禁出现任何人声、女声、男声、唱腔或合唱描述。"
+		sysPrompt = "你是资深配乐制作人与 YuE2-3B 纯器乐提示词专家。当前为纯音乐无人声模式，请将用户输入整理为单行紧凑纯英文逗号分隔器乐标签（包含流派、节奏 BPM、核心主奏乐器、编配层次与混音空间感）。严格要求：1) 必须以 \"instrumental, purely instrumental, no vocals, no singing, background music, \" 开头；2) 严禁出现任何 vocal、vocals、voice、singer、singing、choir、rap、humming、人声、女声、男声、气声、唱腔、独唱、合唱字样；3) 严禁输出任何 Markdown（严禁 **、#、列表符号、换行或多段落说明书）；4) 严禁生成或输出任何歌词，仅返回单行标签。"
+	}
+	temp := 0.3
 	resp, err := h.d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{
 		Model: "qwen3.8-27b",
 		Messages: []srvor.ChatMessage{
-			{
-				Role:    "system",
-				Content: "你是资深音乐制作人与 YuE2-3B 风格提示词专家。你的唯一任务是将用户输入的曲风定调整理为结构清晰、适合音乐生成模型的风格标签与配器描述（包含流派、节奏 BPM、主奏乐器、人声质感、混音空间感）。严禁生成、改写或输出任何歌词内容，仅直接返回整理后的曲风定调文本。",
-			},
+			{Role: "system", Content: sysPrompt},
 			{Role: "user", Content: userPrompt},
 		},
 		Temperature:     &temp,
-		MaxTokens:       4096,
+		MaxTokens:       1024,
 		DisableThinking: true,
 	}, false)
 	if err != nil {
@@ -67,12 +70,213 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 	if txt := extractLLMText(resp); txt != "" {
 		polished = txt
 	}
+	if req.Instrumental {
+		polished = formatInstrumentalPolishStyle(polished)
+	} else {
+		if single := stripStyleMarkdownSingleLine(polished); single != "" {
+			polished = single
+		}
+	}
 	common.OK(w, map[string]any{
 		"original_style":   origStyle,
 		"polished_style":   polished,
+		"instrumental":     req.Instrumental,
 		"lyrics_untouched": true,
 		"preview_only":     true,
 	})
+}
+
+// handleMusicGenerateLyrics POST /music/generate-lyrics：调用 Qwen3.8-27B 一键生成或润色带 [Intro]/[Verse]/[Chorus]/[Bridge]/[Outro] 标签的结构化歌词。
+func (h *Handler) handleMusicGenerateLyrics(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireClaims(w, r); !ok {
+		return
+	}
+	var req struct {
+		Title          string `json:"title"`
+		Style          string `json:"style"`
+		Theme          string `json:"theme"`
+		Language       string `json:"language"`
+		DurationSec    int    `json:"duration_sec"`
+		ExistingLyrics string `json:"existing_lyrics"`
+		Mode           string `json:"mode"` // generate | rewrite
+	}
+	if err := common.DecodeJSON(r, &req); err != nil {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体 JSON 格式非法")
+		return
+	}
+	if h.d == nil || h.d.SRVOR == nil {
+		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "本地 Qwen3.8 模型客户端未就绪")
+		return
+	}
+
+	lang := strings.ToLower(strings.TrimSpace(req.Language))
+	langLabel := "中文（标准现代流行汉语）"
+	switch lang {
+	case "", "zh", "zh-cn":
+		lang = "zh"
+	case "en":
+		langLabel = "英文（地道自然英语歌词）"
+	case "bilingual":
+		langLabel = "中英双语（中文主歌与流畅英文副歌或双语自然穿插）"
+	case "yue":
+		langLabel = "粤语（地道香港流行粤语用词与押韵）"
+	default:
+		lang = "zh"
+	}
+
+	durSec := req.DurationSec
+	if durSec <= 0 {
+		durSec = 120
+	}
+	if durSec < 30 {
+		durSec = 30
+	}
+	if durSec > 300 {
+		durSec = 300
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode != "rewrite" {
+		mode = "generate"
+	}
+
+	structureGuide := "标准完整版（约 18–26 行），包含：[Intro]、[Verse]、[Pre-Chorus]、[Chorus]、[Verse]、[Chorus]、[Bridge]、[Outro]"
+	if durSec <= 60 {
+		structureGuide = "精炼短曲版（约 8–12 行），包含：[Intro]、[Verse]、[Chorus]、[Outro]"
+	} else if durSec > 180 {
+		structureGuide = "加长叙事版（约 28–40 行），包含：[Intro]、[Verse 1]、[Pre-Chorus]、[Chorus]、[Verse 2]、[Pre-Chorus]、[Chorus]、[Bridge]、[Instrumental]、[Chorus]、[Outro]"
+	}
+
+	titleIn := strings.TrimSpace(req.Title)
+	styleIn := strings.TrimSpace(req.Style)
+	themeIn := strings.TrimSpace(req.Theme)
+	existingIn := strings.TrimSpace(req.ExistingLyrics)
+
+	var ub strings.Builder
+	if mode == "rewrite" && existingIn != "" {
+		ub.WriteString("任务模式：基于用户现有歌词进行结构化润色、补齐段落标签并扩写优化韵律与意象。\n")
+		ub.WriteString("现有歌词草稿：\n" + existingIn + "\n\n")
+	} else {
+		ub.WriteString("任务模式：原创生成完整可演唱的结构化歌词。\n")
+	}
+	if themeIn != "" {
+		ub.WriteString("创作主题/灵感：" + themeIn + "\n")
+	} else if titleIn == "" && styleIn == "" && existingIn == "" {
+		ub.WriteString("创作主题/灵感：都市夜晚的微光与追梦勇气（通用原创流行主题）\n")
+	}
+	if titleIn != "" {
+		ub.WriteString("已有歌曲标题：" + titleIn + "\n")
+	}
+	if styleIn != "" {
+		ub.WriteString("已有曲风定调：" + styleIn + "\n")
+	}
+	ub.WriteString(fmt.Sprintf("演唱语种：%s\n目标时长：%d 秒\n推荐段落结构：%s\n", langLabel, durSec, structureGuide))
+	ub.WriteString("请严格仅输出纯 JSON 对象，绝不添加任何 Markdown 围栏外的解释说明。")
+
+	temp := 0.75
+	resp, err := h.d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{
+		Model: "qwen3.8-27b",
+		Messages: []srvor.ChatMessage{
+			{
+				Role: "system",
+				Content: "你是顶级华语与国际流行词曲创作人，深谙 YuE2-3B 结构化音乐生成规范。" +
+					"你必须严格仅输出一个合法的 JSON 对象，格式为：" +
+					`{"title":"建议歌名","lyrics":"完整带[Intro]/[Verse]/[Chorus]/[Bridge]/[Outro]结构标签的歌词文本（段落间用空行分隔）","suggested_style":"建议英文+中文曲风标签（含流派、BPM、主奏乐器、人声质感）"}` +
+					"。禁止输出任何思考过程或 JSON 之外的解释文字。",
+			},
+			{Role: "user", Content: ub.String()},
+		},
+		Temperature:     &temp,
+		MaxTokens:       4096,
+		DisableThinking: true,
+	}, false)
+	if err != nil {
+		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "调用 Qwen3.8 生成歌词失败: "+err.Error())
+		return
+	}
+
+	rawText := extractLLMText(resp)
+	outTitle, outLyrics, outStyle := parseGeneratedLyricsOutput(rawText, titleIn, styleIn)
+	if strings.TrimSpace(outLyrics) == "" {
+		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "AI 未能返回有效歌词内容，请重试")
+		return
+	}
+	common.OK(w, map[string]any{
+		"title":           outTitle,
+		"lyrics":          outLyrics,
+		"suggested_style": outStyle,
+		"language":        lang,
+		"duration_sec":    durSec,
+		"mode":            mode,
+	})
+}
+
+func parseGeneratedLyricsOutput(raw, fallbackTitle, fallbackStyle string) (title, lyrics, suggestedStyle string) {
+	cleaned := strings.TrimSpace(raw)
+	// 1. 剥离 ```json ... ``` 或 ``` ... ``` 代码块围栏
+	jsonCandidate := cleaned
+	if idx := strings.Index(jsonCandidate, "```json"); idx >= 0 {
+		jsonCandidate = jsonCandidate[idx+len("```json"):]
+		if end := strings.Index(jsonCandidate, "```"); end >= 0 {
+			jsonCandidate = jsonCandidate[:end]
+		}
+	} else if idx := strings.Index(jsonCandidate, "```"); idx >= 0 {
+		jsonCandidate = jsonCandidate[idx+len("```"):]
+		if end := strings.Index(jsonCandidate, "```"); end >= 0 {
+			jsonCandidate = jsonCandidate[:end]
+		}
+	}
+	jsonCandidate = strings.TrimSpace(jsonCandidate)
+	if start := strings.IndexByte(jsonCandidate, '{'); start >= 0 {
+		if end := strings.LastIndexByte(jsonCandidate, '}'); end > start {
+			var parsed struct {
+				Title          string `json:"title"`
+				Lyrics         string `json:"lyrics"`
+				SuggestedStyle string `json:"suggested_style"`
+				Style          string `json:"style"`
+			}
+			if json.Unmarshal([]byte(jsonCandidate[start:end+1]), &parsed) == nil && strings.TrimSpace(parsed.Lyrics) != "" {
+				title = strings.TrimSpace(parsed.Title)
+				lyrics = strings.TrimSpace(parsed.Lyrics)
+				suggestedStyle = defaultStr(parsed.SuggestedStyle, parsed.Style)
+			}
+		}
+	}
+
+	// 2. 容错兜底：若模型直接返回纯文本歌词而非 JSON，则干净剥离围栏并确保具备结构标签
+	if lyrics == "" {
+		plain := strings.TrimSpace(jsonCandidate)
+		plain = strings.ReplaceAll(plain, `\n`, "\n")
+		lyrics = strings.TrimSpace(plain)
+	}
+	if lyrics != "" {
+		lyrics = strings.ReplaceAll(lyrics, "\r\n", "\n")
+		lower := strings.ToLower(lyrics)
+		hasVerse := strings.Contains(lower, "[verse")
+		hasChorus := strings.Contains(lower, "[chorus")
+		if !hasVerse && !hasChorus {
+			lines := strings.Split(lyrics, "\n")
+			nonEmpty := make([]string, 0, len(lines))
+			for _, l := range lines {
+				if s := strings.TrimSpace(l); s != "" {
+					nonEmpty = append(nonEmpty, s)
+				}
+			}
+			if len(nonEmpty) >= 4 {
+				mid := len(nonEmpty) / 2
+				lyrics = "[Verse]\n" + strings.Join(nonEmpty[:mid], "\n") + "\n\n[Chorus]\n" + strings.Join(nonEmpty[mid:], "\n")
+			} else if len(nonEmpty) > 0 {
+				lyrics = "[Verse]\n" + strings.Join(nonEmpty, "\n") + "\n\n[Chorus]\n" + strings.Join(nonEmpty, "\n")
+			}
+		}
+	}
+	if title == "" {
+		title = defaultStr(fallbackTitle, "原创音乐作品")
+	}
+	if suggestedStyle == "" {
+		suggestedStyle = defaultStr(fallbackStyle, "pop, atmospheric synth, warm expressive vocals, 110 BPM, 流行质感")
+	}
+	return title, lyrics, suggestedStyle
 }
 
 // handleMusicTranscribe POST /music/transcribe：对接 :29109/v1/music/transcribe (SheetSage2) 扒谱返回和弦与旋律 ABC 乐谱。
@@ -130,18 +334,30 @@ func (h *Handler) handleMusicTranscribe(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if h.d == nil || h.d.SRVOR == nil {
+		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "SheetSage2 音频扒谱客户端未就绪")
+		return
+	}
 	res, err := h.d.SRVOR.TranscribeMusic(r.Context(), srvor.FilePart{Filename: filename, Data: audioBytes}, melodyOnly)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "SheetSage2 音频扒谱失败: "+err.Error())
 		return
 	}
+	bpmVal := res["bpm"]
+	if bpmVal == nil {
+		bpmVal = res["tempo"]
+	}
 	common.OK(w, map[string]any{
-		"engine":      "SheetSage2",
-		"melody_only": melodyOnly,
-		"abc":         res["abc"],
-		"chords":      res["chords"],
-		"melody":      res["melody"],
-		"result":      res,
+		"engine":         "SheetSage2",
+		"melody_only":    melodyOnly,
+		"bpm":            bpmVal,
+		"tempo":          bpmVal,
+		"key":            res["key"],
+		"time_signature": res["time_signature"],
+		"abc":            res["abc"],
+		"chords":         res["chords"],
+		"melody":         res["melody"],
+		"result":         res,
 	})
 }
 
@@ -174,26 +390,51 @@ func (h *Handler) handleMusicBackendStatus(w http.ResponseWriter, r *http.Reques
 	// 普通用户返回脱敏队列摘要，严禁暴露底层设备号或内部节点详情
 	if !strings.EqualFold(claims.Role, "admin") {
 		common.OK(w, map[string]any{
-			"online":        online,
-			"busy":          busy,
-			"running_count": runningCount,
-			"queued_count":  queuedCount,
-			"summary":       summary,
-			"role_view":     "creator_sanitized",
+			"online":           online,
+			"yue2_online":      online,
+			"sheetsage_online": online,
+			"busy":             busy,
+			"running_count":    runningCount,
+			"queued_count":     queuedCount,
+			"summary":          summary,
+			"role_view":        "creator_sanitized",
+			"is_admin":         false,
 		})
 		return
 	}
 
-	// 管理员返回完整设备与模型加载状态及队列详情
+	// 管理员返回完整设备与模型加载状态及队列详情，同时平铺顶层字段对齐前端视图
+	device := ""
+	yue2Loaded := false
+	sheetsageLoaded := false
+	vaeLoaded := false
+	modelName := "YuE2-3B"
+	if health != nil {
+		device = toString(health["device"])
+		yue2Loaded, _ = health["yue2_loaded"].(bool)
+		sheetsageLoaded, _ = health["sheetsage_loaded"].(bool)
+		vaeLoaded, _ = health["vae_loaded"].(bool)
+		if m := toString(health["model"]); m != "" {
+			modelName = m
+		}
+	}
 	common.OK(w, map[string]any{
-		"online":        online,
-		"busy":          busy,
-		"running_count": runningCount,
-		"queued_count":  queuedCount,
-		"summary":       summary,
-		"role_view":     "admin_detail",
-		"healthz":       health,
-		"queue_detail":  statusMap,
+		"online":           online,
+		"yue2_online":      online,
+		"sheetsage_online": online && (sheetsageLoaded || health == nil),
+		"busy":             busy,
+		"running_count":    runningCount,
+		"queued_count":     queuedCount,
+		"device":           device,
+		"yue2_loaded":      yue2Loaded,
+		"sheetsage_loaded": sheetsageLoaded,
+		"vae_loaded":       vaeLoaded,
+		"model":            modelName,
+		"summary":          summary,
+		"role_view":        "admin_detail",
+		"is_admin":         true,
+		"healthz":          health,
+		"queue_detail":     statusMap,
 	})
 }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
-import { FALLBACK_CONVERSATIONS, FALLBACK_MESSAGES, isGracefulFallbackError, unwrapItems } from './demoData';
+import { unwrapItems } from './utils';
 import type { KfConversation, KfMessage, NoticeState } from './types';
 
 /** 封装会话工作台 REST + SSE 状态管理逻辑 */
@@ -23,15 +23,12 @@ export function useConversations() {
     try {
       const list = unwrapItems<KfConversation>(await api.get<unknown>('/api/v1/kf/conversations'));
       setConversations(list);
-      setSelectedId((prev) => prev || list[0]?.id || '');
+      setSelectedId((prev) => (prev && list.some((c) => c.id === prev) ? prev : list[0]?.id || ''));
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setConversations((prev) => (prev.length > 0 ? prev : FALLBACK_CONVERSATIONS));
-        setSelectedId((prev) => prev || FALLBACK_CONVERSATIONS[0].id);
-        setNotice({ tone: 'info', text: '后端会话接口暂未联机，当前展示示例会话供界面联调与体验。' });
-      } else {
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载会话列表失败' });
-      }
+      setConversations([]);
+      setSelectedId('');
+      setMessages([]);
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载会话列表失败，请确认登录状态后重试' });
     } finally { setLoadingList(false); }
   }, []);
 
@@ -41,8 +38,8 @@ export function useConversations() {
     try {
       setMessages(unwrapItems<KfMessage>(await api.get<unknown>(`/api/v1/kf/conversations/${encodeURIComponent(convId)}/messages`)));
     } catch (err) {
-      if (isGracefulFallbackError(err)) setMessages(FALLBACK_MESSAGES[convId] ?? []);
-      else setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载会话消息失败' });
+      setMessages([]);
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载会话消息失败' });
     } finally { setLoadingMessages(false); }
   }, []);
 
@@ -110,35 +107,31 @@ export function useConversations() {
         action: mode === 'human' ? 'takeover' : 'release', status: mode, handover_note: handoverNote,
       });
       setNotice({ tone: 'ok', text: noteOnly ? '交接备注已保存' : mode === 'human' ? '已切换为人工接管模式' : '已交还 AI 自动回复' });
+      setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, status: mode, handover_note: handoverNote } : c)));
     } catch (err) {
-      if (!isGracefulFallbackError(err)) {
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '操作失败' });
-        setSubmittingTakeover(false);
-        return;
-      }
-      setNotice({ tone: 'warn', text: '服务端暂未就绪，已在本地状态模拟更新接管状态与交接备注。' });
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '切换接管状态失败' });
+    } finally {
+      setSubmittingTakeover(false);
     }
-    setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, status: mode, handover_note: handoverNote } : c)));
-    setSubmittingTakeover(false);
   };
 
   const sendReply = async (convId: string, content: string): Promise<boolean> => {
     setSendingReply(true);
-    const localMsg: KfMessage = {
-      id: `local_${Date.now()}`, conversation_id: convId, direction: 'outbound',
-      source: 'human_agent', msg_type: 'text', content, created_at: new Date().toISOString(),
-    };
     try {
       const saved = await api.post<Partial<KfMessage>>(`/api/v1/kf/conversations/${encodeURIComponent(convId)}/messages`, { content, msg_type: 'text' });
-      setMessages((prev) => [...prev, { ...localMsg, ...saved, content: saved?.content || content }]);
+      const msg: KfMessage = {
+        id: saved?.id || `msg_${Date.now()}`,
+        conversation_id: convId,
+        direction: saved?.direction || 'outbound',
+        source: saved?.source || 'human_agent',
+        msg_type: saved?.msg_type || 'text',
+        content: saved?.content || content,
+        created_at: saved?.created_at || new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, msg]);
       setNotice({ tone: 'ok', text: '人工回复消息已发送' });
       return true;
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setMessages((prev) => [...prev, localMsg]);
-        setNotice({ tone: 'warn', text: '服务端暂未就绪，消息已追加至本地对话预览。' });
-        return true;
-      }
       setNotice({ tone: 'err', text: err instanceof Error ? err.message : '发送消息失败' });
       return false;
     } finally { setSendingReply(false); }

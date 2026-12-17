@@ -35,7 +35,7 @@ func (c *Client) ChatCompletions(ctx context.Context, req ChatRequest, useDeepSe
 	endpoint := c.cfg.LLMURL + "/v1/chat/completions"
 	if useDeepSeek {
 		endpoint = c.cfg.DeepSeekURL + "/v1/chat/completions"
-		if req.Model == "" {
+		if req.Model == "" || strings.EqualFold(req.Model, "deepseek-r1-70b") {
 			req.Model = "deepseek-r1-distill-llama-70b"
 		}
 	} else if req.Model == "" {
@@ -79,7 +79,7 @@ func (c *Client) ChatStream(ctx context.Context, req ChatRequest, useDeepSeek bo
 	endpoint := c.cfg.LLMURL + "/v1/chat/completions"
 	if useDeepSeek {
 		endpoint = c.cfg.DeepSeekURL + "/v1/chat/completions"
-		if req.Model == "" {
+		if req.Model == "" || strings.EqualFold(req.Model, "deepseek-r1-70b") {
 			req.Model = "deepseek-r1-distill-llama-70b"
 		}
 	} else if req.Model == "" {

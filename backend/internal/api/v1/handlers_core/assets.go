@@ -49,7 +49,7 @@ func hydrateAssetURLs(a *assetRecord) {
 	a.Duration = a.DurationSec
 	a.DownloadURL = fmt.Sprintf("/api/v1/assets/%s/download", a.ID)
 	a.URL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", a.ID)
-	if a.ThumbnailPath != "" || a.AssetType == "image" {
+	if a.ThumbnailPath != "" || a.AssetType == "image" || a.AssetType == "video" {
 		a.ThumbnailURL = fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", a.ID)
 	}
 }
@@ -73,7 +73,8 @@ func handleAssetsList(d *common.Deps) http.HandlerFunc {
 			keyword = strings.TrimSpace(r.URL.Query().Get("keyword"))
 		}
 
-		where := []string{"workspace_id=$1", "deleted_at IS NULL"}
+		// 强制过滤尚未通过无水印验收的高清待审/已驳回资产，彻底堵死从素材库绕过门禁的漏洞
+		where := []string{"workspace_id=$1", "deleted_at IS NULL", "source_tag NOT IN ('upscale_pending','upscale_rejected')"}
 		args := []any{claims.WorkspaceID}
 		idx := 2
 		if category != "" && category != "all" {
@@ -160,7 +161,7 @@ func handleAssetsStats(d *common.Deps) http.HandlerFunc {
 			       COUNT(*) FILTER (WHERE asset_type='audio'),
 			       COUNT(*) FILTER (WHERE source_tag='ecommerce'),
 			       COALESCE(SUM(file_size), 0)
-			FROM media_assets WHERE workspace_id=$1 AND deleted_at IS NULL
+			FROM media_assets WHERE workspace_id=$1 AND deleted_at IS NULL AND source_tag NOT IN ('upscale_pending','upscale_rejected')
 		`, claims.WorkspaceID).Scan(&total, &videos, &hdVideos, &images, &audios, &ecomImages, &totalBytes)
 
 		var ecomProjects, quotaBytes int64

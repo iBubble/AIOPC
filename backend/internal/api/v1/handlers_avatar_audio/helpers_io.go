@@ -19,6 +19,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/ai-opc/opc-server/internal/srvor"
+	"github.com/ai-opc/opc-server/internal/sse"
 	"github.com/ai-opc/opc-server/internal/storage"
 	"github.com/google/uuid"
 )
@@ -172,6 +173,17 @@ func (h *Handler) updateTaskProgress(
 		if err := h.d.Queue.UpdateProgress(ctx, wsID, taskID, status, progress, segIdx, segTotal, stage, errMsg, outAssetID, result); err != nil {
 			slog.Warn("更新数字人/音频任务进度失败", "task_id", taskID, "status", status, "err", err)
 		}
+		return
+	}
+	if h.d != nil && h.d.SSE != nil && wsID != "" {
+		_ = h.d.SSE.Publish(ctx, sse.WorkspaceChannel(wsID), sse.Event{
+			Type: "task_progress",
+			Data: map[string]any{
+				"task_id": taskID, "status": status, "progress": progress,
+				"seg_idx": segIdx, "seg_total": segTotal, "stage": stage,
+				"error_message": errMsg, "output_asset_id": outAssetID, "result": result,
+			},
+		})
 	}
 }
 

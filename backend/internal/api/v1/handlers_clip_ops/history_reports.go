@@ -89,9 +89,34 @@ func handleGetHistoryReport(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "历史报告不存在")
 			return
 		}
-		row.Payload = unmarshalJSONOr(payRaw, map[string]any{})
+		row.Payload = normalizeHistoryDramaPayload(row.ReportType, unmarshalJSONOr(payRaw, map[string]any{}))
 		common.OK(w, row)
 	}
+}
+
+// normalizeHistoryDramaPayload 对历史项目中归档的短剧拆解报告统一 director_thinking / character_bible / storyboard 字段。
+func normalizeHistoryDramaPayload(reportType string, payload map[string]any) map[string]any {
+	if payload == nil {
+		return map[string]any{}
+	}
+	if reportType != "drama_decompose" && payload["character_bible"] == nil && payload["storyboard"] == nil {
+		return payload
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return payload
+	}
+	var parsed dramaDecomposeJSON
+	if json.Unmarshal(raw, &parsed) != nil {
+		return payload
+	}
+	if len(parsed.CharacterBible) > 0 || len(parsed.Storyboard) > 0 || parsed.DirectorThinking != nil {
+		normalizeDramaDecomposePayload(&parsed, strFromAny(payload["title"]), intFromAny(payload["target_segment_sec"]))
+		payload["director_thinking"] = parsed.DirectorThinking
+		payload["character_bible"] = parsed.CharacterBible
+		payload["storyboard"] = parsed.Storyboard
+	}
+	return payload
 }
 
 func handleDeleteHistoryReport(d *common.Deps) http.HandlerFunc {

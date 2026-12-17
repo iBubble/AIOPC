@@ -234,8 +234,9 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 		}
 		var req struct {
 			Story            string `json:"story"`
-			SegmentCount     int    `json:"segment_count"`    // 1..3
-			SegmentDurationS int    `json:"segment_duration"` // 10 或 20 (若为 20 标注自动拆分为 2x10s)
+			TotalDurationSec int    `json:"total_duration_sec"` // 可选总时长（10/20/30）
+			SegmentCount     int    `json:"segment_count"`      // 1..3
+			SegmentDurationS int    `json:"segment_duration"`   // 每段时长（<=10；兼容旧前端 20s 总长传参）
 			AspectRatio      string `json:"aspect_ratio"`
 			Style            string `json:"style"`
 		}
@@ -247,23 +248,38 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "故事梗概 story 不能为空")
 			return
 		}
-		if req.SegmentCount <= 0 {
-			req.SegmentCount = 3
-		}
-		if req.SegmentCount > 3 {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "长视频 AI 写作支持 1–3 段连续故事拆分")
-			return
-		}
-		if req.SegmentDurationS != 10 && req.SegmentDurationS != 20 {
-			req.SegmentDurationS = 10
-		}
+		effectiveDur := 10
 		effectiveSegs := req.SegmentCount
-		effectiveDur := req.SegmentDurationS
 		localNote := ""
-		if effectiveDur == 20 {
-			effectiveSegs = req.SegmentCount * 2
-			effectiveDur = 10
-			localNote = "本地 MiniMax-H3 导演台单段限制 <=10s，已自动将每段 20s 拆分为 2×10s 连续衔接镜头"
+		if req.TotalDurationSec > 0 {
+			if req.TotalDurationSec > 30 {
+				req.TotalDurationSec = 30
+			}
+			effectiveSegs = max(1, (req.TotalDurationSec+9)/10)
+			if req.TotalDurationSec%10 != 0 && effectiveSegs == 1 {
+				effectiveDur = req.TotalDurationSec
+			}
+			if req.TotalDurationSec >= 20 {
+				localNote = fmt.Sprintf("已按总时长 %ds 自动规划为 %d×%ds 连续衔接镜头（单段 <=10s 契合本地导演台）", req.TotalDurationSec, effectiveSegs, effectiveDur)
+			}
+		} else {
+			if effectiveSegs <= 0 {
+				effectiveSegs = 3
+			}
+			if effectiveSegs > 3 {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "长视频 AI 写作支持 1–3 段连续故事拆分")
+				return
+			}
+			if req.SegmentDurationS == 20 {
+				// 单段 20s 拆为 2×10s；若前端已按总长 20s 传 segment_count=2, segment_duration=20 则保持 2×10s=20s 绝不翻倍成 40s
+				if effectiveSegs == 1 {
+					effectiveSegs = 2
+				}
+				effectiveDur = 10
+				localNote = "本地 MiniMax-H3 导演台单段限制 <=10s，已自动规划为 10s/段连续衔接镜头"
+			} else if req.SegmentDurationS >= 4 && req.SegmentDurationS <= 10 {
+				effectiveDur = req.SegmentDurationS
+			}
 		}
 		temp := 0.45
 		resp, err := d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{

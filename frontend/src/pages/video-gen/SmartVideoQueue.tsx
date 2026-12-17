@@ -9,6 +9,7 @@ interface SmartVideoQueueProps {
   tasks: TaskRecord[];
   onRefresh: () => void;
   onReuseTask: (task: TaskRecord) => void;
+  onDeleteTask?: (task: TaskRecord) => Promise<void>;
 }
 
 /** 视频实时任务队列与内嵌 MP4 播放器 */
@@ -16,6 +17,7 @@ export const SmartVideoQueue: React.FC<SmartVideoQueueProps> = ({
   tasks,
   onRefresh,
   onReuseTask,
+  onDeleteTask,
 }) => (
   <div className="space-y-3.5">
     <div className="flex items-center justify-between">
@@ -65,6 +67,7 @@ export const SmartVideoQueue: React.FC<SmartVideoQueueProps> = ({
                   }
                 }}
                 onReuse={onReuseTask}
+                onDelete={onDeleteTask}
               />
               {videoUrl && (
                 <div className="studio-card overflow-hidden rounded-xl p-3">

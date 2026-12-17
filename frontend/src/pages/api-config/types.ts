@@ -33,25 +33,33 @@ export interface ProviderCardConfig {
   has_api_key: boolean;
   api_key_masked: string;
   enabled: boolean;
+  extra_config?: Record<string, unknown>;
   updated_at?: string;
 }
 
 export interface ProviderTestResult {
   ok: boolean;
+  status_code?: number;
   latency_ms?: number;
+  mode?: string;
   message: string;
 }
 
 export interface LocalReferenceEndpoint {
+  module?: string;
   name: string;
   method: string;
   url: string;
+  auth?: string;
+  curl?: string;
   description?: string;
 }
 
 export interface LocalReferenceData {
   public_base: string;
   auth_scheme?: string;
+  auth_header?: string;
+  sse_query?: string;
   endpoints: LocalReferenceEndpoint[];
 }
 

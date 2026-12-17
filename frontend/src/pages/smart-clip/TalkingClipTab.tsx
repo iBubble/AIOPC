@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, ExternalLink, Image as ImageIcon, Loader2, Mic, RefreshCw, Sparkles, Upload, Video } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen, Image as ImageIcon, Loader2, Mic, RefreshCw, Sparkles, Trash2, Upload, Video } from 'lucide-react';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api, getAuthToken } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { uploadFileChunked } from '@/lib/uploader';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import type { TalkingTemplate } from './types';
@@ -53,6 +54,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
   const audioRef = useRef<HTMLInputElement | null>(null);
 
   const [sourceKind, setSourceKind] = useState<'video' | 'image_audio'>('video');
+  const [inputChannel, setInputChannel] = useState<'upload' | 'library'>('upload');
   const [videoAsset, setVideoAsset] = useState<{ id: string; name: string } | null>(null);
   const [avatarAsset, setAvatarAsset] = useState<{ id: string; name: string } | null>(null);
   const [audioAsset, setAudioAsset] = useState<{ id: string; name: string } | null>(null);
@@ -66,6 +68,8 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [loadingTasks, setLoadingTasks] = useState(false);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(null);
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const activeTpl = templates.find((t) => t.id === selectedTemplateId) ?? templates[0];
@@ -144,11 +148,8 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
       if (slot === 'video') setVideoAsset(info);
       if (slot === 'avatar') setAvatarAsset(info);
       if (slot === 'audio') setAudioAsset(info);
-    } catch {
-      const info = { id: `local_${slot}_${Date.now()}`, name: file.name };
-      if (slot === 'video') setVideoAsset(info);
-      if (slot === 'avatar') setAvatarAsset(info);
-      if (slot === 'audio') setAudioAsset(info);
+    } catch (err) {
+      setNotice(`上传${slot === 'video' ? '视频' : slot === 'avatar' ? '人像图' : '音频'}失败：${err instanceof Error ? err.message : '请检查登录后重试'}`);
     } finally {
       setUploading(null);
     }
@@ -201,23 +202,54 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
         <div className="studio-card rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">1. 素材输入方式</h2>
-            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
-              <button type="button" onClick={() => setSourceKind('video')} className={`rounded-md px-3 py-1 font-medium ${sourceKind === 'video' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}>
-                口播原视频
-              </button>
-              <button type="button" onClick={() => setSourceKind('image_audio')} className={`rounded-md px-3 py-1 font-medium ${sourceKind === 'image_audio' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}>
-                人物图 + 配音音频
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+                <button type="button" onClick={() => setSourceKind('video')} className={`rounded-md px-3 py-1 font-medium ${sourceKind === 'video' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}>
+                  口播原视频
+                </button>
+                <button type="button" onClick={() => setSourceKind('image_audio')} className={`rounded-md px-3 py-1 font-medium ${sourceKind === 'image_audio' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}>
+                  人物图 + 配音音频
+                </button>
+              </div>
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setInputChannel('upload')}
+                  className={`rounded-md px-2.5 py-1 font-medium ${inputChannel === 'upload' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+                >
+                  本地上传
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputChannel('library')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${inputChannel === 'library' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+                >
+                  <FolderOpen className="h-3 w-3" />素材库选取
+                </button>
+              </div>
             </div>
           </div>
 
           {sourceKind === 'video' ? (
-            <button type="button" onClick={() => videoRef.current?.click()} className="mt-4 flex w-full flex-col items-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] py-6 text-center hover:border-[var(--accent)]">
-              {uploading === 'video' ? <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" /> : <Video className="h-6 w-6 text-[var(--accent)]" />}
-              <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">{videoAsset ? `已上传：${videoAsset.name}` : '上传口播原视频（支持 MP4 / MOV）'}</span>
-              <span className="mt-1 text-[11px] text-[var(--text-muted)]">自动抽音识别双行字幕并叠加所选口播包装模板</span>
-            </button>
-          ) : (
+            inputChannel === 'upload' ? (
+              <button type="button" onClick={() => videoRef.current?.click()} className="mt-4 flex w-full flex-col items-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] py-6 text-center hover:border-[var(--accent)]">
+                {uploading === 'video' ? <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" /> : <Video className="h-6 w-6 text-[var(--accent)]" />}
+                <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">{videoAsset ? `已选视频：${videoAsset.name}` : '上传口播原视频（支持 MP4 / MOV）'}</span>
+                <span className="mt-1 text-[11px] text-[var(--text-muted)]">自动抽音识别双行字幕并叠加所选口播包装模板</span>
+              </button>
+            ) : (
+              <div className="mt-4">
+                <AssetLibraryPicker
+                  category="video"
+                  selectedId={videoAsset?.id ?? null}
+                  onSelect={(asset) => setVideoAsset({ id: asset.id, name: asset.filename || asset.id })}
+                  gridClassName="grid-cols-2 sm:grid-cols-3"
+                  maxHeightClass="max-h-60"
+                  emptyText="素材库暂无视频，请切回本地上传"
+                />
+              </div>
+            )
+          ) : inputChannel === 'upload' ? (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => avatarRef.current?.click()} className="flex flex-col items-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] py-5 text-center hover:border-[var(--accent)]">
                 {uploading === 'avatar' ? <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" /> : <ImageIcon className="h-5 w-5 text-[var(--accent)]" />}
@@ -229,6 +261,35 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
                 <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">{audioAsset ? audioAsset.name : '上传口播配音音频'}</span>
                 <span className="mt-0.5 text-[11px] text-[var(--text-muted)]">WAV / MP3 / M4A，自动生成时间戳字幕</span>
               </button>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  主播高清人像图（{avatarAsset ? `已选：${avatarAsset.name}` : '未选'}）
+                </div>
+                <AssetLibraryPicker
+                  category="image"
+                  selectedId={avatarAsset?.id ?? null}
+                  onSelect={(asset) => setAvatarAsset({ id: asset.id, name: asset.filename || asset.id })}
+                  gridClassName="grid-cols-2 sm:grid-cols-4"
+                  maxHeightClass="max-h-48"
+                  emptyText="素材库暂无图片，请先上传"
+                />
+              </div>
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                  口播配音音频（{audioAsset ? `已选：${audioAsset.name}` : '未选'}）
+                </div>
+                <AssetLibraryPicker
+                  category="audio"
+                  selectedId={audioAsset?.id ?? null}
+                  onSelect={(asset) => setAudioAsset({ id: asset.id, name: asset.filename || asset.id })}
+                  gridClassName="grid-cols-2 sm:grid-cols-3"
+                  maxHeightClass="max-h-44"
+                  emptyText="素材库暂无音频，请先上传"
+                />
+              </div>
             </div>
           )}
           <input ref={videoRef} type="file" accept="video/*" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0], 'video')} />
@@ -256,8 +317,13 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs">
-              <span className="font-medium text-[var(--text-secondary)]">开场主标题</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
+              <span className="flex items-center justify-between font-medium text-[var(--text-secondary)]">
+                <span>开场主标题（≤24 字）</span>
+                <span className={`font-mono text-[10px] ${Array.from(title.trim()).length > 24 ? 'text-[var(--status-err)]' : 'text-[var(--text-muted)]'}`}>
+                  {Array.from(title.trim()).length}/24
+                </span>
+              </span>
+              <input value={title} maxLength={24} onChange={(e) => setTitle(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
             </label>
             <label className="space-y-1 text-xs">
               <span className="font-medium text-[var(--text-secondary)]">顶部眉标 / 阶段胶囊（逗号分隔）</span>
@@ -313,9 +379,10 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
             <div className="studio-card rounded-2xl p-6 text-center text-xs text-[var(--text-muted)]">暂无口播渲染任务，配置左侧参数后点击一键渲染。</div>
           ) : (
             tasks.map((t) => {
+              const taskId = t.id || t.task_id || '';
               const videoUrl = t.status === 'completed' ? resolveClipOutputUrl(t) : '';
               return (
-                <div key={t.id || t.task_id} className="space-y-2">
+                <div key={taskId} className="space-y-2">
                   <TaskProgressCard
                     task={t}
                     onCancel={async (task) => {
@@ -337,6 +404,48 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
                       }
                     }}
                   />
+                  <div className="flex items-center justify-end gap-1.5">
+                    {confirmDeleteTaskId === taskId ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={deletingTaskId === taskId}
+                          onClick={async () => {
+                            if (!taskId) return;
+                            setDeletingTaskId(taskId);
+                            try {
+                              await api.delete(`/api/v1/tasks/${encodeURIComponent(taskId)}?delete_asset=1`);
+                              setTasks((prev) => prev.filter((item) => (item.id || item.task_id) !== taskId));
+                            } catch (err) {
+                              setNotice(err instanceof Error ? err.message : '删除口播任务失败');
+                            } finally {
+                              setDeletingTaskId(null);
+                              setConfirmDeleteTaskId(null);
+                            }
+                          }}
+                          className="rounded-md bg-[var(--status-err)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {deletingTaskId === taskId ? '删除中...' : '确认删除'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteTaskId(null)}
+                          className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteTaskId(taskId)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>删除任务</span>
+                      </button>
+                    )}
+                  </div>
                   {videoUrl && (
                     <div className="studio-card space-y-2.5 rounded-xl p-3">
                       <video

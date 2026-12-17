@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Eye, Film, Play, Sparkles, Upload } from 'lucide-react';
+import { Eye, Film, FolderOpen, Play, Sparkles, Trash2, Upload } from 'lucide-react';
+import { api } from '@/lib/api';
 import { uploadFileChunked } from '@/lib/uploader';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { TaskRecord } from '@/types/api';
 import { submitMotionReplica } from './api';
@@ -12,6 +14,7 @@ interface MotionReplicaTabProps {
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
   onRetryTask: (task: TaskRecord) => void;
+  onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
 export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
@@ -19,59 +22,92 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
   onTaskCreated,
   onCancelTask,
   onRetryTask,
+  onDeleteTask,
 }) => {
-  const [sourceName, setSourceName] = useState('原片动作素材_转身走秀.mp4');
+  const [sourceMode, setSourceMode] = useState<'upload' | 'library'>('upload');
+  const [sourceName, setSourceName] = useState('');
   const [sourceAssetId, setSourceAssetId] = useState<string | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
-  const [views, setViews] = useState<ViewRefItem[]>([
-    { view: 'front', label: '正面参考（必选）', filename: '默认角色正面_示例.png' },
-  ]);
+  const [views, setViews] = useState<ViewRefItem[]>([]);
   const [algorithm, setAlgorithm] = useState<ReplicaAlgo>('SCAIL-2');
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
   const [steps, setSteps] = useState<number>(28);
   const [analysis, setAnalysis] = useState<ShotSubjectAnalysis | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setSourceName(file.name);
     setUploading(true);
+    setNotice(null);
     try {
       const asset = await uploadFileChunked({ file, category: 'motion_replica_source' });
       setSourceAssetId(asset.id);
-    } catch {
-      setNotice('上传服务暂未响应，已载入本地文件名用于分析与演示提交');
+      setSourceName(asset.filename || file.name);
+      setNotice({ ok: true, text: `源动作视频「${file.name}」上传完成` });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '源视频上传失败，请检查登录状态后重试' });
     } finally {
       setUploading(false);
     }
   };
 
-  const handlePreviewAnalysis = () => {
-    const viewBonus = Math.min(99, 86 + views.length * 4);
-    setAnalysis({
-      shot_count: 3,
-      subject_count: 1,
-      skeleton_confidence: 96.4,
-      view_match_score: viewBonus,
-      camera_motion: '缓慢推镜 + 轻度横移（建议开启视角锁定）',
-      recommendation:
-        views.length >= 2
-          ? `已接入 ${views.length} 张多视图参考，${algorithm} 可稳定保持侧面/转身一致性`
-          : '当前仅 1 张参考图，若原片含大角度转身建议补传侧面或背面视图',
-    });
+  const handlePreviewAnalysis = async () => {
+    if (!sourceAssetId) {
+      setNotice({ ok: false, text: '请先上传原片动作视频，再执行服务端镜头与人物分析。' });
+      return;
+    }
+    setAnalyzing(true);
+    setNotice(null);
+    try {
+      const res = await api.post<{
+        cut_points?: unknown[];
+        subject_count?: number;
+        mask_confidence?: number;
+        duration_sec?: number;
+      }>('/api/v1/replica/original/analyze', {
+        source_video_asset_id: sourceAssetId,
+        source_name: sourceName,
+      });
+      const cuts = Array.isArray(res?.cut_points) ? res.cut_points.length : 0;
+      const viewBonus = Math.min(99, 82 + views.length * 5);
+      setAnalysis({
+        shot_count: cuts + 1,
+        subject_count: res?.subject_count ?? 1,
+        skeleton_confidence: Number((res?.mask_confidence ?? 0).toFixed(1)),
+        view_match_score: viewBonus,
+        camera_motion: `服务端检测 ${cuts} 处换镜切点 · 时长 ${Number(res?.duration_sec ?? 0).toFixed(1)}s`,
+        recommendation:
+          views.length >= 2
+            ? `已配置 ${views.length} 张多视图参考，适合 ${algorithm} 多角度一致性复刻`
+            : '当前仅 1 张参考图，若原片含大角度转身建议补传侧面或背面视图',
+      });
+      setNotice({ ok: true, text: `镜头与人物预分析完成：共 ${cuts + 1} 个镜头片段` });
+    } catch (err) {
+      setAnalysis(null);
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '服务端镜头预分析失败' });
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   const handleSubmit = async () => {
+    if (!sourceAssetId) {
+      setNotice({ ok: false, text: '请先上传原片动作视频。' });
+      return;
+    }
     if (views.length === 0) {
-      setNotice('请至少上传 1 张角色参考图（最多 3 张）');
+      setNotice({ ok: false, text: '请至少上传 1 张角色参考图（最多 3 张）。' });
       return;
     }
     setSubmitting(true);
-    setNotice('');
+    setNotice(null);
     try {
-      const res = await submitMotionReplica({
+      const task = await submitMotionReplica({
         source_asset_id: sourceAssetId,
         source_name: sourceName,
         reference_views: views.map((v) => ({ view: v.view, asset_id: v.assetId, filename: v.filename })),
@@ -79,12 +115,10 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
         aspect_ratio: aspectRatio,
         steps,
       });
-      onTaskCreated(res.task);
-      setNotice(
-        res.fallback
-          ? `已创建 ${algorithm} 原片动作复刻演示任务（后端推理队列离线）`
-          : `任务 ${res.task.id} 已提交至 ${algorithm} 队列`,
-      );
+      onTaskCreated(task);
+      setNotice({ ok: true, text: `任务 ${task.id} 已提交至 ${algorithm} 队列` });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '提交原片动作复刻失败' });
     } finally {
       setSubmitting(false);
     }
@@ -94,21 +128,58 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <section className="space-y-4 lg:col-span-7">
         <div className="studio-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">1. 源动作视频与多视图参考（1–3 图）</h2>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">已选视角 {views.length}/3</span>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('upload')}
+                  className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                    sourceMode === 'upload' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  本地上传
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('library')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition-colors ${
+                    sourceMode === 'library' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <FolderOpen className="h-3 w-3" />素材库选取
+                </button>
+              </div>
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">已选视角 {views.length}/3</span>
+            </div>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-4 py-3 hover:border-[var(--accent)]">
-            <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-medium text-[var(--text-primary)]">{sourceName}</div>
-              <div className="text-[11px] text-[var(--text-muted)]">
-                {uploading ? '分片上传源动作视频中...' : '点击上传原片动作视频（MP4 / MOV）'}
+          {sourceMode === 'upload' ? (
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-4 py-3 hover:border-[var(--accent)]">
+              <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-medium text-[var(--text-primary)]">{sourceName || '请上传原片动作视频（MP4 / MOV）'}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  {uploading ? '分片上传源动作视频中...' : '点击上传原片动作视频（MP4 / MOV）'}
+                </div>
               </div>
-            </div>
-            <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
-          </label>
+              <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
+            </label>
+          ) : (
+            <AssetLibraryPicker
+              category="video"
+              selectedId={sourceAssetId ?? null}
+              onSelect={(asset) => {
+                setSourceAssetId(asset.id);
+                setSourceName(asset.filename || asset.id);
+                setNotice({ ok: true, text: `已从素材库选用源动作视频「${asset.filename || asset.id}」` });
+              }}
+              gridClassName="grid-cols-2 sm:grid-cols-3"
+              maxHeightClass="max-h-56"
+              emptyText="素材库暂无视频，请切回本地上传"
+            />
+          )}
 
           <MultiViewUploader views={views} onChange={setViews} />
 
@@ -151,19 +222,26 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
           </div>
 
           {notice && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-              {notice}
+            <div
+              className={`rounded-xl border px-3 py-2 text-xs ${
+                notice.ok
+                  ? 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  : 'border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+              }`}
+            >
+              {notice.text}
             </div>
           )}
 
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={handlePreviewAnalysis}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+              disabled={analyzing || uploading}
+              onClick={() => void handlePreviewAnalysis()}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2 text-xs font-medium text-[var(--accent)] hover:opacity-90 disabled:opacity-50"
             >
               <Eye className="h-3.5 w-3.5" />
-              <span>先预览镜头与人物分析</span>
+              <span>{analyzing ? '分析中...' : '先预览镜头与人物分析'}</span>
             </button>
             <button
               type="button"
@@ -222,9 +300,52 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
               暂无动作复刻任务。
             </div>
           ) : (
-            tasks.map((task) => (
-              <TaskProgressCard key={task.id} task={task} onCancel={onCancelTask} onRetry={onRetryTask} />
-            ))
+            tasks.map((task) => {
+              const tid = task.id || task.task_id || '';
+              return (
+                <div key={tid} className="space-y-1.5">
+                  <TaskProgressCard task={task} onCancel={onCancelTask} onRetry={onRetryTask} />
+                  <div className="flex justify-end gap-1.5">
+                    {confirmDeleteId === tid ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={deletingId === tid}
+                          onClick={async () => {
+                            setDeletingId(tid);
+                            try {
+                              await onDeleteTask(task);
+                            } finally {
+                              setDeletingId(null);
+                              setConfirmDeleteId(null);
+                            }
+                          }}
+                          className="rounded-md bg-[var(--status-err)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {deletingId === tid ? '删除中...' : '确认删除'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(tid)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>删除任务</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       </section>

@@ -93,15 +93,20 @@ func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, r
 	}
 	defer os.RemoveAll(workDir)
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 22, 0, 0, "正在抽取视频清晰首帧", "", "", nil)
-	frameRes, err := h.d.Media.ExtractFrames(ctx, map[string]any{
-		"input_path": videoAsset.AbsPath, "output_dir": filepath.Join(workDir, "first_frame"),
-		"mode": "uniform", "max_frames": 1, "image_format": "png",
-	})
-	if err != nil {
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 25, 0, 0, "抽取视频首帧失败", err.Error(), "", nil)
-		return
+	firstFramePath := filepath.Join(workDir, "first_frame.png")
+	// 优先通过 Thumbnail(time_sec=0.0) 抽取真正第 0 秒首帧，若侧车未落盘则回退 ExtractFrames
+	_, thumbErr := h.d.Media.Thumbnail(ctx, videoAsset.AbsPath, firstFramePath, 0.0, 1280)
+	if st, sErr := os.Stat(firstFramePath); thumbErr != nil || sErr != nil || st.Size() == 0 {
+		frameRes, err := h.d.Media.ExtractFrames(ctx, map[string]any{
+			"input_path": videoAsset.AbsPath, "output_dir": filepath.Join(workDir, "first_frame"),
+			"mode": "uniform", "max_frames": 1, "image_format": "png",
+		})
+		if err != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 25, 0, 0, "抽取视频首帧失败", err.Error(), "", nil)
+			return
+		}
+		firstFramePath = extractFirstFramePath(frameRes)
 	}
-	firstFramePath := extractFirstFramePath(frameRes)
 	frameBytes, err := os.ReadFile(firstFramePath)
 	if err != nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 25, 0, 0, "读取首帧图像失败", err.Error(), "", nil)

@@ -37,7 +37,7 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		cleanPrompt, refs, _ := resolvePromptMentions(r.Context(), d, claims.WorkspaceID, req.Prompt)
+		cleanPrompt, refs, mentionParts := resolvePromptMentions(r.Context(), d, claims.WorkspaceID, req.Prompt)
 		if cleanPrompt == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "prompt 提示词不能为空")
 			return
@@ -87,15 +87,32 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 		if extProv != nil {
 			engineName = "cloud_api"
 		}
+		// 当文生图提示词包含 @[character:...] / @[asset:...] 且成功加载了参考图字节时，自动路由至图生图引擎保留人物/素材一致性
+		useRefEdit := len(mentionParts) > 0 && (channel == "srvor_local" || extProv != nil)
+		selectedParts := mentionParts
+		if len(selectedParts) > 4 {
+			selectedParts = selectedParts[:4]
+		}
+		subMode := "t2i_" + channel
+		if useRefEdit {
+			if extProv != nil {
+				subMode = "i2i_" + channel
+			} else {
+				subMode = "i2i_qwen_edit"
+				if loraKey != "" {
+					loraCfg, _, _ = resolveLoRAConfig(d, loraKey, "i2i", req.LoRAScale)
+				}
+			}
+		}
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
 			WorkspaceID: claims.WorkspaceID,
 			UserID:      claims.UserID,
 			Module:      "image",
-			SubMode:     "t2i_" + channel,
+			SubMode:     subMode,
 			Engine:      engineName,
 			Title:       truncateRunes(cleanPrompt, 48),
 			SegTotal:    req.N,
-			Stage:       "排队等待文生图",
+			Stage:       "排队等待图像推理",
 			ParamsSnapshot: map[string]any{
 				"prompt": req.Prompt, "negative_prompt": req.NegativePrompt, "n": req.N, "size": size,
 				"aspect_ratio": req.AspectRatio, "channel": channel,
@@ -108,6 +125,9 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 		}
 
 		runFn := func(ctx context.Context) ([]*savedAsset, error) {
+			if useRefEdit {
+				return executeImageEdit(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, nil, nil, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, len(mentionParts), refs)
+			}
 			return executeImageGenerate(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, loraCfg, extProv)
 		}
 		if req.Sync {

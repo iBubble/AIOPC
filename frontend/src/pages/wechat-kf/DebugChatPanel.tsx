@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Bot, Clock, Send } from 'lucide-react';
 import { api } from '@/lib/api';
-import { isGracefulFallbackError } from './demoData';
 import type { KfDebugChatResult, NoticeState } from './types';
 
 interface DebugChatPanelProps {
@@ -32,17 +31,8 @@ export const DebugChatPanel: React.FC<DebugChatPanelProps> = ({ activeModel, onN
         tokens: res.tokens,
       });
     } catch (err) {
-      const latency = Math.round(performance.now() - start);
-      if (isGracefulFallbackError(err)) {
-        setResult({
-          reply: `【本地联调回退响应】当前所选模型为 ${activeModel}。后端 /api/v1/kf/debug/chat 联机后将实时透传 SRVOR 或外部客服模型推理结果。`,
-          model: activeModel,
-          latency_ms: latency,
-        });
-        onNotice({ tone: 'warn', text: '模型直连调试接口暂未联机，已输出本地模拟回执。' });
-      } else {
-        onNotice({ tone: 'err', text: err instanceof Error ? err.message : '模型直连测试失败' });
-      }
+      setResult(null);
+      onNotice({ tone: 'err', text: err instanceof Error ? err.message : '模型直连测试失败' });
     } finally {
       setLoading(false);
     }

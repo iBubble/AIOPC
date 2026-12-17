@@ -37,6 +37,8 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
   const [protocol, setProtocol] = useState<string>(initialConfig?.protocol || spec.defaultProtocol);
   const [modelId, setModelId] = useState(initialConfig?.model_id ?? '');
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [clearKeyPending, setClearKeyPending] = useState(false);
+  const [extraConfig, setExtraConfig] = useState<Record<string, unknown>>(initialConfig?.extra_config ?? {});
   const [hasApiKey, setHasApiKey] = useState(Boolean(initialConfig?.has_api_key || initialConfig?.api_key_masked));
   const [apiKeyMasked, setApiKeyMasked] = useState(initialConfig?.api_key_masked ?? '');
   const [fetchedModels, setFetchedModels] = useState<string[]>([]);
@@ -54,6 +56,8 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
     setModelId(initialConfig.model_id ?? '');
     setHasApiKey(Boolean(initialConfig.has_api_key || initialConfig.api_key_masked));
     setApiKeyMasked(initialConfig.api_key_masked ?? '');
+    setExtraConfig(initialConfig.extra_config ?? {});
+    setClearKeyPending(false);
   }, [initialConfig, spec.defaultProtocol]);
 
   const buildRequestPayload = () => {
@@ -64,10 +68,13 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
       model_id: modelId.trim(),
       protocol,
       enabled,
+      extra_config: extraConfig,
     };
     const keyTrimmed = apiKeyInput.trim();
     if (keyTrimmed.length > 0) {
       payload.api_key = keyTrimmed;
+    } else if (clearKeyPending) {
+      payload.clear_api_key = true;
     }
     return payload;
   };
@@ -93,15 +100,29 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
 
   const handleTest = async () => {
     setTesting(true);
+    setTestResult(null);
     const start = performance.now();
     try {
-      const res = await api.post<{ ok?: boolean; reachable?: boolean; latency_ms?: number; message?: string }>(
-        `/api/v1/providers/${spec.card_type}/test`,
-        buildRequestPayload(),
-      );
+      const res = await api.post<{
+        online?: boolean;
+        status_code?: number;
+        latency_ms?: number;
+        mode?: string;
+        message?: string;
+      }>(`/api/v1/providers/${spec.card_type}/test`, buildRequestPayload());
       const elapsed = Math.round(res?.latency_ms ?? performance.now() - start);
-      const ok = res?.ok !== false && res?.reachable !== false;
-      setTestResult({ ok, latency_ms: elapsed, message: res?.message || (ok ? '渠道连通正常' : '连接探活失败') });
+      const ok = res?.online === true;
+      const statusHint =
+        !ok && typeof res?.status_code === 'number' && res.status_code > 0
+          ? ` (HTTP ${res.status_code})`
+          : '';
+      setTestResult({
+        ok,
+        status_code: res?.status_code,
+        latency_ms: elapsed,
+        mode: res?.mode,
+        message: `${res?.message || (ok ? '连接探活成功' : '连接探活失败')}${statusHint}`,
+      });
     } catch (err) {
       const elapsed = Math.round(performance.now() - start);
       setTestResult({
@@ -122,15 +143,24 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
         `/api/v1/providers/${spec.card_type}`,
         buildRequestPayload(),
       );
-      const nextMasked =
-        saved?.api_key_masked ||
-        (apiKeyInput.trim()
-          ? `${apiKeyInput.trim().slice(0, 3)}****${apiKeyInput.trim().slice(-4)}`
-          : apiKeyMasked);
-      const nextHasKey = Boolean(saved?.has_api_key ?? (hasApiKey || apiKeyInput.trim().length > 0));
+      const nextHasKey =
+        typeof saved?.has_api_key === 'boolean'
+          ? saved.has_api_key
+          : clearKeyPending
+            ? false
+            : Boolean(hasApiKey || apiKeyInput.trim().length > 0);
+      const nextMasked = nextHasKey
+        ? saved?.api_key_masked ||
+          (apiKeyInput.trim()
+            ? `${apiKeyInput.trim().slice(0, 3)}****${apiKeyInput.trim().slice(-4)}`
+            : apiKeyMasked)
+        : '';
+      const nextExtra = saved?.extra_config ?? extraConfig;
       setHasApiKey(nextHasKey);
       setApiKeyMasked(nextMasked);
       setApiKeyInput('');
+      setClearKeyPending(false);
+      setExtraConfig(nextExtra);
       onSaved({
         card_type: spec.card_type,
         display_name: spec.title,
@@ -140,8 +170,12 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
         has_api_key: nextHasKey,
         api_key_masked: nextMasked,
         enabled: saved?.enabled ?? enabled,
+        extra_config: nextExtra,
       });
-      setSaveFeedback({ ok: true, text: '已独立加密保存配置。' });
+      setSaveFeedback({
+        ok: true,
+        text: clearKeyPending ? '已清除托管密钥并保存配置。' : '已独立加密保存配置。',
+      });
     } catch (err) {
       setSaveFeedback({ ok: false, text: err instanceof Error ? err.message : '保存失败，请检查后端状态。' });
     } finally {
@@ -200,6 +234,8 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
           protocol={protocol}
           modelId={modelId}
           apiKeyInput={apiKeyInput}
+          clearKeyPending={clearKeyPending}
+          extraConfig={extraConfig}
           hasApiKey={hasApiKey}
           apiKeyMasked={apiKeyMasked}
           fetchedModels={fetchedModels}
@@ -207,7 +243,14 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
           onBaseUrlChange={setBaseUrl}
           onProtocolChange={(p) => setProtocol(p)}
           onModelIdChange={setModelId}
-          onApiKeyChange={setApiKeyInput}
+          onApiKeyChange={(val) => {
+            setApiKeyInput(val);
+            if (val.trim()) setClearKeyPending(false);
+          }}
+          onToggleClearKey={() => setClearKeyPending((prev) => !prev)}
+          onExtraConfigChange={(key, val) =>
+            setExtraConfig((prev) => ({ ...prev, [key]: val }))
+          }
           onFetchModels={() => void handleFetchModels()}
         />
       </div>
@@ -215,18 +258,23 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
       <div className="mt-4 space-y-2.5 border-t border-[var(--border-subtle)] pt-3.5">
         {testResult && (
           <div
-            className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-xs ${
+            role="status"
+            className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
               testResult.ok
-                ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
-                : 'bg-[var(--status-err-soft)] text-[var(--status-err)]'
+                ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+                : 'border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
             }`}
           >
-            <span className="inline-flex items-center gap-1.5">
-              {testResult.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-              <span>{testResult.message}</span>
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              {testResult.ok ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <XCircle className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="break-all">{testResult.message}</span>
             </span>
             {typeof testResult.latency_ms === 'number' && (
-              <span className="font-mono text-[11px] font-semibold">{testResult.latency_ms} ms</span>
+              <span className="shrink-0 font-mono text-[11px] font-semibold">{testResult.latency_ms} ms</span>
             )}
           </div>
         )}

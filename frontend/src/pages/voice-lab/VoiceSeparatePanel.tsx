@@ -57,7 +57,6 @@ export const VoiceSeparatePanel: React.FC = () => {
     setErrorMsg('');
     try {
       const form = new FormData();
-      form.append('file', sourceFile, sourceFile.name);
       form.append('song', sourceFile, sourceFile.name);
       const res = await postAudioEndpoint('/api/v1/voices/separate', form);
       const parsed: SeparateTracks = res.raw

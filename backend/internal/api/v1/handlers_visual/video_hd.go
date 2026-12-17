@@ -131,10 +131,14 @@ func handleVideoHDUpscale(d *common.Deps) http.HandlerFunc {
 
 			result := map[string]any{
 				"preview_asset":         hdAsset,
+				"preview_url":           fmt.Sprintf("/api/v1/assets/%s/download?inline=1&preview_task=%s", hdAsset.ID, task.ID),
 				"keyframe_2k_compare":   compareAsset,
 				"target_resolution":     res,
 				"requires_confirmation": true,
 				"upscale_detail":        upRes,
+			}
+			if compareAsset != nil {
+				result["keyframe_2k_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", compareAsset.ID)
 			}
 			memHDStore.Lock()
 			cmpID := ""

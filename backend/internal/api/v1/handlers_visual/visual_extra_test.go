@@ -350,3 +350,96 @@ func TestStripAudioTrackLossless(t *testing.T) {
 		t.Fatalf("剥离后视频轨缺失: err=%v out=%q", err, string(probeVideo))
 	}
 }
+
+func TestCharacterFacetLongWrite20sAndDeleteOutputs(t *testing.T) {
+	// 1. 角色库胶囊筛选同义词与模糊包含匹配
+	if !matchCharacterFacet("黑色西装极简", "黑白灰") || !matchCharacterFacet("驼色风衣", "大地暖棕") || !matchCharacterFacet("女", "female") || !matchCharacterFacet("front_portrait", "正面") {
+		t.Fatalf("matchCharacterFacet 应命中常见胶囊同义词与子串")
+	}
+	if matchCharacterFacet("鲜红亮色", "黑白灰") {
+		t.Fatalf("matchCharacterFacet 不应误命中不相关色系")
+	}
+
+	env := newVisualTestEnv(t)
+	defer env.closeFn()
+
+	// 2. 长视频 AI 写作选 20s（segment_count=2, segment_duration=20）绝不翻倍成 40s
+	lwRec, lwEnv := env.doJSON(t, http.MethodPost, "/api/v1/videos/long-write", map[string]any{
+		"story": "雨夜咖啡师手冲单品咖啡并递给推门进来的客人", "segment_count": 2, "segment_duration": 20, "aspect_ratio": "9:16",
+	})
+	if lwRec.Code != http.StatusOK {
+		t.Fatalf("long-write 失败: %d %s", lwRec.Code, lwRec.Body.String())
+	}
+	lwData, ok := lwEnv.Data.(map[string]any)
+	if !ok {
+		t.Fatalf("long-write 响应 data 格式错误: %T", lwEnv.Data)
+	}
+	if toInt(lwData["effective_segments"]) != 2 || toInt(lwData["segment_duration_sec"]) != 10 {
+		t.Fatalf("20s 长视频应精确规划为 2x10s，实际 segs=%v dur=%v", lwData["effective_segments"], lwData["segment_duration_sec"])
+	}
+
+	// 3. 角色库资产 ID 直接传入 /images/edit 不再报 400
+	charImgPath := filepath.Join(t.TempDir(), "char_portrait.png")
+	_ = os.WriteFile(charImgPath, makeTestPNGBytes(t, 64, 64), 0o600)
+	memPrivateChars.Lock()
+	memPrivateChars.items["chr_edit_ref"] = characterItem{
+		ID: "chr_edit_ref", WorkspaceID: "ws_test", Kind: "portrait", Name: "测试角色", ImagePath: charImgPath,
+	}
+	memPrivateChars.Unlock()
+	editRec, _ := env.doJSON(t, http.MethodPost, "/api/v1/images/edit", map[string]any{
+		"prompt": "保持角色脸部一致，换上冬日米白色毛衣", "reference_asset_ids": []string{"chr_edit_ref"}, "sync": true,
+	})
+	if editRec.Code != http.StatusOK {
+		t.Fatalf("角色库 ID 传入 /images/edit 期望 200，实际 %d %s", editRec.Code, editRec.Body.String())
+	}
+
+	// 4. DELETE /api/v1/ecommerce/projects/{id}：己方可删、跨空间 404
+	memEcomStore.Lock()
+	memEcomStore.items["eco_own"] = &ecommerceProjectView{ID: "eco_own", WorkspaceID: "ws_test", ProductName: "陶瓷杯"}
+	memEcomStore.items["eco_other"] = &ecommerceProjectView{ID: "eco_other", WorkspaceID: "ws_other", ProductName: "他人项目"}
+	memEcomStore.Unlock()
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/ecommerce/projects/eco_other", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("跨空间删除电商项目应返 404，实际 %d", rec.Code)
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/ecommerce/projects/eco_own", nil); rec.Code != http.StatusOK {
+		t.Fatalf("删除己方电商项目应返 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/ecommerce/projects/eco_own", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("重复删除电商项目应返 404，实际 %d", rec.Code)
+	}
+
+	// 5. DELETE /api/v1/director/scripts/{id}：预置模板 403 禁删、己方可删、跨空间 404
+	memDirectorScripts.Lock()
+	memDirectorScripts.items["dsc_own"] = &directorScriptRecord{ID: "dsc_own", WorkspaceID: "ws_test", Title: "我的分镜"}
+	memDirectorScripts.items["dsc_pub"] = &directorScriptRecord{ID: "dsc_pub", WorkspaceID: "", Title: "全局预置"}
+	memDirectorScripts.items["dsc_other"] = &directorScriptRecord{ID: "dsc_other", WorkspaceID: "ws_other", Title: "他人分镜"}
+	memDirectorScripts.Unlock()
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/director/scripts/tpl_08s_coffee", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("删除内置分镜模板应返 403，实际 %d", rec.Code)
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/director/scripts/dsc_pub", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("删除无 workspace_id 预置分镜应返 403，实际 %d", rec.Code)
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/director/scripts/dsc_other", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("跨空间删除分镜应返 404，实际 %d", rec.Code)
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/director/scripts/dsc_own", nil); rec.Code != http.StatusOK {
+		t.Fatalf("删除己方分镜应返 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 6. DELETE /api/v1/motion-templates/{id}：公开模板 403 禁删、己方可删、跨空间 404
+	memMotionTemplates.Lock()
+	memMotionTemplates.items["mt_own"] = &motionTemplateRecord{ID: "mt_own", WorkspaceID: "ws_test", SourceType: "extracted", Name: "我的白模"}
+	memMotionTemplates.items["mt_pub"] = &motionTemplateRecord{ID: "mt_pub", WorkspaceID: "", SourceType: "open_dataset", Name: "公开模板"}
+	memMotionTemplates.items["mt_other"] = &motionTemplateRecord{ID: "mt_other", WorkspaceID: "ws_other", SourceType: "extracted", Name: "他人白模"}
+	memMotionTemplates.Unlock()
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/motion-templates/mt_pub", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("删除公开白模模板应返 403，实际 %d", rec.Code)
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/motion-templates/mt_other", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("跨空间删除白模应返 404，实际 %d", rec.Code)
+	}
+	if rec, _ := env.doJSON(t, http.MethodDelete, "/api/v1/motion-templates/mt_own", nil); rec.Code != http.StatusOK {
+		t.Fatalf("删除己方白模应返 200，实际 %d %s", rec.Code, rec.Body.String())
+	}
+}

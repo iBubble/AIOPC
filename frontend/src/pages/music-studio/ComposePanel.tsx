@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
-import { Loader2, Music2, Sparkles, Wand2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { AlertCircle, Loader2, Music2, Sparkles, Wand2 } from 'lucide-react';
+import { AiLyricsPanel } from './AiLyricsPanel';
 import { ComposeAdvancedControls } from './ComposeAdvancedControls';
 import {
   LYRIC_STRUCTURE_TAGS,
@@ -7,6 +8,8 @@ import {
   STYLE_QUICK_TAGS,
   type MusicComposeForm,
 } from './types';
+
+const VOCAL_HINT_REGEX = /人声|女声|男声|唱腔|气声|vocal|singer|singing|choir/i;
 
 interface ComposePanelProps {
   form: MusicComposeForm;
@@ -29,6 +32,8 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
   onSubmit,
 }) => {
   const lyricsRef = useRef<HTMLTextAreaElement | null>(null);
+  const [aiLyricsOpen, setAiLyricsOpen] = useState(false);
+  const hasVocalStyleConflict = form.instrumental && VOCAL_HINT_REGEX.test(form.style);
 
   const appendStyleTag = (tag: string) => {
     const current = form.style.trim();
@@ -129,6 +134,17 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
           placeholder="描述风格、BPM、主奏乐器与人声（例如：Mandarin pop rock, passionate male vocal, 124 BPM, electric guitar...）"
           className="studio-input w-full resize-y rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"
         />
+        {hasVocalStyleConflict && (
+          <div
+            role="status"
+            className="mt-2 flex items-start gap-1.5 rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--status-warn)]"
+          >
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              检测到当前曲风描述包含人声词，提交时将自动净化为纯器乐标签；您也可点击上方「整理曲风预览」刷新为纯净器乐标签
+            </span>
+          </div>
+        )}
         <div className="mt-2 flex flex-wrap gap-1.5">
           {STYLE_QUICK_TAGS.map((tag) => (
             <button
@@ -149,16 +165,38 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
           <label className="text-xs font-medium text-[var(--text-secondary)]">
             结构化歌词（点击下方标签在光标处插入）
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
-            <input
-              type="checkbox"
-              checked={form.instrumental}
-              onChange={(e) => onChange({ instrumental: e.target.checked })}
-              className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
-            />
-            <span>纯音乐模式（无人声）</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setAiLyricsOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                aiLyricsOpen
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-90'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>AI 生成歌词</span>
+            </button>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={form.instrumental}
+                onChange={(e) => onChange({ instrumental: e.target.checked })}
+                className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
+              />
+              <span>纯音乐模式（无人声）</span>
+            </label>
+          </div>
         </div>
+
+        {aiLyricsOpen && <AiLyricsPanel form={form} onChange={onChange} />}
+
+        {form.instrumental && (
+          <div className="mb-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] text-[var(--accent)]">
+            已切换为纯音乐模式（无人声）：下方原歌词草稿将为您保留，提交作曲时自动采用纯器乐指令生成。
+          </div>
+        )}
 
         <div className="mb-2 flex flex-wrap gap-1.5">
           {LYRIC_STRUCTURE_TAGS.map((tag) => (

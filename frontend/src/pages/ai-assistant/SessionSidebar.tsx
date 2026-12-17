@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Download, MessageSquare, Plus, Radio, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Download, MessageSquare, Plus, Radio, Search, Sparkles } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import type { ChatSession } from './types';
 
 interface SessionSidebarProps {
@@ -100,7 +101,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                   <button
                     type="button"
                     title="导出 Markdown"
@@ -112,17 +113,12 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
                   >
                     <Download className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
+                  <InlineDeleteConfirm
+                    compact
                     title="删除会话"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      onDelete(sess);
-                    }}
-                    className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--status-err-soft)] hover:text-[var(--status-err)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    confirmLabel="删"
+                    onConfirm={() => onDelete(sess)}
+                  />
                 </div>
               </div>
             );

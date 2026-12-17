@@ -84,14 +84,36 @@ async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Pro
   const reader = resp.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
+  let currentEvent = 'message';
+  let streamErr: string | null = null;
 
   const parseLine = (raw: string) => {
     const line = raw.trim();
-    if (!line || line.startsWith(':') || line.startsWith('event:')) return;
+    if (!line) {
+      currentEvent = 'message';
+      return;
+    }
+    if (line.startsWith(':')) return;
+    if (line.startsWith('event:')) {
+      currentEvent = line.slice(6).trim() || 'message';
+      return;
+    }
     const dataStr = line.startsWith('data:') ? line.slice(5).trim() : line;
     if (!dataStr || dataStr === '[DONE]') return;
     try {
       const obj = JSON.parse(dataStr) as Record<string, unknown>;
+      const errText =
+        typeof obj.error === 'string'
+          ? obj.error
+          : obj.status === 'failed' && typeof obj.message === 'string'
+            ? obj.message
+            : currentEvent === 'chat.error'
+              ? String(obj.message ?? obj.detail ?? '模型推理流式返回异常')
+              : '';
+      if (errText) {
+        streamErr = errText;
+        return;
+      }
       const choices = obj.choices as Array<{ delta?: { content?: string; reasoning_content?: string } }> | undefined;
       const deltaObj = choices?.[0]?.delta;
       const content =
@@ -103,13 +125,18 @@ async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Pro
         (typeof obj.reasoning === 'string' ? obj.reasoning : undefined) ??
         deltaObj?.reasoning_content;
       const messageId =
+        (typeof obj.assistant_message_id === 'string' ? obj.assistant_message_id : undefined) ??
         (typeof obj.message_id === 'string' ? obj.message_id : undefined) ??
-        (typeof obj.id === 'string' ? obj.id : undefined);
+        (typeof obj.id === 'string' && !String(obj.id).startsWith('chatcmpl') ? obj.id : undefined);
       if (content || reasoning || messageId) {
         handlers.onDelta({ content, reasoning, messageId });
       }
     } catch {
-      handlers.onDelta({ content: dataStr });
+      if (currentEvent === 'chat.error') {
+        streamErr = dataStr;
+      } else {
+        handlers.onDelta({ content: dataStr });
+      }
     }
   };
 
@@ -120,8 +147,13 @@ async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Pro
     const parts = buffer.split(/\r?\n/);
     buffer = parts.pop() ?? '';
     parts.forEach(parseLine);
+    if (streamErr) {
+      await reader.cancel().catch(() => undefined);
+      throw new ApiError(streamErr, 500, 500);
+    }
   }
   if (buffer.trim()) parseLine(buffer);
+  if (streamErr) throw new ApiError(streamErr, 500, 500);
   handlers.onDone?.();
 }
 

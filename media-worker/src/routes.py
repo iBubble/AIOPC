@@ -8,6 +8,9 @@ from fastapi import APIRouter, Depends
 
 from src.audio_ops import compute_audio_sync_offset, segment_audio
 from src.auth import verify_internal_token
+from src.depth_ops import generate_temporal_depth_video
+from src.doc_extract import extract_document_text
+from src.edit_render import render_edited_timeline
 from src.exporters.jianying import export_jianying_zip
 from src.exporters.otio import export_otio_timeline
 from src.ffmpeg_ops import extract_video_frames, generate_thumbnail, split_grid_image
@@ -16,6 +19,9 @@ from src.scene_upscale import detect_scenes, upscale_video
 from src.schemas_media import (
     AudioSegmentRequest,
     AudioSyncOffsetRequest,
+    DepthExtractRequest,
+    DocExtractTextRequest,
+    EditRenderRequest,
     FramesRequest,
     ProbeRequest,
     SceneDetectRequest,
@@ -139,7 +145,7 @@ def api_audio_sync_offset(req: AudioSyncOffsetRequest) -> dict[str, Any]:
 
 @router.post("/video/concat")
 def api_video_concat(req: VideoConcatRequest) -> dict[str, Any]:
-    """多段视频无痕拼接或 faceless_align 不露脸配音解说对齐。"""
+    """多段视频无痕拼接或 faceless_align 不露脸配音解说对齐（支持强制静音与每段精裁）。"""
     return concat_or_align_videos(
         input_paths=req.input_paths,
         output_path=req.output_path,
@@ -149,7 +155,49 @@ def api_video_concat(req: VideoConcatRequest) -> dict[str, Any]:
         target_height=req.target_height,
         target_fps=req.target_fps,
         crf=req.crf,
+        mute=req.mute,
+        trim_durations=req.trim_durations,
     )
+
+
+@router.post("/depth")
+def api_depth_extract(req: DepthExtractRequest) -> dict[str, Any]:
+    """生成结构化时序深度图序列 MP4（融合梯度、显著性、地平面先验与可选 RMBG 前景分层）。"""
+    return generate_temporal_depth_video(
+        input_path=req.input_path,
+        output_path=req.output_path,
+        max_width=req.max_width,
+        fps=req.fps,
+        rmbg_endpoint=req.rmbg_endpoint,
+        enable_rmbg=req.enable_rmbg,
+        crf=req.crf,
+    )
+
+
+@router.post("/video/edit-render")
+def api_video_edit_render(req: EditRenderRequest) -> dict[str, Any]:
+    """按智能剪辑候选切片逐段精准裁剪、构图裁切、音量/降噪处理并烧录纠错字幕拼接成片。"""
+    return render_edited_timeline(
+        clips=[c.model_dump() for c in req.clips],
+        output_path=req.output_path,
+        width=req.width,
+        height=req.height,
+        aspect_ratio=req.aspect_ratio,
+        fps=req.fps,
+        global_volume=req.volume,
+        denoise=req.denoise,
+        loudnorm=req.loudnorm,
+        subtitles=req.subtitles,
+        bgm_path=req.bgm_path,
+        bgm_volume=req.bgm_volume,
+        crf=req.crf,
+    )
+
+
+@router.post("/doc/extract-text")
+def api_doc_extract_text(req: DocExtractTextRequest) -> dict[str, Any]:
+    """安全提取 TXT/MD/CSV/DOCX/XLSX/PPTX/PDF 可读纯文本。"""
+    return extract_document_text(input_path=req.input_path, max_chars=req.max_chars)
 
 
 @router.post("/template/render")

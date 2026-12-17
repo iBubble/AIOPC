@@ -11,11 +11,36 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+func resolveProjectPrimarySourceURL(ctx context.Context, d *common.Deps, projectID string) (string, string) {
+	if d == nil || d.DB == nil || d.DB.Pool == nil || projectID == "" {
+		return "", ""
+	}
+	var srcRaw []byte
+	if err := d.DB.Pool.QueryRow(ctx, `SELECT source_assets FROM clip_projects WHERE id=$1`, projectID).Scan(&srcRaw); err != nil {
+		return "", ""
+	}
+	assets := unmarshalJSONOr(srcRaw, []clipSourceAssetReq{})
+	var firstID string
+	for _, sa := range assets {
+		if strings.TrimSpace(sa.AssetID) == "" {
+			continue
+		}
+		if firstID == "" {
+			firstID = strings.TrimSpace(sa.AssetID)
+		}
+		if strings.EqualFold(sa.Role, "primary") {
+			return strings.TrimSpace(sa.AssetID), assetDownloadURL(sa.AssetID)
+		}
+	}
+	return firstID, assetDownloadURL(firstID)
+}
+
 func queryProjectCandidates(ctx context.Context, d *common.Deps, projectID string) []map[string]any {
 	items := make([]map[string]any, 0)
 	if d == nil || d.DB == nil || d.DB.Pool == nil {
 		return items
 	}
+	srcAssetID, srcVideoURL := resolveProjectPrimarySourceURL(ctx, d, projectID)
 	rows, err := d.DB.Pool.Query(ctx, `
 		SELECT id, project_id, title, start_frame, end_frame, fps, semantic_score,
 		       risk_flags, subtitle_cues, framing_mode, audio_config, approval_status,
@@ -40,25 +65,29 @@ func queryProjectCandidates(ctx context.Context, d *common.Deps, projectID strin
 			fps = 30.0
 		}
 		items = append(items, map[string]any{
-			"id":              id,
-			"project_id":      pid,
-			"title":           title,
-			"start_frame":     startF,
-			"end_frame":       endF,
-			"fps":             fps,
-			"start_sec":       round3(float64(startF) / fps),
-			"end_sec":         round3(float64(endF) / fps),
-			"duration_sec":    round3(float64(endF-startF) / fps),
-			"semantic_score":  score,
-			"risk_flags":      unmarshalJSONOr(riskRaw, []string{}),
-			"subtitle_cues":   unmarshalJSONOr(subRaw, []SubtitleCueItem{}),
-			"framing_mode":    framing,
-			"audio_config":    unmarshalJSONOr(audRaw, map[string]any{}),
-			"approval_status": approval,
-			"output_asset_id": outID,
-			"clean_asset_id":  cleanID,
-			"created_at":      createdAt,
-			"updated_at":      updatedAt,
+			"id":                    id,
+			"project_id":            pid,
+			"title":                 title,
+			"start_frame":           startF,
+			"end_frame":             endF,
+			"fps":                   fps,
+			"start_sec":             round3(float64(startF) / fps),
+			"end_sec":               round3(float64(endF) / fps),
+			"duration_sec":          round3(float64(endF-startF) / fps),
+			"semantic_score":        score,
+			"risk_flags":            unmarshalJSONOr(riskRaw, []string{}),
+			"subtitle_cues":         unmarshalJSONOr(subRaw, []SubtitleCueItem{}),
+			"framing_mode":          framing,
+			"audio_config":          unmarshalJSONOr(audRaw, map[string]any{}),
+			"approval_status":       approval,
+			"source_video_asset_id": srcAssetID,
+			"source_video_url":      srcVideoURL,
+			"output_asset_id":       outID,
+			"output_url":            assetDownloadURL(outID),
+			"clean_asset_id":        cleanID,
+			"clean_url":             assetDownloadURL(cleanID),
+			"created_at":            createdAt,
+			"updated_at":            updatedAt,
 		})
 	}
 	return items

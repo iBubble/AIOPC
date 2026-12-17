@@ -15,7 +15,7 @@ export const SYSTEM_TABS: { id: SystemTabId; label: string; hint: string }[] = [
 ];
 
 export const DEFAULT_TELEMETRY: HostTelemetry = {
-  hostname: 'KUNGONG-ARM64-NPU01',
+  hostname: 'OPC-ARM64-NPU01',
   arch: 'linux/arm64 (openEuler 22.03)',
   cpu_cores: 192,
   cpu_usage_pct: 18.4,
@@ -43,8 +43,8 @@ export const DEFAULT_TELEMETRY: HostTelemetry = {
     { id: 'qwen38', name: 'Qwen3.8-27B 多模态主脑', port: 29101, role: 'LLM / VLM', online: true, latency_ms: 28 },
     { id: 'deepseek_r1', name: 'DeepSeek-R1-70B 深度推理', port: 28564, role: 'Reasoning', online: true, latency_ms: 42 },
     { id: 'z_image', name: 'Z-Image-Turbo 极速文生图', port: 29103, role: 'T2I', online: true, latency_ms: 19 },
-    { id: 'qwen_edit', name: 'Qwen-Image-Edit-2511 多图编辑', port: 29102, role: 'I2I Edit', online: true, latency_ms: 24 },
-    { id: 'minimax_h3', name: 'MiniMax-H3 全模态视频引擎', port: 29105, role: 'T2VA / Ref2VA', online: true, latency_ms: 31 },
+    { id: 'qwen_edit', name: 'Qwen-Image-Edit-2511 多图编辑', port: 29105, role: 'I2I Edit', online: true, latency_ms: 24 },
+    { id: 'minimax_h3', name: 'MiniMax-H3 全模态视频引擎', port: 29102, role: 'T2VA / Ref2VA', online: true, latency_ms: 31 },
     { id: 'voice_clone', name: 'SRVOR VoiceClone 声音克隆', port: 29110, role: 'TTS / Clone', online: true, latency_ms: 16 },
     { id: 'cosy_voice3', name: 'CosyVoice3 方言语音引擎', port: 29111, role: '19 Dialects', online: true, latency_ms: 21 },
     { id: 'subtitle_rmbg', name: 'SRVOR Subtitle / RMBG / 白模', port: 29196, role: 'ASR / VLM / Clay', online: true, latency_ms: 15 },

@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.3.0] - 2026-12-17
+
+### 全站 21 模块深度闭环、6 大资料库真实资产包与 UBUG-001~018 清零（Full-Stack Completeness & Quality Release）
+- **[P0/P1] 全站 21 模块假实现/断链/安全修复与 `UBUG-001`~`UBUG-018` 全量闭环**：
+  - 后端补齐真实剪辑渲染/多机位/版本恢复、短视频运营后台定时调度、PDF/Office 文本提取（`media-worker/src/doc_extract.py`）、时序深度提取（`media-worker/src/depth_ops.py`）、精准裁切拼接静音对齐（`media-worker/src/edit_render.py`）、全模块断点重试分发器与公共资产 `builtin` 禁删保护；
+  - 前端修复全站失效链接/菜单跳转（含左下角「账号设置」直达安全与密码页）、新增全局任务中心/悬浮提醒、素材库统一选择与大图预览、内联删除确认、AI 歌词生成面板、音频试听按钮与 `Escape` 统一关闭弹窗。
+- **[P0] 音乐创作纯音乐零人声与 25Hz 时长精准校准（`UBUG-017`）**：`music_handlers.go`/`music_instrumental.go` 彻底净化纯音乐曲风与歌词（强制 `[Instrumental]`、清理 Markdown 与人声词）、校准 `duration_sec*25+75` 令牌换算与 `cot` 归一，成曲后执行人声分离 RMS 声学质检并自动二次零人声兜底重跑。
+- **[P0] 数字人零鬼画符乱码文字与毫秒级音画口型对齐（`UBUG-018`）**：默认走 `media-worker` 毫秒级纯净底片驱动 Ditto LivePortrait，杜绝 H3 乱画假字幕与口型打架；显式动作时间轴模式强制闭口无字 Prompt 约束并经 `ConcatVideo` 精确 `trim_durations` 静音对齐；前端新增主播性别与音色智能匹配及提交前「形象·音色·文案」核对摘要。
+- **[Assets] 6 大缺失资料库真实资产包 100% 补齐与解析对齐**：
+  - 44 张影棚实拍姿态参考图（`output/poses/pose_struct_001~044.png` + `pose_structures.json`，清零旧 `svg_path`）；
+  - 6 套真实动作视频模板（`output/motion_templates/{src,wm,depth,thumb}_01~06`，12 条 `approved` 公共白模/深度模板）；
+  - 8 张短视频运营 9:16 竖屏封面（`output/short_ops/`）、8 张导演标杆作品 16:9 海报（`output/director_works/`）、6 套示范导演包（`director_packs.json`）及 8 条 48kHz 规范预置音色样音（`output/voices/preset_01~08.mp3` + `preset_voices.json`）。
+- **[Brand] 全系统彻底清除 `KUNGONG` 与「创业谷」字样（`UBUG-016`）**：全仓代码、资产、前端构建产物、生产 `.env` 展示文案与数据库存量展示记录均实现 0 处 `KUNGONG` / 0 处「创业谷」透出，算力状态统一展示为「本地算力在线」。
+
 ## [1.2.0] - 2026-12-17
 
 ### 品牌更名「OPC工作站」与全模型契约/失败重试根治（Brand Rename & Core Hardening）

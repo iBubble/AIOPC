@@ -5,12 +5,21 @@ import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { formatDuration, type MusicChordEvent, type TranscribeResult } from './types';
 
 function normalizeTranscribe(raw: Record<string, unknown>, melodyOnly: boolean): TranscribeResult {
-  const bpmRaw = raw.bpm ?? raw.tempo;
+  const nested =
+    raw.result && typeof raw.result === 'object' ? (raw.result as Record<string, unknown>) : {};
+  const src: Record<string, unknown> = { ...nested, ...raw };
+  const bpmRaw = src.bpm ?? src.tempo ?? nested.bpm ?? nested.tempo;
   const bpm = typeof bpmRaw === 'number' ? Math.round(bpmRaw * 10) / 10 : Number(bpmRaw) || null;
-  const key = String(raw.key ?? raw.tonality ?? raw.scale ?? '未检出');
-  const timeSignature = String(raw.time_signature ?? raw.meter ?? '4/4');
-  const abcNotation = String(raw.abc ?? raw.abc_notation ?? raw.score_abc ?? raw.sheet_abc ?? '');
-  const rawChords = Array.isArray(raw.chords) ? raw.chords : Array.isArray(raw.chord_progression) ? raw.chord_progression : [];
+  const key = String(src.key ?? src.tonality ?? src.scale ?? nested.key ?? nested.tonality ?? '未检出');
+  const timeSignature = String(src.time_signature ?? src.meter ?? nested.time_signature ?? '4/4');
+  const abcNotation = String(src.abc ?? src.abc_notation ?? src.score_abc ?? src.sheet_abc ?? nested.abc ?? '');
+  const rawChords = Array.isArray(src.chords)
+    ? src.chords
+    : Array.isArray(src.chord_progression)
+      ? src.chord_progression
+      : Array.isArray(nested.chords)
+        ? nested.chords
+        : [];
   const chords: MusicChordEvent[] = rawChords.map((item, idx) => {
     if (typeof item === 'string') return { chord: item, startSec: idx * 2, measure: idx + 1 };
     const obj = item as Record<string, unknown>;

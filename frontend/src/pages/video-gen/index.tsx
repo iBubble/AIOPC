@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Clapperboard, Video } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -22,9 +22,19 @@ import type {
 /** 04 视频生成与全功能导演台独立入口 */
 const VideoGenPage: React.FC = () => {
   const location = useLocation();
-  const [activeTab, setActiveTab] = useState<VideoGenTab>('smart-video');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<VideoGenTab>(() =>
+    searchParams.get('tab') === 'director-console' ? 'director-console' : 'smart-video',
+  );
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
+  const [incomingPrompt, setIncomingPrompt] = useState<{
+    prompt: string;
+    modality?: string;
+    loraId?: string;
+    loraScale?: number;
+    seq: number;
+  } | null>(null);
 
   const [directorTitle, setDirectorTitle] = useState('');
   const [directorMode, setDirectorMode] = useState<DirectorMode>('t2v');
@@ -32,11 +42,88 @@ const VideoGenPage: React.FC = () => {
   const [directorRatio, setDirectorRatio] = useState('16:9');
   const [directorSegments, setDirectorSegments] = useState<DirectorSegment[]>([createDefaultSegment(1)]);
 
-  // 接收 07 导演分镜或 18 提示词库导演包一键送入导演台 payload
+  const switchTab = (tab: VideoGenTab) => {
+    setActiveTab(tab);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  };
+
+  const applyDirectorPack = useCallback((pack: NonNullable<IncomingDirectorPayload['directorPack']>) => {
+    setActiveTab('director-console');
+    if (pack.name) setDirectorTitle(pack.name);
+    if (pack.common_params?.mode) setDirectorMode(pack.common_params.mode);
+    if (pack.workflow_id) setDirectorWorkflow(pack.workflow_id);
+    if (pack.common_params?.aspect_ratio) setDirectorRatio(pack.common_params.aspect_ratio);
+    if (Array.isArray(pack.segments) && pack.segments.length > 0) {
+      setDirectorSegments(normalizeImportedSegments({ segments: pack.segments }));
+    }
+  }, []);
+
+  // 统一接收 4 条跨页链路：07 导演分镜、18 提示词库(大师词/导演包/?pack=)、19 短剧工坊，以及 ?tab= 双向同步
   useEffect(() => {
-    const queryTab = new URLSearchParams(location.search).get('tab');
+    const queryTab = searchParams.get('tab');
+    const packIdFromQuery = searchParams.get('pack');
     if (queryTab === 'director-console' || queryTab === 'smart-video') setActiveTab(queryTab);
+
     const state = location.state as IncomingDirectorPayload | null;
+
+    // 1. 18 提示词库大师提示词 -> 智能视频生成
+    let mp = state?.masterPrompt;
+    if (!mp) {
+      try {
+        const raw = window.sessionStorage.getItem('opc-selected-prompt');
+        if (raw) {
+          const parsed = JSON.parse(raw) as IncomingDirectorPayload['masterPrompt'];
+          if (parsed && (!parsed.modality || parsed.modality === 't2v' || parsed.modality === 'i2v' || parsed.modality === 'video')) {
+            mp = parsed;
+            window.sessionStorage.removeItem('opc-selected-prompt');
+          }
+        }
+      } catch {
+        // 忽略存储异常
+      }
+    } else {
+      try { window.sessionStorage.removeItem('opc-selected-prompt'); } catch { /* ignore */ }
+    }
+    if (mp && (mp.prompt_zh || mp.prompt_en)) {
+      const loraObj = typeof mp.recommended_lora === 'object' && mp.recommended_lora ? mp.recommended_lora : null;
+      const loraId = typeof mp.recommended_lora === 'string' ? mp.recommended_lora : loraObj?.name;
+      setActiveTab('smart-video');
+      setIncomingPrompt({
+        prompt: mp.prompt_zh || mp.prompt_en || '',
+        modality: mp.modality,
+        loraId,
+        loraScale: typeof loraObj?.scale === 'number' ? loraObj.scale : undefined,
+        seq: Date.now(),
+      });
+    }
+
+    // 2. 19 短剧复刻工坊 -> 全功能导演台
+    if (state?.fromDramaProject) {
+      const drama = state.fromDramaProject;
+      setActiveTab('director-console');
+      if (drama.title) setDirectorTitle(drama.title);
+      if (Array.isArray(drama.storyboard) && drama.storyboard.length > 0) {
+        const mapped = drama.storyboard.map((s) => {
+          const diff =
+            typeof s.end_sec === 'number' && typeof s.start_sec === 'number' && s.end_sec > s.start_sec
+              ? Math.round(s.end_sec - s.start_sec)
+              : drama.target_segment_sec || 8;
+          return {
+            duration_sec: Math.min(10, Math.max(3, diff)),
+            prompt: s.h3_prompt || s.visual_desc || '',
+            shot_size: s.shot_size || '中景',
+            camera_movement: s.camera_movement || '平稳推进',
+            enabled: true,
+          };
+        });
+        setDirectorSegments(normalizeImportedSegments({ segments: mapped }));
+      }
+      return;
+    }
+
+    // 3. 07 导演分镜 / 18 导演包 state 传入
     const pack = state?.directorPack;
     const inner = state?.directorPayload;
     const segs = inner?.segments ?? pack?.segments ?? state?.segments;
@@ -48,6 +135,8 @@ const VideoGenPage: React.FC = () => {
     const nextMode = inner?.mode ?? pack?.common_params?.mode ?? state?.mode;
     const h3Mode = inner?.h3Mode ?? state?.h3Mode;
     if (nextMode) setDirectorMode(nextMode);
+    else if (h3Mode === 't2va') setDirectorMode('t2v');
+    else if (h3Mode === 'i2va') setDirectorMode('i2v');
     else if (h3Mode === 'fl2va') setDirectorMode('fl2v');
     else if (h3Mode === 'ref2va') setDirectorMode('r2v');
     const nextWf = inner?.workflowId ?? pack?.workflow_id ?? state?.workflowId;
@@ -55,9 +144,42 @@ const VideoGenPage: React.FC = () => {
     const nextRatio = inner?.aspectRatio ?? pack?.common_params?.aspect_ratio ?? state?.aspectRatio ?? state?.aspect_ratio;
     if (nextRatio) setDirectorRatio(nextRatio);
     if (segs && segs.length > 0) {
-      setDirectorSegments(normalizeImportedSegments({ segments: segs }));
+      const biblePrefix =
+        Array.isArray(inner?.assetBible) && inner.assetBible.length > 0
+          ? `[资产圣经: ${inner.assetBible.slice(0, 4).join('；')}] `
+          : '';
+      const enriched = biblePrefix
+        ? segs.map((s, i) => (i === 0 ? { ...s, prompt: `${biblePrefix}${s.prompt || s.prompt_zh || s.prompt_en || ''}` } : s))
+        : segs;
+      setDirectorSegments(normalizeImportedSegments({ segments: enriched }));
+      return;
     }
-  }, [location.search, location.state]);
+
+    // 4. URL ?pack=<id> 直链/刷新恢复导演包
+    if (packIdFromQuery && !pack) {
+      setActiveTab('director-console');
+      try {
+        const cached = window.sessionStorage.getItem('opc-director-pack-payload');
+        if (cached) {
+          const parsed = JSON.parse(cached) as NonNullable<IncomingDirectorPayload['directorPack']>;
+          if (parsed && parsed.id === packIdFromQuery) {
+            applyDirectorPack(parsed);
+            return;
+          }
+        }
+      } catch {
+        // 忽略存储异常
+      }
+      api
+        .get<unknown>('/api/v1/prompt-library/packs')
+        .then((res) => {
+          const list = unwrapVideoList<NonNullable<IncomingDirectorPayload['directorPack']>>(res);
+          const found = list.find((p) => p.id === packIdFromQuery);
+          if (found) applyDirectorPack(found);
+        })
+        .catch(() => undefined);
+    }
+  }, [searchParams, location.state, applyDirectorPack]);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -141,8 +263,17 @@ const VideoGenPage: React.FC = () => {
   const handleSendLongToDirector = (segs: LongWriteSegment[], title: string) => {
     setDirectorTitle(title || '长视频 AI 拆段工程');
     setDirectorSegments(normalizeImportedSegments({ segments: segs }));
-    setActiveTab('director-console');
+    switchTab('director-console');
   };
+
+  const handleDeleteTask = async (task: TaskRecord) => {
+    const id = task.id || task.task_id;
+    if (!id) return;
+    await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+    setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
+  };
+
+  const directorTasks = tasks.filter((t) => t.module === 'director');
 
   return (
     <div className="mx-auto max-w-[1440px] pb-10">
@@ -154,7 +285,7 @@ const VideoGenPage: React.FC = () => {
           <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-card)]">
             <button
               type="button"
-              onClick={() => setActiveTab('smart-video')}
+              onClick={() => switchTab('smart-video')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === 'smart-video' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
@@ -164,7 +295,7 @@ const VideoGenPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('director-console')}
+              onClick={() => switchTab('director-console')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === 'director-console' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
@@ -180,8 +311,10 @@ const VideoGenPage: React.FC = () => {
         <SmartVideoTab
           tasks={tasks}
           mentionOptions={mentionOptions}
+          incomingPrompt={incomingPrompt}
           onRefreshTasks={() => void fetchTasks()}
           onTaskCreated={(t) => setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)])}
+          onDeleteTask={handleDeleteTask}
           onSendLongToDirector={handleSendLongToDirector}
         />
       ) : (
@@ -192,6 +325,9 @@ const VideoGenPage: React.FC = () => {
           aspectRatio={directorRatio}
           segments={directorSegments}
           baseMentions={mentionOptions}
+          directorTasks={directorTasks}
+          onRefreshTasks={() => void fetchTasks()}
+          onDeleteTask={handleDeleteTask}
           onTitleChange={setDirectorTitle}
           onModeChange={setDirectorMode}
           onWorkflowChange={setDirectorWorkflow}

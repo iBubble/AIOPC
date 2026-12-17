@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { CheckCircle2, Loader2, UploadCloud, X, XCircle } from 'lucide-react';
 import { uploadFileChunked, type UploadProgress } from '@/lib/uploader';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import { formatBytes } from './types';
 
 interface UploadTaskItem {
@@ -22,6 +23,7 @@ interface ChunkUploadDrawerProps {
 export const ChunkUploadDrawer: React.FC<ChunkUploadDrawerProps> = ({ open, onClose, onUploaded }) => {
   const [queue, setQueue] = useState<UploadTaskItem[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  useEscapeKey(open, onClose);
   if (!open) return null;
 
   const startFiles = (fileList: FileList | null) => {

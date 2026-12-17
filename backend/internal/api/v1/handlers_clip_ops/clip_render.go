@@ -11,12 +11,14 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/queue"
+	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
 )
 
 type talkingRenderPayload struct {
 	ProjectID    string            `json:"project_id"`
 	CandidateID  string            `json:"candidate_id"`
+	CandidateIDs []string          `json:"candidate_ids"`
 	TemplateID   string            `json:"template_id"`
 	Title        string            `json:"title"`
 	HeroEyebrow  string            `json:"hero_eyebrow"`
@@ -154,6 +156,47 @@ func handleRenderClipProject(d *common.Deps) http.HandlerFunc {
 			req.Config = unmarshalJSONOr(cfgRaw, map[string]any{})
 		}
 		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', updated_at=NOW() WHERE id=$1`, projID)
+
+		// 优先查询该项目已批准（或请求显式选定）的 clip_candidates，走真实多段精准裁剪+构图+音量+字幕烧录拼接管线
+		explicitIDs := req.CandidateIDs
+		if len(explicitIDs) == 0 && strings.TrimSpace(req.CandidateID) != "" {
+			explicitIDs = []string{strings.TrimSpace(req.CandidateID)}
+		}
+		cands := loadProjectCandidatesForRender(r.Context(), d, projID, explicitIDs)
+		if len(cands) > 0 && req.VideoAssetID != "" {
+			if req.FPS <= 0 {
+				req.FPS = 30
+			}
+			candIDs := make([]string, 0, len(cands))
+			for _, c := range cands {
+				candIDs = append(candIDs, c.ID)
+			}
+			req.CandidateIDs = candIDs
+			task, tErr := d.Queue.Create(r.Context(), &queue.Task{
+				WorkspaceID: claims.WorkspaceID,
+				UserID:      claims.UserID,
+				Module:      "clip",
+				SubMode:     "project_render",
+				Engine:      "media_worker",
+				Title:       "智能剪辑整工程渲染: " + req.Title,
+				Stage:       fmt.Sprintf("准备渲染 %d 段审片切片", len(cands)),
+				ParamsSnapshot: map[string]any{
+					"project_id": projID, "candidate_ids": candIDs,
+					"video_asset_id": req.VideoAssetID, "aspect_ratio": req.AspectRatio,
+					"resolution": req.Resolution, "fps": req.FPS, "title": req.Title, "config": req.Config,
+				},
+			})
+			if tErr != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, tErr.Error())
+				return
+			}
+			go executeProjectEditRender(d, claims.WorkspaceID, claims.UserID, task.ID, req, cands)
+			common.OK(w, map[string]any{
+				"task_id": task.ID, "project_id": projID, "mode": "edit_render",
+				"clip_count": len(cands), "status": queue.StatusQueued,
+			})
+			return
+		}
 		submitTalkingRenderTask(w, r, d, claims.WorkspaceID, claims.UserID, req)
 	}
 }
@@ -262,6 +305,28 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 	if videoPath == "" && imagePath == "" {
 		fail("未找到有效的视频或人像底源素材")
 		return
+	}
+
+	// 当用户上传有声视频/音频且未手填 subtitles 时，自动先调用 :29196/v1/subtitles/extract 抽取真实词级中文字幕再渲染
+	autoSubtitlesExtracted := false
+	if len(req.Subtitles) == 0 && d.SRVOR != nil {
+		asrSrcPath := audioPath
+		if asrSrcPath == "" {
+			asrSrcPath = videoPath
+		}
+		if asrSrcPath != "" {
+			if st, sErr := os.Stat(asrSrcPath); sErr == nil && st.Size() > 0 && st.Size() <= 200<<20 {
+				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 12, 1, 3, "自动抽取有声素材带时间戳词级字幕", "", "", nil)
+				if raw, rErr := os.ReadFile(asrSrcPath); rErr == nil {
+					if extracted, extErr := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(asrSrcPath), Data: raw}, "zh", req.Title, true); extErr == nil {
+						if cues := sanitizeSubtitleCues(extractCuesFromMap(extracted)); len(cues) > 0 {
+							req.Subtitles = cues
+							autoSubtitlesExtracted = true
+						}
+					}
+				}
+			}
+		}
 	}
 
 	// 将扩展模板 ID 映射为 media-worker 支持的基础预设，同时合并默认配置
@@ -403,13 +468,15 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 			`, req.CandidateID, outAsset.ID, cleanAssetID)
 		}
 		if req.ProjectID != "" {
-			_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_projects SET status='completed', updated_at=NOW() WHERE id=$1`, req.ProjectID)
+			persistProjectOutputAssets(ctx, d, req.ProjectID, outAsset.ID, cleanAssetID, srtAssetID)
 		}
 	}
-	videoURL := "/api/v1/assets/" + outAsset.ID + "/download?inline=1"
+	videoURL := assetDownloadURL(outAsset.ID)
 	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "渲染交付完成", "", outAsset.ID, map[string]any{
 		"output_asset_id": outAsset.ID, "output_url": videoURL, "video_url": videoURL,
-		"clean_asset_id": cleanAssetID, "srt_asset_id": srtAssetID,
+		"clean_asset_id": cleanAssetID, "clean_url": assetDownloadURL(cleanAssetID),
+		"srt_asset_id": srtAssetID, "srt_url": assetDownloadURL(srtAssetID),
+		"auto_subtitles_extracted": autoSubtitlesExtracted, "subtitle_count": len(req.Subtitles),
 		"template_id": req.TemplateID, "preset": preset, "rmbg": renderRes["rmbg"],
 	})
 }

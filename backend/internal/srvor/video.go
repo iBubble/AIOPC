@@ -97,7 +97,7 @@ func resolveH3CanvasFromShortEdge(aspectRatio string, shortEdge int) (int, int, 
 	return align32(w), align32(h), true
 }
 
-// GenerateH3VideoSync 调用 MiniMax-H3 (:29102/v1/videos/sync)，严格按 KUNGONG 原厂契约校准 fps/duration/turbo/sampler_mode/画布，
+// GenerateH3VideoSync 调用 MiniMax-H3 (:29102/v1/videos/sync)，严格按昇腾推理原厂契约校准 fps/duration/turbo/sampler_mode/画布，
 // 区分单图 input_reference 与多图 input_references，fl2va 双图自动注入 frame_indices:[0,-1]，并直接接收 video/mp4 二进制流。
 func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*H3VideoResult, error) {
 	task := strings.ToLower(strings.TrimSpace(req.Task))
@@ -148,14 +148,14 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 	usingTurbo := false
 	switch turboMode {
 	case "fl2v_turbo4", "fl2v_4step":
-		// KUNGONG MiniMax-H3 Turbo 4 步强制契约：5 sigma 点 (=4次denoiser)、flow_shift=6、audio_flow_shift=3
+		// MiniMax-H3 Turbo 4 步强制契约：5 sigma 点 (=4次denoiser)、flow_shift=6、audio_flow_shift=3
 		usingTurbo = true
 		steps = 5
 		flowShift = 6.0
 		audioFlowShift = 3.0
 		lora = &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath}
 	case "ref2v_turbo8", "ref2v_8step":
-		// KUNGONG MiniMax-H3 Turbo 8 步强制契约：9 sigma 点 (=8次denoiser)、flow_shift=6、audio_flow_shift=3
+		// MiniMax-H3 Turbo 8 步强制契约：9 sigma 点 (=8次denoiser)、flow_shift=6、audio_flow_shift=3
 		usingTurbo = true
 		steps = 9
 		flowShift = 6.0

@@ -13,20 +13,27 @@ func registerClipOpsRetryHandlers(d *common.Deps) {
 		return
 	}
 	d.Queue.RegisterRetryHandler("clip", func(task *queue.Task) error {
-		if task.SubMode != "talking_render" {
-			return fmt.Errorf("该剪辑任务(%s)暂不支持原地重跑，请在剪辑工程中重新渲染", task.SubMode)
-		}
 		var req talkingRenderPayload
 		raw, _ := json.Marshal(task.ParamsSnapshot)
 		_ = json.Unmarshal(raw, &req)
+		if req.FPS <= 0 {
+			req.FPS = 30
+		}
+		if task.SubMode == "project_render" {
+			if req.ProjectID == "" || req.VideoAssetID == "" {
+				return fmt.Errorf("历史整工程渲染任务缺少工程或源视频快照，请重新点击渲染")
+			}
+			go executeProjectEditRender(d, task.WorkspaceID, task.UserID, task.ID, req, nil)
+			return nil
+		}
+		if task.SubMode != "talking_render" {
+			return fmt.Errorf("该剪辑任务(%s)暂不支持原地重跑，请在剪辑工程中重新渲染", task.SubMode)
+		}
 		if req.VideoAssetID == "" && req.ImageAssetID == "" {
 			return fmt.Errorf("历史任务缺少底源素材快照，请重新上传素材并提交渲染")
 		}
 		if req.TemplateID == "" {
 			req.TemplateID = "glass_star_orbit"
-		}
-		if req.FPS <= 0 {
-			req.FPS = 30
 		}
 		go executeTalkingTemplateRender(d, task.WorkspaceID, task.UserID, task.ID, req)
 		return nil

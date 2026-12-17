@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, GitBranch, Play, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
-import { FALLBACK_RULES, isGracefulFallbackError } from './demoData';
 import type { KfDebugSimulateResult, KfDebugTraceStep, NoticeState } from './types';
 
 interface DebugSimulatePanelProps {
@@ -70,22 +69,8 @@ export const DebugSimulatePanel: React.FC<DebugSimulatePanelProps> = ({ activeMo
         trace: res.trace?.length ? res.trace : buildTrace(resolved, activeModel, res.matched_rule_id),
       });
     } catch (err) {
-      const latency = Math.round(performance.now() - start);
-      if (isGracefulFallbackError(err)) {
-        const matchedRule = FALLBACK_RULES.find((r) => r.enabled && r.keywords.some((k) => simInput.includes(k)));
-        const resolved: ResolvedSource = matchedRule ? 'rule_reply' : 'ai_agent';
-        setResult({
-          resolved,
-          hit_source: resolved,
-          matched_rule_id: matchedRule?.id,
-          reply: matchedRule ? matchedRule.reply_text : `【模拟 AI 大脑回复】已收到关于「${simInput.trim()}」的咨询，将由 ${activeModel} 按人设 Prompt 生成专业解答。`,
-          latency_ms: latency,
-          trace: buildTrace(resolved, activeModel, matchedRule?.id),
-        });
-        onNotice({ tone: 'warn', text: '模拟联调接口暂未联机，已按本地示例规则执行全链路沙箱推演。' });
-      } else {
-        onNotice({ tone: 'err', text: err instanceof Error ? err.message : '消息模拟联调失败' });
-      }
+      setResult(null);
+      onNotice({ tone: 'err', text: err instanceof Error ? err.message : '消息模拟联调失败' });
     } finally {
       setLoading(false);
     }

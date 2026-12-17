@@ -27,7 +27,8 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
   onChange,
   onSubmit,
 }) => (
-  <div className="studio-card sticky bottom-3 z-20 rounded-2xl p-4">
+  <div className="sticky bottom-0 z-20 -mx-2 -mb-12 bg-[var(--bg-canvas)] px-2 pt-2 pb-4">
+    <div className="studio-card rounded-2xl p-4 shadow-[var(--shadow-popover)]">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {IMAGE_CHANNELS.map((ch) => {
@@ -123,5 +124,6 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
       </button>
     </div>
     {errorMsg && <p className="mt-2 text-xs text-[var(--status-err)]">{errorMsg}</p>}
+    </div>
   </div>
 );

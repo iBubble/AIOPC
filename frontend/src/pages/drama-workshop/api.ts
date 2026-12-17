@@ -1,6 +1,5 @@
 import { api } from '@/lib/api';
 import type { PaginatedData } from '@/types/api';
-import { SAMPLE_DRAMA_PROJECTS } from './sampleData';
 import type {
   CharacterBibleItem,
   DirectorThinking,
@@ -9,12 +8,6 @@ import type {
   EmotionPoint,
   StoryboardShot,
 } from './types';
-
-function isStub(val: unknown): boolean {
-  if (!val || typeof val !== 'object') return true;
-  const r = val as Record<string, unknown>;
-  return r.stub === true || r.implemented === false;
-}
 
 const EMPTY_THINKING: DirectorThinking = {
   core_conflict: '',
@@ -108,6 +101,8 @@ function normalizeProject(raw: Record<string, unknown>): DramaProjectDetail {
     statusRaw === 'queued' || statusRaw === 'running' || statusRaw === 'failed' || statusRaw === 'completed'
       ? statusRaw
       : 'completed';
+  const storyboard = normalizeStoryboard(raw.storyboard, segSec);
+  const rawShotCount = typeof raw.shot_count === 'number' ? raw.shot_count : storyboard.length;
   return {
     id: String(raw.id ?? raw.project_id ?? `drm_${Date.now().toString(36)}`),
     title: String(raw.title ?? '未命名短剧拆解工程'),
@@ -116,42 +111,31 @@ function normalizeProject(raw: Record<string, unknown>): DramaProjectDetail {
     source_url: typeof raw.source_url === 'string' ? raw.source_url : undefined,
     target_segment_sec: segSec,
     status,
+    error_message: typeof raw.error_message === 'string' ? raw.error_message : undefined,
+    shot_count: rawShotCount,
     director_thinking: normalizeThinking(raw.director_thinking, segSec),
     character_bible: normalizeCharacters(raw.character_bible),
-    storyboard: normalizeStoryboard(raw.storyboard, segSec),
+    storyboard,
     created_at: String(raw.created_at ?? new Date().toLocaleString('zh-CN', { hour12: false })),
-    is_demo: Boolean(raw.is_demo),
   };
 }
 
-export async function fetchDramaProjects(): Promise<{ items: DramaProjectDetail[]; fallback: boolean }> {
-  try {
-    const res = await api.get<PaginatedData<Record<string, unknown>> | Record<string, unknown>[]>('/api/v1/drama/projects');
-    if (!isStub(res)) {
-      const list = Array.isArray(res) ? res : Array.isArray(res?.items) ? res.items : [];
-      if (list.length > 0) return { items: list.map(normalizeProject), fallback: false };
-      return { items: [], fallback: false };
-    }
-  } catch {
-    // 未登录或离线时降级展示示例工程
-  }
-  return { items: SAMPLE_DRAMA_PROJECTS, fallback: true };
+export async function fetchDramaProjects(): Promise<DramaProjectDetail[]> {
+  const res = await api.get<PaginatedData<Record<string, unknown>> | Record<string, unknown>[]>('/api/v1/drama/projects');
+  const list = Array.isArray(res) ? res : Array.isArray(res?.items) ? res.items : [];
+  return list.map(normalizeProject);
 }
 
-export async function fetchDramaProjectDetail(
-  id: string,
-  cached?: DramaProjectDetail,
-): Promise<{ project: DramaProjectDetail; fallback: boolean }> {
-  try {
-    const res = await api.get<Record<string, unknown>>(`/api/v1/drama/projects/${encodeURIComponent(id)}`);
-    if (!isStub(res) && (res.id || res.project_id)) {
-      return { project: normalizeProject(res), fallback: false };
-    }
-  } catch {
-    // 保留已有缓存状态
+export async function fetchDramaProjectDetail(id: string): Promise<DramaProjectDetail> {
+  const res = await api.get<Record<string, unknown>>(`/api/v1/drama/projects/${encodeURIComponent(id)}`);
+  if (!res || (!res.id && !res.project_id)) {
+    throw new Error('未能获取该短剧拆解工程详情');
   }
-  const found = cached || SAMPLE_DRAMA_PROJECTS.find((p) => p.id === id) || SAMPLE_DRAMA_PROJECTS[0];
-  return { project: found, fallback: Boolean(found.is_demo) };
+  return normalizeProject(res);
+}
+
+export async function deleteDramaProject(id: string): Promise<void> {
+  await api.delete(`/api/v1/drama/projects/${encodeURIComponent(id)}`);
 }
 
 export interface SubmitDecomposePayload {
@@ -162,12 +146,10 @@ export interface SubmitDecomposePayload {
   target_segment_sec: number;
 }
 
-export async function submitDramaDecompose(
-  payload: SubmitDecomposePayload,
-): Promise<{ project: DramaProjectDetail; fallback: boolean }> {
+export async function submitDramaDecompose(payload: SubmitDecomposePayload): Promise<DramaProjectDetail> {
   const res = await api.post<Record<string, unknown>>('/api/v1/drama/decompose', payload);
-  if (!isStub(res) && (res.id || res.project_id)) {
-    return { project: normalizeProject({ ...payload, ...res }), fallback: false };
+  if (res && (res.id || res.project_id)) {
+    return normalizeProject({ ...payload, ...res, status: res.status ?? 'queued' });
   }
   throw new Error('服务端未返回有效拆解工程编号');
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { PLATFORMS, SAMPLE_ANALYTICS } from './constants';
+import { PLATFORMS } from './constants';
 import type { ClipProject, PublishAnalytic } from './types';
 
 interface AnalyticsTabProps {
@@ -13,7 +13,10 @@ interface AnalyticsTabProps {
 const PLATFORM_MAP: Record<string, string> = Object.fromEntries(PLATFORMS.map((p) => [p.id, p.label]));
 
 export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ projects, prefillProjectId, onJumpProject }) => {
-  const [items, setItems] = useState<PublishAnalytic[]>(SAMPLE_ANALYTICS);
+  const [items, setItems] = useState<PublishAnalytic[]>([]);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState('all');
   const [showForm, setShowForm] = useState(Boolean(prefillProjectId));
   const [form, setForm] = useState({
@@ -45,9 +48,13 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ projects, prefillPro
       .get<{ items?: PublishAnalytic[] } | PublishAnalytic[]>('/api/v1/clips/analytics')
       .then((res) => {
         const list = Array.isArray(res) ? res : res.items ?? [];
-        if (list.length > 0) setItems(list);
+        setItems(list);
+        setErrorMsg(null);
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        setItems([]);
+        setErrorMsg(err instanceof Error ? err.message : '加载分发复盘数据失败');
+      });
   }, []);
 
   const filtered = useMemo(
@@ -65,22 +72,28 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ projects, prefillPro
 
   const handleCreate = async (ev: React.FormEvent) => {
     ev.preventDefault();
+    setErrorMsg(null);
     try {
       const created = await api.post<PublishAnalytic>('/api/v1/clips/analytics', form);
       setItems((prev) => [created, ...prev]);
-    } catch {
-      setItems((prev) => [{ ...form, id: `ana_${Date.now().toString(36)}`, recorded_at: new Date().toLocaleString('zh-CN') }, ...prev]);
+      setShowForm(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '保存复盘记录失败，请检查输入并重试');
     }
-    setShowForm(false);
   };
 
   const handleDelete = async (id: string) => {
+    setErrorMsg(null);
+    setDeletingId(id);
     try {
       await api.delete(`/api/v1/clips/analytics/${encodeURIComponent(id)}`);
-    } catch {
-      // 离线本地移除
+      setItems((prev) => prev.filter((x) => x.id !== id));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '删除复盘记录失败');
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
     }
-    setItems((prev) => prev.filter((x) => x.id !== id));
   };
 
   return (
@@ -133,7 +146,18 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ projects, prefillPro
         </form>
       )}
 
+      {errorMsg && (
+        <div className="rounded-xl border border-[var(--status-err)] bg-[var(--status-err-soft)] px-3.5 py-2 text-xs text-[var(--status-err)]">
+          {errorMsg}
+        </div>
+      )}
+
       <div className="studio-card overflow-x-auto rounded-2xl">
+        {filtered.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[var(--text-muted)]">
+            暂无分发复盘记录，点击右上角「登记分发指标」录入各平台真实播放与收益数据。
+          </div>
+        ) : (
         <table className="w-full min-w-[780px] text-left text-xs">
           <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] text-[var(--text-muted)]">
             <tr>
@@ -168,13 +192,41 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ projects, prefillPro
                     {row.post_url && (
                       <a href={row.post_url} target="_blank" rel="noreferrer" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"><ExternalLink className="h-3.5 w-3.5" /></a>
                     )}
-                    <button type="button" onClick={() => void handleDelete(row.id)} className="text-[var(--text-muted)] hover:text-[var(--status-err)]"><Trash2 className="h-3.5 w-3.5" /></button>
+                    {confirmDeleteId === row.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={deletingId === row.id}
+                          onClick={() => void handleDelete(row.id)}
+                          className="rounded-md bg-[var(--status-err)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {deletingId === row.id ? '删除中' : '确认删除'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                        >
+                          取消
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(row.id)}
+                        className="text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                        aria-label="删除复盘记录"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        )}
       </div>
     </div>
   );

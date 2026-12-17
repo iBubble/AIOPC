@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ai-opc/opc-server/internal/config"
 	"github.com/ai-opc/opc-server/internal/security"
@@ -24,8 +25,11 @@ func (d *Database) BootstrapAdminAndSeeds(ctx context.Context, cfg *config.Confi
 	if err := d.seedBuiltinTalkingTemplates(ctx); err != nil {
 		return err
 	}
-	if err := d.seedBuiltinPublicAvatars(ctx); err != nil {
-		return err
+	// 仅在缺失真实主播清单时兜底注入占位数据；存在 avatars.json 时直接以带图实拍主播为准
+	if _, err := os.Stat(filepath.Join(cfg.AssetsDir, "characters", "avatars.json")); err != nil {
+		if err := d.seedBuiltinPublicAvatars(ctx); err != nil {
+			return err
+		}
 	}
 	// 从 assets/catalog 与 assets/characters 幂等同步最新生成资产
 	d.syncJSONSeedFiles(ctx, cfg.AssetsDir)
@@ -85,12 +89,21 @@ func (d *Database) seedSystemSettings(ctx context.Context, cfg *config.Config) e
 		"brand_subtitle": cfg.BrandSubtitle,
 		"copyright_text": cfg.CopyrightText,
 	})
-	_, err := d.Pool.Exec(ctx, `
+	if _, err := d.Pool.Exec(ctx, `
 		INSERT INTO system_settings(key, value, description)
 		VALUES('branding', $1::jsonb, '动态品牌名称、副标题与版权文案')
 		ON CONFLICT (key) DO NOTHING
-	`, string(brandVal))
-	return err
+	`, string(brandVal)); err != nil {
+		return err
+	}
+	// 幂等清洗历史库中可能残留的旧基础设施版权文案（含 SRVOR / Powered by）
+	_, _ = d.Pool.Exec(ctx, `
+		UPDATE system_settings
+		SET value = jsonb_set(value, '{copyright_text}', to_jsonb($1::text), true), updated_at = NOW()
+		WHERE key = 'branding'
+		  AND (UPPER(COALESCE(value->>'copyright_text', '')) LIKE '%SRVOR%' OR UPPER(COALESCE(value->>'copyright_text', '')) LIKE '%POWERED BY%')
+	`, cfg.CopyrightText)
+	return nil
 }
 
 func (d *Database) seedBuiltinTalkingTemplates(ctx context.Context) error {
@@ -146,13 +159,35 @@ func (d *Database) syncJSONSeedFiles(ctx context.Context, assetsDir string) {
 	}
 	d.importCatalogArray(ctx, filepath.Join(assetsDir, "catalog", "lora_catalog.json"), "lora_catalog")
 	d.importCharactersJSON(ctx, filepath.Join(assetsDir, "characters", "avatars.json"), "avatar")
+	d.cleanupEmptyLegacyPublicAvatars(ctx)
 	d.importCharactersJSON(ctx, filepath.Join(assetsDir, "characters", "portraits.json"), "portrait")
 	d.importCharactersJSON(ctx, filepath.Join(assetsDir, "characters", "outfits.json"), "outfit")
 	d.importCharactersJSON(ctx, filepath.Join(assetsDir, "characters", "poses.json"), "pose")
 	d.importPoseStructuresJSON(ctx, filepath.Join(assetsDir, "catalog", "pose_structures.json"))
 	d.importDirectorScriptsJSON(ctx, filepath.Join(assetsDir, "catalog", "director_scripts.json"))
 	d.importPromptLibraryJSON(ctx, filepath.Join(assetsDir, "catalog", "prompt_library.json"))
+	d.importMotionTemplatesJSON(ctx, filepath.Join(assetsDir, "catalog", "motion_templates.json"))
+	d.importDirectorPacksJSON(ctx, filepath.Join(assetsDir, "catalog", "director_packs.json"))
 	d.importTalkingTemplatesJSON(ctx, filepath.Join(assetsDir, "templates", "talking_templates.json"))
+}
+
+// cleanupEmptyLegacyPublicAvatars 在已存在带图公共主播的前提下，清理早期残留的无图 pub_* 重复脏记录。
+func (d *Database) cleanupEmptyLegacyPublicAvatars(ctx context.Context) {
+	var validCount int
+	if err := d.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM avatar_custom_roles
+		WHERE is_public = TRUE AND workspace_id IS NULL AND COALESCE(image_path, '') <> ''
+	`).Scan(&validCount); err != nil || validCount == 0 {
+		return
+	}
+	_, _ = d.Pool.Exec(ctx, `
+		DELETE FROM avatar_custom_roles
+		WHERE is_public = TRUE AND workspace_id IS NULL
+		  AND id LIKE 'pub_%'
+		  AND asset_id IS NULL
+		  AND COALESCE(image_path, '') = ''
+		  AND COALESCE(public_image_url, '') = ''
+	`)
 }
 
 func (d *Database) importCatalogArray(ctx context.Context, filePath, settingKey string) {
@@ -213,13 +248,20 @@ func (d *Database) importPoseStructuresJSON(ctx context.Context, filePath string
 	}
 	for i, item := range items {
 		id := strField(item, "id", fmt.Sprintf("pose_struct_%03d", i+1))
+		imgPath := strField(item, "image_path", "")
+		svgPath := strField(item, "svg_path", "")
 		metaBytes, _ := json.Marshal(item)
 		_, _ = d.Pool.Exec(ctx, `
-			INSERT INTO character_catalog(id, workspace_id, kind, code, name, category, view_angle, svg_path, prompt_zh, prompt_en, meta, is_public)
-			VALUES($1, NULL, 'pose', $2, $3, $4, $5, $6, $7, $8, $9::jsonb, TRUE)
-			ON CONFLICT (id) DO UPDATE SET svg_path = EXCLUDED.svg_path, prompt_zh = EXCLUDED.prompt_zh, prompt_en = EXCLUDED.prompt_en, meta = EXCLUDED.meta
+			INSERT INTO character_catalog(id, workspace_id, kind, code, name, category, view_angle, image_path, svg_path, prompt_zh, prompt_en, meta, is_public)
+			VALUES($1, NULL, 'pose', $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, TRUE)
+			ON CONFLICT (id) DO UPDATE SET
+				image_path = EXCLUDED.image_path,
+				svg_path = EXCLUDED.svg_path,
+				prompt_zh = EXCLUDED.prompt_zh,
+				prompt_en = EXCLUDED.prompt_en,
+				meta = EXCLUDED.meta
 		`, id, strField(item, "code", ""), strField(item, "name", id), strField(item, "category", ""),
-			strField(item, "angle", strField(item, "view_angle", "")), strField(item, "svg_path", ""),
+			strField(item, "angle", strField(item, "view_angle", "")), imgPath, svgPath,
 			strField(item, "prompt_zh", ""), strField(item, "prompt_en", ""), string(metaBytes))
 	}
 }
@@ -289,6 +331,7 @@ func (d *Database) importPromptLibraryJSON(ctx context.Context, filePath string)
 		id := strField(item, "id", fmt.Sprintf("prm_seed_%03d", i+1))
 		cat := strField(item, "sub_category", strField(item, "category", "通用"))
 		loraName := ExtractLoRAName(item)
+		promptZH, promptEN := ExtractPromptTexts(item)
 		tagsJSON := marshalJSONOrDefault(item["tags"], "[]")
 		metaBytes, _ := json.Marshal(item)
 		_, _ = d.Pool.Exec(ctx, `
@@ -296,12 +339,13 @@ func (d *Database) importPromptLibraryJSON(ctx context.Context, filePath string)
 			VALUES($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb)
 			ON CONFLICT (id) DO UPDATE SET
 				category = EXCLUDED.category,
+				prompt_zh = CASE WHEN COALESCE(prompt_templates.prompt_zh, '') = '' THEN EXCLUDED.prompt_zh ELSE prompt_templates.prompt_zh END,
+				prompt_en = CASE WHEN COALESCE(prompt_templates.prompt_en, '') = '' THEN EXCLUDED.prompt_en ELSE prompt_templates.prompt_en END,
 				recommended_lora = EXCLUDED.recommended_lora,
 				tags = EXCLUDED.tags,
 				meta = EXCLUDED.meta
 		`, id, strField(item, "modality", "t2i"), strField(item, "title", id),
-			cat, strField(item, "prompt_zh", strField(item, "prompt", "")),
-			strField(item, "prompt_en", ""), strField(item, "negative_prompt", ""),
+			cat, promptZH, promptEN, strField(item, "negative_prompt", ""),
 			loraName, tagsJSON, string(metaBytes))
 	}
 }
@@ -330,6 +374,110 @@ func (d *Database) importTalkingTemplatesJSON(ctx context.Context, filePath stri
 				layout_spec = EXCLUDED.layout_spec
 		`, recID, slug, strField(item, "name", slug), strField(item, "category", "full_motion"),
 			strField(item, "aspect_ratio", "16:9"), fps, previewURL, strField(item, "description", ""), specJSON)
+	}
+}
+
+func normalizeSeedOutputURL(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") {
+		return s
+	}
+	if strings.HasPrefix(s, "output/") {
+		return "/" + s
+	}
+	return "/output/" + strings.TrimLeft(s, "/")
+}
+
+func (d *Database) importMotionTemplatesJSON(ctx context.Context, filePath string) {
+	items, err := ParseMotionTemplatesFile(filePath)
+	if err != nil {
+		return
+	}
+	for i, item := range items {
+		id := strField(item, "id", fmt.Sprintf("mt_seed_%03d", i+1))
+		name := strField(item, "name", id)
+		tplType := strField(item, "template_type", strField(item, "kind", "white_model"))
+		srcType := strField(item, "source_type", "open_dataset")
+		longSide := intField(item, []string{"long_side", "height", "width"}, 512)
+		if longSide >= 700 {
+			longSide = 768
+		} else {
+			longSide = 512
+		}
+		windowSec := intField(item, []string{"window_sec", "duration_sec"}, 5)
+		if windowSec <= 0 {
+			windowSec = 5
+		}
+		metaCopy := map[string]any{}
+		for k, v := range item {
+			metaCopy[k] = v
+		}
+		if vp := strField(item, "video_url", strField(item, "video_path", "")); vp != "" {
+			metaCopy["video_url"] = normalizeSeedOutputURL(vp)
+		}
+		if svp := strField(item, "source_video_url", strField(item, "source_video_path", "")); svp != "" {
+			metaCopy["source_video_url"] = normalizeSeedOutputURL(svp)
+		}
+		if tp := strField(item, "thumbnail_url", strField(item, "thumbnail_path", "")); tp != "" {
+			metaCopy["thumbnail_url"] = normalizeSeedOutputURL(tp)
+		}
+		metaCopy["is_public"] = true
+		metaJSON := marshalJSONOrDefault(metaCopy, "{}")
+		chkJSON := marshalJSONOrDefault(map[string]any{"seeded_builtin": true, "motion_clean": true}, "{}")
+		_, _ = d.Pool.Exec(ctx, `
+			INSERT INTO motion_templates(
+				id, workspace_id, name, template_type, source_type, long_side, window_sec,
+				review_status, review_checklist, meta
+			) VALUES($1, NULL, $2, $3, $4, $5, $6, 'approved', $7::jsonb, $8::jsonb)
+			ON CONFLICT (id) DO UPDATE SET
+				name = EXCLUDED.name,
+				template_type = EXCLUDED.template_type,
+				source_type = EXCLUDED.source_type,
+				long_side = EXCLUDED.long_side,
+				window_sec = EXCLUDED.window_sec,
+				review_status = 'approved',
+				meta = EXCLUDED.meta,
+				updated_at = NOW()
+		`, id, name, tplType, srcType, longSide, windowSec, chkJSON, metaJSON)
+	}
+}
+
+func (d *Database) importDirectorPacksJSON(ctx context.Context, filePath string) {
+	items, err := ParseDirectorPacksFile(filePath)
+	if err != nil {
+		return
+	}
+	// 放宽早期 NOT NULL 约束，幂等支持 workspace_id IS NULL 公共示范导演包
+	_, _ = d.Pool.Exec(ctx, `ALTER TABLE director_packs ALTER COLUMN workspace_id DROP NOT NULL`)
+	_, _ = d.Pool.Exec(ctx, `ALTER TABLE director_packs ALTER COLUMN user_id DROP NOT NULL`)
+	for i, item := range items {
+		id := strField(item, "id", fmt.Sprintf("pack_seed_%03d", i+1))
+		name := strField(item, "name", strField(item, "title", id))
+		desc := strField(item, "description", strField(item, "summary", ""))
+		wfID := strField(item, "workflow_id", "DIRECTOR_TESTED8")
+		commonJSON := marshalJSONOrDefault(item["common_params"], "{}")
+		segsJSON := marshalJSONOrDefault(item["segments"], "[]")
+		assetRefsRaw := item["asset_refs"]
+		if assetRefsRaw == nil {
+			assetRefsRaw = item["assets_manifest"]
+		}
+		if assetRefsRaw == nil {
+			assetRefsRaw = item["reference_images"]
+		}
+		refsJSON := marshalJSONOrDefault(assetRefsRaw, "[]")
+		_, _ = d.Pool.Exec(ctx, `
+			INSERT INTO director_packs(
+				id, workspace_id, user_id, name, description, workflow_id, common_params, segments, asset_refs
+			) VALUES($1, NULL, NULL, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb)
+			ON CONFLICT (id) DO UPDATE SET
+				name = EXCLUDED.name,
+				description = EXCLUDED.description,
+				workflow_id = EXCLUDED.workflow_id,
+				common_params = EXCLUDED.common_params,
+				segments = EXCLUDED.segments,
+				asset_refs = EXCLUDED.asset_refs,
+				updated_at = NOW()
+		`, id, name, desc, wfID, commonJSON, segsJSON, refsJSON)
 	}
 }
 

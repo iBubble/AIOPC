@@ -1,19 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Download, Link2, Loader2, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Link2, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { buildDownloadHref, downloadBlobWithAuth, formatBytes, formatDuration, type AssetItem } from './types';
 
 interface AssetPreviewModalProps {
   asset: AssetItem | null;
+  items?: AssetItem[];
+  onSelectAsset?: (asset: AssetItem) => void;
   onClose: () => void;
 }
 
-/** 视频播放 / 图片双击大图验收弹窗 + HMAC 签名直链签发 */
-export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onClose }) => {
+/** 视频播放 / 图片双击大图验收弹窗 + 上下张方向键切换 + HMAC 签名直链签发 */
+export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, items = [], onSelectAsset, onClose }) => {
   const [signedUrl, setSignedUrl] = useState('');
   const [loadingLink, setLoadingLink] = useState(false);
   const [copied, setCopied] = useState(false);
   const [linkErr, setLinkErr] = useState<string | null>(null);
+  const currentIndex = asset ? items.findIndex((x) => x.id === asset.id) : -1;
+  const canNavigate = Boolean(onSelectAsset) && items.length > 1 && currentIndex >= 0;
 
   useEffect(() => {
     setSignedUrl('');
@@ -24,11 +28,23 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onC
   useEffect(() => {
     if (!asset) return;
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose();
+      if (ev.key === 'Escape') {
+        onClose();
+        return;
+      }
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ev.key === 'ArrowLeft' && canNavigate && onSelectAsset) {
+        ev.preventDefault();
+        onSelectAsset(items[(currentIndex - 1 + items.length) % items.length]);
+      } else if (ev.key === 'ArrowRight' && canNavigate && onSelectAsset) {
+        ev.preventDefault();
+        onSelectAsset(items[(currentIndex + 1) % items.length]);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [asset, onClose]);
+  }, [asset, onClose, canNavigate, onSelectAsset, items, currentIndex]);
 
   if (!asset) return null;
 
@@ -65,23 +81,52 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, onC
         style={{ boxShadow: 'var(--shadow-popover)' }}
       >
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">{asset.filename}</h3>
-            <p className="font-mono text-[11px] text-[var(--text-muted)]">
-              {asset.id} · {asset.width && asset.height ? `${asset.width}×${asset.height}` : '未知尺寸'}
-              {isVideo ? ` · ${formatDuration(asset.duration_sec)}` : ''} · {formatBytes(asset.file_size)}
-            </p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {canNavigate && (
+              <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                {currentIndex + 1} / {items.length}
+              </span>
+            )}
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">{asset.filename}</h3>
+              <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                {asset.id} · {asset.width && asset.height ? `${asset.width}×${asset.height}` : '未知尺寸'}
+                {isVideo ? ` · ${formatDuration(asset.duration_sec)}` : ''} · {formatBytes(asset.file_size)}
+              </p>
+            </div>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex max-h-[62vh] items-center justify-center bg-[var(--bg-input)] p-4">
+        <div className="relative flex max-h-[62vh] items-center justify-center bg-[var(--bg-input)] p-4">
+          {canNavigate && onSelectAsset && (
+            <button
+              type="button"
+              onClick={() => onSelectAsset(items[(currentIndex - 1 + items.length) % items.length])}
+              aria-label="上一个素材"
+              title="上一个 (←)"
+              className="absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
           {isVideo ? (
-            <video src={mediaSrc} controls autoPlay playsInline className="max-h-[56vh] w-full rounded-xl object-contain" />
+            <video key={mediaSrc} src={mediaSrc} controls autoPlay playsInline className="max-h-[56vh] w-full rounded-xl object-contain" />
           ) : (
             <img src={mediaSrc} alt={asset.filename} className="max-h-[56vh] rounded-xl object-contain" />
+          )}
+          {canNavigate && onSelectAsset && (
+            <button
+              type="button"
+              onClick={() => onSelectAsset(items[(currentIndex + 1) % items.length])}
+              aria-label="下一个素材"
+              title="下一个 (→)"
+              className="absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
           )}
         </div>
 

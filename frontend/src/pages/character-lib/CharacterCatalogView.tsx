@@ -13,10 +13,48 @@ interface CharacterCatalogViewProps {
   kind: CharacterKind;
 }
 
+interface CharacterFacets {
+  view_angles?: string[];
+  categories?: string[];
+  color_tones?: string[];
+  regions?: string[];
+  hairstyles?: string[];
+  genders?: string[];
+}
+
+function mergeFacetOptions(facetList: string[] | undefined, fromItems: Array<string | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const val of [...(facetList || []), ...fromItems]) {
+    const clean = (val || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return ['全部', ...out];
+}
+
+function normGender(v?: string): string {
+  const s = (v || '').trim().toLowerCase();
+  if (s === '女' || s === '女性' || s === 'female' || s === 'f') return 'female';
+  if (s === '男' || s === '男性' || s === 'male' || s === 'm') return 'male';
+  return s;
+}
+
+function matchFacet(actual: string | undefined, selected: string): boolean {
+  if (selected === '全部') return true;
+  const a = (actual || '').trim();
+  const b = selected.trim();
+  if (!a) return false;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
 /** 姿态库 / 服饰库 / 人像库 多维检索、预览与新增管理视图 */
 export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind }) => {
   const navigate = useNavigate();
   const [items, setItems] = useState<CharacterItem[]>([]);
+  const [facets, setFacets] = useState<CharacterFacets>({});
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState('');
   const [primaryFilter, setPrimaryFilter] = useState('全部');
@@ -37,8 +75,15 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
     try {
       const res = await api.get<unknown>('/api/v1/characters', { query: { kind, page_size: 100 } });
       setItems(normalizeCharacters(res, kind));
+      if (res && typeof res === 'object' && 'facets' in (res as Record<string, unknown>)) {
+        const rawFacets = (res as { facets?: CharacterFacets }).facets;
+        setFacets(rawFacets && typeof rawFacets === 'object' ? rawFacets : {});
+      } else {
+        setFacets({});
+      }
     } catch {
       setItems([]);
+      setFacets({});
     } finally {
       setLoading(false);
     }
@@ -50,19 +95,36 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
 
   useAuthRefresh(() => void loadData());
 
+  const primaryOptions = useMemo(() => {
+    if (kind === 'pose') return mergeFacetOptions(facets.view_angles, items.map((i) => i.view_angle));
+    if (kind === 'outfit') return mergeFacetOptions(facets.categories, items.map((i) => i.category));
+    return mergeFacetOptions(facets.regions, items.map((i) => i.region));
+  }, [facets, items, kind]);
+
+  const secondaryOptions = useMemo(() => {
+    if (kind === 'outfit') return mergeFacetOptions(facets.color_tones, items.map((i) => i.color_tone));
+    if (kind === 'portrait') return mergeFacetOptions(facets.hairstyles, items.map((i) => i.hairstyle));
+    return [];
+  }, [facets, items, kind]);
+
+  const genderOptions = useMemo(() => {
+    if (kind !== 'portrait') return [];
+    return mergeFacetOptions(facets.genders, items.map((i) => i.gender));
+  }, [facets, items, kind]);
+
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return items.filter((it) => {
       if (kw && ![it.name, it.code, it.promptZh, it.category, it.skeletonSummary].join(' ').toLowerCase().includes(kw)) return false;
-      if (kind === 'pose' && primaryFilter !== '全部' && it.view_angle !== primaryFilter) return false;
+      if (kind === 'pose' && !matchFacet(it.view_angle, primaryFilter)) return false;
       if (kind === 'outfit') {
-        if (primaryFilter !== '全部' && it.category !== primaryFilter) return false;
-        if (secondaryFilter !== '全部' && it.color_tone !== secondaryFilter) return false;
+        if (!matchFacet(it.category, primaryFilter)) return false;
+        if (!matchFacet(it.color_tone, secondaryFilter)) return false;
       }
       if (kind === 'portrait') {
-        if (primaryFilter !== '全部' && it.region !== primaryFilter) return false;
-        if (secondaryFilter !== '全部' && it.hairstyle !== secondaryFilter) return false;
-        if (genderFilter !== '全部' && it.gender !== genderFilter) return false;
+        if (!matchFacet(it.region, primaryFilter)) return false;
+        if (!matchFacet(it.hairstyle, secondaryFilter)) return false;
+        if (genderFilter !== '全部' && normGender(it.gender) !== normGender(genderFilter)) return false;
       }
       return true;
     });
@@ -91,6 +153,9 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
         onSecondaryChange={setSecondaryFilter}
         genderFilter={genderFilter}
         onGenderChange={setGenderFilter}
+        primaryOptions={primaryOptions}
+        secondaryOptions={secondaryOptions}
+        genderOptions={genderOptions}
         onOpenCreate={() => setCreateOpen(true)}
       />
 
@@ -116,7 +181,7 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
         </div>
       )}
 
-      <CharacterDetailModal item={previewItem} onClose={() => setPreviewItem(null)} onUseInImageGen={handleUseInImageGen} />
+      <CharacterDetailModal item={previewItem} items={filtered} onSelectItem={setPreviewItem} onClose={() => setPreviewItem(null)} onUseInImageGen={handleUseInImageGen} />
       <CreateCharacterModal kind={kind} open={createOpen} onClose={() => setCreateOpen(false)} onCreated={() => void loadData()} />
     </div>
   );

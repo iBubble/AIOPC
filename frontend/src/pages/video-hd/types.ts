@@ -101,6 +101,13 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
   const confirmed = Boolean(
     task.watermark_confirmed ?? result.download_unlocked ?? result.watermark_free ?? task.status === 'completed',
   );
+  const kfCompare = (result.keyframe_2k_compare && typeof result.keyframe_2k_compare === 'object'
+    ? result.keyframe_2k_compare
+    : {}) as Record<string, unknown>;
+  const kfAssetId = String(result.keyframe_2k_asset_id ?? kfCompare.id ?? kfCompare.asset_id ?? '');
+  const keyframe2kUrl = String(
+    result.keyframe_2k_url ?? kfCompare.url ?? (kfAssetId ? buildAssetDownloadUrl(kfAssetId, true) : ''),
+  );
   const rawRes = String(params.target_resolution ?? result.target_resolution ?? task.sub_mode ?? '1080p');
   return {
     taskId: task.id || task.task_id || '',
@@ -108,6 +115,7 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
     outputAssetId,
     sourceUrl,
     enhancedUrl,
+    keyframe2kUrl,
     resolution: rawRes.toUpperCase(),
     enhanceMode: params.keyframe_enhance ? 'keyframe_2k_sr' : String(params.enhance_mode ?? result.enhance_mode ?? 'lanczos_denoise'),
     keepFps: params.keep_fps !== false,

@@ -29,8 +29,55 @@ type motionTemplateRecord struct {
 	ReviewStatus       string         `json:"review_status"` // pending_review | approved | rejected
 	ReviewChecklist    map[string]any `json:"review_checklist,omitempty"`
 	Meta               map[string]any `json:"meta,omitempty"`
+	VideoURL           string         `json:"video_url,omitempty"`
+	SourceVideoURL     string         `json:"source_video_url,omitempty"`
+	ThumbnailURL       string         `json:"thumbnail_url,omitempty"`
+	Category           string         `json:"category,omitempty"`
+	Description        string         `json:"description,omitempty"`
+	IsPublic           bool           `json:"is_public"`
+	Deletable          bool           `json:"deletable"`
 	CreatedAt          time.Time      `json:"created_at"`
 	UpdatedAt          time.Time      `json:"updated_at"`
+}
+
+func hydrateMotionTemplateView(rec *motionTemplateRecord) {
+	rec.IsPublic = rec.WorkspaceID == "" || rec.SourceType == "open_dataset" || rec.SourceType == "builtin"
+	rec.Deletable = !rec.IsPublic
+	if rec.OutputAssetID != "" && rec.VideoURL == "" {
+		rec.VideoURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", rec.OutputAssetID)
+		rec.ThumbnailURL = fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", rec.OutputAssetID)
+	}
+	if rec.SourceVideoAssetID != "" && rec.SourceVideoURL == "" {
+		rec.SourceVideoURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", rec.SourceVideoAssetID)
+	}
+	if rec.Meta == nil {
+		return
+	}
+	normURL := func(v string) string {
+		s := strings.TrimSpace(v)
+		if s == "" || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") {
+			return s
+		}
+		if strings.HasPrefix(s, "output/") {
+			return "/" + s
+		}
+		return "/output/" + strings.TrimLeft(s, "/")
+	}
+	if rec.VideoURL == "" {
+		rec.VideoURL = normURL(firstNonEmptyStr(rec.Meta, "video_url", "video_path"))
+	}
+	if rec.SourceVideoURL == "" {
+		rec.SourceVideoURL = normURL(firstNonEmptyStr(rec.Meta, "source_video_url", "source_video_path"))
+	}
+	if rec.ThumbnailURL == "" {
+		rec.ThumbnailURL = normURL(firstNonEmptyStr(rec.Meta, "thumbnail_url", "thumbnail_path"))
+	}
+	if rec.Category == "" {
+		rec.Category = firstNonEmptyStr(rec.Meta, "category")
+	}
+	if rec.Description == "" {
+		rec.Description = firstNonEmptyStr(rec.Meta, "description", "prompt_hint")
+	}
 }
 
 var memMotionTemplates = struct {
@@ -60,7 +107,9 @@ func handleListMotionTemplates(d *common.Deps) http.HandlerFunc {
 				if typeFilter != "" && it.TemplateType != typeFilter {
 					continue
 				}
-				list = append(list, it)
+				cp := *it
+				hydrateMotionTemplateView(&cp)
+				list = append(list, &cp)
 			}
 			memMotionTemplates.RUnlock()
 			common.OK(w, common.PageData{Items: list, Total: int64(len(list)), Page: page, PageSize: size})
@@ -90,6 +139,7 @@ func handleListMotionTemplates(d *common.Deps) http.HandlerFunc {
 				&rec.LongSide, &rec.WindowSec, &rec.ReviewStatus, &chkRaw, &metaRaw, &rec.CreatedAt, &rec.UpdatedAt) == nil {
 				_ = json.Unmarshal(chkRaw, &rec.ReviewChecklist)
 				_ = json.Unmarshal(metaRaw, &rec.Meta)
+				hydrateMotionTemplateView(&rec)
 				items = append(items, rec)
 			}
 		}

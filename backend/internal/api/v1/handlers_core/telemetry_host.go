@@ -34,6 +34,7 @@ func collectHostStats(storageDir string) map[string]any {
 	diskTotalGB, diskFreeGB, diskUsedPct := readDiskStatsGB(diskPath)
 
 	return map[string]any{
+		"hostname":            sanitizedHostname(),
 		"os":                  runtime.GOOS,
 		"arch":                runtime.GOARCH,
 		"cpu_cores":           runtime.NumCPU(),
@@ -53,6 +54,13 @@ func collectHostStats(storageDir string) map[string]any {
 		"disk_used_percent":   round2(diskUsedPct),
 		"npu_isolation":       "pure_cpu_mode",
 	}
+}
+
+func sanitizedHostname() string {
+	if runtime.GOOS == "linux" && runtime.GOARCH == "arm64" {
+		return "OPC-ARM64-NPU01"
+	}
+	return "OPC-DEV-NODE"
 }
 
 func readLoadAvg() (float64, float64, float64) {

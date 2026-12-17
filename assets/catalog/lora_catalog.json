@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "generated_at": "2026-12-17",
-  "source_grounding": "KUNGONG 服务器 /mnt/data/srvor/weights/loras/catalog.json 实测同步 + 全网 GitHub/HuggingFace 开源许可核验",
+  "source_grounding": "本地模型权重仓库实测同步 + 全网 GitHub/HuggingFace 开源许可核验",
   "summary": {
     "peft_lora_count": 19,
     "verified_peft_lora_count": 15,
@@ -563,7 +563,7 @@
       "repo_url": "https://github.com/IDEA-Research/DWPose",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "参考/可接入",
+      "deployment_status_local": "参考/可接入",
       "capability_zh": "基于两阶段蒸馏的高精度全身（身体+手部+面部 133 点）实时姿态提取，是 OpenPose 的工业级替代方案。",
       "recommended_modules": [
         "角色资源库·姿态库",
@@ -579,7 +579,7 @@
       "repo_url": "https://github.com/vchoutas/smplx",
       "license": "SMPL-X Academic / Non-Commercial License",
       "commercial_allowed": false,
-      "deployment_status_kungong": "开源白模协议参考",
+      "deployment_status_local": "开源白模协议参考",
       "capability_zh": "统一表达人体体态、双手手指关节与面部微表情的 3D 参数化网格白模标准，广泛用于动作迁移和 3D 白模驱动。",
       "recommended_modules": [
         "角色资源库·视频模板库",
@@ -594,7 +594,7 @@
       "repo_url": "https://github.com/TMElyralab/MuseTalk",
       "license": "MIT",
       "commercial_allowed": true,
-      "deployment_status_kungong": "已在线部署（NPU 3, :29198 light 模式）",
+      "deployment_status_local": "已在线部署（NPU 3, :29198 light 模式）",
       "capability_zh": "潜空间实时高清音频驱动唇形同步引擎，在保持原视频光影与肤质的前提下精准对齐中英多语种口型。",
       "recommended_modules": [
         "数字人·长音频数字人",
@@ -610,7 +610,7 @@
       "repo_url": "https://github.com/KwaiVGI/LivePortrait",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "已在线部署（NPU 3, :29198 strong 模式）",
+      "deployment_status_local": "已在线部署（NPU 3, :29198 strong 模式）",
       "capability_zh": "结合隐式关键点拼接与音频扩散驱动，支持自然眨眼、头部微动、视线控制与大幅度情绪表现力数字人驱动。",
       "recommended_modules": [
         "数字人·强表情驱动",
@@ -625,7 +625,7 @@
       "repo_url": "https://github.com/Wan-Video/Wan2.1",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "开源生态参考/支持外部API接入",
+      "deployment_status_local": "开源生态参考/支持外部API接入",
       "capability_zh": "支持文生视频、图生视频与中英文原生画面文字渲染的大规模扩散 Transformer（DiT）视频基座。",
       "recommended_modules": [
         "视频生成·全功能导演台",
@@ -640,7 +640,7 @@
       "repo_url": "https://github.com/Wan-Video/Wan2.2",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "开源生态参考/支持外部API接入",
+      "deployment_status_local": "开源生态参考/支持外部API接入",
       "capability_zh": "采用混合专家架构（MoE）分离高低噪阶段推理，显著提升复杂人体动作一致性、电影级布光与 720P 流畅度。",
       "recommended_modules": [
         "视频生成·全功能导演台",
@@ -655,7 +655,7 @@
       "repo_url": "https://github.com/zai-org/SCAIL",
       "license": "Apache-2.0 (代码；权重遵循各自模型条款)",
       "commercial_allowed": true,
-      "deployment_status_kungong": "视频分析·原片动作复刻标准方案",
+      "deployment_status_local": "视频分析·原片动作复刻标准方案",
       "capability_zh": "面向影视级角色动画的上下文学习框架，SCAIL-2 统一了 3D 深度感知姿态驱动与保留原背景的角色替换。",
       "recommended_modules": [
         "视频分析·原片动作复刻",
@@ -670,7 +670,7 @@
       "repo_url": "https://github.com/Wan-Video/Wan2.2",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "视频分析·单图驱动方案",
+      "deployment_status_local": "视频分析·单图驱动方案",
       "capability_zh": "基于参考单图与源视频骨骼/表情信号实现人物动作复刻及环境光照融合，适用于电商模特走秀与达人换脸换角。",
       "recommended_modules": [
         "视频分析·原片动作复刻",
@@ -685,7 +685,7 @@
       "repo_url": "https://github.com/multimodal-art-projection/YuE",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "已在线部署（NPU 3, :29109）",
+      "deployment_status_local": "已在线部署（NPU 3, :29109）",
       "capability_zh": "支持 ABC 乐谱思维链规划（CoT）与双轨人声/伴奏生成的全曲 AI 音乐大模型，配套 SheetSage2 实现音频旋律和弦扒谱。",
       "recommended_modules": [
         "音乐创作",
@@ -700,7 +700,7 @@
       "repo_url": "https://github.com/FunAudioLLM/CosyVoice",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "已在线部署（NPU 3, :29111，17种中文方言）",
+      "deployment_status_local": "已在线部署（NPU 3, :29111，17种中文方言）",
       "capability_zh": "支持四川/粤语/闽南/上海/东北/陕西等 17 种中文方言及细粒度情感指令控制的零样本高拟真语音合成模型。",
       "recommended_modules": [
         "语音实验室",
@@ -716,7 +716,7 @@
       "repo_url": "https://github.com/Plachtaa/seed-vc",
       "license": "GPL-3.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "已在线部署（NPU 3, :29110）",
+      "deployment_status_local": "已在线部署（NPU 3, :29110）",
       "capability_zh": "仅需 3~15 秒参考人声即可实现高保真普通话/台湾话语音克隆、歌声翻唱音色转换与自动伴奏分离混回。",
       "recommended_modules": [
         "语音实验室·声音克隆",
@@ -731,7 +731,7 @@
       "repo_url": "https://github.com/DepthAnything/Video-Depth-Anything",
       "license": "Apache-2.0 (V2-Small) / CC-BY-NC-4.0 (V2-Base/Large)",
       "commercial_allowed": false,
-      "deployment_status_kungong": "视频分析·时序黑白深度提取参考引擎",
+      "deployment_status_local": "视频分析·时序黑白深度提取参考引擎",
       "capability_zh": "面向超长视频的时序一致深度估计模型，大幅消除逐帧估计导致的深度闪烁，适合作为视频复刻结构引导图。",
       "recommended_modules": [
         "视频分析·提取深度/白模",
@@ -746,7 +746,7 @@
       "repo_url": "https://github.com/Tencent/DepthCrafter",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "视频分析·时序深度参考引擎",
+      "deployment_status_local": "视频分析·时序深度参考引擎",
       "capability_zh": "无需相机位姿与光流，直接对开放世界复杂镜头输出精细且时序平滑的高清深度序列。",
       "recommended_modules": [
         "视频分析·提取深度/白模"
@@ -760,7 +760,7 @@
       "repo_url": "https://github.com/zju3dv/GVHMR",
       "license": "Academic / Research-Only License",
       "commercial_allowed": false,
-      "deployment_status_kungong": "视频分析·3D白模重建参考",
+      "deployment_status_local": "视频分析·3D白模重建参考",
       "capability_zh": "在重力坐标系下从单目彩色视频稳定恢复全局 3D 人体位移与 SMPL 姿态轨迹，抑制滑步与穿模。",
       "recommended_modules": [
         "角色资源库·视频模板库",
@@ -775,7 +775,7 @@
       "repo_url": "https://github.com/facebookresearch/sam2",
       "license": "Apache-2.0",
       "commercial_allowed": true,
-      "deployment_status_kungong": "视频复刻·蓝色人物分割叠加标准方案",
+      "deployment_status_local": "视频复刻·蓝色人物分割叠加标准方案",
       "capability_zh": "支持单点/框选提示的实时视频多目标追踪分割，精确输出人物前景 Mask 供原视频单人角色替换使用。",
       "recommended_modules": [
         "视频复刻·原视频复刻",
@@ -790,7 +790,7 @@
       "repo_url": "https://huggingface.co/briaai/RMBG-2.0",
       "license": "CC-BY-NC-4.0 (商业使用需官方授权)",
       "commercial_allowed": false,
-      "deployment_status_kungong": "已在线部署 RMBG 服务（CPU, :29196/v1/image/rmbg）",
+      "deployment_status_local": "已在线部署 RMBG 服务（CPU, :29196/v1/image/rmbg）",
       "capability_zh": "面向电商商品、人像发丝与半透明边缘的前景剥离模型，支持透明通道与纯色背景一键替换。",
       "recommended_modules": [
         "图片生成·电商制图",
@@ -806,7 +806,7 @@
       "repo_url": "https://github.com/SYSTRAN/faster-whisper",
       "license": "MIT",
       "commercial_allowed": true,
-      "deployment_status_kungong": "已在线部署 Faster-Whisper-Small（CPU, :29196）",
+      "deployment_status_local": "已在线部署 Faster-Whisper-Small（CPU, :29196）",
       "capability_zh": "较原版 Whisper 提速 4 倍的高效离线语音识别引擎，支持词级时间戳提取、多语种识别与字幕纠错导出。",
       "recommended_modules": [
         "智能剪辑·自动剪辑",

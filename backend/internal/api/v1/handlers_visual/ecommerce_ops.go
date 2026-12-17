@@ -83,7 +83,8 @@ func launchEcommerceSlots(d *common.Deps, wsID, userID, taskID string, projSnaps
 				} else {
 					proj.Slots[idx].Status = queue.StatusCompleted
 					proj.Slots[idx].AssetID = saved.ID
-					proj.Slots[idx].AssetURL = saved.SignedURL
+					// 使用永久稳定的资产鉴权代理 URL，替代 24h 过期的临时签名直链
+					proj.Slots[idx].AssetURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", saved.ID)
 				}
 				completedCount++
 				doneNow := completedCount

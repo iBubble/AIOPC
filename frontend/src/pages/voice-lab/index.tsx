@@ -34,6 +34,13 @@ const VoiceLabPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<VoiceLabTabId>(
     VOICE_TABS.some((t) => t.id === urlTab) ? urlTab : 'voice-library',
   );
+
+  useEffect(() => {
+    const t = searchParams.get('tab') as VoiceLabTabId | null;
+    if (t && VOICE_TABS.some((item) => item.id === t)) {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
   const [voices, setVoices] = useState<VoiceProfile[]>([]);
   const [loadingVoices, setLoadingVoices] = useState(true);
   const [dialects, setDialects] = useState<DialectItem[]>(FALLBACK_DIALECTS);

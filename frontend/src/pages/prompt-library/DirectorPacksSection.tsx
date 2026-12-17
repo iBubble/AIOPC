@@ -8,10 +8,12 @@ interface DirectorPacksSectionProps {
   loading: boolean;
   importing: boolean;
   exportingId: string | null;
+  deletingId: string | null;
   onOpenCreate: () => void;
   onImportZip: (file: File) => Promise<void>;
   onSendToDirector: (pack: DirectorPack) => void;
   onExportZip: (pack: DirectorPack) => void;
+  onDeletePack: (pack: DirectorPack) => void;
 }
 
 export const DirectorPacksSection: React.FC<DirectorPacksSectionProps> = ({
@@ -19,10 +21,12 @@ export const DirectorPacksSection: React.FC<DirectorPacksSectionProps> = ({
   loading,
   importing,
   exportingId,
+  deletingId,
   onOpenCreate,
   onImportZip,
   onSendToDirector,
   onExportZip,
+  onDeletePack,
 }) => {
   const [search, setSearch] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -141,8 +145,10 @@ export const DirectorPacksSection: React.FC<DirectorPacksSectionProps> = ({
               key={pack.id}
               pack={pack}
               exportingId={exportingId}
+              deletingId={deletingId}
               onSendToDirector={onSendToDirector}
               onExportZip={onExportZip}
+              onDeletePack={onDeletePack}
             />
           ))}
         </div>

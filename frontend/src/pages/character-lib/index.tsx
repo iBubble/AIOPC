@@ -30,6 +30,11 @@ const CharacterLibPage: React.FC = () => {
     if (next) setActiveTab(next);
   }, [location.state]);
 
+  useEffect(() => {
+    const next = normalizeTabFromState(searchParams.get('tab') ?? undefined);
+    if (next) setActiveTab(next);
+  }, [searchParams]);
+
   const handleSelectTab = (tab: CharacterLibTab) => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });

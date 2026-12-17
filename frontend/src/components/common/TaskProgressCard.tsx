@@ -14,6 +14,7 @@ import {
   Timer,
   XCircle,
 } from 'lucide-react';
+import { InlineDeleteConfirm } from './InlineDeleteConfirm';
 import type { TaskRecord, TaskStatus } from '@/types/api';
 
 function resolveTaskErrorMessage(task: TaskRecord): string {
@@ -50,6 +51,7 @@ interface TaskProgressCardProps {
   onRetry?: (task: TaskRecord) => void | Promise<unknown>;
   onReuse?: (task: TaskRecord) => void | Promise<unknown>;
   onReview?: (task: TaskRecord) => void;
+  onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 interface StatusStyle {
@@ -79,6 +81,7 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
   onRetry,
   onReuse,
   onReview,
+  onDelete,
 }) => {
   const cfg = STATUS_MAP[task.status] ?? STATUS_MAP.queued;
   const Icon = cfg.icon;
@@ -90,7 +93,7 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [errorExpanded, setErrorExpanded] = useState(false);
   const [copiedError, setCopiedError] = useState(false);
-  const [actionBusy, setActionBusy] = useState<'cancel' | 'retry' | null>(null);
+  const [actionBusy, setActionBusy] = useState<'cancel' | 'retry' | 'delete' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -107,14 +110,25 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
       ? (task.stage && task.stage !== errorMessage ? task.stage : '')
       : [task.stage, task.message].filter(Boolean).join(' · ');
 
-  const runAction = async (kind: 'cancel' | 'retry', handler: (t: TaskRecord) => void | Promise<unknown>) => {
+  const runAction = async (
+    kind: 'cancel' | 'retry' | 'delete',
+    handler: (t: TaskRecord) => void | Promise<unknown>,
+  ) => {
     if (actionBusy) return;
     setActionBusy(kind);
     setActionError(null);
     try {
       await handler(task);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : kind === 'retry' ? '触发断点重试失败' : '取消任务失败');
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : kind === 'retry'
+            ? '触发断点重试失败'
+            : kind === 'delete'
+              ? '删除任务失败'
+              : '取消任务失败',
+      );
     } finally {
       setActionBusy(null);
     }
@@ -311,6 +325,14 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
             <Copy className="h-3.5 w-3.5" />
             <span>复用参数</span>
           </button>
+        )}
+        {onDelete && (
+          <InlineDeleteConfirm
+            title="删除该任务与成片记录"
+            label="删除"
+            disabled={actionBusy !== null}
+            onConfirm={() => runAction('delete', onDelete)}
+          />
         )}
       </div>
     </div>

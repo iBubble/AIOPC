@@ -10,6 +10,7 @@ interface ReviewEditorModalProps {
   candidate: ClipCandidate;
   onClose: () => void;
   onUpdated: (next: ClipCandidate) => void;
+  onReload?: () => void;
   onTriggerRender: (projectId: string) => void;
 }
 
@@ -18,6 +19,7 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
   candidate,
   onClose,
   onUpdated,
+  onReload,
   onTriggerRender,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -31,17 +33,41 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
   const [audio, setAudio] = useState<AudioBalanceConfig>(
     candidate.audio_config ?? { voice_gain_db: 0, bgm_gain_db: -16, sfx_gain_db: -6, normalize_lufs: -14 },
   );
-  const [camOffsetMs, setCamOffsetMs] = useState(project.multicam_sync?.tracks?.[1]?.offset_ms ?? -142);
+  const [camOffsetMs, setCamOffsetMs] = useState(project.multicam_sync?.tracks?.[1]?.offset_ms ?? 0);
   const [versions, setVersions] = useState<ClipVersion[]>([]);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    setStartFrame(candidate.start_frame);
+    setEndFrame(candidate.end_frame);
+    setCues(candidate.subtitle_cues ?? []);
+    setFraming(candidate.framing_mode || 'keep_full');
+    if (candidate.audio_config) setAudio(candidate.audio_config);
+  }, [candidate]);
 
   useEffect(() => {
     void api
       .get<{ items?: ClipVersion[] } | ClipVersion[]>(`/api/v1/clips/projects/${encodeURIComponent(project.id)}/versions`)
       .then((res) => setVersions(Array.isArray(res) ? res : res.items ?? []))
-      .catch(() => setVersions([{ id: 'ver_init', project_id: project.id, version_no: 1, note: 'ASR 初切基线版本', created_at: project.created_at }]));
-  }, [project.id, project.created_at]);
+      .catch(() => setVersions([]));
+  }, [project.id]);
+
+  const primaryAssetId =
+    project.source_assets?.find((a) => a.role === 'primary')?.asset_id || project.source_assets?.[0]?.asset_id || '';
+  const videoSrc =
+    candidate.source_video_url ||
+    (primaryAssetId && !primaryAssetId.startsWith('local_')
+      ? `/api/v1/assets/${encodeURIComponent(primaryAssetId)}/download?inline=1`
+      : '');
 
   const startSec = startFrame / fps;
   const endSec = endFrame / fps;
@@ -64,7 +90,7 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
     }
   };
 
-  const saveCandidate = async (approval?: ClipCandidate['approval_status']) => {
+  const saveCandidate = async (approval?: ClipCandidate['approval_status']): Promise<boolean> => {
     setSaving(true);
     setFeedback(null);
     const nextApproval = approval ?? candidate.approval_status;
@@ -79,11 +105,13 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
     };
     try {
       await api.patch(`/api/v1/clips/candidates/${encodeURIComponent(candidate.id)}`, payload);
-      setFeedback(approval === 'approved' ? '已审批通过并保存全部帧级修订' : '帧级修订已保存');
-    } catch {
-      setFeedback('已暂存本地修订（待服务端连接后持久化）');
-    } finally {
       onUpdated({ ...candidate, ...payload });
+      setFeedback({ ok: true, text: approval === 'approved' ? '已审批通过并保存全部帧级修订' : '帧级修订已保存' });
+      return true;
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : '保存帧级修订失败，请重试' });
+      return false;
+    } finally {
       setSaving(false);
     }
   };
@@ -98,24 +126,31 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
         snapshot: { candidate_id: candidate.id, start_frame: startFrame, end_frame: endFrame, cues, framing, audio, camOffsetMs },
       });
       setVersions((prev) => [created, ...prev]);
-    } catch {
-      setVersions((prev) => [{ id: `ver_${Date.now()}`, project_id: project.id, version_no: nextNo, note, created_at: new Date().toLocaleTimeString('zh-CN') }, ...prev]);
+      setFeedback({ ok: true, text: `已保存版本快照 ${note}` });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : '保存版本快照失败' });
     }
-    setFeedback(`已保存版本快照 ${note}`);
   };
 
   const restoreVersion = async (ver: ClipVersion) => {
     try {
       await api.post(`/api/v1/clips/projects/${encodeURIComponent(project.id)}/versions`, { action: 'restore', version_id: ver.id });
-    } catch {
-      // 离线演练回退提示
+      onReload?.();
+      setFeedback({ ok: true, text: `已恢复至快照 v${ver.version_no}（${ver.note}），已同步刷新工程候选。` });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : '恢复版本快照失败' });
     }
-    setFeedback(`已恢复至快照 v${ver.version_no}（${ver.note}）`);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-3 sm:p-5">
-      <div className="studio-card flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-3 sm:p-5"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="studio-card flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">深度审片编辑器 · {candidate.title}</h3>
@@ -128,7 +163,15 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
             <button type="button" disabled={saving} onClick={() => void saveCandidate()} className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)]">
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}保存修改
             </button>
-            <button type="button" onClick={() => { void saveCandidate('approved'); onTriggerRender(project.id); }} className="inline-flex items-center gap-1 rounded-lg bg-[var(--status-ok)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)]">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={async () => {
+                const ok = await saveCandidate('approved');
+                if (ok) onTriggerRender(project.id);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--status-ok)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-60"
+            >
               <CheckCircle2 className="h-3.5 w-3.5" />审批交付渲染
             </button>
             <button type="button" onClick={() => void saveCandidate('rejected')} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--status-err)]">
@@ -141,17 +184,36 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
         <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]">
-              {candidate.source_video_url ? (
-                <video ref={videoRef} src={candidate.source_video_url} controls className="aspect-video w-full" onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)} />
+              {videoSrc ? (
+                <div>
+                  <video
+                    ref={videoRef}
+                    src={videoSrc}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="aspect-video w-full bg-[var(--bg-input)]"
+                    onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs">
+                    <span className="font-mono text-[var(--text-secondary)]">
+                      当前：{formatFrameTimecode(Math.round(currentSec * fps), fps)} · 试听区间 {playStart.toFixed(1)}s–{playEnd.toFixed(1)}s
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => seekTo(playStart)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-fg)]"
+                    >
+                      <Play className="h-3 w-3" />从 {playStart.toFixed(1)}s 试听
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="flex aspect-video flex-col items-center justify-center p-6 text-center">
                   <div className="font-mono text-lg font-semibold text-[var(--accent)]">{formatFrameTimecode(Math.round(currentSec * fps), fps)}</div>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    试听区间：{playStart.toFixed(1)}s — {playEnd.toFixed(1)}s（{context20s ? '已开启前后 20s 上下文扩展' : '仅选中片段区间'}）
+                    当前候选未关联可播放源视频 URL，请确认主素材已上传入库。
                   </p>
-                  <button type="button" onClick={() => seekTo(playStart)} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-fg)]">
-                    <Play className="h-3.5 w-3.5" />从 {playStart.toFixed(1)}s 开始试听
-                  </button>
                 </div>
               )}
             </div>
@@ -209,7 +271,17 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
                 </div>
               </div>
             </div>
-            {feedback && <p className="rounded-xl bg-[var(--status-ok-soft)] px-3.5 py-2 text-xs text-[var(--status-ok)]">{feedback}</p>}
+            {feedback && (
+              <p
+                className={`rounded-xl px-3.5 py-2 text-xs ${
+                  feedback.ok
+                    ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+                    : 'border border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+                }`}
+              >
+                {feedback.text}
+              </p>
+            )}
           </div>
 
           <div className="lg:col-span-5">

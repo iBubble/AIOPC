@@ -1,6 +1,8 @@
-import React, { useRef } from 'react';
-import { ImagePlus, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { FolderOpen, ImagePlus, X } from 'lucide-react';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { uploadFileDirect } from '@/lib/uploader';
+import type { MediaAsset } from '@/types/api';
 import type { SmartVideoMode, UploadedMediaSlot } from './types';
 
 interface SmartVideoFramePickerProps {
@@ -26,8 +28,18 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
   const firstRef = useRef<HTMLInputElement | null>(null);
   const lastRef = useRef<HTMLInputElement | null>(null);
   const multiRef = useRef<HTMLInputElement | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'first' | 'last' | 'multi' | null>(null);
 
   if (mode === 't2va') return null;
+
+  const assetToSlot = (asset: MediaAsset): UploadedMediaSlot => ({
+    id: `lib_${asset.id}_${Date.now()}`,
+    assetId: asset.id,
+    name: asset.filename || asset.id,
+    url: asset.thumbnail_url || asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`,
+    kind: 'image',
+    uploading: false,
+  });
 
   const uploadSingle = async (file: File, setter: (s: UploadedMediaSlot | null) => void) => {
     const temp: UploadedMediaSlot = {
@@ -74,9 +86,24 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
   };
 
   if (mode === 'fl2va') {
-    const renderBox = (label: string, slot: UploadedMediaSlot | null, ref: React.RefObject<HTMLInputElement>, setter: (s: UploadedMediaSlot | null) => void) => (
+    const renderBox = (
+      label: string,
+      target: 'first' | 'last',
+      slot: UploadedMediaSlot | null,
+      ref: React.RefObject<HTMLInputElement>,
+      setter: (s: UploadedMediaSlot | null) => void,
+    ) => (
       <div className="space-y-1">
-        <span className="text-[11px] font-medium text-[var(--text-secondary)]">{label}</span>
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[11px] font-medium text-[var(--text-secondary)]">{label}</span>
+          <button
+            type="button"
+            onClick={() => setPickerTarget(target)}
+            className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--accent)] hover:underline"
+          >
+            <FolderOpen className="h-3 w-3" /> 素材库
+          </button>
+        </div>
         <input
           ref={ref}
           type="file"
@@ -113,10 +140,22 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
     );
 
     return (
-      <div className="grid grid-cols-2 gap-3">
-        {renderBox('首帧图像 *', firstFrame, firstRef, onFirstFrame)}
-        {renderBox('尾帧图像（可选）', lastFrame, lastRef, onLastFrame)}
-      </div>
+      <>
+        <div className="grid grid-cols-2 gap-3">
+          {renderBox('首帧图像 *', 'first', firstFrame, firstRef, onFirstFrame)}
+          {renderBox('尾帧图像（可选）', 'last', lastFrame, lastRef, onLastFrame)}
+        </div>
+        <AssetLibraryPickerModal
+          open={pickerTarget !== null}
+          title={pickerTarget === 'first' ? '从素材库选择首帧图像' : '从素材库选择尾帧图像'}
+          category="image"
+          onClose={() => setPickerTarget(null)}
+          onSelect={(asset) => {
+            if (pickerTarget === 'first') onFirstFrame(assetToSlot(asset));
+            else if (pickerTarget === 'last') onLastFrame(assetToSlot(asset));
+          }}
+        />
+      </>
     );
   }
 
@@ -146,6 +185,15 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
           <ImagePlus className="h-4 w-4" />
           <span>添加</span>
         </button>
+        <button
+          type="button"
+          disabled={refImages.length >= 6}
+          onClick={() => setPickerTarget('multi')}
+          className="flex h-16 w-20 flex-col items-center justify-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] text-[var(--accent)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
+        >
+          <FolderOpen className="h-4 w-4" />
+          <span>素材库</span>
+        </button>
         {refImages.map((img) => (
           <div key={img.id} className="relative h-16 w-16 overflow-hidden rounded-xl border border-[var(--border-subtle)]">
             <img src={img.url} alt={img.name} className="h-full w-full object-cover" />
@@ -159,6 +207,16 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
           </div>
         ))}
       </div>
+      <AssetLibraryPickerModal
+        open={pickerTarget === 'multi'}
+        title="从素材库选择参考图片（最多 6 张）"
+        category="image"
+        onClose={() => setPickerTarget(null)}
+        onSelect={(asset) => {
+          if (refImages.length >= 6 || refImages.some((r) => r.assetId === asset.id)) return;
+          onRefImages([...refImages, assetToSlot(asset)]);
+        }}
+      />
     </div>
   );
 };

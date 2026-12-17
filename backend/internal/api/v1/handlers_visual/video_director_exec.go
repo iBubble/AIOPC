@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -13,19 +14,58 @@ import (
 	"github.com/google/uuid"
 )
 
+// extractDirectorVideoRefFrames 从公共 VideoAssetIDs 抽取首尾关键帧作为 v2v/rv2v 真实视觉参考，防止静默退化为 t2va。
+func extractDirectorVideoRefFrames(ctx context.Context, d *common.Deps, wsID string, videoIDs []string) []srvor.FilePart {
+	if len(videoIDs) == 0 || d == nil || d.Media == nil {
+		return nil
+	}
+	tmpDir, err := os.MkdirTemp("", "opc_dir_vref_*")
+	if err != nil {
+		return nil
+	}
+	defer os.RemoveAll(tmpDir)
+	out := make([]srvor.FilePart, 0, len(videoIDs)*2)
+	for vi, vid := range videoIDs {
+		absPath, _, _, err := resolveAssetRecord(ctx, d, wsID, vid)
+		if err != nil || absPath == "" {
+			continue
+		}
+		frameDir := filepath.Join(tmpDir, fmt.Sprintf("v%d", vi))
+		_ = os.MkdirAll(frameDir, 0o755)
+		res, err := d.Media.ExtractFrames(ctx, map[string]any{
+			"input_path": absPath, "output_dir": frameDir, "mode": "uniform", "max_frames": 2, "image_format": "png",
+		})
+		if err != nil {
+			continue
+		}
+		rawFrames, _ := res["frames"].([]any)
+		for fi, item := range rawFrames {
+			if m, ok := item.(map[string]any); ok {
+				if p, _ := m["path"].(string); p != "" {
+					if data, rErr := os.ReadFile(p); rErr == nil && len(data) > 0 {
+						out = append(out, srvor.FilePart{Filename: fmt.Sprintf("vref_%d_%d.png", vi+1, fi+1), Data: data})
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
 func executeDirectorPipeline(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, wfID, turboMode string,
 	steps, defaultShortEdge int, cp directorCommonParams, segs []directorSegmentInput,
 ) (*savedAsset, error) {
-	// 解析公共参数区的提示词 @ 引用与公共参考图
+	// 解析公共参数区的提示词 @ 引用、公共参考图及 v2v/rv2v 源视频关键帧
 	commonClean, _, commonMentionParts := resolvePromptMentions(ctx, d, wsID, cp.CommonPrompt)
 	commonImgParts := make([]srvor.FilePart, 0, len(cp.ImageAssetIDs)+len(commonMentionParts))
 	for _, aid := range cp.ImageAssetIDs {
-		if fp, _, err := loadAssetFilePart(ctx, d, wsID, aid); err == nil {
+		if fp, _, err := loadRefAssetOrCharacter(ctx, d, wsID, aid); err == nil {
 			commonImgParts = append(commonImgParts, fp)
 		}
 	}
 	commonImgParts = append(commonImgParts, commonMentionParts...)
+	videoRefParts := extractDirectorVideoRefFrames(ctx, d, wsID, cp.VideoAssetIDs)
 
 	fps := cp.FPS
 	if fps <= 0 {
@@ -60,13 +100,22 @@ func executeDirectorPipeline(
 			segParts = append(segParts, *prevLastFrame)
 		}
 		for _, aid := range seg.ReferenceAssetIDs {
-			if fp, _, err := loadAssetFilePart(ctx, d, wsID, aid); err == nil {
+			if fp, _, err := loadRefAssetOrCharacter(ctx, d, wsID, aid); err == nil {
 				segParts = append(segParts, fp)
 			}
 		}
 		segParts = append(segParts, segMentionParts...)
+		if (seg.Mode == "v2v" || seg.Mode == "rv2v") && len(videoRefParts) > 0 {
+			segParts = append(segParts, videoRefParts...)
+		}
 		if len(segParts) == 0 && len(commonImgParts) > 0 && seg.Mode != "t2v" {
 			segParts = append(segParts, commonImgParts...)
+		}
+		if (seg.Mode == "v2v" || seg.Mode == "rv2v") && len(commonImgParts) > 0 && len(segParts) < 4 {
+			segParts = append(segParts, commonImgParts...)
+		}
+		if len(segParts) > 4 {
+			segParts = segParts[:4]
 		}
 
 		h3Task := allowedDirectorModes[seg.Mode]
@@ -135,7 +184,8 @@ func executeDirectorPipeline(
 		}
 	}
 
-	if len(clipPaths) == 1 && firstSegAsset != nil {
+	needsOriginalAudio := strings.ToLower(cp.SoundMode) == "original" && len(cp.AudioAssetIDs) > 0
+	if len(clipPaths) == 1 && firstSegAsset != nil && !needsOriginalAudio {
 		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, 1, 1, "导演台单段渲染完成", "", firstSegAsset.ID, map[string]any{"asset": firstSegAsset})
 		return firstSegAsset, nil
 	}

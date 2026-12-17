@@ -76,38 +76,15 @@ export const ExtractPreviewCard: React.FC<ExtractPreviewCardProps> = ({
           style={{ clipPath: `inset(0 0 0 ${splitPos}%)` }}
         >
           {outputUrl ? (
-            <video src={outputUrl} autoPlay loop muted className="h-full w-full object-contain" />
+            <video src={outputUrl} autoPlay loop muted playsInline className="h-full w-full object-contain" />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)]">
-              <svg viewBox="0 0 320 180" className="h-full w-full" aria-label={modeLabel}>
-                <defs>
-                  <linearGradient id="depthGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="var(--text-primary)" stopOpacity="0.88" />
-                    <stop offset="55%" stopColor="var(--text-secondary)" stopOpacity="0.45" />
-                    <stop offset="100%" stopColor="var(--bg-canvas)" stopOpacity="0.95" />
-                  </linearGradient>
-                </defs>
-                <rect x="0" y="0" width="320" height="180" fill="var(--bg-canvas)" />
-                {extractType === 'depth' ? (
-                  <g>
-                    <ellipse cx="160" cy="94" rx="58" ry="72" fill="url(#depthGrad)" />
-                    <circle cx="160" cy="48" r="20" fill="var(--text-primary)" fillOpacity="0.82" />
-                    <path d="M108 164 Q160 112 212 164" fill="var(--text-secondary)" fillOpacity="0.55" />
-                    <rect x="20" y="18" width="280" height="144" rx="8" fill="none" stroke="var(--border-strong)" strokeDasharray="4 4" />
-                  </g>
-                ) : (
-                  <g stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" fill="none">
-                    <circle cx="160" cy="42" r="14" fill="var(--accent-soft)" />
-                    <line x1="160" y1="56" x2="160" y2="112" />
-                    <line x1="160" y1="68" x2="126" y2="96" />
-                    <line x1="126" y1="96" x2="114" y2="122" />
-                    <line x1="160" y1="68" x2="196" y2="90" />
-                    <line x1="196" y1="90" x2="214" y2="68" />
-                    <line x1="160" y1="112" x2="140" y2="156" />
-                    <line x1="160" y1="112" x2="182" y2="156" />
-                  </g>
-                )}
-              </svg>
+            <div className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-canvas)] p-6 text-center">
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+                <div className="font-semibold text-[var(--text-primary)]">尚未生成真实{modeLabel}</div>
+                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                  上传源视频并提交提取任务，任务完成后将在此叠加播放真实产物。
+                </p>
+              </div>
             </div>
           )}
         </div>

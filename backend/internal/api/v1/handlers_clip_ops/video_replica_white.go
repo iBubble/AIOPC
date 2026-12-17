@@ -41,13 +41,16 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			CharacterAssetIDs []string `json:"character_asset_ids"`
-			CharacterID       string   `json:"character_id"`
-			MotionTemplateID  string   `json:"motion_template_id"`
-			WhiteModelAssetID string   `json:"white_model_asset_id"`
-			Prompt            string   `json:"prompt"`
-			Quality           string   `json:"quality"` // 512 | 768 | 1280
-			Seed              *int64   `json:"seed"`
+			CharacterAssetIDs   []string `json:"character_asset_ids"`
+			CharacterID         string   `json:"character_id"`
+			MotionTemplateID    string   `json:"motion_template_id"`
+			WhiteModelAssetID   string   `json:"white_model_asset_id"`
+			Prompt              string   `json:"prompt"`
+			Quality             string   `json:"quality"` // 512 | 768 | 1280
+			KeepMotionAudio     *bool    `json:"keep_motion_audio"`
+			AspectPolicy        string   `json:"aspect_policy"`
+			ConsistencyStrength string   `json:"consistency_strength"`
+			Seed                *int64   `json:"seed"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -73,27 +76,29 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			shortEdge = 1080
 		}
 
+		keepAudio := req.KeepMotionAudio == nil || *req.KeepMotionAudio
 		task, err := d.Queue.Create(r.Context(), &queue.Task{
 			WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 			Module: "replica", SubMode: "white_model", Engine: "srvor_local",
 			Title: "白模动作迁移复刻", Stage: "解析 @角色 与 @白模 引用",
 			ParamsSnapshot: map[string]any{
 				"character_asset_ids": req.CharacterAssetIDs, "motion_template_id": req.MotionTemplateID,
-				"white_model_asset_id": req.WhiteModelAssetID, "prompt": req.Prompt, "short_edge": shortEdge,
+				"white_model_asset_id": req.WhiteModelAssetID, "prompt": req.Prompt,
+				"short_edge": shortEdge, "keep_motion_audio": keepAudio, "aspect_policy": req.AspectPolicy,
 			},
 		})
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
 		}
-		go executeWhiteModelReplica(d, claims.WorkspaceID, claims.UserID, task.ID, req.CharacterAssetIDs, roleRefs, req.MotionTemplateID, req.WhiteModelAssetID, motionRefs, req.Prompt, shortEdge, req.Seed)
+		go executeWhiteModelReplica(d, claims.WorkspaceID, claims.UserID, task.ID, req.CharacterAssetIDs, roleRefs, req.MotionTemplateID, req.WhiteModelAssetID, motionRefs, req.Prompt, shortEdge, keepAudio, req.AspectPolicy, req.Seed)
 		common.OK(w, map[string]any{"task_id": task.ID, "parsed_role_refs": roleRefs, "parsed_motion_refs": motionRefs, "status": queue.StatusQueued})
 	}
 }
 
 func executeWhiteModelReplica(
 	d *common.Deps, workspaceID, userID, taskID string, charIDs, roleRefs []string,
-	motionTplID, whiteAssetID string, motionRefs []string, prompt string, shortEdge int, seed *int64,
+	motionTplID, whiteAssetID string, motionRefs []string, prompt string, shortEdge int, keepAudio bool, aspectPolicy string, seed *int64,
 ) {
 	defer recoverClipOpsPanic(d, workspaceID, taskID, "白模动作迁移复刻", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Minute)
@@ -138,8 +143,8 @@ func executeWhiteModelReplica(
 	}
 
 	aspectRatio := "9:16"
-	durSec := 6
-	var audioPath string
+	targetDur := 6.0
+	var audioPath, motionVideoPath string
 	if whiteAssetID != "" {
 		if wm, err := loadAsset(ctx, d, workspaceID, whiteAssetID); err == nil {
 			if wm.Width > wm.Height {
@@ -147,61 +152,103 @@ func executeWhiteModelReplica(
 			} else if wm.Width > 0 && wm.Width == wm.Height {
 				aspectRatio = "1:1"
 			}
-			if wm.DurationSec >= 4 && wm.DurationSec <= 10 {
-				durSec = int(wm.DurationSec)
+			if wm.DurationSec > 0.5 {
+				targetDur = wm.DurationSec
 			}
+			motionVideoPath = wm.AbsPath
 			audioPath = wm.AbsPath
 		}
+	}
+	if ap := strings.TrimSpace(aspectPolicy); ap == "16:9" || ap == "9:16" || ap == "1:1" || ap == "3:4" || ap == "4:3" {
+		aspectRatio = ap
 	}
 	if srcAudioID != "" {
 		if aa, err := loadAsset(ctx, d, workspaceID, srcAudioID); err == nil && aa.AbsPath != "" {
 			audioPath = aa.AbsPath
 		}
-	} else if srcVidID != "" && audioPath == "" {
+	} else if srcVidID != "" {
 		if sv, err := loadAsset(ctx, d, workspaceID, srcVidID); err == nil && sv.AbsPath != "" {
-			audioPath = sv.AbsPath
+			if audioPath == "" {
+				audioPath = sv.AbsPath
+			}
+			if motionVideoPath == "" {
+				motionVideoPath = sv.AbsPath
+			}
 		}
 	}
 
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 35, 1, 2, "调用 MiniMax-H3 ref2va 执行角色动作迁移", "", "", nil)
-	genSound := true
+	// 真实从白模/动作源视频抽取首尾与姿态参考关键帧，与角色参考图组合传入 MiniMax-H3 ref2va
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 25, 1, 3, "从白模视频抽取动作参考关键帧", "", "", nil)
+	motionKeyframes := []srvor.FilePart{}
+	if motionVideoPath != "" {
+		if kfs, kfErr := extractKeyframesFromVideo(ctx, d, motionVideoPath, 2); kfErr == nil {
+			motionKeyframes = kfs
+		}
+	}
+	combinedRefs := make([]srvor.FilePart, 0, len(refImages)+len(motionKeyframes))
+	combinedRefs = append(combinedRefs, refImages...)
+	combinedRefs = append(combinedRefs, motionKeyframes...)
+
+	h3Dur := int(targetDur + 0.5)
+	if h3Dur < 4 {
+		h3Dur = 4
+	}
+	if h3Dur > 10 {
+		h3Dur = 10
+	}
+	finalPrompt := strings.TrimSpace(prompt)
+	if finalPrompt == "" {
+		finalPrompt = "以角色参考图锁定人物面部与服饰外观，严格遵循白模动作关键帧的肢体姿态与镜头轨迹生成自然流畅视频。"
+	} else if len(motionKeyframes) > 0 {
+		finalPrompt += "。严格参考白模动作关键帧的姿态节奏与构图运动，同时锁定角色面部与服装一致性。"
+	}
+
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 45, 2, 3, "调用 MiniMax-H3 ref2va 执行白模关键帧联合动作迁移", "", "", nil)
+	genSound := !keepAudio
 	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
-		Prompt:        prompt,
+		Prompt:        finalPrompt,
 		Task:          "ref2va",
-		Duration:      durSec,
+		Duration:      h3Dur,
 		FPS:           24,
 		AspectRatio:   aspectRatio,
 		ShortEdge:     shortEdge,
 		TurboMode:     "ref2v_turbo8",
 		Seed:          seed,
 		GenerateSound: &genSound,
-		InputImages:   refImages,
+		InputImages:   combinedRefs,
 	})
 	if err != nil {
 		fail("白模动作迁移生成失败: " + err.Error())
 		return
 	}
 
-	// 保留白模关联原声（若存在原声且 ReplaceAudio 可用）
-	finalBytes := h3Res.MP4Bytes
-	if audioPath != "" && d.SRVOR != nil {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 80, 2, 2, "混回白模原声音轨并保持画幅", "", "", nil)
-		if audRaw, err := os.ReadFile(audioPath); err == nil {
-			if replaced, err := d.SRVOR.ReplaceAudio(ctx, srvor.FilePart{Filename: "replica.mp4", Data: finalBytes}, srvor.FilePart{Filename: "origin_audio.mp4", Data: audRaw}, 0.0); err == nil && replaced.IsBinary && len(replaced.BinaryData) > 0 {
+	// 精确裁切对齐原片/白模时长并无缝保留原音轨
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 82, 3, 3, "精确裁切对齐白模时长并保留原声音轨", "", "", nil)
+	finalBytes, audioPreserved := trimAndMuxOriginalAudio(ctx, d, h3Res.MP4Bytes, targetDur, audioPath, keepAudio)
+	if keepAudio && !audioPreserved && audioPath != "" && d.SRVOR != nil {
+		if audRaw, rErr := os.ReadFile(audioPath); rErr == nil {
+			if replaced, repErr := d.SRVOR.ReplaceAudio(ctx, srvor.FilePart{Filename: "replica.mp4", Data: finalBytes}, srvor.FilePart{Filename: "origin_audio.mp4", Data: audRaw}, 0.0); repErr == nil && replaced.IsBinary && len(replaced.BinaryData) > 0 {
 				finalBytes = replaced.BinaryData
+				audioPreserved = true
 			}
 		}
 	}
+	localEngine := "minimax_h3_ref2va_whitemodel_keyframe_guided"
 	outAsset, err := registerAssetFromBytes(ctx, d, workspaceID, userID, "video", "gen_video",
 		fmt.Sprintf("replica_wm_%s.mp4", taskID), "video/mp4", "", finalBytes, map[string]any{
-			"motion_template_id": motionTplID, "aspect_ratio": aspectRatio, "preserved_audio": audioPath != "",
+			"motion_template_id": motionTplID, "aspect_ratio": aspectRatio,
+			"local_engine": localEngine, "motion_keyframes_used": len(motionKeyframes),
+			"original_audio_preserved": audioPreserved, "preserved_audio": audioPreserved,
 		})
 	if err != nil {
 		fail(err.Error())
 		return
 	}
-	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 2, 2, "白模动作迁移复刻完成", "", outAsset.ID, map[string]any{
-		"output_asset_id": outAsset.ID, "video_url": "/api/v1/assets/" + outAsset.ID + "/download?inline=1",
+	outURL := assetDownloadURL(outAsset.ID)
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "白模动作迁移复刻完成", "", outAsset.ID, map[string]any{
+		"output_asset_id": outAsset.ID, "output_url": outURL, "video_url": outURL,
+		"local_engine": localEngine, "motion_keyframes_used": len(motionKeyframes),
+		"original_audio_preserved": audioPreserved,
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/queue"
@@ -162,5 +163,42 @@ func handleDownloadEcommerceZIP(d *common.Deps) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(zipName)))
 		_ = d.Storage.StreamCategoryZIP(w, entries)
+	}
+}
+
+func handleDeleteEcommerceProject(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		id := strings.TrimSpace(chi.URLParam(r, "id"))
+		if id == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "项目 ID 不能为空")
+			return
+		}
+		if !hasDB(d) {
+			memEcomStore.Lock()
+			proj, exists := memEcomStore.items[id]
+			if !exists || proj.WorkspaceID != claims.WorkspaceID {
+				memEcomStore.Unlock()
+				common.Error(w, http.StatusNotFound, common.CodeNotFound, "电商套图项目不存在或无权删除")
+				return
+			}
+			delete(memEcomStore.items, id)
+			memEcomStore.Unlock()
+			common.OK(w, map[string]any{"deleted": true, "id": id})
+			return
+		}
+		tag, err := d.DB.Pool.Exec(r.Context(), `DELETE FROM ecommerce_projects WHERE id=$1 AND workspace_id=$2`, id, claims.WorkspaceID)
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "删除电商套图项目失败")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "电商套图项目不存在或无权删除")
+			return
+		}
+		common.OK(w, map[string]any{"deleted": true, "id": id})
 	}
 }

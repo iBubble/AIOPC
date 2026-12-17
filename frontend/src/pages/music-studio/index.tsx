@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Activity, Music2, Music4 } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -32,11 +32,20 @@ const INITIAL_FORM: MusicComposeForm = {
 
 /** 09 音乐创作模块：智能创作 + 音频扒谱（SheetSage2）+ 工作后台 */
 const MusicStudioPage: React.FC = () => {
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as MusicTabId) || 'compose';
   const [activeTab, setActiveTab] = useState<MusicTabId>(
     MUSIC_TABS.some((t) => t.id === initialTab) ? initialTab : 'compose',
   );
+
+  useEffect(() => {
+    const t = searchParams.get('tab') as MusicTabId | null;
+    if (t && MUSIC_TABS.some((item) => item.id === t)) {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
+
   const [form, setForm] = useState<MusicComposeForm>(INITIAL_FORM);
   const [polishing, setPolishing] = useState(false);
   const [polishResult, setPolishResult] = useState<PolishStyleResult | null>(null);
@@ -46,6 +55,63 @@ const MusicStudioPage: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [sseConnected, setSseConnected] = useState(false);
+
+  // 接收 18 提示词库「送入音乐工坊」masterPrompt（含 sessionStorage 一次性兜底，完整兼容 style/lyrics/title/duration_preset）
+  useEffect(() => {
+    interface IncomingMusicPrompt {
+      title?: string;
+      style?: string;
+      lyrics?: string;
+      duration_preset?: string | number;
+      prompt_zh?: string;
+      prompt_en?: string;
+      modality?: string;
+      tags?: string[];
+    }
+    const state = location.state as { masterPrompt?: IncomingMusicPrompt } | null;
+    let mp = state?.masterPrompt;
+    if (!mp) {
+      try {
+        const cached = window.sessionStorage.getItem('opc-selected-prompt');
+        if (cached) {
+          const parsed = JSON.parse(cached) as IncomingMusicPrompt;
+          if (parsed && (!parsed.modality || parsed.modality === 'music' || parsed.modality === 'audio')) {
+            mp = parsed;
+            window.sessionStorage.removeItem('opc-selected-prompt');
+          }
+        }
+      } catch {
+        // 忽略存储异常
+      }
+    } else {
+      try { window.sessionStorage.removeItem('opc-selected-prompt'); } catch { /* ignore */ }
+    }
+    if (!mp) return;
+    const incomingStyle = (mp.style || mp.prompt_en || (!mp.lyrics ? mp.prompt_zh : '') || '').trim();
+    const incomingLyrics = (
+      mp.lyrics ||
+      (mp.prompt_zh && mp.prompt_zh.trim() !== incomingStyle ? mp.prompt_zh : '')
+    ).trim();
+    const rawDur = mp.duration_preset;
+    const parsedDur =
+      typeof rawDur === 'number'
+        ? rawDur
+        : typeof rawDur === 'string'
+          ? Number.parseInt(rawDur.replace(/[^\d]/g, ''), 10)
+          : NaN;
+    const nextDuration = Number.isFinite(parsedDur) && parsedDur >= 30 && parsedDur <= 300 ? parsedDur : undefined;
+    if (incomingStyle || incomingLyrics || mp.title) {
+      setActiveTab('compose');
+      setForm((prev) => ({
+        ...prev,
+        title: mp?.title?.trim() || prev.title,
+        style: incomingStyle || prev.style,
+        lyrics: incomingLyrics || prev.lyrics,
+        instrumental: incomingLyrics === '[Instrumental]' ? true : incomingLyrics ? false : prev.instrumental,
+        durationSec: nextDuration ?? prev.durationSec,
+      }));
+    }
+  }, [location.state]);
 
   const flashNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -198,6 +264,14 @@ const MusicStudioPage: React.FC = () => {
     }
   };
 
+  const handleDelete = async (task: TaskRecord) => {
+    const id = task.id || task.task_id;
+    if (!id) return;
+    await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+    setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
+    flashNotice('已删除该音乐创作记录');
+  };
+
   const handleReuse = async (task: TaskRecord) => {
     const id = task.id || task.task_id;
     let snap: Record<string, unknown> = (task.params_snapshot || {}) as Record<string, unknown>;
@@ -283,6 +357,7 @@ const MusicStudioPage: React.FC = () => {
               onCancel={handleCancel}
               onRetry={handleRetry}
               onReuse={handleReuse}
+              onDelete={handleDelete}
             />
           </div>
         </div>

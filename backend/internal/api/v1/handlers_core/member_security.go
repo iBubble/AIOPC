@@ -136,6 +136,52 @@ func handleMemberOverview(d *common.Deps) http.HandlerFunc {
 			WHERE w.id = $2
 		`, claims.UserID, claims.WorkspaceID).Scan(&tier, &pointsBalance, &pointsUsed, &validUntil, &quotaBytes)
 
+		// 近 7 日任务消耗趋势（供前端真实渲染折线/柱状图，替代假数据）
+		dailyTrend := make([]map[string]any, 0, 7)
+		dayCounts := map[string][2]int64{}
+		if dRows, err := d.DB.Pool.Query(ctx, `
+			SELECT to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day,
+			       COUNT(*),
+			       COUNT(*) FILTER (WHERE status='completed')
+			FROM generation_tasks
+			WHERE workspace_id=$1 AND created_at >= NOW() - INTERVAL '7 days'
+			GROUP BY 1 ORDER BY 1 ASC
+		`, claims.WorkspaceID); err == nil {
+			for dRows.Next() {
+				var day string
+				var cnt, done int64
+				if dRows.Scan(&day, &cnt, &done) == nil {
+					dayCounts[day] = [2]int64{cnt, done}
+				}
+			}
+			dRows.Close()
+		}
+		loc := time.FixedZone("CST", 8*3600)
+		today := time.Now().In(loc)
+		for offset := 6; offset >= 0; offset-- {
+			dStr := today.AddDate(0, 0, -offset).Format("2006-01-02")
+			pair := dayCounts[dStr]
+			dailyTrend = append(dailyTrend, map[string]any{
+				"date": dStr, "label": dStr[5:], "tasks": pair[0], "completed": pair[1], "count": pair[0],
+			})
+		}
+
+		// 按模块聚合真实调用分布
+		moduleBreakdown := make([]map[string]any, 0)
+		if mRows, err := d.DB.Pool.Query(ctx, `
+			SELECT module, COUNT(*) FROM generation_tasks
+			WHERE workspace_id=$1 GROUP BY module ORDER BY COUNT(*) DESC LIMIT 12
+		`, claims.WorkspaceID); err == nil {
+			for mRows.Next() {
+				var mod string
+				var cnt int64
+				if mRows.Scan(&mod, &cnt) == nil {
+					moduleBreakdown = append(moduleBreakdown, map[string]any{"module": mod, "count": cnt})
+				}
+			}
+			mRows.Close()
+		}
+
 		common.OK(w, map[string]any{
 			"workspace_id":        claims.WorkspaceID,
 			"tier":                tier,
@@ -153,6 +199,8 @@ func handleMemberOverview(d *common.Deps) http.HandlerFunc {
 			"chat_sessions":      chatSessions,
 			"ecommerce_projects": ecomProjects,
 			"active_sessions":    activeSessions,
+			"daily_trend":        dailyTrend,
+			"module_breakdown":   moduleBreakdown,
 		})
 	}
 }

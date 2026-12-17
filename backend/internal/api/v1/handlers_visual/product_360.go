@@ -7,9 +7,14 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,12 +27,68 @@ var memOrbitTasks = struct {
 	items []map[string]any
 }{}
 
-// padImageToWhiteSquare 将任意比例或带透明通道的商品图等比居中缩放至 targetSize×targetSize 纯白底正方形 PNG。
+// decodeProductImage 支持原生 PNG/JPEG/GIF 解码，遇到 WebP/AVIF/BMP 等格式自动经 media-worker 或本机 ffmpeg 转 PNG，彻底消除 WebP 400。
+func decodeProductImage(ctx context.Context, d *common.Deps, srcBytes []byte, targetSize int) (image.Image, error) {
+	if src, _, err := image.Decode(bytes.NewReader(srcBytes)); err == nil {
+		return src, nil
+	}
+	tmpDir, err := os.MkdirTemp("", "opc_p360_img_*")
+	if err != nil {
+		return nil, fmt.Errorf("解码商品图失败: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+	inPath := filepath.Join(tmpDir, "input.img")
+	outPath := filepath.Join(tmpDir, "converted.png")
+	if err := os.WriteFile(inPath, srcBytes, 0o600); err != nil {
+		return nil, err
+	}
+	if d != nil && d.Media != nil {
+		mCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		_, mErr := d.Media.Thumbnail(mCtx, inPath, outPath, 0, max(targetSize, 1024))
+		cancel()
+		if mErr == nil {
+			if pngBytes, rErr := os.ReadFile(outPath); rErr == nil {
+				if img, _, dErr := image.Decode(bytes.NewReader(pngBytes)); dErr == nil {
+					return img, nil
+				}
+			}
+		}
+	}
+	if ffBin := resolveFFmpegBinary(); ffBin != "" {
+		ffCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		cmd := exec.CommandContext(ffCtx, ffBin, "-hide_banner", "-loglevel", "error", "-y", "-i", inPath, "-frames:v", "1", outPath)
+		runErr := cmd.Run()
+		cancel()
+		if runErr == nil {
+			if pngBytes, rErr := os.ReadFile(outPath); rErr == nil {
+				if img, _, dErr := image.Decode(bytes.NewReader(pngBytes)); dErr == nil {
+					return img, nil
+				}
+			}
+		}
+	}
+	return nil, fmt.Errorf("解码商品图失败（不支持的图像编码，请上传 PNG/JPG/WebP）")
+}
+
+// padImageToWhiteSquareWithDeps 将任意比例/透明底/WebP 商品图等比居中缩放至 targetSize×targetSize 纯白底正方形 PNG。
+func padImageToWhiteSquareWithDeps(ctx context.Context, d *common.Deps, srcBytes []byte, targetSize int) ([]byte, error) {
+	src, err := decodeProductImage(ctx, d, srcBytes, targetSize)
+	if err != nil {
+		return nil, err
+	}
+	return renderWhiteSquarePNG(src, targetSize)
+}
+
+// padImageToWhiteSquare 兼容无 Deps 场景（单测/背面图 PNG 补白）。
 func padImageToWhiteSquare(srcBytes []byte, targetSize int) ([]byte, error) {
 	src, _, err := image.Decode(bytes.NewReader(srcBytes))
 	if err != nil {
-		return nil, fmt.Errorf("解码商品图失败（仅支持 PNG/JPG）: %w", err)
+		return nil, fmt.Errorf("解码商品图失败（仅支持 PNG/JPG/WebP）: %w", err)
 	}
+	return renderWhiteSquarePNG(src, targetSize)
+}
+
+func renderWhiteSquarePNG(src image.Image, targetSize int) ([]byte, error) {
 	sb := src.Bounds()
 	sw, sh := sb.Dx(), sb.Dy()
 	if sw <= 0 || sh <= 0 {
@@ -48,16 +109,32 @@ func padImageToWhiteSquare(srcBytes []byte, targetSize int) ([]byte, error) {
 
 	ox := (targetSize - nw) / 2
 	oy := (targetSize - nh) / 2
-	// 双线性采样缩放并合成至纯白画布，透明区域自然铺白
+	// 面积平滑下采样并按标准预乘 alpha 公式合成至纯白画布，杜绝半透明边缘发黑
+	scaleX := float64(sw) / float64(nw)
+	scaleY := float64(sh) / float64(nh)
 	for y := 0; y < nh; y++ {
-		sy := sb.Min.Y + (y*sh)/nh
+		sy0 := sb.Min.Y + int(float64(y)*scaleY)
+		sy1 := min(sb.Max.Y, max(sy0+1, sb.Min.Y+int(float64(y+1)*scaleY)))
 		for x := 0; x < nw; x++ {
-			sx := sb.Min.X + (x*sw)/nw
-			r, g, b, a := src.At(sx, sy).RGBA()
-			alpha := float64(a) / 65535.0
-			fr := uint8((float64(r)/257.0)*alpha + 255.0*(1.0-alpha))
-			fg := uint8((float64(g)/257.0)*alpha + 255.0*(1.0-alpha))
-			fb := uint8((float64(b)/257.0)*alpha + 255.0*(1.0-alpha))
+			sx0 := sb.Min.X + int(float64(x)*scaleX)
+			sx1 := min(sb.Max.X, max(sx0+1, sb.Min.X+int(float64(x+1)*scaleX)))
+			var sumR, sumG, sumB, sumA float64
+			var cnt float64
+			for py := sy0; py < sy1; py++ {
+				for px := sx0; px < sx1; px++ {
+					r, g, b, a := src.At(px, py).RGBA()
+					sumR += float64(r) / 257.0
+					sumG += float64(g) / 257.0
+					sumB += float64(b) / 257.0
+					sumA += float64(a) / 65535.0
+					cnt++
+				}
+			}
+			// Go Color.RGBA() 已返回预乘通道：out = pre_rgb + 255*(1-alpha)
+			alpha := sumA / cnt
+			fr := uint8(min(255.0, max(0.0, (sumR/cnt)+255.0*(1.0-alpha))))
+			fg := uint8(min(255.0, max(0.0, (sumG/cnt)+255.0*(1.0-alpha))))
+			fb := uint8(min(255.0, max(0.0, (sumB/cnt)+255.0*(1.0-alpha))))
 			dst.SetRGBA(ox+x, oy+y, color.RGBA{R: fr, G: fg, B: fb, A: 255})
 		}
 	}
@@ -80,6 +157,8 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			Steps       int    `json:"steps"`        // 4 | 8 | 28
 			DurationSec int    `json:"duration_sec"` // 5..8
 			OutputSize  int    `json:"output_size"`  // 512 | 768
+			Lighting    string `json:"lighting"`     // studio_white | warm_luxury | cool_tech | natural_daylight
+			Direction   string `json:"direction"`    // clockwise | counterclockwise
 			Seed        *int64 `json:"seed"`
 			Sync        bool   `json:"sync"`
 		}
@@ -117,11 +196,13 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
-		squarePNG, err := padImageToWhiteSquare(rawPart.Data, req.OutputSize)
+		squarePNG, err := padImageToWhiteSquareWithDeps(r.Context(), d, rawPart.Data, req.OutputSize)
 		if err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
+		lighting := strings.TrimSpace(req.Lighting)
+		direction := strings.TrimSpace(req.Direction)
 
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
 			WorkspaceID: claims.WorkspaceID,
@@ -134,7 +215,8 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			Stage:       "已完成白底正方形补白，排队生成多视角与环绕短片",
 			ParamsSnapshot: map[string]any{
 				"asset_id": req.AssetID, "product_name": req.ProductName, "steps": req.Steps,
-				"duration_sec": req.DurationSec, "output_size": req.OutputSize, "seed": req.Seed,
+				"duration_sec": req.DurationSec, "output_size": req.OutputSize,
+				"lighting": lighting, "direction": direction, "seed": req.Seed,
 			},
 		})
 		if err != nil {
@@ -143,7 +225,7 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 		}
 
 		runFn := func(ctx context.Context) (*savedAsset, *savedAsset, error) {
-			return executeProduct360(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, req.Steps, req.DurationSec, req.OutputSize, req.Seed)
+			return executeProduct360(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, req.Steps, req.DurationSec, req.OutputSize, lighting, direction, req.Seed)
 		}
 		if req.Sync {
 			videoAsset, backAsset, err := runFn(r.Context())

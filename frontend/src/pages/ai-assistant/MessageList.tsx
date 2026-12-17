@@ -92,7 +92,7 @@ export const MessageList: React.FC<MessageListProps> = ({
           AI 智能助手 · 多模态创作中枢
         </h2>
         <p className="mt-1 max-w-md text-center text-xs leading-relaxed text-[var(--text-secondary)]">
-          直连 KUNGONG 本地 Qwen3.8-27B / DeepSeek-R1-70B 与 OpenClaw 远程网关，支持粘贴/拖拽最多 8 个图片、视频与文档附件。
+          直连本地 Qwen3.8-27B / DeepSeek-R1-70B 与 OpenClaw 远程网关，支持粘贴/拖拽最多 8 个图片、视频与文档附件。
         </p>
 
         <div className="mt-6 grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">

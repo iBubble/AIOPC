@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Save, X } from 'lucide-react';
 import { MATCH_MODE_META } from './constants';
 import type { KfMatchMode, KfReplyRule } from './types';
@@ -21,6 +21,14 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({ initial, saving, o
   const [replyText, setReplyText] = useState(initial?.reply_text ?? '');
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [errorText, setErrorText] = useState('');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
 
   const addKeyword = () => {
     const parts = kwInput.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
@@ -46,8 +54,16 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({ initial, saving, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-[2px]">
-      <form onSubmit={handleSubmit} className="studio-card w-full max-w-lg space-y-4 rounded-2xl p-5" style={{ boxShadow: 'var(--shadow-popover)' }}>
+    <div
+      onClick={onCancel}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-[2px]"
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="studio-card w-full max-w-lg space-y-4 rounded-2xl p-5"
+        style={{ boxShadow: 'var(--shadow-popover)' }}
+      >
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">{initial ? '编辑关键词话术规则' : '新增关键词话术规则'}</h3>
           <button type="button" onClick={onCancel} className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"><X className="h-4 w-4" /></button>

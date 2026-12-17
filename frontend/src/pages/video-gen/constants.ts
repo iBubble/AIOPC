@@ -44,7 +44,7 @@ export const DIRECTOR_MODES: { id: DirectorMode; label: string; desc: string }[]
 ];
 
 export const DIRECTOR_WORKFLOWS: { id: DirectorWorkflowId; name: string; desc: string }[] = [
-  { id: 'DIRECTOR_TESTED8', name: 'DIRECTOR_TESTED8（实测主力 8 步）', desc: 'KUNGONG 实测稳定，兼顾音画同步与出片速度' },
+  { id: 'DIRECTOR_TESTED8', name: 'DIRECTOR_TESTED8（实测主力 8 步）', desc: '实测稳定，兼顾音画同步与出片速度' },
   { id: 'TURBO_8', name: 'TURBO_8（8 步高速流畅）', desc: '快速生成多镜头串联预演，高吞吐优先' },
   { id: 'VIDEO_REPLICA', name: 'VIDEO_REPLICA（动作与参考复刻）', desc: '强化参考视频/动作白模与多主体锁定' },
   { id: 'V8_STREAM_1080P', name: 'V8_STREAM_1080P（25 步高清精绘）', desc: '1080P 高动态电影材质细节，适合商业终稿' },

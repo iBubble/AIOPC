@@ -24,7 +24,7 @@ const (
 	LoRABulletTimePath  = "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
 )
 
-// Client 封装 KUNGONG 本机 SRVOR 全模态推理服务与外部自定义 API 适配器。
+// Client 封装本机 SRVOR 全模态推理服务与外部自定义 API 适配器。
 type Client struct {
 	cfg          config.SRVORConfig
 	httpClient   *http.Client

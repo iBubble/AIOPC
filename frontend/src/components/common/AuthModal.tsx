@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Lock, ShieldCheck, User, X } from 'lucide-react';
 import { useAuth, type AuthModalTab } from '@/contexts/AuthContext';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 /**
  * 全局账密登录 / 注册双态弹窗（强制校验密码长度 12-128 位，完全适配亮/暗双主题）
@@ -13,6 +14,8 @@ export const AuthModal: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEscapeKey(authModalOpen, closeAuthModal);
 
   useEffect(() => {
     setTab(authModalTab);

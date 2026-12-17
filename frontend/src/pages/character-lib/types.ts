@@ -22,6 +22,8 @@ export interface CharacterItem {
 
 export interface MotionTemplateItem {
   id: string;
+  workspace_id?: string;
+  is_public?: boolean;
   name: string;
   template_type: string;
   source_type: string;
@@ -29,6 +31,9 @@ export interface MotionTemplateItem {
   window_sec: number;
   review_status: 'pending_review' | 'approved' | 'rejected' | string;
   preview_url?: string;
+  thumbnail_url?: string;
+  thumbnail_path?: string;
+  video_path?: string;
   source_video_asset_id?: string;
   source_audio_asset_id?: string;
   output_asset_id?: string;
@@ -36,11 +41,19 @@ export interface MotionTemplateItem {
 }
 
 export interface OpenDatasetItem {
+  id?: string;
   name: string;
+  category?: string;
+  scale?: string;
+  format?: string;
   license: string;
+  commercial_allowed?: boolean;
   commercial_use?: string;
   scope?: string;
+  source_url?: string;
   url?: string;
+  description_zh?: string;
+  use_in_opc?: string;
   notes?: string;
 }
 

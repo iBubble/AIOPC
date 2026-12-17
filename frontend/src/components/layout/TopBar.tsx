@@ -13,6 +13,7 @@ import {
 import { useTheme, type ThemeMode } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { getGroupById, getModuleByPath } from '@/routes/modules';
+import { GlobalTaskCenter } from './GlobalTaskCenter';
 
 interface TopBarProps {
   onOpenMobileMenu: () => void;
@@ -27,7 +28,7 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string; icon: React.ComponentType
 
 /**
  * 全局轻量化顶栏
- * 包含：当前分组/模块面包屑 + ⌘K 命令面板 + 亮/暗/跟随系统三态切换 + KUNGONG 算力徽标 + 登录/头像入口
+ * 包含：当前分组/模块面包屑 + ⌘K 命令面板 + 亮/暗/跟随系统三态切换 + 本地算力徽标 + 系统任务中心 + 登录/头像入口
  */
 export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandPalette }) => {
   const location = useLocation();
@@ -38,7 +39,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
   const currentModule = getModuleByPath(location.pathname);
   const currentGroup = currentModule ? getGroupById(currentModule.group) : undefined;
   const computeOnline = bootstrap.compute_status?.online ?? true;
-  const computeLabel = bootstrap.compute_status?.label || 'KUNGONG 算力就绪';
+  const computeLabel = bootstrap.compute_status?.label || '本地算力就绪';
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 lg:px-6">
@@ -77,7 +78,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
         </nav>
       </div>
 
-      {/* 右侧：⌘K + 三态主题切换 + KUNGONG 算力状态 + 登录/头像 */}
+      {/* 右侧：⌘K + 三态主题切换 + 本地算力状态 + 系统任务中心 + 登录/头像 */}
       <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
         {/* ⌘K 快速跳转按钮 */}
         <button
@@ -131,11 +132,11 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
           })}
         </div>
 
-        {/* KUNGONG 算力状态徽标 */}
+        {/* 本地算力状态徽标 */}
         <button
           type="button"
           onClick={() => navigate('/system-center')}
-          title="查看系统中心与 KUNGONG 8×NPU 实时遥测"
+          title="查看系统中心与本地 8×NPU 实时遥测"
           className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
         >
           <span
@@ -145,6 +146,9 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
           <Cpu className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           <span className="hidden 2xl:inline max-w-[140px] truncate">{computeLabel}</span>
         </button>
+
+        {/* 全局系统任务中心（活跃任务计数 + 未读完成提醒 + 悬浮面板） */}
+        <GlobalTaskCenter />
 
         {/* 登录 / 头像快捷按钮 */}
         {user ? (

@@ -86,8 +86,11 @@ export interface ClipProject {
     tracks?: MulticamTrackOffset[];
   };
   render_config?: Record<string, unknown>;
+  output_asset_id?: string;
   output_url?: string;
+  clean_asset_id?: string;
   clean_url?: string;
+  srt_url?: string;
   created_at: string;
   updated_at?: string;
 }

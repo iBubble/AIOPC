@@ -58,16 +58,26 @@ func handleDirectorScriptGenerate(d *common.Deps) http.HandlerFunc {
 			CreativeBrief      string `json:"creative_brief"`
 			CommunicationGoal  string `json:"communication_goal"`
 			TargetAudience     string `json:"target_audience"`
+			Audience           string `json:"audience"`
 			TotalDurationSec   int    `json:"total_duration_sec"`
 			SegmentDurationSec int    `json:"segment_duration_sec"`
 			AspectRatio        string `json:"aspect_ratio"`
 			H3Mode             string `json:"h3_mode"` // t2va | i2va | fl2va
 			Constraints        string `json:"constraints"`
+			DialogueLimit      string `json:"dialogue_limit"`
 			UseDeepSeek        bool   `json:"use_deepseek"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
+		}
+		if req.TargetAudience == "" {
+			req.TargetAudience = req.Audience
+		}
+		if req.Constraints == "" {
+			req.Constraints = req.DialogueLimit
+		} else if req.DialogueLimit != "" {
+			req.Constraints = req.Constraints + "；" + req.DialogueLimit
 		}
 		if strings.TrimSpace(req.CreativeBrief) == "" && strings.TrimSpace(req.Title) == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "项目标题 title 与创意需求 creative_brief 不能同时为空")
@@ -119,7 +129,7 @@ func handleDirectorScriptGenerate(d *common.Deps) http.HandlerFunc {
 	}
 }
 
-// callDirectorLLM 优先使用用户配置的 director_m4 (MiniMax-M4) 外部密钥，未配置时默认无缝走 KUNGONG Qwen3.8-27B / DeepSeek-R1-70B。
+// callDirectorLLM 优先使用用户配置的 director_m4 (MiniMax-M4) 外部密钥，未配置时默认无缝走本地 Qwen3.8-27B / DeepSeek-R1-70B。
 func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userPrompt string, useDeepSeek bool) (string, string, error) {
 	temp := 0.45
 	chatReq := srvor.ChatRequest{

@@ -12,6 +12,7 @@ interface TaskQueuePanelProps {
   onCancel: (task: TaskRecord) => void | Promise<unknown>;
   onRetry: (task: TaskRecord) => void | Promise<unknown>;
   onReuse: (task: TaskRecord) => void | Promise<unknown>;
+  onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
@@ -21,6 +22,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   onCancel,
   onRetry,
   onReuse,
+  onDelete,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -116,6 +118,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
                     onCancel={onCancel}
                     onRetry={onRetry}
                     onReuse={onReuse}
+                    onDelete={onDelete}
                   />
                 </div>
               );

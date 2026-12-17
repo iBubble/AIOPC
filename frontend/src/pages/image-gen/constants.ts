@@ -21,7 +21,7 @@ export const IMAGE_CHANNELS: ChannelMeta[] = [
   { id: 'qwen_image_edit', label: 'Qwen-Edit-2511', engineTag: 'Qwen-Image-Edit-2511', mode: 'edit', badge: '本地多图编辑', maxRefs: 9, desc: '支持 1-9 张参考图一致性编辑与多视角控制' },
   { id: 'h3_image_4k', label: 'MiniMax-H3-4K', engineTag: 'MiniMax-H3-Image', mode: 'generate', badge: '本地 4K 精绘', maxRefs: 4, desc: '400 万像素高精细商业质感直出' },
   { id: 'image_std', label: '外部生图 · 标准', engineTag: 'External', mode: 'generate', badge: '云端同步', maxRefs: 4, desc: '走 API 接入卡片 image_std 通道' },
-  { id: 'image_26', label: '外部生图 · 26', engineTag: 'External', mode: 'edit', badge: '云端精修', maxRefs: 9, desc: '走 API 接入卡片 image_26 高阶指令编辑' },
+  { id: 'image_26', label: '外部生图 · 26', engineTag: 'External', mode: 'generate', badge: '云端精修', maxRefs: 9, desc: '走 API 接入卡片 image_26 文生图/高阶指令编辑' },
   { id: 'image_async', label: '外部生图 · 异步', engineTag: 'External', mode: 'generate', badge: '云端异步', maxRefs: 9, desc: '走 API 接入卡片 image_async 异步队列' },
 ];
 

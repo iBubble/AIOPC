@@ -20,6 +20,9 @@ interface CharacterFilterBarProps {
   onSecondaryChange: (v: string) => void;
   genderFilter: string;
   onGenderChange: (v: string) => void;
+  primaryOptions?: string[];
+  secondaryOptions?: string[];
+  genderOptions?: string[];
   onOpenCreate: () => void;
 }
 
@@ -34,9 +37,20 @@ export const CharacterFilterBar: React.FC<CharacterFilterBarProps> = ({
   onSecondaryChange,
   genderFilter,
   onGenderChange,
+  primaryOptions: dynamicPrimary,
+  secondaryOptions: dynamicSecondary,
+  genderOptions: dynamicGender,
   onOpenCreate,
 }) => {
-  const primaryOptions = kind === 'pose' ? POSE_ANGLES : kind === 'outfit' ? OUTFIT_CATEGORIES : PORTRAIT_REGIONS;
+  const fallbackPrimary = kind === 'pose' ? POSE_ANGLES : kind === 'outfit' ? OUTFIT_CATEGORIES : PORTRAIT_REGIONS;
+  const primaryOptions = dynamicPrimary && dynamicPrimary.length > 1 ? dynamicPrimary : fallbackPrimary;
+  const secondaryOptions =
+    dynamicSecondary && dynamicSecondary.length > 1
+      ? dynamicSecondary
+      : kind === 'outfit'
+        ? OUTFIT_COLORS
+        : PORTRAIT_HAIRSTYLES;
+  const genderOptions = dynamicGender && dynamicGender.length > 1 ? dynamicGender : PORTRAIT_GENDERS;
   const pillCls = (active: boolean) =>
     `rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
       active
@@ -76,7 +90,7 @@ export const CharacterFilterBar: React.FC<CharacterFilterBarProps> = ({
       {kind === 'outfit' && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
           <span className="mr-1 text-[11px] text-[var(--text-muted)]">色系：</span>
-          {OUTFIT_COLORS.map((c) => (
+          {secondaryOptions.map((c) => (
             <button key={c} type="button" onClick={() => onSecondaryChange(c)} className={pillCls(secondaryFilter === c)}>
               {c}
             </button>
@@ -88,7 +102,7 @@ export const CharacterFilterBar: React.FC<CharacterFilterBarProps> = ({
         <div className="flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] text-[var(--text-muted)]">发型：</span>
-            {PORTRAIT_HAIRSTYLES.map((h) => (
+            {secondaryOptions.map((h) => (
               <button key={h} type="button" onClick={() => onSecondaryChange(h)} className={pillCls(secondaryFilter === h)}>
                 {h}
               </button>
@@ -96,7 +110,7 @@ export const CharacterFilterBar: React.FC<CharacterFilterBarProps> = ({
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] text-[var(--text-muted)]">性别：</span>
-            {PORTRAIT_GENDERS.map((g) => (
+            {genderOptions.map((g) => (
               <button key={g} type="button" onClick={() => onGenderChange(g)} className={pillCls(genderFilter === g)}>
                 {g}
               </button>

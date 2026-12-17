@@ -7,7 +7,16 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/go-chi/chi/v5"
 )
+
+func assetDownloadURL(assetID string) string {
+	id := strings.TrimSpace(assetID)
+	if id == "" {
+		return ""
+	}
+	return "/api/v1/assets/" + id + "/download?inline=1"
+}
 
 type clipSourceAssetReq struct {
 	AssetID   string   `json:"asset_id"`
@@ -42,8 +51,14 @@ func handleListClipProjects(d *common.Deps) http.HandlerFunc {
 
 		listSQL := `
 			SELECT p.id, p.name, p.processing_mode, p.content_structure, p.template_id,
-			       p.aspect_ratio, p.resolution, p.status, p.source_assets, p.created_at, p.updated_at,
-			       (SELECT COUNT(*) FROM clip_candidates c WHERE c.project_id = p.id) AS cand_count
+			       p.aspect_ratio, p.resolution, p.status, p.source_assets, p.render_config, p.created_at, p.updated_at,
+			       (SELECT COUNT(*) FROM clip_candidates c WHERE c.project_id = p.id) AS cand_count,
+			       COALESCE(NULLIF(p.render_config->>'output_asset_id',''),
+			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='video' AND COALESCE(m.meta->>'variant','packaged') <> 'clean_master' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS out_asset_id,
+			       COALESCE(NULLIF(p.render_config->>'clean_asset_id',''),
+			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='video' AND m.meta->>'variant'='clean_master' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS clean_asset_id,
+			       COALESCE(NULLIF(p.render_config->>'srt_asset_id',''),
+			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='subtitle' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS srt_asset_id
 			FROM clip_projects p
 			WHERE p.workspace_id=$1
 		`
@@ -64,11 +79,11 @@ func handleListClipProjects(d *common.Deps) http.HandlerFunc {
 
 		items := make([]map[string]any, 0)
 		for rows.Next() {
-			var id, name, mode, structure, tplID, ratio, res, status string
-			var srcRaw []byte
+			var id, name, mode, structure, tplID, ratio, res, status, outID, cleanID, srtID string
+			var srcRaw, cfgRaw []byte
 			var createdAt, updatedAt time.Time
 			var candCount int
-			if err := rows.Scan(&id, &name, &mode, &structure, &tplID, &ratio, &res, &status, &srcRaw, &createdAt, &updatedAt, &candCount); err != nil {
+			if err := rows.Scan(&id, &name, &mode, &structure, &tplID, &ratio, &res, &status, &srcRaw, &cfgRaw, &createdAt, &updatedAt, &candCount, &outID, &cleanID, &srtID); err != nil {
 				continue
 			}
 			srcAssets := unmarshalJSONOr(srcRaw, []map[string]any{})
@@ -82,8 +97,15 @@ func handleListClipProjects(d *common.Deps) http.HandlerFunc {
 				"resolution":        res,
 				"status":            status,
 				"source_assets":     srcAssets,
+				"render_config":     unmarshalJSONOr(cfgRaw, map[string]any{}),
 				"asset_count":       len(srcAssets),
 				"candidate_count":   candCount,
+				"output_asset_id":   outID,
+				"output_url":        assetDownloadURL(outID),
+				"clean_asset_id":    cleanID,
+				"clean_url":         assetDownloadURL(cleanID),
+				"srt_asset_id":      srtID,
+				"srt_url":           assetDownloadURL(srtID),
 				"created_at":        createdAt,
 				"updated_at":        updatedAt,
 			})
@@ -204,5 +226,46 @@ func handleCreateClipProject(d *common.Deps) http.HandlerFunc {
 			"asr_transcript":    asrPayload,
 			"render_config":     req.RenderConfig,
 		})
+	}
+}
+
+// handleDeleteClipProject DELETE /clips/projects/{id}：按工作空间隔离级联安全删除剪辑工程及其候选切片与版本快照。
+func handleDeleteClipProject(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok || !requireDB(w, d) {
+			return
+		}
+		projID := strings.TrimSpace(chi.URLParam(r, "id"))
+		if projID == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "缺少剪辑工程 ID")
+			return
+		}
+		tx, err := d.DB.Pool.Begin(r.Context())
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "开启删除事务失败")
+			return
+		}
+		defer func() { _ = tx.Rollback(r.Context()) }()
+
+		var exists bool
+		_ = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM clip_projects WHERE id=$1 AND workspace_id=$2)`, projID, claims.WorkspaceID).Scan(&exists)
+		if !exists {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "剪辑工程不存在")
+			return
+		}
+		_, _ = tx.Exec(r.Context(), `UPDATE publish_analytics SET clip_project_id=NULL WHERE clip_project_id=$1 AND workspace_id=$2`, projID, claims.WorkspaceID)
+		_, _ = tx.Exec(r.Context(), `DELETE FROM clip_versions WHERE project_id=$1`, projID)
+		_, _ = tx.Exec(r.Context(), `DELETE FROM clip_candidates WHERE project_id=$1`, projID)
+		tag, err := tx.Exec(r.Context(), `DELETE FROM clip_projects WHERE id=$1 AND workspace_id=$2`, projID, claims.WorkspaceID)
+		if err != nil || tag.RowsAffected() == 0 {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "删除剪辑工程失败")
+			return
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "提交删除事务失败")
+			return
+		}
+		common.OK(w, map[string]any{"id": projID, "deleted": true})
 	}
 }

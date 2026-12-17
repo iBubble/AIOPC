@@ -53,8 +53,22 @@ export const VolcSynthesizePanel: React.FC<VolcSynthesizePanelProps> = ({
         text: sampleText.trim(),
         save_to_library: true,
       });
+      if (res?.needs_config === true || res?.configured === false) {
+        setErrorMsg(
+          String(res?.message ?? res?.hint ?? '尚未配置火山豆包 V3 密钥，请先前往「14 API 接入」配置 volc_tts 凭据。'),
+        );
+        return;
+      }
+      if (typeof res?.error === 'string' && res.error) {
+        setErrorMsg(res.error);
+        return;
+      }
       const url = extractAudioUrlFromJson(res || {});
-      if (url) setAudioUrl(url);
+      if (!url) {
+        setErrorMsg(String(res?.message ?? '火山 V3 未返回有效音频，请检查 API 接入配置'));
+        return;
+      }
+      setAudioUrl(url);
       onNotify(`已合成火山 V3 音色「${aliasName.trim() || selected.name}」并入共享音色库`);
       onSynced();
     } catch (err) {

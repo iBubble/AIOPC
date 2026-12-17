@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BookmarkPlus, CheckCircle2, Clapperboard, Loader2, Plus } from 'lucide-react';
+import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { api } from '@/lib/api';
 import type { MentionOption, TaskRecord } from '@/types/api';
 import { CommonAssetsBar } from './CommonAssetsBar';
@@ -22,6 +23,9 @@ interface DirectorConsoleTabProps {
   aspectRatio: string;
   segments: DirectorSegment[];
   baseMentions: MentionOption[];
+  directorTasks?: TaskRecord[];
+  onRefreshTasks?: () => void;
+  onDeleteTask?: (task: TaskRecord) => Promise<void>;
   onTitleChange: (v: string) => void;
   onModeChange: (m: DirectorMode) => void;
   onWorkflowChange: (w: DirectorWorkflowId) => void;
@@ -38,6 +42,9 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
   aspectRatio,
   segments,
   baseMentions,
+  directorTasks = [],
+  onRefreshTasks,
+  onDeleteTask,
   onTitleChange,
   onModeChange,
   onWorkflowChange,
@@ -96,6 +103,7 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
           self_lift: enhancements.qualityEnhance,
           semantic_bridge: enhancements.deflicker ? 0.5 : 0,
           face_refine: enhancements.qualityEnhance,
+          anti_crop: enhancements.antiCrop,
           clean_vram: true,
         },
         segments: activeSegments.map((s, idx) => ({
@@ -218,6 +226,39 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
           </button>
         </div>
       </div>
+
+      {directorTasks.length > 0 && (
+        <div className="space-y-2.5 pt-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              导演台渲染任务队列 ({directorTasks.length})
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {directorTasks.map((t) => (
+              <TaskProgressCard
+                key={t.id || t.task_id}
+                task={t}
+                onCancel={async (task) => {
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/cancel`);
+                  } finally {
+                    onRefreshTasks?.();
+                  }
+                }}
+                onRetry={async (task) => {
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/retry`);
+                  } finally {
+                    onRefreshTasks?.();
+                  }
+                }}
+                onDelete={onDeleteTask}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <SaveDirectorPackModal
         open={packModalOpen}

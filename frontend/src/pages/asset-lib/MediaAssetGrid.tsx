@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckSquare, Download, Eye, Film, Image as ImageIcon, Play, Sparkles, Square, Trash2 } from 'lucide-react';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { formatBytes, formatDuration, type AssetItem } from './types';
@@ -15,10 +15,17 @@ interface MediaAssetGridProps {
 
 const SOURCE_LABELS: Record<string, string> = {
   upscale_hd: '视频高清',
+  video_hd: '视频高清',
+  clip_output: '智能剪辑成片',
   digital_human: '数字人',
   gen_video: 'AI视频',
+  orbit_360: '360°商品展示',
+  video_replica: '视频复刻',
+  motion_white_model: '人体白模',
+  motion_source: '动作原片',
   gen_image: '智能图片',
   ecommerce: '电商子图',
+  ecommerce_master: '电商母图',
   upload: '本地上传',
 };
 
@@ -32,6 +39,8 @@ export const MediaAssetGrid: React.FC<MediaAssetGridProps> = ({
   onDownload,
   onDelete,
 }) => {
+  const [brokenThumbs, setBrokenThumbs] = useState<Set<string>>(new Set());
+
   if (items.length === 0) {
     return (
       <div className="studio-card rounded-2xl py-16 text-center text-xs text-[var(--text-muted)]">
@@ -60,8 +69,20 @@ export const MediaAssetGrid: React.FC<MediaAssetGridProps> = ({
               title={mode === 'image' ? '双击查看大图验收' : '点击弹窗预览播放'}
               className="relative aspect-video cursor-pointer overflow-hidden bg-[var(--bg-input)]"
             >
-              {thumb ? (
-                <img src={thumb} alt={item.filename} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+              {thumb && !brokenThumbs.has(item.id) ? (
+                <img
+                  src={thumb}
+                  alt={item.filename}
+                  loading="lazy"
+                  onError={() =>
+                    setBrokenThumbs((prev) => {
+                      const next = new Set(prev);
+                      next.add(item.id);
+                      return next;
+                    })
+                  }
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
               ) : (
                 <div className="flex h-full items-center justify-center text-[var(--text-muted)]">
                   {mode === 'video' ? <Film className="h-7 w-7 opacity-60" /> : <ImageIcon className="h-7 w-7 opacity-60" />}

@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { BarChart3, Coins, Flame, FolderKanban, HardDrive, Layers } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BarChart3, Coins, Flame, FolderKanban, HardDrive, Layers, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { FALLBACK_OVERVIEW, formatBytes, type MemberOverviewData } from './types';
+import { EMPTY_OVERVIEW, formatBytes, type MemberOverviewData, type ModuleTaskShare } from './types';
 
 interface OverviewTabProps {
   refreshSignal: number;
@@ -16,53 +16,94 @@ const DIST_COLORS = [
   'var(--accent-hover)',
 ];
 
+type RawOverviewRes = Partial<MemberOverviewData> & {
+  assets?: { total?: number; video?: number; image?: number; audio?: number };
+  tasks?: { total?: number; running?: number; completed?: number; failed?: number };
+};
+
+function normalizeOverview(res: RawOverviewRes): MemberOverviewData {
+  const assets = {
+    total: Number(res.assets?.total ?? res.assets_count ?? 0),
+    video: Number(res.assets?.video ?? 0),
+    image: Number(res.assets?.image ?? 0),
+    audio: Number(res.assets?.audio ?? 0),
+  };
+  const tasks = {
+    total: Number(res.tasks?.total ?? res.tasks_count ?? 0),
+    running: Number(res.tasks?.running ?? 0),
+    completed: Number(res.tasks?.completed ?? 0),
+    failed: Number(res.tasks?.failed ?? 0),
+  };
+  return {
+    workspace_id: res.workspace_id,
+    tier: res.tier || 'free',
+    points_balance: Number(res.points_balance ?? 0),
+    points_total_used: Number(res.points_total_used ?? 0),
+    storage_used_bytes: Number(res.storage_used_bytes ?? 0),
+    storage_quota_bytes: Number(res.storage_quota_bytes ?? 0),
+    assets_count: assets.total,
+    tasks_count: tasks.total,
+    assets,
+    tasks,
+    chat_sessions: Number(res.chat_sessions ?? 0),
+    ecommerce_projects: Number(res.ecommerce_projects ?? 0),
+    active_sessions: Number(res.active_sessions ?? 0),
+    valid_until: res.valid_until ?? null,
+    daily_consumption: Array.isArray(res.daily_consumption) ? res.daily_consumption : [],
+    module_distribution: Array.isArray(res.module_distribution) ? res.module_distribution : [],
+  };
+}
+
 export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
-  const { user } = useAuth();
-  const [data, setData] = useState<MemberOverviewData>(FALLBACK_OVERVIEW);
-  const [loading, setLoading] = useState(true);
-  const [isFallback, setIsFallback] = useState(false);
+  const { user, openAuthModal } = useAuth();
+  const [data, setData] = useState<MemberOverviewData>(EMPTY_OVERVIEW);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!user) {
+      setData(EMPTY_OVERVIEW);
+      setErrorMsg(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.get<RawOverviewRes>('/api/v1/member/overview');
+      if (res && typeof res === 'object') {
+        setData(normalizeOverview(res));
+      } else {
+        setData(EMPTY_OVERVIEW);
+      }
+    } catch (err) {
+      setData(EMPTY_OVERVIEW);
+      setErrorMsg(err instanceof Error ? err.message : '加载用量概览失败，请稍后重试。');
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
-    let active = true;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const res = await api.get<Partial<MemberOverviewData>>('/api/v1/member/overview');
-        if (active && res && typeof res.points_balance === 'number') {
-          setData({
-            ...FALLBACK_OVERVIEW,
-            ...res,
-            daily_consumption:
-              Array.isArray(res.daily_consumption) && res.daily_consumption.length > 0
-                ? res.daily_consumption
-                : FALLBACK_OVERVIEW.daily_consumption,
-            module_distribution:
-              Array.isArray(res.module_distribution) && res.module_distribution.length > 0
-                ? res.module_distribution
-                : FALLBACK_OVERVIEW.module_distribution,
-          });
-          setIsFallback(false);
-        } else if (active) {
-          setIsFallback(true);
-        }
-      } catch {
-        if (active) setIsFallback(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
     void load();
-    return () => {
-      active = false;
-    };
-  }, [refreshSignal, user?.id]);
+  }, [load, refreshSignal]);
 
-  const storagePct = Math.min(
-    100,
-    Math.round(((data.storage_used_bytes || 0) / Math.max(1, data.storage_quota_bytes || 1)) * 100),
-  );
+  const storagePct =
+    data.storage_quota_bytes > 0
+      ? Math.min(100, Math.round((data.storage_used_bytes / data.storage_quota_bytes) * 100))
+      : 0;
   const maxDaily = Math.max(1, ...data.daily_consumption.map((d) => d.points));
-  const totalDist = Math.max(1, data.module_distribution.reduce((sum, item) => sum + item.count, 0));
+  const distributionItems: ModuleTaskShare[] =
+    data.module_distribution.length > 0
+      ? data.module_distribution
+      : [
+          { module: 'video', label: '视频素材', count: data.assets.video },
+          { module: 'image', label: '图片素材', count: data.assets.image },
+          { module: 'audio', label: '音频素材', count: data.assets.audio },
+          { module: 'chat', label: 'AI 助手会话', count: data.chat_sessions },
+          { module: 'ecommerce', label: '电商套图项目', count: data.ecommerce_projects },
+        ].filter((item) => item.count > 0);
+  const totalDist = distributionItems.reduce((sum, item) => sum + item.count, 0);
 
   const chartW = 420;
   const chartH = 160;
@@ -80,9 +121,30 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
 
   return (
     <div className="space-y-5">
-      {isFallback && (
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--status-warn-soft)] px-3.5 py-2 text-xs text-[var(--status-warn)]">
-          当前为示例用量概览数据；登录并连接后端概览接口后将自动展示您的实时积分与存储统计。
+      {!user && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+          <span>请先登录账号以查看您工作空间的实时积分、存储占用与任务执行统计。</span>
+          <button
+            type="button"
+            onClick={() => openAuthModal('login')}
+            className="rounded-lg bg-[var(--accent)] px-3 py-1 font-medium text-[var(--accent-fg)]"
+          >
+            立即登录
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--status-err)] bg-[var(--status-err-soft)] px-3.5 py-2.5 text-xs text-[var(--status-err)]">
+          <span>获取真实用量概览失败：{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--status-err)] px-2.5 py-1 font-medium"
+          >
+            <RefreshCw className="h-3 w-3" />
+            <span>重试</span>
+          </button>
         </div>
       )}
 
@@ -153,79 +215,109 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
           <div className="mb-3 flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
               <BarChart3 className="h-4 w-4 text-[var(--accent)]" />
-              <span>近 7 日算力消耗趋势（积分）</span>
+              <span>{data.daily_consumption.length > 0 ? '近 7 日算力消耗趋势（积分）' : '实时任务执行状态汇总'}</span>
             </h3>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">峰值 {maxDaily} pts</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              {data.daily_consumption.length > 0 ? `峰值 ${maxDaily} pts` : `活跃会话 ${data.active_sessions} 个`}
+            </span>
           </div>
 
-          <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-48 w-full" role="img" aria-label="近 7 日算力消耗趋势图">
-            {[0, 0.5, 1].map((ratio) => {
-              const y = padTop + plotH - ratio * plotH;
-              return (
-                <line
-                  key={ratio}
-                  x1={padX}
-                  x2={chartW - padX}
-                  y1={y}
-                  y2={y}
-                  stroke="var(--border-subtle)"
-                  strokeDasharray="3 3"
-                  strokeWidth="1"
-                />
-              );
-            })}
-            {data.daily_consumption.map((pt, idx) => {
-              const barW = Math.min(26, stepX * 0.48);
-              const barH = Math.max(4, (pt.points / maxDaily) * plotH);
-              const x = padX + idx * stepX + (stepX - barW) / 2;
-              const y = padTop + plotH - barH;
-              return (
-                <g key={pt.date}>
-                  <rect x={x} y={y} width={barW} height={barH} rx="5" fill="var(--accent-soft)" stroke="var(--accent-border)" />
-                  <text x={x + barW / 2} y={y - 5} textAnchor="middle" fill="var(--text-muted)" fontSize="9" fontFamily="monospace">
-                    {pt.points}
-                  </text>
-                  <text x={x + barW / 2} y={chartH - 8} textAnchor="middle" fill="var(--text-muted)" fontSize="10" fontFamily="monospace">
-                    {pt.date}
-                  </text>
-                </g>
-              );
-            })}
-            <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={linePoints} />
-          </svg>
+          {data.daily_consumption.length > 0 ? (
+            <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-48 w-full" role="img" aria-label="近 7 日算力消耗趋势图">
+              {[0, 0.5, 1].map((ratio) => {
+                const y = padTop + plotH - ratio * plotH;
+                return (
+                  <line
+                    key={ratio}
+                    x1={padX}
+                    x2={chartW - padX}
+                    y1={y}
+                    y2={y}
+                    stroke="var(--border-subtle)"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                );
+              })}
+              {data.daily_consumption.map((pt, idx) => {
+                const barW = Math.min(26, stepX * 0.48);
+                const barH = Math.max(4, (pt.points / maxDaily) * plotH);
+                const x = padX + idx * stepX + (stepX - barW) / 2;
+                const y = padTop + plotH - barH;
+                return (
+                  <g key={pt.date}>
+                    <rect x={x} y={y} width={barW} height={barH} rx="5" fill="var(--accent-soft)" stroke="var(--accent-border)" />
+                    <text x={x + barW / 2} y={y - 5} textAnchor="middle" fill="var(--text-muted)" fontSize="9" fontFamily="monospace">
+                      {pt.points}
+                    </text>
+                    <text x={x + barW / 2} y={chartH - 8} textAnchor="middle" fill="var(--text-muted)" fontSize="10" fontFamily="monospace">
+                      {pt.date}
+                    </text>
+                  </g>
+                );
+              })}
+              <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={linePoints} />
+            </svg>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-center">
+                  <div className="text-[11px] text-[var(--text-muted)]">运行/排队中</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-[var(--accent)]">{data.tasks.running}</div>
+                </div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-center">
+                  <div className="text-[11px] text-[var(--text-muted)]">已完成任务</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-[var(--status-ok)]">{data.tasks.completed}</div>
+                </div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-center">
+                  <div className="text-[11px] text-[var(--text-muted)]">失败任务</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-[var(--status-err)]">{data.tasks.failed}</div>
+                </div>
+              </div>
+              <p className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-input)] px-3.5 py-3 text-center text-xs text-[var(--text-muted)]">
+                暂无按日汇总的积分流水数据，发起创作任务后将自动累计真实统计。
+              </p>
+            </div>
+          )}
         </section>
 
         <section className="studio-card rounded-2xl p-5 lg:col-span-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
               <Layers className="h-4 w-4 text-[var(--avatar-accent)]" />
-              <span>各模块任务分布</span>
+              <span>{data.module_distribution.length > 0 ? '各模块任务分布' : '工作空间资产与业务构成'}</span>
             </h3>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">共 {totalDist} 次</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">共 {totalDist} 项</span>
           </div>
 
-          <div className="space-y-3">
-            {data.module_distribution.map((item, idx) => {
-              const pct = Math.round((item.count / totalDist) * 100);
-              const color = DIST_COLORS[idx % DIST_COLORS.length];
-              return (
-                <div key={item.module} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--text-primary)]">{item.label}</span>
-                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                      {item.count} 次 ({pct}%)
-                    </span>
+          {distributionItems.length > 0 ? (
+            <div className="space-y-3">
+              {distributionItems.map((item, idx) => {
+                const pct = totalDist > 0 ? Math.round((item.count / totalDist) * 100) : 0;
+                const color = DIST_COLORS[idx % DIST_COLORS.length];
+                return (
+                  <div key={item.module} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--text-primary)]">{item.label}</span>
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        {item.count} 项 ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-input)]">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${pct}%`, backgroundColor: color }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-input)]">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{ width: `${pct}%`, backgroundColor: color }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-input)] px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+              当前工作空间暂无已归档素材或会话记录（全部为 0）。
+            </div>
+          )}
         </section>
       </div>
     </div>

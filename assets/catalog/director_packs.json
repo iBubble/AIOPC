@@ -1,0 +1,517 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17",
+  "count": 6,
+  "packs": [
+    {
+      "id": "dpk_preset_brand_opc",
+      "name": "品牌宣传｜OPC工作站协同生态宣传片（4×10s）",
+      "category": "品牌宣传",
+      "is_public": true,
+      "deletable": false,
+      "linked_script_id": "dir_001",
+      "cover_image": "/output/director_works/work_01.png",
+      "description": "视觉痛点冷开场：前3秒通过深夜单人创作者被多块混乱剪辑屏与脚本淹没的压迫感，瞬间直击独立创作者效率瓶颈。（共 4 段 × ≤10s，总时长 40s，适配 MiniMax-H3 本地导演台一键复用）",
+      "workflow_id": "DIRECTOR_TESTED8",
+      "common_params": {
+        "aspect_ratio": "16:9",
+        "fps": 24,
+        "short_edge": 768,
+        "h3_mode": "t2va",
+        "sound_mode": "native",
+        "turbo_mode": "",
+        "total_duration_sec": 40,
+        "asset_bible": {
+          "characters": "28岁独立内容主理人林晨，穿炭黑简约卫衣，眼神从焦虑转为笃定",
+          "scenes": "深夜微暗创意工作室过渡到通透明亮的未来感数字协同空间",
+          "props": "超宽曲面屏、黑金电容麦、悬浮全息分镜卡片",
+          "lighting": "前段低饱和冷蓝电脑屏反光，中后段引入星辉靛蓝(#6366F1)与暖白轮廓光破暗",
+          "sound_rules": "机械键盘敲击与焦虑低频心跳过渡至清脆科技合成音与昂扬弦乐"
+        }
+      },
+      "segments": [
+        {
+          "index": 1,
+          "seg_index": 1,
+          "title": "第1段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "电影感中近景缓推，深夜创意工作室里28岁年轻创作者坐在超宽曲面屏前眉头微皱，桌面散落分镜笔记，屏幕幽蓝冷光洒在脸庞，写实电影胶片颗粒质感。",
+          "prompt_zh": "电影感中近景缓推，深夜创意工作室里28岁年轻创作者坐在超宽曲面屏前眉头微皱，桌面散落分镜笔记，屏幕幽蓝冷光洒在脸庞，写实电影胶片颗粒质感。",
+          "prompt_en": "Slow continuous dolly-in from medium shot to close-up of a 28-year-old solo creator sitting at a cluttered night studio desk bathed in cool blue monitor glow, tired determined gaze, messy storyboards on desk, subtle film grain, anamorphic 35mm, ambient keyboard clicks and low cello drone.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": false
+        },
+        {
+          "index": 2,
+          "seg_index": 2,
+          "title": "第2段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "平滑右移过肩镜头，暗夜毛玻璃深蓝界面上分镜脚本、多视角人像卡与音频波形依次点亮，星辉靛蓝进度条流畅推进，科技未来感写实光影。",
+          "prompt_zh": "平滑右移过肩镜头，暗夜毛玻璃深蓝界面上分镜脚本、多视角人像卡与音频波形依次点亮，星辉靛蓝进度条流畅推进，科技未来感写实光影。",
+          "prompt_en": "Smooth lateral tracking over-the-shoulder shot as the creator presses Enter; sleek dark glassmorphic AI studio interface illuminates with organized storyboards, character sheets and lime-green progress pulses casting crisp glow on desk, futuristic clean commercial lighting, rhythmic soft synth beat.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        },
+        {
+          "index": 3,
+          "seg_index": 3,
+          "title": "第3段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "稳定前推跟拍，明亮现代工作室中创作者微笑起身端起手冲咖啡，背景大屏同步呈现高清电商视觉与流畅动效成片预览，清晨阳光穿透落地窗形成金色轮廓光。",
+          "prompt_zh": "稳定前推跟拍，明亮现代工作室中创作者微笑起身端起手冲咖啡，背景大屏同步呈现高清电商视觉与流畅动效成片预览，清晨阳光穿透落地窗形成金色轮廓光。",
+          "prompt_en": "Steady forward tracking shot in a sunlit modern creative loft, the creator stands smiling with a fresh pour-over coffee while wide displays smoothly render commercial photography and motion graphics behind him, golden morning rim light through tall windows, upbeat cinematic electronic strings.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        },
+        {
+          "index": 4,
+          "seg_index": 4,
+          "title": "第4段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "电影级全景缓拉定格，创作者立于高空玻璃落地窗前迎着城市破晓金光从容微笑，画面右侧保留干净深海蓝青空间用于后期品牌标志合成，最后2秒完全静止稳定。",
+          "prompt_zh": "电影级全景缓拉定格，创作者立于高空玻璃落地窗前迎着城市破晓金光从容微笑，画面右侧保留干净深海蓝青空间用于后期品牌标志合成，最后2秒完全静止稳定。",
+          "prompt_en": "Slow continuous pull-back dolly shot revealing the confident creator framed on the left before panoramic city dawn windows, clean open atmospheric space on the right for end-card graphics, warm sunrise flare, final two seconds held rock steady, triumphant orchestral synth crescendo fading cleanly.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        }
+      ],
+      "asset_refs": [
+        {
+          "label": "品牌主视觉封面",
+          "path": "output/director_works/work_01.png",
+          "url": "/output/director_works/work_01.png",
+          "role": "scene"
+        },
+        {
+          "label": "创作者人物参考",
+          "path": "output/characters/char_01_exec_male.png",
+          "url": "/output/characters/char_01_exec_male.png",
+          "role": "character"
+        }
+      ]
+    },
+    {
+      "id": "dpk_preset_ecom_watch",
+      "name": "电商爆品｜晨雾机械腕表四层实证发布（3×10s）",
+      "category": "电商爆品",
+      "is_public": true,
+      "deletable": false,
+      "linked_script_id": "dir_009",
+      "cover_image": "/output/director_works/work_03.png",
+      "description": "材质光影微距钩子：前3秒暗黑岩石上拉丝精钢表壳与蓝宝石表镜划过一道锋利冷光，瞬间奠定千元级以上轻奢品质锚点。（共 3 段 × ≤10s，总时长 30s，适配 MiniMax-H3 本地导演台一键复用）",
+      "workflow_id": "DIRECTOR_TESTED8",
+      "common_params": {
+        "aspect_ratio": "9:16",
+        "fps": 24,
+        "short_edge": 768,
+        "h3_mode": "fl2va",
+        "sound_mode": "native",
+        "turbo_mode": "fl2v_turbo4",
+        "total_duration_sec": 30,
+        "asset_bible": {
+          "characters": "商务男士手腕局部出镜（穿白衬衫与深灰西装袖口）",
+          "scenes": "暗黑板岩微距台面 -> 水滴实测 -> 城市清晨商务街景",
+          "props": "极简银灰机械腕表（雾面表盘、精钢表带、蓝色秒针）",
+          "lighting": "高反差商业柔光箱渐变高光 + 自然晨光",
+          "sound_rules": "清脆机械擒纵机芯滴答声、清澈水珠滑落声、极简现代质感电子弦乐"
+        }
+      },
+      "segments": [
+        {
+          "index": 1,
+          "seg_index": 1,
+          "title": "第1段",
+          "duration_sec": 10,
+          "h3_mode": "fl2va",
+          "camera_motion": "",
+          "prompt": "竖屏9:16商业微距缓速弧线环绕，深色天然板岩上静置一枚极简雾面银灰机械腕表，细腻金属拉丝纹理与清晰蓝宝石表镜反射柔和渐变高光，精致蓝色秒针平滑走动。",
+          "prompt_zh": "竖屏9:16商业微距缓速弧线环绕，深色天然板岩上静置一枚极简雾面银灰机械腕表，细腻金属拉丝纹理与清晰蓝宝石表镜反射柔和渐变高光，精致蓝色秒针平滑走动。",
+          "prompt_en": "Ultra-slow macro arc shot vertical 9:16 of a minimalist brushed-steel mechanical wristwatch resting on dark natural slate stone, sweeping softbox specular reflection gliding across sapphire crystal and metallic bezel, crisp blue second hand ticking smoothly, precision watchmaking audio.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": false
+        },
+        {
+          "index": 2,
+          "seg_index": 2,
+          "title": "第2段",
+          "duration_sec": 10,
+          "h3_mode": "fl2va",
+          "camera_motion": "",
+          "prompt": "竖屏微距缓推，清澈晶莹水柱淋过精钢机械腕表表盘，饱满水珠沿防眩表镜顺滑滚落不留水渍，表盘内部机械指针依旧精准走动，冷峻高端商业摄影打光。",
+          "prompt_zh": "竖屏微距缓推，清澈晶莹水柱淋过精钢机械腕表表盘，饱满水珠沿防眩表镜顺滑滚落不留水渍，表盘内部机械指针依旧精准走动，冷峻高端商业摄影打光。",
+          "prompt_en": "Slow dolly-in high-speed macro vertical shot: crystal-clear water stream splashes cleanly over the stainless-steel mechanical watch face, luminous water droplets beading and rolling cleanly off sapphire glass while hands tick uninterrupted, dramatic backlit water sparkle.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        },
+        {
+          "index": 3,
+          "seg_index": 3,
+          "title": "第3段",
+          "duration_sec": 10,
+          "h3_mode": "fl2va",
+          "camera_motion": "",
+          "prompt": "竖屏中近景跟拍定格，身穿白衬衫与炭灰西装的精英男士在阳光城市街角优雅抬腕看表，雾面银灰机械腕表在暖金晨光中质感拉满，最后2秒稳定停帧。",
+          "prompt_zh": "竖屏中近景跟拍定格，身穿白衬衫与炭灰西装的精英男士在阳光城市街角优雅抬腕看表，雾面银灰机械腕表在暖金晨光中质感拉满，最后2秒稳定停帧。",
+          "prompt_en": "Stabilized close-medium vertical shot of a tailored executive adjusting crisp white shirt cuff to check the minimalist silver mechanical watch in warm golden morning city light, refined luxury wristwatch gleaming naturally, rock-steady hero frame hold for final two seconds.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        }
+      ],
+      "asset_refs": [
+        {
+          "label": "腕表英雄海报参考",
+          "path": "output/director_works/work_03.png",
+          "url": "/output/director_works/work_03.png",
+          "role": "product"
+        },
+        {
+          "label": "商务佩戴模特参考",
+          "path": "output/characters/char_02_exec_female.png",
+          "url": "/output/characters/char_02_exec_female.png",
+          "role": "character"
+        }
+      ]
+    },
+    {
+      "id": "dpk_preset_ip_talk",
+      "name": "知识口播｜AI一人公司低成本变现三步法（3×10s精编）",
+      "category": "知识口播",
+      "is_public": true,
+      "deletable": false,
+      "linked_script_id": "dir_017",
+      "cover_image": "/output/avatars/avatar_08_bilingual_founder.png",
+      "description": "身份圈人+反常识利益钩子：前3秒直接点名所有想轻资产创业的普通人，颠覆“开公司必须招十个人”的旧认知。（共 3 段 × ≤10s，总时长 30s，适配 MiniMax-H3 本地导演台一键复用）",
+      "workflow_id": "DIRECTOR_TESTED8",
+      "common_params": {
+        "aspect_ratio": "9:16",
+        "fps": 24,
+        "short_edge": 768,
+        "h3_mode": "ref2va",
+        "sound_mode": "native",
+        "turbo_mode": "ref2v_turbo8",
+        "total_duration_sec": 30,
+        "asset_bible": {
+          "characters": "32岁科技创业导师陈墨（深蓝精裁针织衫、黑框细眼镜、领夹麦）",
+          "scenes": "现代极简书房直播间（深色木书架+暖色氛围灯+绿植）",
+          "props": "桌面笔记本电脑、无线领夹麦、后期玻璃星轨要点浮卡安全区",
+          "lighting": "干净明亮演播室三点布光（正面柔光主灯+冷青侧轮廓光）",
+          "sound_rules": "清晰干净近场人声口播，轻盈科技感Lo-Fi电子背景乐压低-20dB"
+        }
+      },
+      "segments": [
+        {
+          "index": 1,
+          "seg_index": 1,
+          "title": "第1段",
+          "duration_sec": 10,
+          "h3_mode": "ref2va",
+          "camera_motion": "",
+          "prompt": "竖屏9:16专业知识口播正面半身固定机位，32岁干练男创业导师穿深蓝针织衫坐于现代极简书房桌前微前倾，右手自然竖指强调观点，手势远离嘴部，清晰三点柔光。",
+          "prompt_zh": "竖屏9:16专业知识口播正面半身固定机位，32岁干练男创业导师穿深蓝针织衫坐于现代极简书房桌前微前倾，右手自然竖指强调观点，手势远离嘴部，清晰三点柔光。",
+          "prompt_en": "Static front waist-up vertical 9:16 talking-head studio shot: a poised 32-year-old tech founder in a navy knit sweater sits at a sleek minimalist study desk leaning slightly forward, right index finger raised cleanly beside collarbone clear of face and lips, warm bookshelf bokeh, crisp studio three-point lighting.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": false
+        },
+        {
+          "index": 2,
+          "seg_index": 2,
+          "title": "第2段",
+          "duration_sec": 10,
+          "h3_mode": "ref2va",
+          "camera_motion": "",
+          "prompt": "竖屏正面半身固定机位口播，创业导师双手掌心向上在胸前轻柔外摊做拆解对比手势，自然微笑眨眼，嘴型清晰流畅，现代书房暖光层次分明。",
+          "prompt_zh": "竖屏正面半身固定机位口播，创业导师双手掌心向上在胸前轻柔外摊做拆解对比手势，自然微笑眨眼，嘴型清晰流畅，现代书房暖光层次分明。",
+          "prompt_en": "Static front waist-up vertical talking-head shot: the tech founder opens both palms gently upward at chest height explaining cost leverage with natural micro-expressions and clear lip movement, clean studio background with subtle warm accent lamp.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        },
+        {
+          "index": 3,
+          "seg_index": 3,
+          "title": "第3段",
+          "duration_sec": 10,
+          "h3_mode": "ref2va",
+          "camera_motion": "",
+          "prompt": "竖屏正面中近景口播，主讲人神情专注右手在胸前右侧做出干脆的切分要点手势，姿态沉稳专业，背景虚化干净利于叠加玻璃星轨要点卡片。",
+          "prompt_zh": "竖屏正面中近景口播，主讲人神情专注右手在胸前右侧做出干脆的切分要点手势，姿态沉稳专业，背景虚化干净利于叠加玻璃星轨要点卡片。",
+          "prompt_en": "Static front medium close-up vertical talking-head shot: the founder performs a crisp vertical slicing hand gesture off to his right side emphasizing step one, focused authoritative expression, clean dark-blue studio bokeh ideal for floating motion-graphic cards.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        }
+      ],
+      "asset_refs": [
+        {
+          "label": "主讲主播形象参考",
+          "path": "output/avatars/avatar_08_bilingual_founder.png",
+          "url": "/output/avatars/avatar_08_bilingual_founder.png",
+          "role": "character"
+        },
+        {
+          "label": "辅助财经主播参考",
+          "path": "output/avatars/avatar_03_finance_blogger.png",
+          "url": "/output/avatars/avatar_03_finance_blogger.png",
+          "role": "character"
+        }
+      ]
+    },
+    {
+      "id": "dpk_preset_suspense_14f",
+      "name": "悬疑短剧｜午夜电梯第14层高能反转（3×10s精编）",
+      "category": "悬疑短剧",
+      "is_public": true,
+      "deletable": false,
+      "linked_script_id": "dir_021",
+      "cover_image": "/output/characters/char_09_cyber_future.png",
+      "description": "密闭空间悬疑冷开场：前3秒老旧电梯楼层红字猛然卡死在“14”不停闪烁，怀抱匿名黑盒的女主猛然发现楼层面板根本没有14键！（共 3 段 × ≤10s，总时长 30s，适配 MiniMax-H3 本地导演台一键复用）",
+      "workflow_id": "DIRECTOR_TESTED8",
+      "common_params": {
+        "aspect_ratio": "9:16",
+        "fps": 24,
+        "short_edge": 768,
+        "h3_mode": "ref2va",
+        "sound_mode": "native",
+        "turbo_mode": "ref2v_turbo8",
+        "total_duration_sec": 30,
+        "asset_bible": {
+          "characters": "25岁悬疑女主沈知夏（米白长风衣、黑长发微湿、眼神警觉敏捷）",
+          "scenes": "老旧公寓金属反光密闭电梯 -> 昏暗闪烁14层长走廊",
+          "props": "贴着模糊匿名红印的黑色牛皮纸快递盒、闪烁手机手电筒",
+          "lighting": "高对比冷绿荧光顶灯与血红楼层LED数字、廊道频闪阴影",
+          "sound_rules": "老电梯钢缆吱呀摩擦声、电流滋滋频闪、心跳低频重音与急促悬疑弦乐"
+        }
+      },
+      "segments": [
+        {
+          "index": 1,
+          "seg_index": 1,
+          "title": "第1段",
+          "duration_sec": 10,
+          "h3_mode": "ref2va",
+          "camera_motion": "",
+          "prompt": "竖屏9:16悬疑短剧高张力镜头，昏暗老旧不锈钢电梯内顶部冷绿灯管忽明忽暗，红字LED屏幕显示14，穿米白风衣的年轻女子怀抱神秘黑盒惊恐凝视没有14号的楼层按键，电影级暗调悬疑光影。",
+          "prompt_zh": "竖屏9:16悬疑短剧高张力镜头，昏暗老旧不锈钢电梯内顶部冷绿灯管忽明忽暗，红字LED屏幕显示14，穿米白风衣的年轻女子怀抱神秘黑盒惊恐凝视没有14号的楼层按键，电影级暗调悬疑光影。",
+          "prompt_en": "Quick downward tilt into tense vertical 9:16 thriller medium close-up inside an aging metallic elevator with flickering cold-green fluorescent ceiling light; glowing red LED indicator freezes on floor 14 as a young woman in a beige trench coat clutching a black parcel stares wide-eyed at a button panel missing button 14, eerie metallic groan and sharp suspense cello.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": false
+        },
+        {
+          "index": 2,
+          "seg_index": 2,
+          "title": "第2段",
+          "duration_sec": 10,
+          "h3_mode": "ref2va",
+          "camera_motion": "",
+          "prompt": "竖屏缓推恐怖美学中景，金属电梯门缓缓向两侧打开，门外是深邃阴暗的复古花砖长走廊，尽头微弱暖黄壁灯拉出修长阴影，地面诡异孤立摆放一只红色皮鞋，浓重电影悬疑氛围。",
+          "prompt_zh": "竖屏缓推恐怖美学中景，金属电梯门缓缓向两侧打开，门外是深邃阴暗的复古花砖长走廊，尽头微弱暖黄壁灯拉出修长阴影，地面诡异孤立摆放一只红色皮鞋，浓重电影悬疑氛围。",
+          "prompt_en": "Slow creeping dolly-in vertical 9:16 shot as scarred elevator doors groan open onto a dimly lit vintage apartment hallway stretching into shadow, a single distant amber wall sconce casting long dramatic shadows across a lone red shoe sitting on the tile floor, echoing water drips and accelerating heartbeat.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        },
+        {
+          "index": 3,
+          "seg_index": 3,
+          "title": "第3段",
+          "duration_sec": 10,
+          "h3_mode": "ref2va",
+          "camera_motion": "",
+          "prompt": "竖屏手持微晃特写，女子微颤的手指急按失效关门键后撕开黑色包裹，露出一张泛黄折皱的旧快递面单，暗绿闪光下神色剧震，电影级紧凑悬疑剪辑节奏。",
+          "prompt_zh": "竖屏手持微晃特写，女子微颤的手指急按失效关门键后撕开黑色包裹，露出一张泛黄折皱的旧快递面单，暗绿闪光下神色剧震，电影级紧凑悬疑剪辑节奏。",
+          "prompt_en": "Tense handheld vertical close-up: trembling fingers mash the unresponsive close-door button then rip open the black box to pull out a yellowed shipping receipt bearing familiar handwriting under harsh flickering elevator light, intense rising violin tremolo.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        }
+      ],
+      "asset_refs": [
+        {
+          "label": "女主角色设定图",
+          "path": "output/characters/char_02_exec_female.png",
+          "url": "/output/characters/char_02_exec_female.png",
+          "role": "character"
+        },
+        {
+          "label": "悬疑氛围视觉参考",
+          "path": "output/characters/char_09_cyber_future.png",
+          "url": "/output/characters/char_09_cyber_future.png",
+          "role": "scene"
+        }
+      ]
+    },
+    {
+      "id": "dpk_preset_guofeng_tea",
+      "name": "国风美学｜宋韵青瓷点茶千年雅集（3×10s）",
+      "category": "国风美学",
+      "is_public": true,
+      "deletable": false,
+      "linked_script_id": "dir_025",
+      "cover_image": "/output/avatars/avatar_07_tea_master.png",
+      "description": "东方极简禅意钩子：前3秒翠绿细腻的石磨抹茶粉如翡翠轻烟落入黑釉建盏，竹制茶筅高速击拂激起如雪般绵密乳白茶沫。（共 3 段 × ≤10s，总时长 30s，适配 MiniMax-H3 本地导演台一键复用）",
+      "workflow_id": "DIRECTOR_TESTED8",
+      "common_params": {
+        "aspect_ratio": "9:16",
+        "fps": 24,
+        "short_edge": 768,
+        "h3_mode": "t2va",
+        "sound_mode": "native",
+        "turbo_mode": "",
+        "total_duration_sec": 30,
+        "asset_bible": {
+          "characters": "28岁新中式国风茶艺师（月白素雅宋制褙子、低盘木簪发髻）",
+          "scenes": "竹影摇曳的宋式极简枯山水茶室",
+          "props": "曜变黑釉建盏、紫竹百本立茶筅、长嘴青瓷执壶、素白宣纸折扇",
+          "lighting": "清晨窗格斑驳竹影软光+侧逆光照亮茶汤细腻雾气",
+          "sound_rules": "清脆竹筅击拂茶汤沙沙韵律、轻柔泉水注盏声、古琴泛音与尺八"
+        }
+      },
+      "segments": [
+        {
+          "index": 1,
+          "seg_index": 1,
+          "title": "第1段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "竖屏9:16新中式宋韵微距缓推，古朴黑釉建盏中翠绿抹茶末遇青瓷长嘴壶纤细沸水缓缓融开，细腻白汽在窗棂斜阳竹影中袅袅上升，极致东方美学电影构图。",
+          "prompt_zh": "竖屏9:16新中式宋韵微距缓推，古朴黑釉建盏中翠绿抹茶末遇青瓷长嘴壶纤细沸水缓缓融开，细腻白汽在窗棂斜阳竹影中袅袅上升，极致东方美学电影构图。",
+          "prompt_en": "Slow macro push-in vertical 9:16 Song-dynasty tea aesthetics shot: fine emerald matcha powder rests in a dark Tenmoku ceramic bowl as a slender celadon ewer pours a crystal arc of hot water, delicate steam rising through dappled bamboo-shadow morning window light, serene guqin harmonic.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": false
+        },
+        {
+          "index": 2,
+          "seg_index": 2,
+          "title": "第2段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "竖屏微弧特写，优雅国风茶艺师以竹制茶筅轻快击拂建盏内茶汤泛起厚润雪白乳沫，再用茶勺在细腻奶白沫面勾勒出精巧东方梅枝图案，宋代美学高级写实光影。",
+          "prompt_zh": "竖屏微弧特写，优雅国风茶艺师以竹制茶筅轻快击拂建盏内茶汤泛起厚润雪白乳沫，再用茶勺在细腻奶白沫面勾勒出精巧东方梅枝图案，宋代美学高级写实光影。",
+          "prompt_en": "Slow micro-arc vertical close-up of graceful hands whisking briskly with a bamboo chasen inside the dark ceramic bowl until thick snow-white micro-foam crowns the tea, delicately drawing an ink-painting plum blossom across the foam surface, poetic soft sunlight, rhythmic whisking audio.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        },
+        {
+          "index": 3,
+          "seg_index": 3,
+          "title": "第3段",
+          "duration_sec": 10,
+          "h3_mode": "t2va",
+          "camera_motion": "",
+          "prompt": "竖屏缓慢后拉定格，穿月白素雅宋制汉服的茶艺师在静谧竹窗茶室双手轻置点好的雪沫茶盏于原木茶席，清风摇竹影，水墨雅致意境尾帧稳定停留2秒。",
+          "prompt_zh": "竖屏缓慢后拉定格，穿月白素雅宋制汉服的茶艺师在静谧竹窗茶室双手轻置点好的雪沫茶盏于原木茶席，清风摇竹影，水墨雅致意境尾帧稳定停留2秒。",
+          "prompt_en": "Slow dolly-out vertical serene shot of the tea master in moon-white Song-style linen robe gently placing the finished whisked tea bowl onto a minimalist wooden table beside swaying green bamboo shadows through lattice windows, tranquil museum-grade Chinese aesthetics, peaceful guqin resonance.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        }
+      ],
+      "asset_refs": [
+        {
+          "label": "茶艺师主角参考",
+          "path": "output/avatars/avatar_07_tea_master.png",
+          "url": "/output/avatars/avatar_07_tea_master.png",
+          "role": "character"
+        },
+        {
+          "label": "宋制古装佳人参考",
+          "path": "output/characters/char_06_guofeng_female.png",
+          "url": "/output/characters/char_06_guofeng_female.png",
+          "role": "character"
+        }
+      ]
+    },
+    {
+      "id": "dpk_preset_tech_fold",
+      "name": "科技发布｜旗舰折叠屏子弹时间工艺大片（2×10s）",
+      "category": "科技发布",
+      "is_public": true,
+      "deletable": false,
+      "linked_script_id": "dir_028",
+      "cover_image": "/output/director_works/work_08.png",
+      "description": "高燃科技视觉钩子：前3秒暗黑空间中超薄钛金属折叠屏如羽翼在半空丝滑展开，触发子弹时间360°环绕展示零折痕微距铰链工艺。（共 2 段 × ≤10s，总时长 20s，适配 MiniMax-H3 本地导演台一键复用）",
+      "workflow_id": "DIRECTOR_TESTED8",
+      "common_params": {
+        "aspect_ratio": "16:9",
+        "fps": 24,
+        "short_edge": 768,
+        "h3_mode": "fl2va",
+        "sound_mode": "native",
+        "turbo_mode": "fl2v_turbo4",
+        "total_duration_sec": 20,
+        "asset_bible": {
+          "characters": "无真人出镜（旗舰工业设计全CG实拍质感）",
+          "scenes": "深邃极简暗夜科技光学反射空间",
+          "props": "钛灰超薄折叠屏旗舰手机（流光星轨壁纸、航天级水滴铰链）",
+          "lighting": "极简硬朗线性轮廓光沿钛金属中框匀速扫过，屏幕微光映亮暗空间",
+          "sound_rules": "精密齿轮微响、玻璃展开丝滑低频磁吸声、极具苹果/华为发布会气场极简电子交响"
+        }
+      },
+      "segments": [
+        {
+          "index": 1,
+          "seg_index": 1,
+          "title": "第1段",
+          "duration_sec": 10,
+          "h3_mode": "fl2va",
+          "camera_motion": "",
+          "prompt": "16:9旗舰手机发布会级商业微距，bullet-time子弹时间环绕运镜，深邃极黑空间中一台超薄拉丝钛灰折叠屏手机悬浮展开至完全平整，锋利冰白线性轮廓光滑过超薄金属边框与精密水滴铰链，科技大片极简质感。",
+          "prompt_zh": "16:9旗舰手机发布会级商业微距，bullet-time子弹时间环绕运镜，深邃极黑空间中一台超薄拉丝钛灰折叠屏手机悬浮展开至完全平整，锋利冰白线性轮廓光滑过超薄金属边框与精密水滴铰链，科技大片极简质感。",
+          "prompt_en": "Bullet-time smooth 180-degree orbital macro shot 16:9 in a sleek pitch-black product studio: an ultra-thin brushed titanium foldable smartphone levitates and unfolds effortlessly to a seamless flat slate while sharp white linear specular reflections glide along chamfered titanium edges and precision micro-hinges, suspended silver dust particles, minimalist keynote electronic pulses.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": false
+        },
+        {
+          "index": 2,
+          "seg_index": 2,
+          "title": "第2段",
+          "duration_sec": 10,
+          "h3_mode": "fl2va",
+          "camera_motion": "",
+          "prompt": "16:9平滑后拉定格科技旗舰英雄帧，展开的钛灰超薄折叠屏点亮高动态深海蓝与极光绿极简艺术屏保，悬浮于暗黑微反光镜面之上，极致苹果发布会工业摄影光影，最后2秒完全静止稳定。",
+          "prompt_zh": "16:9平滑后拉定格科技旗舰英雄帧，展开的钛灰超薄折叠屏点亮高动态深海蓝与极光绿极简艺术屏保，悬浮于暗黑微反光镜面之上，极致苹果发布会工业摄影光影，最后2秒完全静止稳定。",
+          "prompt_en": "Smooth pull-back 16:9 flagship keynote hero shot: the unfolded ultra-slim titanium foldable smartphone illuminates with a vivid deep-blue and aurora-lime glassmorphic wallpaper hovering above a dark matte obsidian reflection surface, ultra-crisp commercial studio lighting, final two seconds rock steady with triumphant futuristic synth chord.",
+          "sound_design": "",
+          "dialogue_or_vo": "",
+          "continue_from_prev_last_frame": true
+        }
+      ],
+      "asset_refs": [
+        {
+          "label": "科技主理人参考",
+          "path": "output/avatars/avatar_06_tech_reviewer.png",
+          "url": "/output/avatars/avatar_06_tech_reviewer.png",
+          "role": "character"
+        },
+        {
+          "label": "精密光学科技视觉",
+          "path": "output/director_works/work_08.png",
+          "url": "/output/director_works/work_08.png",
+          "role": "scene"
+        }
+      ]
+    }
+  ]
+}

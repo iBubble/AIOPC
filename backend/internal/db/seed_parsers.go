@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // ParseSeedSlice 支持解析顶层数组，或对象中按候选键名（如 items / scripts / poses / templates）提取数组。
@@ -81,6 +82,24 @@ func ParseTalkingTemplatesFile(filePath string) ([]map[string]any, error) {
 	return ParseSeedSlice(raw, "templates", "items")
 }
 
+// ParseMotionTemplatesFile 解析公共动作视频模板库（兼容 templates / items / 数组）。
+func ParseMotionTemplatesFile(filePath string) ([]map[string]any, error) {
+	raw, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSeedSlice(raw, "templates", "items")
+}
+
+// ParseDirectorPacksFile 解析公共示范导演包库（兼容 packs / items / 数组）。
+func ParseDirectorPacksFile(filePath string) ([]map[string]any, error) {
+	raw, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSeedSlice(raw, "packs", "items")
+}
+
 // ParseCharacterFile 解析角色/主播/服装/姿态实图清单，并统计附带的 multiview_demo 图片数量。
 func ParseCharacterFile(filePath string) (items []map[string]any, multiviewCount int, err error) {
 	raw, err := os.ReadFile(filePath)
@@ -142,4 +161,31 @@ func ExtractLoRAName(item map[string]any) string {
 		return strField(m, "name", "")
 	}
 	return ""
+}
+
+// ExtractPromptTexts 提取提示词中英文正文本，兼容无 prompt_zh 但包含 style/lyrics 的音乐条目。
+func ExtractPromptTexts(item map[string]any) (promptZH, promptEN string) {
+	promptZH = strings.TrimSpace(strField(item, "prompt_zh", strField(item, "prompt", "")))
+	promptEN = strings.TrimSpace(strField(item, "prompt_en", ""))
+	style := strings.TrimSpace(strField(item, "style", ""))
+	lyrics := strings.TrimSpace(strField(item, "lyrics", ""))
+
+	if promptZH == "" {
+		switch {
+		case style != "" && lyrics != "":
+			promptZH = "【曲风】" + style + "\n\n" + lyrics
+		case lyrics != "":
+			promptZH = lyrics
+		case style != "":
+			promptZH = style
+		case promptEN != "":
+			promptZH = promptEN
+		default:
+			promptZH = strings.TrimSpace(strField(item, "title", ""))
+		}
+	}
+	if promptEN == "" && style != "" {
+		promptEN = style
+	}
+	return promptZH, promptEN
 }

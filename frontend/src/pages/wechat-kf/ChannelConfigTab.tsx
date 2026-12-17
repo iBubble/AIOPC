@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Activity, Eye, EyeOff, Save } from 'lucide-react';
 import { api } from '@/lib/api';
 import { CALLBACK_PUBLIC_URL } from './constants';
-import { isGracefulFallbackError } from './demoData';
 import { NoticeBanner } from './NoticeBanner';
 import { ChannelCallbackBar } from './ChannelCallbackBar';
 import type { KfChannelConfig, KfChannelTestResult, KfChannelUpdatePayload, NoticeState } from './types';
@@ -17,6 +16,8 @@ interface ChannelConfigTabProps {
 export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, saving, onSave }) => {
   const [corpId, setCorpId] = useState(config.corp_id);
   const [openKfId, setOpenKfId] = useState(config.open_kfid);
+  const [wechatOpenAppId, setWechatOpenAppId] = useState(config.wechat_open_appid ?? '');
+  const [wechatOpenSecret, setWechatOpenSecret] = useState('');
   const [secret, setSecret] = useState('');
   const [callbackToken, setCallbackToken] = useState('');
   const [aesKey, setAesKey] = useState('');
@@ -25,7 +26,11 @@ export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, savi
   const [testResult, setTestResult] = useState<KfChannelTestResult | null>(null);
   const [notice, setNotice] = useState<NoticeState | null>(null);
 
-  useEffect(() => { setCorpId(config.corp_id); setOpenKfId(config.open_kfid); }, [config.corp_id, config.open_kfid]);
+  useEffect(() => {
+    setCorpId(config.corp_id);
+    setOpenKfId(config.open_kfid);
+    setWechatOpenAppId(config.wechat_open_appid ?? '');
+  }, [config.corp_id, config.open_kfid, config.wechat_open_appid]);
   const aesValid = aesKey.trim() === '' || aesKey.trim().length === 43;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,11 +39,13 @@ export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, savi
     await onSave({
       corp_id: corpId.trim(),
       open_kfid: openKfId.trim(),
+      wechat_open_appid: wechatOpenAppId.trim(),
+      ...(wechatOpenSecret.trim() ? { wechat_open_secret: wechatOpenSecret.trim() } : {}),
       ...(secret.trim() ? { secret: secret.trim() } : {}),
       ...(callbackToken.trim() ? { callback_token: callbackToken.trim() } : {}),
       ...(aesKey.trim() ? { encoding_aes_key: aesKey.trim() } : {}),
     });
-    setSecret(''); setCallbackToken(''); setAesKey('');
+    setSecret(''); setCallbackToken(''); setAesKey(''); setWechatOpenSecret('');
   };
 
   const handleTest = async () => {
@@ -47,20 +54,15 @@ export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, savi
     try {
       const res = await api.post<KfChannelTestResult>('/api/v1/kf/channel/test', { corp_id: corpId.trim(), open_kfid: openKfId.trim() });
       const latency = res.latency_ms ?? Math.round(performance.now() - start);
-      const isOk = res.connected ?? res.ok ?? true;
+      const isOk = Boolean(res.connected ?? res.ok);
       const detail = res.error || res.message || (res.errmsg && res.errmsg !== 'ok' ? `${res.errmsg} (${res.errcode ?? ''})` : isOk ? '企业微信凭证校验通过，回调通道畅通' : '企业微信鉴权校验未通过');
       setTestResult({ ok: isOk, latency_ms: latency, message: detail });
       setNotice({ tone: isOk ? 'ok' : 'err', text: `探活完成（${latency}ms）：${detail}` });
     } catch (err) {
       const latency = Math.round(performance.now() - start);
-      if (isGracefulFallbackError(err)) {
-        setTestResult({ ok: false, latency_ms: latency, message: '服务端探活接口暂未联机（501/离线），待后端就绪后复测' });
-        setNotice({ tone: 'warn', text: '探活接口暂未联机，请确认后端服务与公网 HTTPS 代理已启动。' });
-      } else {
-        const msg = err instanceof Error ? err.message : '连接测试失败';
-        setTestResult({ ok: false, latency_ms: latency, message: msg });
-        setNotice({ tone: 'err', text: msg });
-      }
+      const msg = err instanceof Error ? err.message : '连接测试失败';
+      setTestResult({ ok: false, latency_ms: latency, message: msg });
+      setNotice({ tone: 'err', text: msg });
     } finally {
       setTesting(false);
     }
@@ -115,6 +117,20 @@ export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, savi
             </span>
           </label>
           <input type={pwdType} value={aesKey} onChange={(e) => setAesKey(e.target.value)} placeholder={config.has_encoding_aes_key ? '已配置，留空保持原值' : '请输入 43 位 EncodingAESKey'} className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 border-t border-[var(--border-subtle)] pt-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">微信开放平台 AppID（供网页扫码绑定）</label>
+            <input type="text" value={wechatOpenAppId} onChange={(e) => setWechatOpenAppId(e.target.value)} placeholder="wxxxxxxxxxxxxxxxxx" className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
+          </div>
+          <div>
+            <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+              <span>微信开放平台 AppSecret</span>
+              {config.has_wechat_open_secret && <span className="text-[11px] text-[var(--status-ok)]">已配置</span>}
+            </label>
+            <input type={pwdType} value={wechatOpenSecret} onChange={(e) => setWechatOpenSecret(e.target.value)} placeholder={config.has_wechat_open_secret ? '已配置，留空保持原值' : '请输入开放平台网站应用 AppSecret'} className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">

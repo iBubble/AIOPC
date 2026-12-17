@@ -18,6 +18,7 @@ interface SmartImageTabProps {
   onParamsChange: (patch: Partial<SmartImageParams>) => void;
   onRefreshTasks: () => void;
   onTaskCreated: (task: TaskRecord) => void;
+  onDeleteTask: (taskId: string) => Promise<void>;
 }
 
 /** 智能图片生成主标签：实时渲染队列 + 作品画廊网格 + 底部多功能创作坞 */
@@ -29,6 +30,7 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   onParamsChange,
   onRefreshTasks,
   onTaskCreated,
+  onDeleteTask,
 }) => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -50,7 +52,8 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
     try {
       const ratioMeta = ASPECT_RATIOS.find((r) => r.id === params.aspectRatio);
       const channelMeta = IMAGE_CHANNELS.find((c) => c.id === params.channel);
-      const isEdit = params.refImages.length > 0 || channelMeta?.mode === 'edit';
+      const isExternalChannel = ['image_std', 'image_26', 'image_async'].includes(params.channel);
+      const isEdit = !isExternalChannel && (params.refImages.length > 0 || channelMeta?.mode === 'edit');
       const backendChannel = params.channel === 'z_image_turbo' ? 'srvor_local' : params.channel;
       const refIds = params.refImages.map((r) => r.assetId).filter(Boolean);
       const payload = {
@@ -115,8 +118,9 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {activeTasks.length > 0 && (
+    <div className="flex min-h-[calc(100vh-13.5rem)] flex-col justify-between gap-5">
+      <div className="space-y-5">
+        {activeTasks.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -151,13 +155,28 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
                   }
                 }}
                 onReuse={handleReuseTask}
+                onDelete={async (t) => {
+                  const id = t.id || t.task_id || '';
+                  if (!id) return;
+                  await onDeleteTask(id);
+                }}
               />
             ))}
           </div>
         </section>
       )}
 
-      <SmartImageGallery items={galleryItems} onPreview={setPreviewItem} onReuse={handleReuseItem} />
+        <SmartImageGallery
+          items={galleryItems}
+          onPreview={setPreviewItem}
+          onReuse={handleReuseItem}
+          onDelete={async (item) => {
+            if (!item.taskId) return;
+            await onDeleteTask(item.taskId);
+            if (previewItem?.taskId === item.taskId) setPreviewItem(null);
+          }}
+        />
+      </div>
 
       <SmartImageComposer
         params={params}
@@ -169,7 +188,18 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         onSubmit={handleSubmit}
       />
 
-      <GalleryPreviewModal item={previewItem} onClose={() => setPreviewItem(null)} onReuse={handleReuseItem} />
+      <GalleryPreviewModal
+        item={previewItem}
+        items={galleryItems}
+        onSelectItem={setPreviewItem}
+        onClose={() => setPreviewItem(null)}
+        onReuse={handleReuseItem}
+        onDelete={async (item) => {
+          if (!item.taskId) return;
+          await onDeleteTask(item.taskId);
+          setPreviewItem(null);
+        }}
+      />
     </div>
   );
 };

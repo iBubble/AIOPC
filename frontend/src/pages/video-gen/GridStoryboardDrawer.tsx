@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckSquare, Film, Grid3X3, Loader2, Square, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { TaskRecord } from '@/types/api';
 import { unwrapVideoList } from './helpers';
 import type { GridCellItem } from './types';
@@ -23,6 +24,8 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({ open
   const [splitting, setSplitting] = useState(false);
   const [composing, setComposing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -46,6 +49,7 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({ open
           asset_id: typeof c.asset_id === 'string' ? c.asset_id : undefined,
           selected: true,
           editPrompt: '',
+          inpaintPrompt: '',
         })),
       );
     } catch (err) {
@@ -80,7 +84,7 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({ open
           index: order + 1,
           asset_id: c.asset_id || '',
           prompt: c.editPrompt.trim() || '自然平滑电影感微动效',
-          inpaint_prompt: c.editPrompt.trim() || undefined,
+          inpaint_prompt: c.inpaintPrompt?.trim() || undefined,
           duration_sec: 2,
           skip: false,
         })),
@@ -192,8 +196,14 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({ open
                   <input
                     value={cell.editPrompt}
                     onChange={(e) => setCells((p) => p.map((c) => (c.id === cell.id ? { ...c, editPrompt: e.target.value } : c)))}
-                    placeholder="可选：单镜修图/运镜提示词..."
+                    placeholder="镜头运镜/动态描述（不改动原图）..."
                     className="studio-input mt-2 w-full rounded-lg px-2 py-1 text-[11px]"
+                  />
+                  <input
+                    value={cell.inpaintPrompt ?? ''}
+                    onChange={(e) => setCells((p) => p.map((c) => (c.id === cell.id ? { ...c, inpaintPrompt: e.target.value } : c)))}
+                    placeholder="可选：局部重绘指令（仅填写时触发修图）..."
+                    className="studio-input mt-1.5 w-full rounded-lg px-2 py-1 text-[11px]"
                   />
                 </div>
               ))}

@@ -53,6 +53,12 @@ func (h *Handler) resolveRemoteVoiceID(ctx context.Context, wsID, voiceID string
 		}
 	}
 	if vid != "" && vid != "auto" && vid != "default" {
+		// 优先匹配规范预置音色目录（assets/catalog/preset_voices.json），将 preset_0X 映射至上游真实 remote_voice_id
+		for _, pv := range h.loadPresetVoicesCatalog() {
+			if strings.EqualFold(pv.ID, vid) && strings.TrimSpace(pv.RemoteVoiceID) != "" {
+				return strings.TrimSpace(pv.RemoteVoiceID), pv.SamplePath, nil
+			}
+		}
 		return vid, "", nil
 	}
 	// 自动选取 :29110 内置声纹首个可用项

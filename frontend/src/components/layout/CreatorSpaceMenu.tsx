@@ -7,10 +7,12 @@ import {
   KeyRound,
   LogIn,
   LogOut,
-  Settings,
+  ShieldCheck,
   Sparkles,
+  UserRound,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 
 interface CreatorSpaceMenuProps {
   collapsed: boolean;
@@ -25,6 +27,8 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEscapeKey(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return undefined;
@@ -56,7 +60,10 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
         >
           <div className="px-2.5 py-2 border-b border-[var(--border-subtle)] mb-1">
             <div className="text-xs font-semibold text-[var(--text-primary)] truncate">{displayName}</div>
-            <div className="text-[11px] text-[var(--text-muted)] truncate">{subLabel}</div>
+            <div className="text-[11px] text-[var(--text-muted)] truncate">
+              {subLabel}
+              {typeof user?.credits === 'number' ? ` · ${user.credits.toLocaleString()} pts` : ''}
+            </div>
           </div>
 
           <button
@@ -69,11 +76,19 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
           </button>
           <button
             type="button"
-            onClick={() => jump('/member-center')}
+            onClick={() => jump('/member-center?tab=profile')}
             className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
           >
-            <Settings className="h-4 w-4 text-[var(--text-muted)]" />
-            <span>账号设置</span>
+            <UserRound className="h-4 w-4 text-[var(--text-muted)]" />
+            <span>个人资料</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => jump('/member-center?tab=security')}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+          >
+            <ShieldCheck className="h-4 w-4 text-[var(--status-ok)]" />
+            <span>账号安全与改密</span>
           </button>
           <button
             type="button"
@@ -85,7 +100,7 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
           </button>
           <button
             type="button"
-            onClick={() => jump('/member-center?tab=plans-redeem')}
+            onClick={() => jump('/member-center?tab=plans')}
             className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
           >
             <Crown className="h-4 w-4 text-[var(--status-warn)]" />

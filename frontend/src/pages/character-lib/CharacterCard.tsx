@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AtSign, Check, Eye, Image as ImageIcon, Sparkles, Trash2 } from 'lucide-react';
+import { AtSign, Check, Eye, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import type { CharacterItem } from './types';
 
@@ -7,7 +8,7 @@ interface CharacterCardProps {
   item: CharacterItem;
   onPreview: (item: CharacterItem) => void;
   onUseInImageGen: (item: CharacterItem) => void;
-  onDelete?: (item: CharacterItem) => void;
+  onDelete?: (item: CharacterItem) => Promise<void> | void;
 }
 
 /** 角色资源库卡片：适配姿态/服饰/人像三类元数据展示与快捷联动 */
@@ -64,9 +65,12 @@ export const CharacterCard: React.FC<CharacterCardProps> = ({ item, onPreview, o
         <div className="flex items-start justify-between gap-2">
           <h3 className="truncate text-xs font-semibold text-[var(--text-primary)]" title={item.name}>{item.name}</h3>
           {!item.isPublic && onDelete && (
-            <button type="button" onClick={() => onDelete(item)} title="删除私有项" className="shrink-0 text-[var(--text-muted)] hover:text-[var(--status-err)]">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            <InlineDeleteConfirm
+              compact
+              title={`删除私有资产「${item.name}」`}
+              confirmLabel="删"
+              onConfirm={() => onDelete(item)}
+            />
           )}
         </div>
 

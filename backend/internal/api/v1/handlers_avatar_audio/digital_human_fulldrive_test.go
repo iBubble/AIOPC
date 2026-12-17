@@ -113,7 +113,7 @@ func TestDigitalHumanMode6FullDriveStudio(t *testing.T) {
 		t.Fatalf("未返回标准脱敏掩码: %s", rec.Body.String())
 	}
 
-	// 4. POST /digital-human/full-drive/submit：校验自定义时间轴、泰语 MMS 提示与无外键自动路由 KUNGONG 本地全驱管线
+	// 4. POST /digital-human/full-drive/submit：校验自定义时间轴、泰语 MMS 提示与无外键自动路由本地全驱管线
 	rec, _ = doJSONReq(env.router, http.MethodPost, "/digital-human/full-drive/submit", env.creatorToken, map[string]any{
 		"avatar_id": "beauty_host", "script": "测试非法时间轴", "resolution": "1080p",
 		"motion_mode": "timeline", "timeline_actions": []map[string]any{{"start_sec": 5, "end_sec": 3, "action": "挥手"}},
@@ -132,8 +132,8 @@ func TestDigitalHumanMode6FullDriveStudio(t *testing.T) {
 		t.Fatalf("全驱本地路由提交失败: %d %s", rec.Code, rec.Body.String())
 	}
 	fdData := body.Data.(map[string]any)
-	if fdData["engine"] != "kungong_local_full_drive" {
-		t.Fatalf("未优雅路由至 KUNGONG 本地全驱引擎: %+v", fdData)
+	if fdData["engine"] != "local_full_drive" {
+		t.Fatalf("未优雅路由至本地全驱引擎: %+v", fdData)
 	}
 	if !strings.Contains(toString(fdData["thai_mms_notice"]), "MMS") {
 		t.Fatalf("未返回泰语 MMS 非商业提示: %+v", fdData)

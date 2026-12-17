@@ -48,6 +48,7 @@ func TestParseRealDiskSeedAssets(t *testing.T) {
 		t.Fatalf("解析 prompt_library.json 失败: count=%d err=%v", len(prompts), err)
 	}
 	loraExtracted := 0
+	musicCount := 0
 	for _, p := range prompts {
 		if ExtractLoRAName(p) != "" {
 			loraExtracted++
@@ -55,24 +56,37 @@ func TestParseRealDiskSeedAssets(t *testing.T) {
 		if strField(p, "sub_category", strField(p, "category", "")) == "" {
 			t.Fatalf("提示词缺少分类字段: %+v", p["id"])
 		}
+		zh, en := ExtractPromptTexts(p)
+		if zh == "" {
+			t.Fatalf("提示词 %v 经 ExtractPromptTexts 提取后 prompt_zh 仍为空", p["id"])
+		}
+		if strField(p, "modality", "") == "music" {
+			musicCount++
+			if en == "" {
+				t.Fatalf("音乐提示词 %v 经 ExtractPromptTexts 提取后 prompt_en(style) 为空", p["id"])
+			}
+		}
+	}
+	if musicCount < 11 {
+		t.Fatalf("期望至少 11 条 music 音乐提示词，实际 %d", musicCount)
 	}
 	if loraExtracted == 0 {
 		t.Fatalf("未能从对象型 recommended_lora 中提取任何 LoRA 名称")
 	}
 
-	// 3. 人体姿态结构 >= 44 种且含 svg_path
+	// 3. 人体姿态结构 >= 44 种且全部具备棚拍高清实图 image_path（或兜底 svg_path）
 	poses, err := ParsePoseStructuresFile(filepath.Join(assetsRoot, "catalog", "pose_structures.json"))
 	if err != nil || len(poses) < 44 {
 		t.Fatalf("解析 pose_structures.json 失败: count=%d err=%v", len(poses), err)
 	}
-	svgCount := 0
+	visualCount := 0
 	for _, p := range poses {
-		if strField(p, "svg_path", "") != "" {
-			svgCount++
+		if strField(p, "image_path", "") != "" || strField(p, "svg_path", "") != "" {
+			visualCount++
 		}
 	}
-	if svgCount < 16 {
-		t.Fatalf("期望至少 16 条带 svg_path 姿态，实际 %d", svgCount)
+	if visualCount < 44 {
+		t.Fatalf("期望全部 >=44 条姿态均具备 image_path 棚拍实图，实际 %d", visualCount)
 	}
 
 	// 4. 4 份角色/主播/服装/姿态实图清单（合计 >= 48 张实图含 multiview_demo）
@@ -94,6 +108,56 @@ func TestParseRealDiskSeedAssets(t *testing.T) {
 		tpls, err := ParseTalkingTemplatesFile(tplFile)
 		if err != nil || len(tpls) < 24 {
 			t.Fatalf("解析 talking_templates.json 失败: count=%d err=%v", len(tpls), err)
+		}
+	}
+
+	// 6. 验证真实盘上 motion_templates.json (12 条 = 6 白模 + 6 深度) 与 director_packs.json (6 套示范包) 及 director_works.json (8 套)
+	if got := normalizeSeedOutputURL("output/motion_templates/wm_01.mp4"); got != "/output/motion_templates/wm_01.mp4" {
+		t.Fatalf("normalizeSeedOutputURL 异常: %q", got)
+	}
+	mtFile := filepath.Join(assetsRoot, "catalog", "motion_templates.json")
+	mts, err := ParseMotionTemplatesFile(mtFile)
+	if err != nil || len(mts) != 12 {
+		t.Fatalf("解析真实 motion_templates.json 期望 12 条，实际 count=%d err=%v", len(mts), err)
+	}
+	wmCnt, depthCnt := 0, 0
+	for _, mt := range mts {
+		tp := strField(mt, "template_type", strField(mt, "kind", ""))
+		if tp == "white_model" {
+			wmCnt++
+		} else if tp == "depth" {
+			depthCnt++
+		}
+		if strField(mt, "video_path", "") == "" || strField(mt, "thumbnail_path", "") == "" {
+			t.Fatalf("动作模板 %v 缺少 video_path 或 thumbnail_path", mt["id"])
+		}
+	}
+	if wmCnt != 6 || depthCnt != 6 {
+		t.Fatalf("motion_templates.json 期望 6 白模 + 6 深度，实际 wm=%d depth=%d", wmCnt, depthCnt)
+	}
+
+	dpFile := filepath.Join(assetsRoot, "catalog", "director_packs.json")
+	dps, err := ParseDirectorPacksFile(dpFile)
+	if err != nil || len(dps) != 6 {
+		t.Fatalf("解析真实 director_packs.json 期望 6 套，实际 count=%d err=%v", len(dps), err)
+	}
+	for _, dp := range dps {
+		if strField(dp, "name", "") == "" || strField(dp, "workflow_id", "") == "" {
+			t.Fatalf("示范导演包 %v 缺少 name 或 workflow_id", dp["id"])
+		}
+	}
+
+	dwRaw, err := os.ReadFile(filepath.Join(assetsRoot, "catalog", "director_works.json"))
+	if err != nil {
+		t.Fatalf("读取真实 director_works.json 失败: %v", err)
+	}
+	dws, err := ParseSeedSlice(dwRaw, "works", "items")
+	if err != nil || len(dws) != 8 {
+		t.Fatalf("解析真实 director_works.json 期望 8 套，实际 count=%d err=%v", len(dws), err)
+	}
+	for _, dw := range dws {
+		if strField(dw, "cover_image", "") == "" || strField(dw, "linked_script_id", "") == "" {
+			t.Fatalf("标杆作品 %v 缺少 cover_image 或 linked_script_id", dw["id"])
 		}
 	}
 }

@@ -50,8 +50,16 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 			}
 			req.MainImageAssetID, mainFilename, mainAbsPath, mainBytes = a.ID, fn, a.AbsPath, data
 		}
-		if sfn, sdata, sfound, serr := readUploadedFile(r, []string{"side_image", "aux_image"}, maxPortraitBytes); serr == nil && sfound {
-			sideFilename, sideBytes = sfn, sdata
+		if sfn, sdata, sfound, serr := readUploadedFile(r, []string{"side_image", "aux_image"}, maxPortraitBytes); serr != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, serr.Error())
+			return
+		} else if sfound {
+			sa, saErr := h.saveMediaAsset(r.Context(), claims, "image", "digital_human", sfn, "image/png", sdata, map[string]any{"usage": "hd_fixed_side"})
+			if saErr != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, saErr.Error())
+				return
+			}
+			req.SideImageAssetID, sideFilename, sideBytes = sa.ID, sfn, sdata
 		}
 		if afn, adata, afound, aerr := readUploadedFile(r, []string{"audio"}, maxShortAudio); aerr != nil {
 			status, code := http.StatusBadRequest, common.CodeBadRequest
@@ -146,9 +154,14 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 
 	snapshot := map[string]any{
 		"main_image_asset_id": req.MainImageAssetID, "side_image_asset_id": req.SideImageAssetID,
-		"audio_asset_id": req.AudioAssetID, "sampling_mode": req.SamplingMode,
+		"avatar_id": req.AvatarID, "audio_asset_id": req.AudioAssetID, "script": req.Script,
+		"voice_source": req.VoiceSource, "voice_id": req.VoiceID, "dialect": req.Dialect,
+		"expression_style": req.ExpressionStyle, "sampling_mode": req.SamplingMode,
 		"aspect_ratio": req.AspectRatio, "width": wDim, "height": hDim,
 		"fps": 24, "aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec,
+	}
+	if req.Seed != nil {
+		snapshot["seed"] = *req.Seed
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,

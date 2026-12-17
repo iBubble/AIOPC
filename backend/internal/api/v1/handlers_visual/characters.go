@@ -191,22 +191,22 @@ func handleListCharacters(d *common.Deps) http.HandlerFunc {
 			if scope == "private" && it.IsPublic {
 				continue
 			}
-			if viewAngle != "" && it.ViewAngle != viewAngle {
+			if viewAngle != "" && !matchCharacterFacet(it.ViewAngle, viewAngle) {
 				continue
 			}
-			if category != "" && it.Category != category {
+			if category != "" && !matchCharacterFacet(it.Category, category) {
 				continue
 			}
-			if colorTone != "" && it.ColorTone != colorTone {
+			if colorTone != "" && !matchCharacterFacet(it.ColorTone, colorTone) {
 				continue
 			}
-			if region != "" && it.Region != region {
+			if region != "" && !matchCharacterFacet(it.Region, region) {
 				continue
 			}
-			if hairstyle != "" && it.Hairstyle != hairstyle {
+			if hairstyle != "" && !matchCharacterFacet(it.Hairstyle, hairstyle) {
 				continue
 			}
-			if gender != "" && it.Gender != gender {
+			if gender != "" && !matchCharacterFacet(it.Gender, gender) {
 				continue
 			}
 			if keyword != "" {
@@ -350,4 +350,55 @@ func handleDeleteCharacter(d *common.Deps) http.HandlerFunc {
 		}
 		common.OK(w, map[string]any{"deleted": true, "id": id})
 	}
+}
+
+var characterFacetSynonyms = map[string][]string{
+	"female":  {"female", "女", "女性", "女生", "小姐姐", "女士"},
+	"女":       {"female", "女", "女性", "女生"},
+	"女性":      {"female", "女", "女性", "女生"},
+	"male":    {"male", "男", "男性", "男生", "男士"},
+	"男":       {"male", "男", "男性", "男生"},
+	"男性":      {"male", "男", "男性", "男生"},
+	"黑白灰":     {"黑", "白", "灰", "银", "无彩"},
+	"黑白":      {"黑", "白", "灰"},
+	"大地暖棕":    {"棕", "驼", "卡其", "米", "咖", "大地", "暖棕", "燕麦"},
+	"大地色":     {"棕", "驼", "卡其", "米", "咖", "大地"},
+	"莫兰迪":     {"莫兰迪", "雾霾", "灰蓝", "粉灰", "冷灰", "浅蓝", "浅绿"},
+	"冷色":      {"蓝", "青", "绿", "紫", "冷", "银"},
+	"暖色":      {"红", "橙", "黄", "粉", "金", "暖", "棕"},
+	"低饱和":     {"浅", "灰", "米", "淡", "莫兰迪", "柔和"},
+	"高饱和":     {"亮", "红", "宝蓝", "翠绿", "明黄", "鲜"},
+	"正面":      {"front", "正面", "正视"},
+	"侧面":      {"side", "侧面", "侧视", "四分之三"},
+	"背面":      {"back", "背面", "后背"},
+	"全身":      {"full", "全身"},
+	"半身":      {"half", "半身"},
+	"正面特写":    {"front", "closeup", "特写", "正"},
+	"长直发":     {"长直", "直发", "黑长直", "长发"},
+	"长卷发":     {"卷发", "波浪", "大波浪", "长卷"},
+	"短发":      {"短发", "齐耳", "波波", "寸头"},
+	"丸子头":     {"丸子", "盘发", "高马尾", "扎发"},
+}
+
+// matchCharacterFacet 支持角色库胶囊筛选的模糊包含匹配与常见同义词映射，避免中英文或复合色系不完全相等导致 0 结果。
+func matchCharacterFacet(actual, query string) bool {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return true
+	}
+	a := strings.ToLower(strings.TrimSpace(actual))
+	if a == "" {
+		return false
+	}
+	if a == q || strings.Contains(a, q) || strings.Contains(q, a) {
+		return true
+	}
+	if syns, ok := characterFacetSynonyms[q]; ok {
+		for _, tok := range syns {
+			if strings.Contains(a, strings.ToLower(tok)) {
+				return true
+			}
+		}
+	}
+	return false
 }

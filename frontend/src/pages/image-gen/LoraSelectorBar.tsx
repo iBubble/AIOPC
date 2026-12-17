@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronDown, SlidersHorizontal, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { ImageChannelId, LoraItem } from './types';
 
 interface LoraSelectorBarProps {
@@ -30,6 +31,20 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEscapeKey(expanded, () => setExpanded(false));
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onMouseDown = (ev: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(ev.target as Node)) {
+        setExpanded(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [expanded]);
 
   const selectedLora = useMemo(() => loras.find((l) => l.id === selectedId) ?? null, [loras, selectedId]);
   const activeEngine = CHANNEL_ENGINE_MAP[channel];
@@ -41,7 +56,7 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
   }, [loras, showAll, activeEngine]);
 
   return (
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
+    <div ref={containerRef} className="relative rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
@@ -87,18 +102,32 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
       </div>
 
       {expanded && (
-        <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
-          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+        <div
+          role="dialog"
+          aria-label="LoRA 风格与控制权重选择面板"
+          className="absolute bottom-full left-0 right-0 z-40 mb-2 space-y-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-popover)]"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
             <span>{activeEngine && !showAll ? `当前引擎适配（${activeEngine}）` : `全量目录（共 ${loras.length} 个实测 LoRA）`}</span>
-            <button
-              type="button"
-              onClick={() => setShowAll((v) => !v)}
-              className="font-medium text-[var(--accent)] hover:underline"
-            >
-              {showAll ? '仅看当前通道推荐' : `查看全部 ${loras.length} 个`}
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                className="font-medium text-[var(--accent)] hover:underline"
+              >
+                {showAll ? '仅看当前通道推荐' : `查看全部 ${loras.length} 个`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                aria-label="关闭 LoRA 面板"
+                className="rounded-md p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
-          <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid max-h-72 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
             {visibleLoras.map((lora) => {
               const active = lora.id === selectedId;
               return (
@@ -109,7 +138,7 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
                   className={`flex flex-col rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
@@ -128,7 +157,7 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
             })}
           </div>
           {selectedLora?.trigger_prompts && selectedLora.trigger_prompts.length > 0 && onInsertTrigger && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2 text-[11px]">
               <Sparkles className="h-3 w-3 text-[var(--accent)]" />
               <span className="text-[var(--text-muted)]">触发词：</span>
               {selectedLora.trigger_prompts.map((tp) => (
@@ -136,7 +165,7 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
                   key={tp}
                   type="button"
                   onClick={() => onInsertTrigger(tp)}
-                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                 >
                   + {tp}
                 </button>

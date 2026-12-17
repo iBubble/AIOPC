@@ -23,7 +23,7 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
         <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
           <div className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)]">
             <Radio className="h-4 w-4 animate-pulse text-[var(--accent)]" />
-            <span>正在建立 KUNGONG 实时算力遥测连接，等待首帧主机与 8×NPU 指标到达...</span>
+            <span>正在建立本地实时算力遥测连接，等待首帧主机与 8×NPU 指标到达...</span>
           </div>
           <button
             type="button"
@@ -85,7 +85,7 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="studio-card rounded-2xl p-4">
           <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1.5 font-medium"><Cpu className="h-4 w-4 text-[var(--accent)]" />KUNGONG 鲲鹏 CPU</span>
+            <span className="inline-flex items-center gap-1.5 font-medium"><Cpu className="h-4 w-4 text-[var(--accent)]" />鲲鹏 ARM64 CPU</span>
             <span className="font-mono font-semibold text-[var(--text-primary)]">{telemetry.cpu_cores} 核</span>
           </div>
           <div className="mt-2 flex items-baseline justify-between">

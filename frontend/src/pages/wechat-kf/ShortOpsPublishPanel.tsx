@@ -16,6 +16,7 @@ interface ShortOpsPublishPanelProps {
   onSelectTemplate: (code: string) => void;
   onAudioMixChange: (mode: AudioMixMode) => void;
   onAccountChange: (id: string) => void;
+  onGoAccounts: () => void;
   onPublishModeChange: (mode: 'now' | 'schedule') => void;
   onScheduleAtChange: (val: string) => void;
   onRender: () => void;
@@ -25,7 +26,7 @@ interface ShortOpsPublishPanelProps {
 /** 制作与发布右侧栏：竖屏模板、音频混音策略与发布调度提交 */
 export const ShortOpsPublishPanel: React.FC<ShortOpsPublishPanelProps> = ({
   templates, accounts, selectedTemplateId, audioMix, accountId, publishMode, scheduleAt,
-  rendering, publishing, onSelectTemplate, onAudioMixChange, onAccountChange,
+  rendering, publishing, onSelectTemplate, onAudioMixChange, onAccountChange, onGoAccounts,
   onPublishModeChange, onScheduleAtChange, onRender, onPublish,
 }) => (
   <div className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-5">
@@ -71,18 +72,36 @@ export const ShortOpsPublishPanel: React.FC<ShortOpsPublishPanelProps> = ({
     </div>
 
     <div>
-      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">目标发布账号</label>
-      <select
-        value={accountId}
-        onChange={(e) => onAccountChange(e.target.value)}
-        className="studio-input w-full rounded-xl px-3 py-2 text-xs"
-      >
-        {accounts.map((acc) => (
-          <option key={acc.id} value={acc.id}>
-            [{acc.platform === 'douyin' ? '抖音' : '视频号'}] {acc.account_name}
-          </option>
-        ))}
-      </select>
+      <div className="mb-1.5 flex items-center justify-between">
+        <label className="text-xs font-medium text-[var(--text-secondary)]">目标发布账号</label>
+        <button type="button" onClick={onGoAccounts} className="text-[11px] font-medium text-[var(--accent)] hover:underline">
+          管理 / 新建账号 →
+        </button>
+      </div>
+      {accounts.length === 0 ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs text-[var(--text-muted)]">
+          <span>暂无已绑定运营账号，请先新建真实账号</span>
+          <button
+            type="button"
+            onClick={onGoAccounts}
+            className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-fg)]"
+          >
+            新建账号
+          </button>
+        </div>
+      ) : (
+        <select
+          value={accountId}
+          onChange={(e) => onAccountChange(e.target.value)}
+          className="studio-input w-full rounded-xl px-3 py-2 text-xs"
+        >
+          {accounts.map((acc) => (
+            <option key={acc.id} value={acc.id}>
+              [{acc.platform === 'douyin' ? '抖音' : '视频号'}] {acc.account_name}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
 
     <div className="space-y-2">
@@ -127,12 +146,12 @@ export const ShortOpsPublishPanel: React.FC<ShortOpsPublishPanelProps> = ({
       </button>
       <button
         type="button"
-        disabled={publishing}
+        disabled={publishing || rendering || accounts.length === 0}
         onClick={onPublish}
         className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
       >
         <Rocket className="h-3.5 w-3.5" />
-        <span>{publishing ? '提交中...' : '提交发布任务'}</span>
+        <span>{publishing ? '提交中...' : rendering ? '等待成片...' : '提交发布任务'}</span>
       </button>
     </div>
   </div>

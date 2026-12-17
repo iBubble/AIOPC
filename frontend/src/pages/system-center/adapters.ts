@@ -46,7 +46,7 @@ export function adaptTelemetryPayload(prev: HostTelemetry, raw: unknown): HostTe
 
   const npuObj = obj.npu as { devices?: Record<string, unknown>[] } | undefined;
   let npus: NpuTelemetryCard[] = prev.npus;
-  if (Array.isArray(npuObj?.devices) && npuObj.devices.length > 0) {
+  if (Array.isArray(npuObj?.devices)) {
     npus = npuObj.devices.map((d, idx) => ({
       index: Number(d.id ?? idx),
       name: String(d.name ?? 'Ascend 910B4-1'),

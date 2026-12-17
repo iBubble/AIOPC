@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { WORKFLOW_OPTIONS, type DirectorPack, type DirectorPackSegment } from './types';
 
@@ -24,6 +24,15 @@ export const CreatePackModal: React.FC<CreatePackModalProps> = ({
     { index: 1, duration_sec: 5, camera: '中景平稳推近', prompt: '' },
   ]);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -72,6 +81,7 @@ export const CreatePackModal: React.FC<CreatePackModalProps> = ({
 
   return (
     <div
+      onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
@@ -79,6 +89,7 @@ export const CreatePackModal: React.FC<CreatePackModalProps> = ({
     >
       <form
         onSubmit={(e) => void handleSave(e)}
+        onClick={(e) => e.stopPropagation()}
         className="studio-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-5"
       >
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">

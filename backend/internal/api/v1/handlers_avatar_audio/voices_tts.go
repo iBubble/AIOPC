@@ -17,8 +17,9 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var text, voiceID, dialect, rate, outFmt, refAssetID string
+	var text, voiceID, dialect, language, rate, outFmt, refAssetID string
 	var autoPitch = true
+	var autoTranslate = false
 	var diffusionSteps = 12
 	var speed = 1.0
 	var refPart *srvor.FilePart
@@ -35,11 +36,15 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		text = strings.TrimSpace(r.FormValue("text"))
 		voiceID = strings.TrimSpace(r.FormValue("voice_id"))
 		dialect = strings.TrimSpace(r.FormValue("dialect"))
+		language = strings.TrimSpace(r.FormValue("language"))
 		rate = strings.TrimSpace(r.FormValue("rate"))
 		outFmt = strings.TrimSpace(r.FormValue("output_format"))
 		refAssetID = strings.TrimSpace(r.FormValue("reference_asset_id"))
 		if v := strings.TrimSpace(r.FormValue("auto_pitch")); v != "" {
 			autoPitch, _ = strconv.ParseBool(v)
+		}
+		if v := strings.TrimSpace(r.FormValue("auto_translate")); v != "" {
+			autoTranslate, _ = strconv.ParseBool(v)
 		}
 		if v, err := strconv.Atoi(strings.TrimSpace(r.FormValue("diffusion_steps"))); err == nil && v > 0 {
 			diffusionSteps = v
@@ -52,6 +57,8 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 			Text             string  `json:"text"`
 			VoiceID          string  `json:"voice_id"`
 			Dialect          string  `json:"dialect"`
+			Language         string  `json:"language"`
+			AutoTranslate    bool    `json:"auto_translate"`
 			Rate             string  `json:"rate"`
 			OutputFormat     string  `json:"output_format"`
 			AutoPitch        *bool   `json:"auto_pitch"`
@@ -63,8 +70,9 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体 JSON 格式非法")
 			return
 		}
-		text, voiceID, dialect, rate, outFmt, refAssetID = strings.TrimSpace(req.Text), strings.TrimSpace(req.VoiceID),
-			strings.TrimSpace(req.Dialect), strings.TrimSpace(req.Rate), strings.TrimSpace(req.OutputFormat), strings.TrimSpace(req.ReferenceAssetID)
+		text, voiceID, dialect, language, rate, outFmt, refAssetID = strings.TrimSpace(req.Text), strings.TrimSpace(req.VoiceID),
+			strings.TrimSpace(req.Dialect), strings.TrimSpace(req.Language), strings.TrimSpace(req.Rate), strings.TrimSpace(req.OutputFormat), strings.TrimSpace(req.ReferenceAssetID)
+		autoTranslate = req.AutoTranslate
 		if req.AutoPitch != nil {
 			autoPitch = *req.AutoPitch
 		}
@@ -79,6 +87,16 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 	if text == "" {
 		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入待合成文本（text）")
 		return
+	}
+	if h.d == nil || h.d.SRVOR == nil {
+		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "语音合成服务客户端未就绪")
+		return
+	}
+	translated := false
+	if autoTranslate || (language != "" && strings.ToLower(language) != "zh" && strings.ToLower(language) != "zh-cn") {
+		if tr, did, trErr := h.translateIfForeign(r.Context(), text, language); trErr == nil && tr != "" {
+			text, translated = tr, did
+		}
 	}
 	if dialect == "" {
 		dialect = "standard"
@@ -150,7 +168,8 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 	}
 	common.OK(w, map[string]any{
 		"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
-		"voice_id": voiceID, "remote_voice_id": remoteID, "dialect": dialect, "format": ext,
+		"voice_id": voiceID, "remote_voice_id": remoteID, "dialect": dialect, "language": language,
+		"final_text": text, "translated": translated, "format": ext,
 		"engine": "srvor_voiceclone", "elapsed_ms": res.Headers["X-Voiceclone-Elapsed-Ms"],
 	})
 }

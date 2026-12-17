@@ -22,14 +22,14 @@ type providerCardMeta struct {
 }
 
 var providerCatalog = []providerCardMeta{
-	{"super_agent", "超级智能体 LLM / VLM", "AI 智能助手与全局通用推理通道（默认 KUNGONG Qwen3.8-27B）", "chat_completions", "qwen3.8-27b", "llm"},
+	{"super_agent", "超级智能体 LLM / VLM", "AI 智能助手与全局通用推理通道（默认本地 Qwen3.8-27B）", "chat_completions", "qwen3.8-27b", "llm"},
 	{"image_std", "智能图片标准通道", "文生图与图像编辑兼容 OpenAI Image 通道（默认 Z-Image-Turbo）", "openai_image", "Z-Image-Turbo", "image"},
 	{"image_26", "Image 2.6 商业生图", "高质量商业设计图与广告海报外部通道（默认回退本地 Qwen-Edit）", "openai_image", "Qwen-Image-Edit-2511", "image"},
 	{"image_async", "GPT Image 异步生图", "高分辨率异步任务制图像生成通道（支持批量队列）", "async_task", "Z-Image-Turbo", "image"},
 	{"video_api", "外部视频生成 API", "云端文生/图生视频扩展通道（默认直连 MiniMax-H3）", "async_task", "MiniMax-H3", "video"},
 	{"director_m4", "导演分镜 MiniMax-M4", "影视导演分镜写作与结构化策划模型（默认回退 Qwen3.8/DeepSeek）", "chat_completions", "qwen3.8-27b", "director"},
 	{"volc_tts_v3", "火山豆包语音 V3", "云端多语种与情感播报参考音色合成（默认回退本地 VoiceClone）", "async_task", "srvor-voiceclone", "audio"},
-	{"kf_llm", "微信客服大脑 LLM", "企业微信智能客服自动回复推理模型（默认 KUNGONG Qwen3.8-27B）", "chat_completions", "qwen3.8-27b", "kf"},
+	{"kf_llm", "微信客服大脑 LLM", "企业微信智能客服自动回复推理模型（默认本地 Qwen3.8-27B）", "chat_completions", "qwen3.8-27b", "kf"},
 }
 
 func findProviderMeta(cardType string) (providerCardMeta, bool) {
@@ -137,10 +137,11 @@ func handleProviderUpsert(d *common.Deps) http.HandlerFunc {
 		claims, _ := security.ClaimsFromContext(r.Context())
 
 		var existingEnc, existingMasked string
+		var existingExtraRaw []byte
 		_ = d.DB.Pool.QueryRow(r.Context(), `
-			SELECT api_key_encrypted, api_key_masked FROM provider_configs
+			SELECT api_key_encrypted, api_key_masked, extra_config FROM provider_configs
 			WHERE workspace_id=$1 AND card_type=$2
-		`, claims.WorkspaceID, cardType).Scan(&existingEnc, &existingMasked)
+		`, claims.WorkspaceID, cardType).Scan(&existingEnc, &existingMasked, &existingExtraRaw)
 
 		var finalEnc, finalMasked string
 		var err error
@@ -166,7 +167,13 @@ func handleProviderUpsert(d *common.Deps) http.HandlerFunc {
 		if req.Enabled != nil {
 			enabled = *req.Enabled
 		}
-		extra := req.ExtraConfig
+		extra := map[string]any{}
+		if len(existingExtraRaw) > 0 {
+			_ = json.Unmarshal(existingExtraRaw, &extra)
+		}
+		for k, v := range req.ExtraConfig {
+			extra[k] = v
+		}
 		if extra == nil {
 			extra = map[string]any{}
 		}

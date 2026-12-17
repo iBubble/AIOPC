@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, KeyRound, Search, Sparkles } from 'lucide-react';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -6,7 +6,15 @@ import { FullDriveStep1 } from './FullDriveStep1';
 import { FullDriveStep2 } from './FullDriveStep2';
 import { FullDriveStep3 } from './FullDriveStep3';
 import { FullDriveDrawer } from './FullDriveDrawer';
-import { FALLBACK_PUBLIC_AVATARS, type CustomRole, type PublicAvatar, type TimelineCue, type VoiceItem } from './types';
+import {
+  FALLBACK_PUBLIC_AVATARS,
+  inferAvatarGender,
+  pickVoiceForGender,
+  type CustomRole,
+  type PublicAvatar,
+  type TimelineCue,
+  type VoiceItem,
+} from './types';
 
 interface FullDriveWizardProps {
   voices: VoiceItem[];
@@ -33,6 +41,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   const [language, setLanguage] = useState('zh');
   const [script, setScript] = useState('');
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
+  const [voiceManualPicked, setVoiceManualPicked] = useState(false);
   const [resolution, setResolution] = useState<'720p' | '1080p' | '2k'>('1080p');
   const [visibleBody, setVisibleBody] = useState<'head_shoulders' | 'upper_body' | 'upper_body_hands'>('upper_body_hands');
   const [motionMode, setMotionMode] = useState<'auto' | 'timeline'>('auto');
@@ -60,9 +69,44 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
 
   useEffect(() => { loadRoles(); }, [loadRoles]);
   useAuthRefresh(loadRoles);
+  const currentAvatar = useMemo(() => {
+    if (roleType === 'public') {
+      return publicAvatars.find((a) => a.id === roleId) ?? null;
+    }
+    return customRoles.find((r) => r.id === roleId) ?? null;
+  }, [roleType, roleId, publicAvatars, customRoles]);
+
   useEffect(() => {
-    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
-  }, [voices, voiceId]);
+    if (voices.length === 0) return;
+    if (!voiceManualPicked) {
+      const targetGender = inferAvatarGender(
+        currentAvatar
+          ? {
+              id: currentAvatar.id,
+              name: currentAvatar.name,
+              gender: 'gender' in currentAvatar ? currentAvatar.gender : undefined,
+              role_tag: 'role_tag' in currentAvatar ? currentAvatar.role_tag : undefined,
+              recommended_voice: 'recommended_voice' in currentAvatar ? currentAvatar.recommended_voice : undefined,
+            }
+          : null,
+      );
+      const matched = pickVoiceForGender(voices, targetGender);
+      if (matched && matched.id !== voiceId) {
+        setVoiceId(matched.id);
+        return;
+      }
+    }
+    if (!voices.some((v) => v.id === voiceId)) {
+      setVoiceId(voices[0].id);
+    }
+  }, [voices, voiceId, voiceManualPicked, currentAvatar]);
+
+  const selectedVoice = useMemo(() => voices.find((v) => v.id === voiceId) ?? null, [voices, voiceId]);
+  const voiceSummaryLabel = useMemo(() => {
+    if (!selectedVoice) return voiceId || '默认音色';
+    const meta = [selectedVoice.gender, selectedVoice.dialect].filter(Boolean).join(' / ');
+    return meta ? `${selectedVoice.name}（${meta}）` : selectedVoice.name;
+  }, [selectedVoice, voiceId]);
 
   const handleSubmit = async () => {
     if (!script.trim()) {
@@ -178,8 +222,15 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
             onScriptChange={setScript}
             voices={voices}
             voiceId={voiceId}
-            onVoiceChange={setVoiceId}
-            onVoiceCloned={(newId) => { setVoiceId(newId); onVoicesReload(); }}
+            onVoiceChange={(nextId) => {
+              setVoiceManualPicked(true);
+              setVoiceId(nextId);
+            }}
+            onVoiceCloned={(newId) => {
+              setVoiceManualPicked(true);
+              setVoiceId(newId);
+              onVoicesReload();
+            }}
           />
         )}
         {step === 3 && (
@@ -192,6 +243,11 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
             onMotionModeChange={setMotionMode}
             timeline={timeline}
             onTimelineChange={setTimeline}
+            summary={{
+              avatarName: currentAvatar?.name || roleId,
+              voiceLabel: voiceSummaryLabel,
+              scriptText: script.trim(),
+            }}
             submitting={submitting}
             error={error}
             onSubmit={() => void handleSubmit()}

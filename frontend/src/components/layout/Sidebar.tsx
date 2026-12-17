@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import { GROUPED_MODULES } from '@/routes/modules';
 import { getModuleIcon } from '@/routes/icons';
 import { CreatorSpaceMenu } from './CreatorSpaceMenu';
@@ -49,6 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const { bootstrap } = useAuth();
+  useEscapeKey(mobileOpen, onCloseMobile);
 
   const renderContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
@@ -173,7 +175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* 桌面端固定侧栏 */}
       <aside
-        className={`hidden lg:block shrink-0 border-r border-[var(--border-subtle)] transition-[width] duration-200 ${
+        className={`relative z-30 hidden lg:block shrink-0 border-r border-[var(--border-subtle)] transition-[width] duration-200 ${
           collapsed ? 'w-[68px]' : 'w-[240px]'
         }`}
       >

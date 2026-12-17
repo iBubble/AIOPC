@@ -14,6 +14,7 @@ export interface ReviewChecklist {
 
 export interface MotionTemplateItem {
   id: string;
+  workspace_id?: string;
   name: string;
   template_type: ExtractType;
   source_type: 'extracted' | 'imported' | 'open_dataset';
@@ -35,22 +36,29 @@ export interface OpenModelItem {
   id: string;
   name: string;
   category: string;
+  organization?: string;
+  repo_url?: string;
   license: string;
   commercial_ok: boolean;
   commercial_note: string;
   srvor_mapping: string;
-  local_path: string;
+  local_path?: string;
   summary: string;
+  recommended_modules?: string[];
 }
 
 export interface OpenDatasetItem {
   id: string;
   name: string;
+  category?: string;
+  format?: string;
   license: string;
   commercial_ok: boolean;
   commercial_note: string;
   scale: string;
   usage_scope: string;
+  description?: string;
+  source_url?: string;
 }
 
 export interface ShotSubjectAnalysis {
@@ -61,48 +69,6 @@ export interface ShotSubjectAnalysis {
   camera_motion: string;
   recommendation: string;
 }
-
-export const FALLBACK_MOTION_TEMPLATES: MotionTemplateItem[] = [
-  {
-    id: 'mot_demo_01',
-    name: '电商主播开场手势·白模序列',
-    template_type: 'white_model',
-    source_type: 'extracted',
-    long_side: 768,
-    window_sec: 8,
-    duration_sec: 12,
-    review_status: 'approved',
-    review_checklist: { subject_clear: true, motion_smooth: true, no_ghosting: true },
-    has_audio: true,
-    created_at: '2026-12-16 14:20',
-  },
-  {
-    id: 'mot_demo_02',
-    name: '街舞转身律动·人体白模',
-    template_type: 'white_model',
-    source_type: 'extracted',
-    long_side: 512,
-    window_sec: 5,
-    duration_sec: 9,
-    review_status: 'pending_review',
-    review_checklist: { subject_clear: true, motion_smooth: false, no_ghosting: false },
-    has_audio: true,
-    created_at: '2026-12-16 15:05',
-  },
-  {
-    id: 'mot_demo_03',
-    name: '室内推镜走位·时序黑白深度',
-    template_type: 'depth',
-    source_type: 'imported',
-    long_side: 768,
-    window_sec: 8,
-    duration_sec: 15,
-    review_status: 'approved',
-    review_checklist: { subject_clear: true, motion_smooth: true, no_ghosting: true },
-    has_audio: false,
-    created_at: '2026-12-15 19:40',
-  },
-];
 
 export const BUILTIN_OPEN_MODELS: OpenModelItem[] = [
   {

@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17",
+  "count": 8,
+  "items": [
+    {
+      "id": "ops_clean_focus",
+      "code": "ops_clean_focus",
+      "name": "清爽聚焦",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "minimal_subtitle",
+      "badge": "清爽",
+      "category": "清爽",
+      "preview_image": "/output/short_ops/ops_clean_focus.png",
+      "image_path": "output/short_ops/ops_clean_focus.png",
+      "width": 720,
+      "height": 1280,
+      "description": "高清晰聚焦人像主体与通透白底圆角金句标题",
+      "highlights": [
+        "人像聚焦",
+        "圆角金句标",
+        "30fps"
+      ]
+    },
+    {
+      "id": "ops_ecom_pitch",
+      "code": "ops_ecom_pitch",
+      "name": "电商强卖点",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "beauty_fast",
+      "badge": "带货",
+      "category": "带货",
+      "preview_image": "/output/short_ops/ops_ecom_pitch.png",
+      "image_path": "output/short_ops/ops_ecom_pitch.png",
+      "width": 720,
+      "height": 1280,
+      "description": "顶部卖点利益标 + 右侧亮点勾选清单 + 强转化行动呼吁",
+      "highlights": [
+        "卖点角标",
+        "勾选清单",
+        "转化引导"
+      ]
+    },
+    {
+      "id": "ops_warm_story",
+      "code": "ops_warm_story",
+      "name": "暖调故事",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "talking_notes",
+      "badge": "叙事",
+      "category": "叙事",
+      "preview_image": "/output/short_ops/ops_warm_story.png",
+      "image_path": "output/short_ops/ops_warm_story.png",
+      "width": 720,
+      "height": 1280,
+      "description": "温暖氛围色调与章节式故事笔记浮卡，适配情感与探店",
+      "highlights": [
+        "章节笔记卡",
+        "暖调质感",
+        "强代入"
+      ]
+    },
+    {
+      "id": "ops_cinema_margin",
+      "code": "ops_cinema_margin",
+      "name": "电影留白",
+      "aspect_ratio": "9:16",
+      "target_fps": 24,
+      "base_preset": "cinema_margin",
+      "badge": "质感",
+      "category": "质感",
+      "preview_image": "/output/short_ops/ops_cinema_margin.png",
+      "image_path": "output/short_ops/ops_cinema_margin.png",
+      "width": 720,
+      "height": 1280,
+      "description": "上下经典电影感留白配居中衬线字幕，高级故事感",
+      "highlights": [
+        "24fps 电影感",
+        "上下留白",
+        "衬线字幕"
+      ]
+    },
+    {
+      "id": "ops_knowledge_blue",
+      "code": "ops_knowledge_blue",
+      "name": "知识蓝卡",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "knowledge_blue_card",
+      "badge": "科普",
+      "category": "科普",
+      "preview_image": "/output/short_ops/ops_knowledge_blue.png",
+      "image_path": "output/short_ops/ops_knowledge_blue.png",
+      "width": 720,
+      "height": 1280,
+      "description": "深海靛蓝磨砂知识卡片与冰蓝重点步骤强调条",
+      "highlights": [
+        "顶部知识卡",
+        "关键词高亮",
+        "步骤条"
+      ]
+    },
+    {
+      "id": "ops_hot_news",
+      "code": "ops_hot_news",
+      "name": "热点快讯",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "knowledge_blue_card",
+      "badge": "快讯",
+      "category": "快讯",
+      "preview_image": "/output/short_ops/ops_hot_news.png",
+      "image_path": "output/short_ops/ops_hot_news.png",
+      "width": 720,
+      "height": 1280,
+      "description": "醒目顶部快讯栏与滚动要点提示，适配资讯与行业速递",
+      "highlights": [
+        "快讯顶栏",
+        "要点滚动条",
+        "高辨识度"
+      ]
+    },
+    {
+      "id": "ops_trend_mag",
+      "code": "ops_trend_mag",
+      "name": "潮流杂志",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "glass_star_orbit",
+      "badge": "杂志",
+      "category": "杂志",
+      "preview_image": "/output/short_ops/ops_trend_mag.png",
+      "image_path": "output/short_ops/ops_trend_mag.png",
+      "width": 720,
+      "height": 1280,
+      "description": "开场人物前景压字大标 + 时尚杂志级星轨构图",
+      "highlights": [
+        "前景压头字",
+        "星轨构图",
+        "潮流视觉"
+      ]
+    },
+    {
+      "id": "ops_minimal_sub",
+      "code": "ops_minimal_sub",
+      "name": "极简字幕",
+      "aspect_ratio": "9:16",
+      "target_fps": 30,
+      "base_preset": "minimal_subtitle",
+      "badge": "极简",
+      "category": "极简",
+      "preview_image": "/output/short_ops/ops_minimal_sub.png",
+      "image_path": "output/short_ops/ops_minimal_sub.png",
+      "width": 720,
+      "height": 1280,
+      "description": "无多余遮挡的干净高对比双行描边字幕，适配日常口播",
+      "highlights": [
+        "双行描边",
+        "零遮挡",
+        "安全区避让"
+      ]
+    }
+  ]
+}

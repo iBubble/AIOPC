@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Upload, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { FolderOpen, Upload, X } from 'lucide-react';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { uploadFileChunked } from '@/lib/uploader';
 import type { ExtractType, LongSideOption, WindowSecOption } from './types';
 
@@ -23,6 +24,7 @@ export const MotionImportModal: React.FC<MotionImportModalProps> = ({ open, onCl
   const [templateType, setTemplateType] = useState<ExtractType>('white_model');
   const [longSide, setLongSide] = useState<LongSideOption>(768);
   const [windowSec, setWindowSec] = useState<WindowSecOption>(5);
+  const [sourceMode, setSourceMode] = useState<'upload' | 'library'>('upload');
   const [assetId, setAssetId] = useState<string | undefined>(undefined);
   const [fileName, setFileName] = useState('');
   const [uploadPct, setUploadPct] = useState<number>(0);
@@ -30,13 +32,20 @@ export const MotionImportModal: React.FC<MotionImportModalProps> = ({ open, onCl
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setFileName(file.name);
-    if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, ''));
     setUploading(true);
     setError('');
     try {
@@ -46,10 +55,10 @@ export const MotionImportModal: React.FC<MotionImportModalProps> = ({ open, onCl
         onProgress: (p) => setUploadPct(p.percent),
       });
       setAssetId(asset.id);
-    } catch {
-      // 后端未连接时仍保留本地文件名供降级导入
-      setUploadPct(100);
-      setError('分片上传端点暂未就绪，将以本地预览模式完成导入登记');
+      setFileName(file.name);
+      if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, ''));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '白模视频分片上传失败，请检查登录状态后重试');
     } finally {
       setUploading(false);
     }
@@ -61,7 +70,12 @@ export const MotionImportModal: React.FC<MotionImportModalProps> = ({ open, onCl
       setError('请输入动作模板名称');
       return;
     }
+    if (!assetId) {
+      setError('请先上传有效的白模或深度 MP4 视频素材');
+      return;
+    }
     setSubmitting(true);
+    setError('');
     try {
       await onSubmit({
         name: name.trim(),
@@ -75,14 +89,22 @@ export const MotionImportModal: React.FC<MotionImportModalProps> = ({ open, onCl
       setAssetId(undefined);
       setUploadPct(0);
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '导入动作模板失败');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4">
-      <div className="studio-card w-full max-w-md rounded-2xl p-5 shadow-[var(--shadow-popover)]">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="studio-card w-full max-w-md rounded-2xl p-5 shadow-[var(--shadow-popover)]"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-semibold text-[var(--text-primary)]">导入已有白模 / 深度素材</h3>
           <button
@@ -142,14 +164,56 @@ export const MotionImportModal: React.FC<MotionImportModalProps> = ({ open, onCl
             </div>
           </div>
 
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] p-4 text-center hover:border-[var(--accent)]">
-            <Upload className="mb-1.5 h-5 w-5 text-[var(--accent)]" />
-            <span className="text-xs font-medium text-[var(--text-primary)]">
-              {fileName || '点击选择白模 / 深度 MP4 视频（10MB 分片上传）'}
-            </span>
-            {uploading && <span className="mt-1 font-mono text-[11px] text-[var(--accent)]">上传中 {uploadPct}%</span>}
-            <input type="file" accept="video/*" onChange={handleFileChange} className="hidden" />
-          </label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[var(--text-secondary)]">视频素材来源</span>
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('upload')}
+                  className={`rounded-md px-2 py-0.5 font-medium ${
+                    sourceMode === 'upload' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  本地上传
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('library')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
+                    sourceMode === 'library' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <FolderOpen className="h-3 w-3" />素材库选取
+                </button>
+              </div>
+            </div>
+
+            {sourceMode === 'upload' ? (
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] p-4 text-center hover:border-[var(--accent)]">
+                <Upload className="mb-1.5 h-5 w-5 text-[var(--accent)]" />
+                <span className="text-xs font-medium text-[var(--text-primary)]">
+                  {fileName || '点击选择白模 / 深度 MP4 视频（10MB 分片上传）'}
+                </span>
+                {uploading && <span className="mt-1 font-mono text-[11px] text-[var(--accent)]">上传中 {uploadPct}%</span>}
+                <input type="file" accept="video/*" onChange={handleFileChange} className="hidden" />
+              </label>
+            ) : (
+              <AssetLibraryPicker
+                category="video"
+                selectedId={assetId ?? null}
+                onSelect={(asset) => {
+                  setAssetId(asset.id);
+                  setFileName(asset.filename || asset.id);
+                  if (!name.trim() && asset.filename) setName(asset.filename.replace(/\.[^.]+$/, ''));
+                  setError('');
+                }}
+                gridClassName="grid-cols-2"
+                maxHeightClass="max-h-52"
+                emptyText="素材库暂无视频，请先本地上传"
+              />
+            )}
+          </div>
 
           {error && <p className="text-xs text-[var(--status-warn)]">{error}</p>}
 

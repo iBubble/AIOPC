@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
-import { FALLBACK_RULES, isGracefulFallbackError, unwrapItems } from './demoData';
+import { unwrapItems } from './utils';
 import { NoticeBanner } from './NoticeBanner';
 import { RuleFormModal } from './RuleFormModal';
 import { RuleListItem } from './RuleListItem';
@@ -24,12 +24,8 @@ export const RulesTab: React.FC = () => {
     try {
       setRules(unwrapItems<KfReplyRule>(await api.get<unknown>('/api/v1/kf/rules')));
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setRules((prev) => (prev.length > 0 ? prev : FALLBACK_RULES));
-        setNotice({ tone: 'info', text: '基础话术接口待联机，已加载示例优先级规则供配置演练。' });
-      } else {
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载话术规则失败' });
-      }
+      setRules([]);
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '加载话术规则失败' });
     } finally { setLoading(false); }
   }, []);
 
@@ -60,13 +56,7 @@ export const RulesTab: React.FC = () => {
       }
       setModalOpen(false); setEditingRule(null);
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setRules((prev) => editingRule ? prev.map((r) => (r.id === editingRule.id ? { ...r, ...payload } : r)) : [...prev, { id: `rule_demo_${Date.now()}`, ...payload }]);
-        setModalOpen(false); setEditingRule(null);
-        setNotice({ tone: 'warn', text: '话术接口未联机，规则变更已暂存于当前页面状态。' });
-      } else {
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '保存规则失败' });
-      }
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '保存规则失败' });
     } finally { setSaving(false); }
   };
 
@@ -76,10 +66,8 @@ export const RulesTab: React.FC = () => {
     try {
       await api.put(`/api/v1/kf/rules/${encodeURIComponent(rule.id)}`, next);
     } catch (err) {
-      if (!isGracefulFallbackError(err)) {
-        setRules((prev) => prev.map((r) => (r.id === rule.id ? rule : r)));
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '切换启用状态失败' });
-      }
+      setRules((prev) => prev.map((r) => (r.id === rule.id ? rule : r)));
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '切换启用状态失败' });
     }
   };
 
@@ -91,12 +79,7 @@ export const RulesTab: React.FC = () => {
       setRules((prev) => prev.filter((r) => r.id !== rule.id));
       setNotice({ tone: 'ok', text: `已删除优先级 P${rule.priority} 话术规则` });
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        setRules((prev) => prev.filter((r) => r.id !== rule.id));
-        setNotice({ tone: 'warn', text: '接口暂未联机，已从本地预览列表移除该规则。' });
-      } else {
-        setNotice({ tone: 'err', text: err instanceof Error ? err.message : '删除规则失败' });
-      }
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '删除规则失败' });
     } finally {
       setDeletingId((cur) => (cur === rule.id ? null : cur));
     }

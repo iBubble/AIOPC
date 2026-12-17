@@ -39,7 +39,7 @@ export const MasterPromptsSection: React.FC<MasterPromptsSectionProps> = ({
     return prompts.filter((item) => {
       if (modality !== 'all' && item.modality !== modality) return false;
       if (!q) return true;
-      const haystack = `${item.title} ${item.sub_category ?? ''} ${item.category ?? ''} ${item.prompt_zh} ${item.prompt_en ?? ''} ${(item.tags ?? []).join(' ')}`.toLowerCase();
+      const haystack = `${item.title} ${item.sub_category ?? ''} ${item.category ?? ''} ${item.prompt_zh ?? ''} ${item.prompt_en ?? ''} ${item.style ?? ''} ${item.lyrics ?? ''} ${(item.tags ?? []).join(' ')}`.toLowerCase();
       return haystack.includes(q);
     });
   }, [prompts, modality, keyword]);

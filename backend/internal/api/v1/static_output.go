@@ -15,12 +15,17 @@ import (
 
 // allowedOutputRoots 严格限定可公开只读访问的种子媒体白名单子目录，禁止暴露 qa_runs/uploads/tmp 等敏感或临时目录。
 var allowedOutputRoots = map[string]struct{}{
-	"avatars":    {},
-	"characters": {},
-	"outfits":    {},
-	"poses":      {},
-	"harvested":  {},
-	"templates":  {},
+	"avatars":          {},
+	"characters":       {},
+	"outfits":          {},
+	"poses":            {},
+	"harvested":        {},
+	"templates":        {},
+	"motion_templates": {},
+	"short_ops":        {},
+	"director_works":   {},
+	"voices":           {},
+	"director_packs":   {},
 }
 
 func newPublicOutputHandler(outputDir string, store *storage.LocalStore) http.HandlerFunc {

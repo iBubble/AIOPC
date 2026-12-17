@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Crop, ImagePlus, UserRound } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Crop, FolderOpen, ImagePlus, UserRound, X } from 'lucide-react';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { uploadFileChunked } from '@/lib/uploader';
 import type { CropRatio } from './types';
 
@@ -29,6 +30,16 @@ export const PortraitCropPreview: React.FC<PortraitCropPreviewProps> = ({
 }) => {
   const [zoom, setZoom] = useState<number>(100);
   const [uploading, setUploading] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+
+  useEffect(() => {
+    if (!libraryOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLibraryOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [libraryOpen]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -114,6 +125,15 @@ export const PortraitCropPreview: React.FC<PortraitCropPreviewProps> = ({
             <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
           </label>
 
+          <button
+            type="button"
+            onClick={() => setLibraryOpen(true)}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span>从图片素材库选择目标肖像（支持选前预览）</span>
+          </button>
+
           <div>
             <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
               <span>肖像框构图缩放</span>
@@ -130,6 +150,40 @@ export const PortraitCropPreview: React.FC<PortraitCropPreviewProps> = ({
           </div>
         </div>
       </div>
+
+      {libraryOpen && (
+        <div
+          onClick={() => setLibraryOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="studio-card w-full max-w-2xl rounded-2xl p-5 shadow-[var(--shadow-popover)]"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h4 className="text-sm font-semibold text-[var(--text-primary)]">从图片素材库选择目标人物肖像</h4>
+              <button
+                type="button"
+                onClick={() => setLibraryOpen(false)}
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <AssetLibraryPicker
+              category="image"
+              onSelect={(asset) => {
+                const url = asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`;
+                onPortraitUploaded({ assetId: asset.id, filename: asset.filename || asset.id, previewUrl: url });
+                setLibraryOpen(false);
+              }}
+              gridClassName="grid-cols-2 sm:grid-cols-3"
+              maxHeightClass="max-h-80"
+              emptyText="素材库暂无图片，请先上传目标肖像照"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

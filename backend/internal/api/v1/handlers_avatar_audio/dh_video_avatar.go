@@ -140,6 +140,9 @@ func (h *Handler) handleVideoAvatar(w http.ResponseWriter, r *http.Request) {
 	snapshot := map[string]any{
 		"video_asset_id": videoAsset.ID, "audio_asset_id": req.AudioAssetID,
 		"drive_mode": req.DriveMode, "script": req.Script, "lipsync_mode": req.LipsyncMode,
+		"voice_source": req.VoiceSource, "voice_id": req.VoiceID, "dialect": req.Dialect,
+		"language": req.Language, "performance_style": req.PerformanceStyle,
+		"performance_prompt": req.PerformancePrompt,
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, Loader2, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { AvatarChannel } from './types';
 
 interface FullDriveDrawerProps {
@@ -23,6 +24,8 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupResult, setLookupResult] = useState<Record<string, unknown> | null>(null);
   const [lookupErr, setLookupErr] = useState<string | null>(null);
+
+  useEscapeKey(Boolean(mode), onClose);
 
   useEffect(() => {
     if (mode !== 'channels') return;
@@ -107,7 +110,7 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
           {mode === 'channels' ? (
             <form onSubmit={saveChannels} className="space-y-4">
               <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] p-3 text-xs text-[var(--text-secondary)]">
-                支持主站（a.apivip.vip）与中转站（api.cnsora2.com）双渠道加密托管；若未填写 Key，提交任务时将自动使用 KUNGONG 本地全驱引擎。
+                支持主站（a.apivip.vip）与中转站（api.cnsora2.com）双渠道加密托管；若未填写 Key，提交任务时将自动使用本地全驱引擎。
               </div>
 
               {([

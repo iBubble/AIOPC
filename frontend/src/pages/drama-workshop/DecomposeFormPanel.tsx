@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Link2, Sparkles, Upload } from 'lucide-react';
+import { FolderOpen, Link2, Sparkles, Upload } from 'lucide-react';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { uploadFileChunked } from '@/lib/uploader';
 import type { DramaInputType, DramaProjectDetail } from './types';
 import { submitDramaDecompose } from './api';
 
 interface DecomposeFormPanelProps {
-  onProjectCreated: (project: DramaProjectDetail, fallback: boolean) => void;
+  onProjectCreated: (project: DramaProjectDetail) => void;
 }
 
 /**
@@ -13,6 +14,7 @@ interface DecomposeFormPanelProps {
  */
 export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjectCreated }) => {
   const [inputType, setInputType] = useState<DramaInputType>('local_video');
+  const [sourceChannel, setSourceChannel] = useState<'upload' | 'library'>('upload');
   const [title, setTitle] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [fileName, setFileName] = useState('');
@@ -21,15 +23,13 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
   const [uploading, setUploading] = useState(false);
   const [targetSegSec, setTargetSegSec] = useState<number>(8);
   const [submitting, setSubmitting] = useState(false);
-  const [hint, setHint] = useState('');
+  const [hint, setHint] = useState<{ ok: boolean; text: string } | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setFileName(file.name);
-    if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ''));
     setUploading(true);
-    setHint('');
+    setHint(null);
     try {
       const asset = await uploadFileChunked({
         file,
@@ -37,9 +37,12 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
         onProgress: (p) => setUploadPct(p.percent),
       });
       setAssetId(asset.id);
-    } catch {
-      setUploadPct(100);
-      setHint('分片上传端点离线，提交拆解将为您生成同参数结构化导演演示报告');
+      setFileName(asset.filename || file.name);
+      if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ''));
+      setHint({ ok: true, text: `短剧视频「${file.name}」上传完成，可点击开始拆解。` });
+    } catch (err) {
+      setAssetId(undefined);
+      setHint({ ok: false, text: err instanceof Error ? err.message : '短剧视频分片上传失败，请检查登录状态后重试' });
     } finally {
       setUploading(false);
     }
@@ -47,28 +50,31 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inputType === 'local_video' && !assetId) {
+      setHint({ ok: false, text: '请先上传本地短剧视频文件，再启动智能拆解。' });
+      return;
+    }
     if (inputType === 'video_url' && !videoUrl.trim()) {
-      setHint('请粘贴有效的短剧视频直链或分享链接');
+      setHint({ ok: false, text: '请粘贴有效的短剧视频直链或分享链接。' });
       return;
     }
     setSubmitting(true);
-    setHint('');
+    setHint(null);
     try {
-      const res = await submitDramaDecompose({
+      const project = await submitDramaDecompose({
         title: title.trim() || (inputType === 'local_video' ? fileName || '本地短剧拆解工程' : '短剧链接拆解工程'),
         input_type: inputType,
-        source_asset_id: assetId,
+        source_asset_id: inputType === 'local_video' ? assetId : undefined,
         source_url: inputType === 'video_url' ? videoUrl.trim() : undefined,
         target_segment_sec: targetSegSec,
       });
-      onProjectCreated(res.project, res.fallback);
-      setHint(
-        res.fallback
-          ? '拆解引擎暂未响应，已为您生成对应时长切分的导演级演示拆解报告'
-          : `工程「${res.project.title}」拆解任务已提交，正在实时解析导演思维与逐镜分镜...`,
-      );
+      onProjectCreated(project);
+      setHint({
+        ok: true,
+        text: `工程「${project.title}」拆解任务已提交（状态：${project.status}），正在实时解析导演思维与逐镜分镜...`,
+      });
     } catch (err) {
-      setHint(err instanceof Error ? err.message : '提交短剧拆解失败，请检查视频链接或登录状态');
+      setHint({ ok: false, text: err instanceof Error ? err.message : '提交短剧拆解失败，请检查视频链接或登录状态' });
     } finally {
       setSubmitting(false);
     }
@@ -85,13 +91,23 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
         <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5 text-xs">
           <button
             type="button"
-            onClick={() => setInputType('local_video')}
+            onClick={() => { setInputType('local_video'); setSourceChannel('upload'); }}
             className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 font-medium transition-colors ${
-              inputType === 'local_video' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+              inputType === 'local_video' && sourceChannel === 'upload' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
             }`}
           >
             <Upload className="h-3.5 w-3.5" />
             <span>本地短剧上传</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setInputType('local_video'); setSourceChannel('library'); }}
+            className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 font-medium transition-colors ${
+              inputType === 'local_video' && sourceChannel === 'library' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span>从素材库选取</span>
           </button>
           <button
             type="button"
@@ -146,16 +162,32 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
 
         <div className="flex flex-col justify-between gap-3 lg:col-span-7">
           {inputType === 'local_video' ? (
-            <label className="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] p-4 text-center hover:border-[var(--accent)]">
-              <Upload className="mb-1.5 h-5 w-5 text-[var(--accent)]" />
-              <span className="text-xs font-medium text-[var(--text-primary)]">
-                {fileName || '点击选择本地短剧 MP4 / MOV（支持 10MB 断点分片上传）'}
-              </span>
-              <span className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                {uploading ? `正在上传分片 · ${uploadPct}%` : '自动抽取关键帧、台词节奏、人物三视图与 H3 分镜提示词'}
-              </span>
-              <input type="file" accept="video/*" onChange={handleFileChange} className="hidden" />
-            </label>
+            sourceChannel === 'upload' ? (
+              <label className="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] p-4 text-center hover:border-[var(--accent)]">
+                <Upload className="mb-1.5 h-5 w-5 text-[var(--accent)]" />
+                <span className="text-xs font-medium text-[var(--text-primary)]">
+                  {fileName || '点击选择本地短剧 MP4 / MOV（支持 10MB 断点分片上传）'}
+                </span>
+                <span className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
+                  {uploading ? `正在上传分片 · ${uploadPct}%` : '自动抽取关键帧、台词节奏、人物三视图与 H3 分镜提示词'}
+                </span>
+                <input type="file" accept="video/*" onChange={handleFileChange} className="hidden" />
+              </label>
+            ) : (
+              <AssetLibraryPicker
+                category="video"
+                selectedId={assetId ?? null}
+                onSelect={(asset) => {
+                  setAssetId(asset.id);
+                  setFileName(asset.filename || asset.id);
+                  if (!title.trim() && asset.filename) setTitle(asset.filename.replace(/\.[^.]+$/, ''));
+                  setHint({ ok: true, text: `已从素材库选用短剧视频「${asset.filename || asset.id}」，可点击开始拆解。` });
+                }}
+                gridClassName="grid-cols-2 sm:grid-cols-3"
+                maxHeightClass="max-h-52"
+                emptyText="素材库暂无视频，请切回本地短剧上传"
+              />
+            )
           ) : (
             <div className="flex flex-1 flex-col justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
               <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
@@ -172,7 +204,9 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-[var(--text-secondary)]">{hint}</span>
+            <span className={`text-xs ${hint ? (hint.ok ? 'text-[var(--status-ok)]' : 'text-[var(--status-err)]') : 'text-[var(--text-secondary)]'}`}>
+              {hint?.text || ''}
+            </span>
             <button
               type="submit"
               disabled={submitting || uploading}

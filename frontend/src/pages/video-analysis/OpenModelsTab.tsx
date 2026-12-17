@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Cpu, Database, Server, Shield } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cpu, Database, ExternalLink, Server, Shield } from 'lucide-react';
 import { fetchOpenDatasets } from './api';
 import type { OpenDatasetItem, OpenModelItem } from './types';
 
@@ -88,8 +88,22 @@ export const OpenModelsTab: React.FC = () => {
             <div key={m.id} className="studio-card rounded-2xl p-4 space-y-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">{m.name}</h3>
-                  <p className="text-[11px] text-[var(--text-muted)]">{m.category}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">{m.name}</h3>
+                    {m.repo_url && (
+                      <a
+                        href={m.repo_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-[11px] text-[var(--accent)] hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />源码
+                      </a>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {[m.category, m.organization].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
                 <span
                   className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
@@ -103,16 +117,32 @@ export const OpenModelsTab: React.FC = () => {
                 </span>
               </div>
 
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{m.summary}</p>
+              {m.summary && (
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{m.summary}</p>
+              )}
 
               <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3 text-[11px]">
                 <div className="flex items-center gap-1.5 text-[var(--text-primary)]">
                   <Server className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
                   <span className="font-mono break-all">{m.srvor_mapping}</span>
                 </div>
-                <div className="font-mono text-[var(--text-muted)] break-all">权重路径：{m.local_path}</div>
+                {m.local_path && (
+                  <div className="font-mono text-[var(--text-muted)] break-all">权重路径：{m.local_path}</div>
+                )}
                 <div className="text-[var(--text-secondary)]">许可协议：{m.license}</div>
                 <div className="text-[var(--text-secondary)]">合规提示：{m.commercial_note}</div>
+                {m.recommended_modules && m.recommended_modules.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {m.recommended_modules.map((mod) => (
+                      <span
+                        key={mod}
+                        className="rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                      >
+                        {mod}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -130,7 +160,24 @@ export const OpenModelsTab: React.FC = () => {
           {filteredDatasets.map((ds) => (
             <div key={ds.id} className="studio-card rounded-2xl p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <h4 className="text-xs font-semibold text-[var(--text-primary)]">{ds.name}</h4>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h4 className="text-xs font-semibold text-[var(--text-primary)]">{ds.name}</h4>
+                    {ds.source_url && (
+                      <a
+                        href={ds.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-[10px] text-[var(--accent)] hover:underline"
+                      >
+                        <ExternalLink className="h-2.5 w-2.5" />主页
+                      </a>
+                    )}
+                  </div>
+                  {ds.category && (
+                    <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{ds.category}</div>
+                  )}
+                </div>
                 <span
                   className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium"
                   style={{
@@ -141,11 +188,19 @@ export const OpenModelsTab: React.FC = () => {
                   {ds.commercial_ok ? '署名可商用' : '仅限学术非商用'}
                 </span>
               </div>
-              <div className="font-mono text-[11px] text-[var(--text-muted)]">{ds.scale}</div>
+              {ds.description && (
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{ds.description}</p>
+              )}
+              <div className="font-mono text-[11px] text-[var(--text-muted)]">规模：{ds.scale}</div>
+              {ds.format && (
+                <div className="text-[11px] text-[var(--text-muted)]">格式：{ds.format}</div>
+              )}
               <div className="text-xs text-[var(--text-secondary)]">协议：{ds.license}</div>
-              <div className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
-                {ds.commercial_note}
-              </div>
+              {(ds.usage_scope || ds.commercial_note) && (
+                <div className="rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]">
+                  OPC 适用：{ds.usage_scope || ds.commercial_note}
+                </div>
+              )}
             </div>
           ))}
         </div>

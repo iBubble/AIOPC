@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Play, RotateCcw, ScanFace, Upload } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Play, RotateCcw, ScanFace, Trash2, Upload } from 'lucide-react';
 import { uploadFileChunked } from '@/lib/uploader';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { TaskRecord } from '@/types/api';
 import { analyzeOriginalVideo, startOriginalReplica } from './api';
@@ -18,6 +19,7 @@ interface PersonReplaceTabProps {
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
   onRetryTask: (task: TaskRecord) => void;
+  onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
 export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
@@ -25,7 +27,9 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
   onTaskCreated,
   onCancelTask,
   onRetryTask,
+  onDeleteTask,
 }) => {
+  const [sourceMode, setSourceMode] = useState<'upload' | 'library'>('upload');
   const [sourceName, setSourceName] = useState('');
   const [sourceAssetId, setSourceAssetId] = useState<string | undefined>(undefined);
   const [videoUrl, setVideoUrl] = useState<string | undefined>(undefined);
@@ -41,31 +45,39 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [analyzing, setAnalyzing] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const resumableTasks = tasks.filter((t) => t.status === 'failed' || t.status === 'cancelled');
 
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const localUrl = URL.createObjectURL(file);
-    setSourceName(file.name);
-    setVideoUrl(localUrl);
     setUploading(true);
+    setNotice(null);
     try {
       const asset = await uploadFileChunked({ file, category: 'replica_source_video' });
       setSourceAssetId(asset.id);
-      if (asset.url) setVideoUrl(asset.url);
-    } catch {
-      setNotice('上传服务暂未连接，已使用本地视频流加载遮罩监视器');
+      setSourceName(asset.filename || file.name);
+      setVideoUrl(asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`);
+      setAnalysis(null);
+      setCutPoints([]);
+      setNotice({ ok: true, text: `源视频「${file.name}」上传完成，请点击「1. 分析遮罩与切点」。` });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '源视频上传失败，请检查登录状态后重试' });
     } finally {
       setUploading(false);
     }
   };
 
   const handleAnalyze = async () => {
+    if (!sourceAssetId) {
+      setNotice({ ok: false, text: '请先上传待替换源视频，再执行人物分割与切点分析。' });
+      return;
+    }
     setAnalyzing(true);
-    setNotice('');
+    setNotice(null);
     try {
       const res = await analyzeOriginalVideo({
         source_asset_id: sourceAssetId,
@@ -76,41 +88,54 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
       setAnalysis(res);
       setCutPoints(res.cut_points);
       if (res.cut_points[0]) setCurrentTime(res.cut_points[0].timestamp_sec);
-      setNotice(
-        res.fallback
-          ? '分析服务暂未响应，已载入人物分割蓝遮罩与候选换镜切点演练数据'
-          : `分析完成：识别 ${res.subject_count} 位主体与 ${res.cut_points.length} 处候选切点`,
-      );
+      setNotice({
+        ok: true,
+        text: `分析完成：识别 ${res.subject_count} 位主体与 ${res.cut_points.length} 处候选切点${res.overlay_url ? '，已叠加真实 RMBG 人物遮罩' : ''}`,
+      });
+    } catch (err) {
+      setAnalysis(null);
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '分析源视频遮罩与切点失败' });
     } finally {
       setAnalyzing(false);
     }
   };
 
   const handleStart = async (resumeTask?: TaskRecord) => {
+    if (!resumeTask && !sourceAssetId) {
+      setNotice({ ok: false, text: '请先上传源视频并完成分析。' });
+      return;
+    }
+    if (!resumeTask && !analysis?.analysis_id) {
+      setNotice({ ok: false, text: '请先点击「1. 分析遮罩与切点」生成真实分析任务与切点。' });
+      return;
+    }
     setStarting(true);
-    setNotice('');
+    setNotice(null);
     try {
       const doneSegs = Array.isArray(resumeTask?.params_snapshot?.completed_segments)
         ? (resumeTask?.params_snapshot?.completed_segments as number[])
         : resumeTask?.seg_idx
           ? Array.from({ length: Math.max(0, resumeTask.seg_idx) }, (_, i) => i + 1)
           : undefined;
-      const res = await startOriginalReplica({
-        analysis_id: analysis?.analysis_id || `anl_${Date.now().toString(36)}`,
+      const task = await startOriginalReplica({
+        analysis_id: analysis?.analysis_id || String(resumeTask?.params_snapshot?.analysis_id || resumeTask?.id || ''),
         source_asset_id: sourceAssetId,
-        source_name: sourceName || '原视频替换任务',
+        source_name: sourceName || resumeTask?.title || '原视频替换任务',
         portrait_asset_id: portraitAssetId,
         crop_ratio: cropRatio,
         cut_points: cutPoints,
         resume_from_task_id: resumeTask?.id,
         completed_segments: doneSegs,
       });
-      onTaskCreated(res.task);
-      setNotice(
-        resumeTask
+      onTaskCreated(task);
+      setNotice({
+        ok: true,
+        text: resumeTask
           ? `已从断点恢复任务 ${resumeTask.id}（跳过已完成分段）`
-          : `分段替换任务 ${res.task.id} 已启动${res.fallback ? '（预览模式）' : ''}`,
-      );
+          : `分段替换任务 ${task.id} 已启动`,
+      });
+    } catch (err) {
+      setNotice({ ok: false, text: err instanceof Error ? err.message : '启动分段替换失败' });
     } finally {
       setStarting(false);
     }
@@ -150,18 +175,60 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <section className="space-y-4 lg:col-span-5">
           <div className="studio-card rounded-2xl p-4 space-y-3.5">
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-3.5 py-3 hover:border-[var(--accent)]">
-              <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                  {sourceName || '请上传待替换源视频（MP4 / MOV）'}
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  {uploading ? '源视频分片上传中...' : sourceName ? '点击可替换为其他源视频' : '支持 10MB 分片断点上传'}
-                </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">待替换源视频</span>
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('upload')}
+                  className={`rounded-md px-2 py-0.5 font-medium ${
+                    sourceMode === 'upload' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  本地上传
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('library')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
+                    sourceMode === 'library' ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <FolderOpen className="h-3 w-3" />素材库选取
+                </button>
               </div>
-              <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
-            </label>
+            </div>
+
+            {sourceMode === 'upload' ? (
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-3.5 py-3 hover:border-[var(--accent)]">
+                <Upload className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                    {sourceName || '请上传待替换源视频（MP4 / MOV）'}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {uploading ? '源视频分片上传中...' : sourceName ? '点击可替换为其他源视频' : '支持 10MB 分片断点上传'}
+                  </div>
+                </div>
+                <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
+              </label>
+            ) : (
+              <AssetLibraryPicker
+                category="video"
+                selectedId={sourceAssetId ?? null}
+                onSelect={(asset) => {
+                  setSourceAssetId(asset.id);
+                  setSourceName(asset.filename || asset.id);
+                  setVideoUrl(asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`);
+                  setAnalysis(null);
+                  setCutPoints([]);
+                  setNotice({ ok: true, text: `已从素材库选用源视频「${asset.filename || asset.id}」，请点击「1. 分析遮罩与切点」。` });
+                }}
+                gridClassName="grid-cols-2"
+                maxHeightClass="max-h-56"
+                emptyText="素材库暂无视频，请切回本地上传"
+              />
+            )}
 
             <PortraitCropPreview
               cropRatio={cropRatio}
@@ -176,8 +243,14 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
             />
 
             {notice && (
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-                {notice}
+              <div
+                className={`rounded-xl border px-3 py-2 text-xs ${
+                  notice.ok
+                    ? 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                    : 'border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+                }`}
+              >
+                {notice.text}
               </div>
             )}
 
@@ -207,6 +280,7 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
         <section className="lg:col-span-7">
           <MaskCanvasPlayer
             videoUrl={videoUrl}
+            overlayUrl={analysis?.overlay_url}
             durationSec={analysis?.duration_sec ?? 15}
             currentTime={currentTime}
             maskConfidence={analysis?.mask_confidence ?? 0}
@@ -233,17 +307,56 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {tasks.map((task) => (
-              <TaskProgressCard
-                key={task.id}
-                task={task}
-                onCancel={onCancelTask}
-                onRetry={(t) => {
-                  onRetryTask(t);
-                  void handleStart(t);
-                }}
-              />
-            ))}
+            {tasks.map((task) => {
+              const tid = task.id || task.task_id || '';
+              return (
+                <div key={tid} className="space-y-1.5">
+                  <TaskProgressCard
+                    task={task}
+                    onCancel={onCancelTask}
+                    onRetry={onRetryTask}
+                  />
+                  <div className="flex justify-end gap-1.5">
+                    {confirmDeleteId === tid ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={deletingId === tid}
+                          onClick={async () => {
+                            setDeletingId(tid);
+                            try {
+                              await onDeleteTask(task);
+                            } finally {
+                              setDeletingId(null);
+                              setConfirmDeleteId(null);
+                            }
+                          }}
+                          className="rounded-md bg-[var(--status-err)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {deletingId === tid ? '删除中...' : '确认删除'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(tid)}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>删除任务</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

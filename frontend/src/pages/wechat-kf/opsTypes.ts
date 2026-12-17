@@ -29,6 +29,8 @@ export interface OpsTemplate {
   base_preset?: string;
   badge?: string;
   category?: string;
+  preview_image?: string;
+  preview_url?: string;
   description: string;
   highlights?: string[];
 }

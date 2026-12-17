@@ -60,12 +60,15 @@ func (h *Handler) runTextAvatarWorker(
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 25, 0, 0, "读取合成配音失败", err.Error(), "", nil)
 		return
 	}
-	durSec := synth.Asset.DurationSec
+	durSec := h.probeDurationSec(ctx, synth.Asset.AbsPath, nil)
+	if durSec <= 0 {
+		durSec = synth.Asset.DurationSec
+	}
 	if durSec <= 0 {
 		durSec = float64(targetDur)
 	}
 	w, hPx := aspectToDims(req.AspectRatio)
-	prompt := buildStylePrompt(req.ExpressionStyle, req.PerformancePrompt)
+	prompt := buildSafeH3PortraitPrompt(buildStylePrompt(req.ExpressionStyle, req.PerformancePrompt))
 
 	var finalMP4 []byte
 	engineUsed := req.DriverEngine
@@ -108,10 +111,15 @@ func (h *Handler) runTextAvatarWorker(
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "MiniMax-H3 ref2va 生成失败", fmt.Sprintf("%v", h3Err), "", nil)
 			return
 		}
+		h3BaseMP4 := h3Res.MP4Bytes
+		// 喂给 Ditto 前按音频真实浮点时长 durSec 精确对齐并静音，消除整数秒差造成的口型偏移
+		if aligned, aErr := h.alignAndMuteH3Bytes(ctx, h3BaseMP4, durSec, w, hPx, 24.0); aErr == nil && len(aligned) > 0 {
+			h3BaseMP4 = aligned
+		}
 		// 用精准合成配音再做一轮 Ditto 口型同步与原声绑定，保证口型与声线 100% 一致
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 76, 0, 0, "正在叠加精准口型同步并绑定配音轨", "", "", nil)
 		lipRes, lipErr := h.d.SRVOR.ProcessLipsync(ctx,
-			srvor.FilePart{Filename: "h3_base.mp4", Data: h3Res.MP4Bytes},
+			srvor.FilePart{Filename: "h3_base.mp4", Data: h3BaseMP4},
 			&srvor.FilePart{Filename: synth.Asset.Filename, Data: audioBytes},
 			"strong", 0, true)
 		if lipErr == nil && lipRes.IsBinary && len(lipRes.BinaryData) > 0 {
@@ -119,12 +127,12 @@ func (h *Handler) runTextAvatarWorker(
 		} else {
 			// 若口型侧车返回跳过或不可用，则通过 ReplaceAudio 保留 H3 动作并写入合成配音
 			rep, rErr := h.d.SRVOR.ReplaceAudio(ctx,
-				srvor.FilePart{Filename: "h3_base.mp4", Data: h3Res.MP4Bytes},
+				srvor.FilePart{Filename: "h3_base.mp4", Data: h3BaseMP4},
 				srvor.FilePart{Filename: synth.Asset.Filename, Data: audioBytes}, 0)
 			if rErr == nil && rep.IsBinary && len(rep.BinaryData) > 0 {
 				finalMP4 = rep.BinaryData
 			} else {
-				finalMP4 = h3Res.MP4Bytes
+				finalMP4 = h3BaseMP4
 			}
 		}
 	} else {
@@ -137,7 +145,7 @@ func (h *Handler) runTextAvatarWorker(
 		defer os.RemoveAll(workDir)
 		baseMP4Path := filepath.Join(workDir, "static_base.mp4")
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 40, 0, 0, "正在将人像图渲染为基础视频底片", "", "", nil)
-		if err := h.buildBaseDriverVideo(ctx, imgAbsPath, imgBytes, prompt, durSec, w, hPx, 24.0, true, baseMP4Path); err != nil {
+		if err := h.buildBaseDriverVideo(ctx, imgAbsPath, imgBytes, prompt, durSec, w, hPx, 24.0, false, baseMP4Path); err != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "生成静态底片失败", err.Error(), "", nil)
 			return
 		}

@@ -37,7 +37,7 @@ func collectNPUMetrics(ctx context.Context) map[string]any {
 			"available":   false,
 			"mode":        "local_dev_fallback",
 			"environment": runtime.GOOS + "/" + runtime.GOARCH,
-			"message":     "当前为本地非昇腾开发环境（未检测到 npu-smi），部署至 KUNGONG 后自动采集 8×昇腾 910B4-1 NPU 实时指标",
+			"message":     "当前为本地非昇腾开发环境（未检测到 npu-smi），部署至昇腾算力节点后自动采集 8×昇腾 910B4-1 NPU 实时指标",
 			"devices":     []NPUDevice{},
 		}
 	}

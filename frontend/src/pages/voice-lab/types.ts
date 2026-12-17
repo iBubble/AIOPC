@@ -37,27 +37,27 @@ export interface VolcVoiceItem {
   emotions?: string[];
 }
 
-/** 19 种中文普通话与方言完整兜底清单 */
+/** 19 种中文普通话与方言完整兜底清单（与后端语音引擎 :29110/v1/dialects 实测 19 项严格一致） */
 export const FALLBACK_DIALECTS: DialectItem[] = [
   { code: 'standard', label: '普通话', region: '标准' },
-  { code: 'cantonese', label: '粤语', region: '华南' },
+  { code: 'taiwan', label: '台湾话', region: '东南' },
   { code: 'sichuan', label: '四川话', region: '西南' },
-  { code: 'dongbei', label: '东北话', region: '东北' },
-  { code: 'henan', label: '河南话', region: '中原' },
-  { code: 'shaanxi', label: '陕西话', region: '西北' },
-  { code: 'shandong', label: '山东话', region: '华东' },
-  { code: 'shanghai', label: '上海话', region: '吴语' },
-  { code: 'minnan', label: '闽南语', region: '东南' },
-  { code: 'hunan', label: '湖南话', region: '湘语' },
+  { code: 'yunnan', label: '云南话', region: '西南' },
+  { code: 'guizhou', label: '贵州话', region: '西南' },
+  { code: 'cantonese', label: '粤语', region: '华南' },
+  { code: 'hunan', label: '湖南话', region: '华中' },
   { code: 'hubei', label: '湖北话', region: '华中' },
+  { code: 'jiangxi', label: '江西话', region: '华中' },
+  { code: 'minnan', label: '闽南话', region: '东南' },
+  { code: 'shanghai', label: '上海话', region: '华东' },
+  { code: 'dongbei', label: '东北话', region: '东北' },
+  { code: 'shaanxi', label: '陕西话', region: '西北' },
+  { code: 'shanxi', label: '山西话', region: '华北' },
+  { code: 'henan', label: '河南话', region: '华中' },
+  { code: 'shandong', label: '山东话', region: '华东' },
   { code: 'tianjin', label: '天津话', region: '华北' },
-  { code: 'nanjing', label: '南京话', region: '江淮' },
-  { code: 'hangzhou', label: '杭州话', region: '吴语' },
-  { code: 'wuhan', label: '武汉话', region: '华中' },
-  { code: 'hakka', label: '客家话', region: '华南' },
-  { code: 'wenzhou', label: '温州话', region: '吴语' },
+  { code: 'gansu', label: '甘肃话', region: '西北' },
   { code: 'ningxia', label: '宁夏话', region: '西北' },
-  { code: 'chongqing', label: '重庆话', region: '西南' },
 ];
 
 export function classifyVoiceSource(source: string, isSystem?: boolean): 'system' | 'volc_v3' | 'clone' {
@@ -86,14 +86,16 @@ export function normalizeVoiceList(raw: unknown): VoiceProfile[] {
     const source = String(o.source ?? 'system');
     const isSystem = Boolean(o.is_system ?? o.is_builtin ?? (o.workspace_id === null || source === 'system'));
     const assetId = typeof o.sample_asset_id === 'string' ? o.sample_asset_id : '';
-    const sampleUrl =
-      typeof o.sample_url === 'string' && o.sample_url
-        ? o.sample_url
-        : typeof o.preview_url === 'string' && o.preview_url
-          ? o.preview_url
-          : assetId
-            ? `/api/v1/assets/${encodeURIComponent(assetId)}/download`
-            : '';
+    const rawSample =
+      (typeof o.sample_url === 'string' && o.sample_url.trim()) ||
+      (typeof o.preview_url === 'string' && o.preview_url.trim()) ||
+      (typeof o.sample_audio_url === 'string' && o.sample_audio_url.trim()) ||
+      (assetId ? `/api/v1/assets/${encodeURIComponent(assetId)}/download` : '');
+    const sampleUrl = rawSample
+      ? /^(https?:\/\/|data:|blob:|\/)/i.test(rawSample)
+        ? rawSample
+        : `/${rawSample}`
+      : '';
     return {
       id: String(o.id ?? o.voice_id ?? `voice-${idx}`),
       name: String(o.name ?? o.label ?? `音色 ${idx + 1}`),

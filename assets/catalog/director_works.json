@@ -1,0 +1,463 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-17",
+  "count": 8,
+  "works": [
+    {
+      "id": "work_01",
+      "eyebrow": "BRAND FILM · 4 × 10S",
+      "badge": "企业宣传片",
+      "category": "企业宣传片",
+      "brand": "OPC工作站",
+      "title": "OPC工作站｜从一个问题到协同生态",
+      "total_sec": 40,
+      "duration": "40s",
+      "segments": 4,
+      "aspect_ratio": "16:9",
+      "summary": "40秒横屏概念宣传片，将平台能力拆解为痛点、机制、协作与品牌承诺四段。",
+      "highlight": "痛点破冰 -> 机制介入 -> 多端协同 -> 品牌承诺",
+      "structure": "4×10s 因果推进",
+      "takeaways": [
+        "前3秒用真实深夜痛点立住共鸣",
+        "中段可见机制证明替代空泛口号",
+        "尾帧保留2秒品牌安全区"
+      ],
+      "linked_script_id": "dir_001",
+      "cover_image": "/output/director_works/work_01.png",
+      "cover_path": "output/director_works/work_01.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "t2va",
+      "hook_strategy": "视觉痛点冷开场：前3秒通过深夜单人创作者被多块混乱剪辑屏与脚本淹没的压迫感，瞬间直击独立创作者效率瓶颈。",
+      "asset_bible": {
+        "characters": "28岁独立内容主理人林晨，穿炭黑简约卫衣，眼神从焦虑转为笃定",
+        "scenes": "深夜微暗创意工作室过渡到通透明亮的未来感数字协同空间",
+        "props": "超宽曲面屏、黑金电容麦、悬浮全息分镜卡片",
+        "lighting": "前段低饱和冷蓝电脑屏反光，中后段引入星辉靛蓝(#6366F1)与暖白轮廓光破暗",
+        "sound_rules": "机械键盘敲击与焦虑低频心跳过渡至清脆科技合成音与昂扬弦乐"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "电影感中近景缓推，深夜创意工作室里28岁年轻创作者坐在超宽曲面屏前眉头微皱，桌面散落分镜笔记，屏幕幽蓝冷光洒在脸庞，写实电影胶片颗粒质感。"
+        },
+        {
+          "index": 2,
+          "title": "第2段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "平滑右移过肩镜头，暗夜毛玻璃深蓝界面上分镜脚本、多视角人像卡与音频波形依次点亮，星辉靛蓝进度条流畅推进，科技未来感写实光影。"
+        },
+        {
+          "index": 3,
+          "title": "第3段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "稳定前推跟拍，明亮现代工作室中创作者微笑起身端起手冲咖啡，背景大屏同步呈现高清电商视觉与流畅动效成片预览，清晨阳光穿透落地窗形成金色轮廓光。"
+        },
+        {
+          "index": 4,
+          "title": "第4段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "电影级全景缓拉定格，创作者立于高空玻璃落地窗前迎着城市破晓金光从容微笑，画面右侧保留干净深海蓝青空间用于后期品牌标志合成，最后2秒完全静止稳定。"
+        }
+      ]
+    },
+    {
+      "id": "work_02",
+      "eyebrow": "NARRATIVE · 3 × 10S",
+      "badge": "叙事短片",
+      "category": "叙事短片",
+      "brand": "晨曦档案馆",
+      "title": "古籍修复师｜晨曦档案馆",
+      "total_sec": 30,
+      "duration": "30s",
+      "segments": 3,
+      "aspect_ratio": "9:16",
+      "summary": "30秒竖屏无对白自然光短片，以翻页、晨光与推门三因果动作完成情绪转变。",
+      "highlight": "零对白自然光三动作因果叙事",
+      "structure": "3×10s 起承转合",
+      "takeaways": [
+        "用环境拟音替代冗长旁白",
+        "固定光线色温维持跨段一致性",
+        "自然微表情胜过刻意台词"
+      ],
+      "linked_script_id": "dir_031",
+      "cover_image": "/output/director_works/work_02.png",
+      "cover_path": "output/director_works/work_02.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "ref2va",
+      "hook_strategy": "极静治愈反差钩子：在喧嚣短视频流中，前3秒只有毛笔蘸浆糊拂过百年虫蛀残页的极细微声响与穿透灰尘的晨光，瞬间让人屏息静气。",
+      "asset_bible": {
+        "characters": "42岁古籍修复师沈清和（素灰棉麻工装、佩戴细框圆眼镜、沉静专注）",
+        "scenes": "高挑木质书阁老档案馆修复工作台",
+        "props": "百年泛黄线装残卷、细竹镊子、手工竹纸补片、棕色鬃毛排刷",
+        "lighting": "清晨高窗斜射而下的柔和丁达尔暖光柱，空气浮尘颗粒清晰可见",
+        "sound_rules": "全程无多余对白，以极高保真宣纸翻动、竹镊轻夹与古木门推开自然声景配合极简大提琴"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏9:16人文纪录片超清微距慢移，古老木质档案馆修复长桌上，修复师沉稳的手持细竹镊极其轻柔抚平百年残破泛黄宣纸书页，清晨高窗丁达尔光束洒满飘浮微尘，极具电影胶片温度。"
+        },
+        {
+          "index": 2,
+          "title": "第2段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏斜侧45度人物纪录片近景缓推，42岁温润儒雅古籍修复师穿素灰棉麻工装低头专注用毛笔和手工薄纸修补残页，柔和自然晨光勾勒眼镜边缘与温和侧脸轮廓，质感如真实院线纪录片。"
+        },
+        {
+          "index": 3,
+          "title": "第3段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏缓拉人文纪录片尾镜，修复师将修补平整的线装古籍妥帖归入木函后起身推开老档案馆木格窗，灿烂清晨阳光瞬间涌满高挑古老书架间，岁月静好电影余韵。"
+        }
+      ]
+    },
+    {
+      "id": "work_03",
+      "eyebrow": "PRODUCT · 3 × 10S",
+      "badge": "产品广告",
+      "category": "产品广告",
+      "brand": "晨雾腕表",
+      "title": "晨雾腕表｜极简新品发布",
+      "total_sec": 30,
+      "duration": "30s",
+      "segments": 3,
+      "aspect_ratio": "9:16",
+      "summary": "30秒竖屏产品广告，以轮廓、材质、防水动作与佩戴结果完成四层产品实证。",
+      "highlight": "轮廓->材质->实测->佩戴四层实证",
+      "structure": "3×10s 产品实证",
+      "takeaways": [
+        "每段只证明一个可视化核心卖点",
+        "水滴/金属高光动作强化高级质感",
+        "结尾2秒稳态表盘利于转化"
+      ],
+      "linked_script_id": "dir_009",
+      "cover_image": "/output/director_works/work_03.png",
+      "cover_path": "output/director_works/work_03.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "fl2va",
+      "hook_strategy": "材质光影微距钩子：前3秒暗黑岩石上拉丝精钢表壳与蓝宝石表镜划过一道锋利冷光，瞬间奠定千元级以上轻奢品质锚点。",
+      "asset_bible": {
+        "characters": "商务男士手腕局部出镜（穿白衬衫与深灰西装袖口）",
+        "scenes": "暗黑板岩微距台面 -> 水滴实测 -> 城市清晨商务街景",
+        "props": "极简银灰机械腕表（雾面表盘、精钢表带、蓝色秒针）",
+        "lighting": "高反差商业柔光箱渐变高光 + 自然晨光",
+        "sound_rules": "清脆机械擒纵机芯滴答声、清澈水珠滑落声、极简现代质感电子弦乐"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏9:16商业微距缓速弧线环绕，深色天然板岩上静置一枚极简雾面银灰机械腕表，细腻金属拉丝纹理与清晰蓝宝石表镜反射柔和渐变高光，精致蓝色秒针平滑走动。"
+        },
+        {
+          "index": 2,
+          "title": "第2段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏微距缓推，清澈晶莹水柱淋过精钢机械腕表表盘，饱满水珠沿防眩表镜顺滑滚落不留水渍，表盘内部机械指针依旧精准走动，冷峻高端商业摄影打光。"
+        },
+        {
+          "index": 3,
+          "title": "第3段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏中近景跟拍定格，身穿白衬衫与炭灰西装的精英男士在阳光城市街角优雅抬腕看表，雾面银灰机械腕表在暖金晨光中质感拉满，最后2秒稳定停帧。"
+        }
+      ]
+    },
+    {
+      "id": "work_04",
+      "eyebrow": "PRODUCT · 1 × 10S",
+      "badge": "产品广告",
+      "category": "产品广告",
+      "brand": "山雾手冲",
+      "title": "山雾手冲｜单段咖啡质感短片",
+      "total_sec": 10,
+      "duration": "10s",
+      "segments": 1,
+      "aspect_ratio": "9:16",
+      "summary": "10秒单段竖屏案例，用一次注水、一缕香气升腾与稳定英雄帧完成完整表达。",
+      "highlight": "一镜到底注水蒸汽质感表达",
+      "structure": "1×10s 单镜情绪",
+      "takeaways": [
+        "单一物理动作避免多目标变形",
+        "最后2秒稳定英雄帧利于转化",
+        "真实水流沸腾拟音直击感官"
+      ],
+      "linked_script_id": "dir_004",
+      "cover_image": "/output/director_works/work_04.png",
+      "cover_path": "output/director_works/work_04.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "fl2va",
+      "hook_strategy": "极简动态定帧：首帧即细水流稳定注入深焙咖啡粉层鼓起细腻金黄油脂，十秒一镜到底呈现极致解压感。",
+      "asset_bible": {
+        "characters": "咖啡师单手入镜（稳重无多余干扰）",
+        "scenes": "云雾环绕的深木色极简咖啡吧台",
+        "props": "哑光黑鹤嘴手冲壶、玻璃滤杯、琥珀色分享壶",
+        "lighting": "单侧柔和天窗散射光，背光凸显水流晶体质感与升腾白雾",
+        "sound_rules": "清晰近距热水水流闷蒸冒泡声、琥珀液滴落杯声"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏9:16一镜到底微距特写，哑光黑手冲壶匀速细流注入玻璃滤杯中深焙咖啡粉，表面泛起细密金棕泡沫，琥珀色咖啡液缓慢滴落透明分享壶，热雾在单侧柔和自然光中袅袅升起，尾帧稳态定格。"
+        }
+      ]
+    },
+    {
+      "id": "work_05",
+      "eyebrow": "LIFESTYLE · 1 × 15S",
+      "badge": "产品广告",
+      "category": "生活方式",
+      "brand": "白瓷香氛",
+      "title": "白瓷香氛｜15秒单段发布片",
+      "total_sec": 15,
+      "duration": "15s",
+      "segments": 3,
+      "aspect_ratio": "16:9",
+      "summary": "15秒横屏家居案例（3×5s 自动分段衔接），通过开盖点燃与环境光影变化呈现疗愈氛围。",
+      "highlight": "开盖点燃到光影蔓延连续衔接",
+      "structure": "3×5s 氛围渐进",
+      "takeaways": [
+        "尾帧续接保持烛光色温连贯",
+        "克制环境音突出疗愈松弛感",
+        "冷暖色温反差强化情绪转变"
+      ],
+      "linked_script_id": "dir_011",
+      "cover_image": "/output/director_works/work_05.png",
+      "cover_path": "output/director_works/work_05.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "fl2va",
+      "hook_strategy": "极简疗愈视觉开场：前3秒纤细双手揭开哑光白瓷盖，插入纤细藤条瞬间微风轻拂窗纱，光影由冷白变得温润金黄。",
+      "asset_bible": {
+        "characters": "女性手部局部入镜",
+        "scenes": "侘寂风奶油白极简客厅边几",
+        "props": "景德镇哑光白瓷无火香氛瓶、深棕扩香藤条、亚麻白纱帘",
+        "lighting": "午后柔和漫射窗光随香气扩散转为温暖琥珀光斑",
+        "sound_rules": "白瓷开盖清脆轻响、风吹纱帘微响、空灵治愈风铃与钢琴"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 5,
+          "camera_motion": "",
+          "summary": "16:9极简侘寂风微距缓推，奶油白微水泥桌面静置哑光景德镇白瓷香氛瓶，优雅女性指尖轻旋开启木质内塞，午后自然窗光透过飘动白纱洒落斑驳光影。"
+        },
+        {
+          "index": 2,
+          "title": "第2段",
+          "duration_s": 5,
+          "camera_motion": "",
+          "summary": "16:9极慢右移近景，五根精致深棕藤条插入哑光白瓷香氛瓶口如花枝舒展，微尘在午后暖金光束中轻舞，营造沉静治愈高级家居氛围。"
+        },
+        {
+          "index": 3,
+          "title": "第3段",
+          "duration_s": 5,
+          "camera_motion": "",
+          "summary": "16:9缓拉定格居家美学中景，哑光白瓷香氛瓶置于米色洞石茶几视觉中心，旁配翻开画册与随风微荡白纱窗帘，温润高级杂志摄影质感，最后2秒绝对稳定。"
+        }
+      ]
+    },
+    {
+      "id": "work_06",
+      "eyebrow": "LOCAL BRAND · 3 × 10S",
+      "badge": "企业宣传片",
+      "category": "本地生活",
+      "brand": "街角面包房",
+      "title": "街角面包房｜清晨第一炉",
+      "total_sec": 30,
+      "duration": "30s",
+      "segments": 3,
+      "aspect_ratio": "9:16",
+      "summary": "30秒本地生活品牌故事，从清晨揉面烘焙过渡到第一位推门而入的顾客。",
+      "highlight": "烟火气揉面->出炉->推门微笑",
+      "structure": "3×10s 温暖叙事",
+      "takeaways": [
+        "暖色晨光与面包酥脆声拉满食欲",
+        "人物自然互动增强门店亲切感",
+        "冷暖光线反差凸显清晨守候"
+      ],
+      "linked_script_id": "dir_002",
+      "cover_image": "/output/director_works/work_06.png",
+      "cover_path": "output/director_works/work_06.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "fl2va",
+      "hook_strategy": "感官ASMR开场：前3秒面粉在清晨斜阳中飞扬撒落木案的慢动作+酥脆撕裂声，瞬间唤醒嗅觉与食欲记忆。",
+      "asset_bible": {
+        "characters": "35岁手工烘焙主理人周叔，系亚麻卡其围裙，双手沾有薄薄面粉",
+        "scenes": "梧桐树影下的暖木街角手工面包坊",
+        "props": "老酵面团、铸铁烤箱、金黄牛角包、牛皮纸袋",
+        "lighting": "凌晨5:30蓝调微光切入室内2700K暖琥珀烤炉光，最终过渡到7:00清透晨阳",
+        "sound_rules": "揉面声、烤箱定时叮声、牛角包酥皮咔嚓声，轻柔原声木吉他收尾"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏9:16微距特写缓推，温暖面包房原木台面上烘焙师沾粉双手轻撒小麦粉，白色面粉颗粒在暖金斜光中慢速飘浮，揉捏松软老酵面团，写实胶片质感。"
+        },
+        {
+          "index": 2,
+          "title": "第2段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏近景微摇，烘焙师戴帆布隔热手套从炽热烤箱拉出满满一盘刚出炉的金黄牛角包，细腻白雾蒸汽缓缓升腾，暖琥珀高光突显酥脆千层纹理。"
+        },
+        {
+          "index": 3,
+          "title": "第3段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "竖屏中景缓拉，清晨阳光洒进温馨木质街角面包店，微笑的烘焙师隔着木柜台把印有极简徽标的温热牛皮纸袋递给第一位年轻顾客，治愈感十足，尾帧稳定停留。"
+        }
+      ]
+    },
+    {
+      "id": "work_07",
+      "eyebrow": "CITY FILM · 4 × 10S",
+      "badge": "城市文旅",
+      "category": "城市文旅",
+      "brand": "姑苏文旅",
+      "title": "姑苏晨雾｜园林与现代轨交交响",
+      "total_sec": 40,
+      "duration": "40s",
+      "segments": 4,
+      "aspect_ratio": "16:9",
+      "summary": "40秒城市文旅片，以水墨清晨、评弹拟音、非遗手作到夜色CBD天际线完成古今转场。",
+      "highlight": "园林晨雾到夜色天际线古今转场",
+      "structure": "4×10s 城市交响",
+      "takeaways": [
+        "同方向运镜衔接实现丝滑转场",
+        "评弹与现代弦乐融合声景",
+        "青绿水墨到现代光影层次递进"
+      ],
+      "linked_script_id": "dir_026",
+      "cover_image": "/output/director_works/work_07.png",
+      "cover_path": "output/director_works/work_07.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "t2va",
+      "hook_strategy": "史诗自然奇观航拍钩子：前3秒无人机穿云破雾从苍山十九峰积雪俯冲直下，金色丁达尔耶稣光瞬间铺满波光粼粼的万里洱海。",
+      "asset_bible": {
+        "characters": "穿白族扎染披肩的年轻旅人（作为画面比例尺点缀，主体为壮美山水人文）",
+        "scenes": "苍山雪峰、洱海S湾晨雾、喜洲金黄麦浪、大理古城青石板夜灯",
+        "props": "复古单车、传统靛蓝扎染布幔、木质渔舟",
+        "lighting": "四季晨昏自然极致光线（日照金山、正午碧蓝、夕阳熔金、古城暖灯）",
+        "sound_rules": "高原清风呼啸、洱海轻浪拍岸、白族三弦弹唱与恢弘交响民乐"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "16:9电影宽银幕无人机穿云航拍，云南大理苍山雪峰巍峨耸立，清晨厚重云雾散开露出一望无际碧蓝洱海，金色丁达尔阳光穿透云层洒出万道波光，国家地理级史诗文旅风光大片。"
+        },
+        {
+          "index": 2,
+          "title": "第2段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "16:9平滑侧面跟拍，大理洱海边清晨生态廊道，身披白族靛蓝扎染围巾的旅人骑行复古自行车穿过红杉树与蓝天白云湖岸，湖面轻波与翱翔白鹭，清新治愈电影调色。"
+        },
+        {
+          "index": 3,
+          "title": "第3段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "16:9缓慢升格摇拍全景，云南大理喜洲古镇白墙青瓦建筑映衬金黄翻滚稻田，微风吹起庭院高架上无数蓝白渐变手工扎染布幔如云海飘扬，高饱和高原明媚日光。"
+        },
+        {
+          "index": 4,
+          "title": "第4段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "16:9温暖人文纪录片近景缓推，大理古城青石巷暖阳下慈祥白族阿婆用竹签熟练翻烤金黄奶香乳扇并淋上绯红玫瑰蜜，满面温暖笑容，浓郁人间烟火电影感。"
+        },
+        {
+          "index": 5,
+          "title": "第5段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "16:9超宽电影级缓进航拍，大理洱海绝美日落玫瑰金与紫红晚霞倒映在平静如镜的湖水中央，一叶木舟静泊天水交界，苍山雄浑剪影庄严壮丽。"
+        },
+        {
+          "index": 6,
+          "title": "第6段",
+          "duration_s": 10,
+          "camera_motion": "",
+          "summary": "16:9慢速拉远全景定格，夜幕下的大理古城巍峨古楼飞檐亮起温暖金灯，青石街人影绰约，深蓝高原夜空璀璨星河若隐若现，大气文旅收尾尾帧稳定停留2秒。"
+        }
+      ]
+    },
+    {
+      "id": "work_08",
+      "eyebrow": "EXPLAINER · 4 × 10S",
+      "badge": "科普",
+      "category": "科普视觉",
+      "brand": "光年科普",
+      "title": "光年之外｜一颗光子的旅程",
+      "total_sec": 40,
+      "duration": "40s",
+      "segments": 4,
+      "aspect_ratio": "16:9",
+      "summary": "40秒科学可视化科普片，按提问钩子、物理机制具象化、宏观对比与结尾留白编排。",
+      "highlight": "提问钩子->微观具象->宏观震撼",
+      "structure": "4×10s 科普节奏",
+      "takeaways": [
+        "抽象概念用直观粒子轨迹具象化",
+        "光学棱镜转场串起微观与宏观",
+        "结尾留白引发二次讨论与转发"
+      ],
+      "linked_script_id": "dir_030",
+      "cover_image": "/output/director_works/work_08.png",
+      "cover_path": "output/director_works/work_08.png",
+      "cover_width": 1280,
+      "cover_height": 720,
+      "h3_mode": "fl2va",
+      "hook_strategy": "5秒极速视觉冲击工业拆解：从曲面一整块黑曜石玻璃面罩瞬间悬浮分解为双4K Micro-OLED镜片、精密铝镁骨架与散热风道再完美合拢。",
+      "asset_bible": {
+        "characters": "无真人出镜（纯空间计算硬件爆炸拆解视觉）",
+        "scenes": "纯黑无限暗影实验室空间",
+        "props": "曲面黑曜石玻璃空间计算头显、多层光学Pancake透镜、精密芯片模组",
+        "lighting": "冷白科技硬顶光+光学镜片彩虹色散折射光晕",
+        "sound_rules": "精密机械瞬间解构金属磁吸声与未来合成重音"
+      },
+      "storyboard_summary": [
+        {
+          "index": 1,
+          "title": "第1段",
+          "duration_s": 5,
+          "camera_motion": "",
+          "summary": "16:9科技发布会工业爆炸拆解5秒大片，纯黑空间中曲面黑曜石玻璃空间计算头显精密分离为悬浮多层光学镜片、芯片主板与精密金属骨架，冷白射线穿过镜片折射绚丽光学色散，随后丝滑磁吸复位定格。"
+        }
+      ]
+    }
+  ]
+}

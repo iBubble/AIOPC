@@ -1,0 +1,207 @@
+import React from 'react';
+import { ArrowUpRight, CheckCircle2, Clock, Eye, ListChecks, Loader2, RefreshCw, Slash, Timer, XCircle } from 'lucide-react';
+import type { TaskRecord } from '@/types/api';
+import { formatElapsedSec, formatShortTime, resolveTaskRoute } from './taskRouteMap';
+
+interface GlobalTaskPanelProps {
+  activeTasks: TaskRecord[];
+  recentTasks: TaskRecord[];
+  highlightIds: Set<string>;
+  loading: boolean;
+  cancellingId: string | null;
+  nowMs: number;
+  onRefresh: () => void;
+  onCancelTask: (task: TaskRecord) => void;
+  onNavigateTask: (task: TaskRecord) => void;
+}
+
+/** 右上角系统任务中心悬浮面板：分区展示活跃任务（进度/耗时/取消）与近期终态（新完成高亮/直达） */
+export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
+  activeTasks,
+  recentTasks,
+  highlightIds,
+  loading,
+  cancellingId,
+  nowMs,
+  onRefresh,
+  onCancelTask,
+  onNavigateTask,
+}) => {
+  const totalCount = activeTasks.length + recentTasks.length;
+
+  return (
+    <div
+      role="dialog"
+      aria-label="系统任务列表"
+      className="studio-card absolute right-0 top-full z-[65] mt-2 flex max-h-[75vh] w-[min(92vw,420px)] flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] shadow-[var(--shadow-popover)]"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <ListChecks className="h-4 w-4 text-[var(--accent)]" />
+          <span className="text-xs font-semibold text-[var(--text-primary)]">系统任务中心</span>
+          <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+            进行中 {activeTasks.length}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          title="刷新系统任务"
+          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+          <span>刷新</span>
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+        {totalCount === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <ListChecks className="h-7 w-7 text-[var(--text-muted)] opacity-50" />
+            <p className="mt-2 text-xs font-medium text-[var(--text-secondary)]">暂无系统后台任务</p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">在任意创作模块发起异步任务后将在此实时追踪</p>
+          </div>
+        ) : (
+          <>
+            {/* 分区 1：正在处理 / 排队中 */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                <span>正在处理 / 排队中 ({activeTasks.length})</span>
+                {activeTasks.length > 0 && <span className="font-mono text-[10px] text-[var(--accent)]">实时同步中</span>}
+              </div>
+
+              {activeTasks.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--border-subtle)] py-3 text-center text-[11px] text-[var(--text-muted)]">
+                  当前无排队或渲染中的任务
+                </div>
+              ) : (
+                activeTasks.map((task) => {
+                  const id = task.id || task.task_id || '';
+                  const route = resolveTaskRoute(task);
+                  const pct = Math.max(0, Math.min(100, Math.round(task.progress ?? 0)));
+                  const elapsed = formatElapsedSec(task.created_at, nowMs);
+                  return (
+                    <div
+                      key={id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onNavigateTask(task)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateTask(task); } }}
+                      className="cursor-pointer rounded-xl border border-[var(--accent-border)] bg-[var(--bg-elevated)] p-3 transition-colors hover:border-[var(--accent)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
+                          <span className="shrink-0 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
+                            {route.moduleLabel}
+                          </span>
+                          {elapsed && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                              <Timer className="h-2.5 w-2.5" /> {elapsed}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-semibold text-[var(--accent)]">{pct}%</span>
+                          <button
+                            type="button"
+                            disabled={cancellingId === id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onCancelTask(task);
+                            }}
+                            title="取消该任务"
+                            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] hover:border-[var(--status-err)] hover:text-[var(--status-err)] disabled:opacity-45"
+                          >
+                            {cancellingId === id ? '取消中' : '取消'}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {task.title || `${route.moduleLabel} 任务`}
+                        </span>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                      </div>
+                      {(task.stage || task.message) && (
+                        <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+                          {[task.stage, task.message].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-input)]">
+                        <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </section>
+
+            {/* 分区 2：最近完成 / 待验收 / 失败 */}
+            {recentTasks.length > 0 && (
+              <section className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+                <div className="px-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                  最近完成 / 待验收 / 失败 ({recentTasks.length})
+                </div>
+                {recentTasks.slice(0, 12).map((task) => {
+                  const id = task.id || task.task_id || '';
+                  const route = resolveTaskRoute(task);
+                  const isNew = highlightIds.has(id);
+                  const isDone = task.status === 'completed';
+                  const isReview = task.status === 'pending_review';
+                  const isFail = task.status === 'failed';
+                  const toneColor = isFail ? 'var(--status-err)' : isReview ? 'var(--status-warn)' : isDone ? 'var(--status-ok)' : 'var(--text-muted)';
+                  const toneBg = isFail ? 'var(--status-err-soft)' : isReview ? 'var(--status-warn-soft)' : isDone ? 'var(--status-ok-soft)' : 'var(--bg-elevated)';
+                  const Icon = isFail ? XCircle : isReview ? Eye : isDone ? CheckCircle2 : task.status === 'cancelled' ? Slash : Clock;
+                  const statusLabel = isFail ? '失败' : isReview ? '待验收' : isDone ? '已完成' : '已取消';
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onNavigateTask(task)}
+                      className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors hover:border-[var(--border-strong)] ${
+                        isNew ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                      }`}
+                    >
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: toneBg, color: toneColor }}>
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+                              {route.moduleLabel}
+                            </span>
+                            <span className="text-[10px] font-semibold" style={{ color: toneColor }}>{statusLabel}</span>
+                            {isNew && (
+                              <span className="rounded-full bg-[var(--status-ok)] px-1.5 py-0.2 text-[9px] font-semibold text-[var(--accent-fg)]">
+                                新完成
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">
+                            {formatShortTime(task.updated_at || task.created_at)}
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate text-xs font-medium text-[var(--text-primary)]">
+                          {task.title || `${route.moduleLabel} 产出`}
+                        </div>
+                        {isFail && (task.error_message || task.message) && (
+                          <p className="mt-0.5 line-clamp-1 font-mono text-[10px] text-[var(--status-err)]">
+                            {task.error_message || task.message}
+                          </p>
+                        )}
+                      </div>
+                      <ArrowUpRight className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    </button>
+                  );
+                })}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

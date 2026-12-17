@@ -1,14 +1,19 @@
 package handlers_core
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/srvor"
@@ -119,9 +124,10 @@ func buildMultimodalUserContent(ctx context.Context, d *common.Deps, workspaceID
 			}
 
 		default:
-			raw, err := readFileLimited(absPath, maxInlineTextBytes)
-			if err == nil && len(raw) > 0 {
-				textBlocks = append(textBlocks, fmt.Sprintf("[文档附件: %s]\n%s", filename, string(raw)))
+			if docText, note := extractDocumentAttachmentText(ctx, d, absPath, filename); docText != "" {
+				textBlocks = append(textBlocks, fmt.Sprintf("[文档附件: %s]\n%s", filename, truncateString(docText, 24000)))
+			} else if note != "" {
+				textBlocks = append(textBlocks, fmt.Sprintf("[文档附件: %s]（%s）", filename, note))
 			}
 		}
 	}
@@ -173,4 +179,77 @@ func truncateString(s string, maxRunes int) string {
 		return s
 	}
 	return string(r[:maxRunes]) + "\n...(已截断)"
+}
+
+// extractDocumentAttachmentText 优先通过 media-worker /internal/v1/doc/extract-text 提取 PDF/Office/TXT 纯文本，
+// 失败时回退纯 Go DOCX XML 与 UTF-8 文本安全嗅探，绝不将二进制乱码字节直接塞入 LLM Prompt。
+func extractDocumentAttachmentText(ctx context.Context, d *common.Deps, absPath, filename string) (string, string) {
+	if d != nil && d.Media != nil {
+		dCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		var out struct {
+			Text string `json:"text"`
+		}
+		err := d.Media.CallJSON(dCtx, "/internal/v1/doc/extract-text", map[string]any{
+			"input_path": absPath, "max_chars": 24000,
+		}, &out)
+		cancel()
+		if err == nil && strings.TrimSpace(out.Text) != "" {
+			return strings.TrimSpace(out.Text), ""
+		}
+	}
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == ".docx" {
+		if txt := extractDocxTextLocal(absPath); txt != "" {
+			return txt, ""
+		}
+		return "", "DOCX 文档未提取到有效文本内容"
+	}
+	if ext == ".pdf" || ext == ".xlsx" || ext == ".pptx" || ext == ".doc" || ext == ".xls" {
+		return "", fmt.Sprintf("当前环境未能解析 %s 二进制文档文本，请确认媒体侧车在线或转为 TXT/MD/DOCX 后重试", strings.ToUpper(strings.TrimPrefix(ext, ".")))
+	}
+	raw, err := readFileLimited(absPath, maxInlineTextBytes)
+	if err != nil || len(raw) == 0 {
+		return "", "文档读取失败或为空"
+	}
+	if bytes.IndexByte(raw[:min(len(raw), 4096)], 0) >= 0 || !utf8.Valid(raw) {
+		return "", "检测到非纯文本二进制附件，已跳过直接注入以防上下文乱码"
+	}
+	return strings.TrimSpace(string(raw)), ""
+}
+
+func extractDocxTextLocal(absPath string) string {
+	zr, err := zip.OpenReader(absPath)
+	if err != nil {
+		return ""
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != "word/document.xml" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return ""
+		}
+		xmlBytes, _ := io.ReadAll(io.LimitReader(rc, 4<<20))
+		_ = rc.Close()
+		dec := xml.NewDecoder(bytes.NewReader(xmlBytes))
+		var sb strings.Builder
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			switch t := tok.(type) {
+			case xml.StartElement:
+				if t.Name.Local == "p" && sb.Len() > 0 {
+					sb.WriteByte('\n')
+				}
+			case xml.CharData:
+				sb.Write(t)
+			}
+		}
+		return strings.TrimSpace(sb.String())
+	}
+	return ""
 }

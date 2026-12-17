@@ -148,11 +148,20 @@ func executeMotionReplica(
 		}
 	}
 
-	// 阶段 2: 路由至外部 video_api 通道（如已启用配置）或本机 MiniMax-H3 ref2va 执行动作复刻
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 50, 2, 3, "执行多视图角色动作复刻推理", "", "", analysisInfo)
+	// 阶段 2: 从源视频真实抽取首尾/动作参考关键帧，与角色图组合驱动推理，绝不靠静态图盲生！
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 42, 2, 3, "抽取源视频首尾与动作参考关键帧", "", "", analysisInfo)
+	srcKeyframes, kfErr := extractKeyframesFromVideo(ctx, d, srcVid.AbsPath, 2)
+	if kfErr == nil && len(srcKeyframes) > 0 {
+		analysisInfo["source_keyframes_extracted"] = len(srcKeyframes)
+	}
+	combinedRefs := make([]srvor.FilePart, 0, len(refImages)+len(srcKeyframes))
+	combinedRefs = append(combinedRefs, refImages...)
+	combinedRefs = append(combinedRefs, srcKeyframes...)
+
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 58, 2, 3, "执行多视图角色与源视频关键帧联合动作复刻", "", "", analysisInfo)
 	finalPrompt := strings.TrimSpace(prompt)
 	if finalPrompt == "" {
-		finalPrompt = "保持参考角色面部、发型与服装完全一致，精准复刻源视频中的肢体动作、表情节奏与运镜。"
+		finalPrompt = "保持前序参考角色面部、发型与服装完全一致，严格跟随后续源视频关键帧中的肢体姿态、构图动作与镜头运动节奏。"
 	}
 	if motionDesc != "" {
 		finalPrompt += "\n源镜头动作参考：" + motionDesc
@@ -164,19 +173,21 @@ func executeMotionReplica(
 			"source_video_asset_id": srcVideoID, "character_asset_ids": charIDs, "short_edge": shortEdge,
 		}); extErr == nil {
 			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "外部动作复刻通道已完成提交", "", "", map[string]any{
-				"engine_mode": engineMode, "external_response": extResp, "analysis": analysisInfo,
+				"engine_mode": engineMode, "local_engine": "external_video_api", "external_response": extResp, "analysis": analysisInfo,
 			})
 			return
 		}
 	}
-	if durSec <= 0 {
-		durSec = int(srcVid.DurationSec)
-		if durSec < 5 {
-			durSec = 6
-		}
-		if durSec > 10 {
-			durSec = 10
-		}
+	targetDur := srcVid.DurationSec
+	if durSec > 0 {
+		targetDur = float64(durSec)
+	}
+	h3Dur := int(targetDur + 0.5)
+	if h3Dur < 4 {
+		h3Dur = 4
+	}
+	if h3Dur > 10 {
+		h3Dur = 10
 	}
 	aspectRatio := "16:9"
 	if srcVid.Height > srcVid.Width {
@@ -184,35 +195,43 @@ func executeMotionReplica(
 	} else if srcVid.Width > 0 && srcVid.Width == srcVid.Height {
 		aspectRatio = "1:1"
 	}
-	genSound := true
+	genSound := false
 	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
 		Prompt:        finalPrompt,
 		Task:          "ref2va",
-		Duration:      durSec,
+		Duration:      h3Dur,
 		FPS:           24,
 		AspectRatio:   aspectRatio,
 		ShortEdge:     shortEdge,
 		TurboMode:     "ref2v_turbo8",
 		Seed:          seed,
 		GenerateSound: &genSound,
-		InputImages:   refImages,
+		InputImages:   combinedRefs,
 	})
 	if err != nil {
 		fail("动作复刻推理失败: " + err.Error())
 		return
 	}
 
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 90, 3, 3, "保存动作复刻成片至素材库", "", "", nil)
+	// 阶段 3: 精确裁切对齐原片时长并无缝保留原音轨
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 85, 3, 3, "精确裁切对齐原片时长并保留原音轨", "", "", nil)
+	finalMP4, audioPreserved := trimAndMuxOriginalAudio(ctx, d, h3Res.MP4Bytes, targetDur, srcVid.AbsPath, true)
+	localEngine := "minimax_h3_ref2va_keyframe_guided"
 	outAsset, err := registerAssetFromBytes(ctx, d, workspaceID, userID, "video", "gen_video",
-		fmt.Sprintf("motion_replica_%s.mp4", taskID), "video/mp4", "", h3Res.MP4Bytes, map[string]any{
-			"engine_mode": engineMode, "source_video_asset_id": srcVideoID, "analysis": analysisInfo,
+		fmt.Sprintf("motion_replica_%s.mp4", taskID), "video/mp4", "", finalMP4, map[string]any{
+			"engine_mode": engineMode, "local_engine": localEngine,
+			"source_video_asset_id": srcVideoID, "source_keyframes_used": len(srcKeyframes),
+			"original_audio_preserved": audioPreserved, "analysis": analysisInfo,
 		})
 	if err != nil {
 		fail(err.Error())
 		return
 	}
+	outURL := assetDownloadURL(outAsset.ID)
 	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "多视图动作复刻完成", "", outAsset.ID, map[string]any{
-		"output_asset_id": outAsset.ID, "video_url": "/api/v1/assets/" + outAsset.ID + "/download?inline=1",
-		"engine_mode": engineMode, "analysis": analysisInfo,
+		"output_asset_id": outAsset.ID, "output_url": outURL, "video_url": outURL,
+		"engine_mode": engineMode, "local_engine": localEngine,
+		"source_keyframes_used": len(srcKeyframes), "original_audio_preserved": audioPreserved,
+		"analysis": analysisInfo,
 	})
 }

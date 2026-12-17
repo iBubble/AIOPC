@@ -31,12 +31,14 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 
 		// 音乐创作 (模块 09)
 		pr.Post("/music/polish-style", h.handleMusicPolishStyle)
+		pr.Post("/music/generate-lyrics", h.handleMusicGenerateLyrics)
 		pr.Post("/music/generate", h.handleMusicGenerate)
 		pr.Post("/music/transcribe", h.handleMusicTranscribe)
 		pr.Get("/music/backend-status", h.handleMusicBackendStatus)
 
 		// 语音实验室 & 全局 F1 中文语音转文字 (模块 10)
 		pr.Get("/voices", h.handleListVoices)
+		pr.Get("/voices/{id}/sample", h.handleVoiceSample)
 		pr.Post("/voices/clone", h.handleCloneVoice)
 		pr.Delete("/voices/{id}", h.handleDeleteVoice)
 		pr.Get("/voices/dialects", h.handleListDialects)

@@ -173,6 +173,16 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
     await loadProjects();
   };
 
+  const handleDeleteProject = async (projectId: string) => {
+    setErrorMsg(null);
+    try {
+      await api.delete(`/api/v1/ecommerce/projects/${encodeURIComponent(projectId)}`);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '删除电商套图项目失败');
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
       <div className="xl:col-span-5">
@@ -191,6 +201,12 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
           onSelectTemplate={setSelectedTemplate}
           onSelectTier={setTier}
           onUploadMaster={(f) => void handleUploadMaster(f)}
+          onSelectMasterAsset={(asset) => {
+            setErrorMsg(null);
+            setMasterAssetId(asset.id);
+            setMasterFilename(asset.filename || asset.id);
+            setMasterPreview(asset.url || asset.thumbnail_url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`);
+          }}
           onCopyChange={(patch) => setCopyFields((p) => ({ ...p, ...patch }))}
           onOrganizeCopy={() => void handleOrganizeCopy()}
           onSubmit={() => void handleSubmit()}
@@ -202,6 +218,7 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
           loading={loadingProjects}
           onRefresh={() => void loadProjects()}
           onRetryFailed={handleRetryFailed}
+          onDeleteProject={handleDeleteProject}
         />
       </div>
     </div>

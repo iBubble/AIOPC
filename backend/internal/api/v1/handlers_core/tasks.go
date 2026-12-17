@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -166,6 +167,87 @@ func handleTaskCancel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		common.OK(w, map[string]any{"task_id": taskID, "status": queue.StatusCancelled})
+	}
+}
+
+func handleTaskDelete(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		taskID := strings.TrimSpace(chi.URLParam(r, "id"))
+		if taskID == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "任务 ID 不能为空")
+			return
+		}
+		var status, outAssetID string
+		err := d.DB.Pool.QueryRow(r.Context(), `
+			SELECT status, COALESCE(output_asset_id,'')
+			FROM generation_tasks WHERE id=$1 AND workspace_id=$2
+		`, taskID, claims.WorkspaceID).Scan(&status, &outAssetID)
+		if errors.Is(err, errNoRows) {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在或无权删除")
+			return
+		}
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询任务信息失败")
+			return
+		}
+		if status == queue.StatusQueued || status == queue.StatusRunning || status == queue.StatusSegmented {
+			if d.Queue != nil {
+				_ = d.Queue.Cancel(r.Context(), claims.WorkspaceID, taskID)
+			}
+		}
+		_, _ = d.DB.Pool.Exec(r.Context(), `DELETE FROM task_segments WHERE task_id=$1`, taskID)
+		tag, err := d.DB.Pool.Exec(r.Context(), `DELETE FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, claims.WorkspaceID)
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "删除任务记录失败")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在或已被删除")
+			return
+		}
+
+		delAsset := r.URL.Query().Get("delete_asset") == "1" || strings.EqualFold(r.URL.Query().Get("delete_asset"), "true")
+		assetDeleted := false
+		assetKeptReason := ""
+		if delAsset && outAssetID != "" {
+			refs := checkAssetReferences(r.Context(), d, outAssetID)
+			if len(refs) > 0 {
+				assetKeptReason = "referenced"
+			} else {
+				var relPath, thumbPath string
+				var fileSize int64
+				qErr := d.DB.Pool.QueryRow(r.Context(), `
+					SELECT storage_path, thumbnail_path, file_size FROM media_assets
+					WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
+				`, outAssetID, claims.WorkspaceID).Scan(&relPath, &thumbPath, &fileSize)
+				if qErr == nil {
+					if _, uErr := d.DB.Pool.Exec(r.Context(), `UPDATE media_assets SET deleted_at=NOW(), updated_at=NOW() WHERE id=$1 AND workspace_id=$2`, outAssetID, claims.WorkspaceID); uErr == nil {
+						_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE workspaces SET storage_used_bytes=GREATEST(storage_used_bytes-$2, 0), updated_at=NOW() WHERE id=$1`, claims.WorkspaceID, fileSize)
+						if d.Storage != nil {
+							if absPath, sErr := d.Storage.SafePath(relPath); sErr == nil {
+								_ = os.Remove(absPath)
+							}
+							if thumbPath != "" {
+								if absThumb, sErr := d.Storage.SafePath(thumbPath); sErr == nil {
+									_ = os.Remove(absThumb)
+								}
+							}
+						}
+						assetDeleted = true
+					}
+				}
+			}
+		}
+		resp := map[string]any{"deleted": true, "id": taskID, "asset_deleted": assetDeleted}
+		if assetKeptReason != "" {
+			resp["asset_kept_reason"] = assetKeptReason
+		}
+		common.OK(w, resp)
 	}
 }
 

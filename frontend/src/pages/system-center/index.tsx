@@ -37,9 +37,8 @@ const TAB_ALIAS: Record<string, SystemTabId> = {
 /** 20 系统中心：实时 SSE 算力遥测 + 工作流方案 + LoRA 插件只读目录 + 管理员动态品牌配置 */
 const SystemCenterPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<SystemTabId>(
-    () => (searchParams.get('tab') && TAB_ALIAS[searchParams.get('tab')!]) || 'telemetry',
-  );
+  const activeTab: SystemTabId =
+    (searchParams.get('tab') && TAB_ALIAS[searchParams.get('tab')!]) || 'telemetry';
   const [telemetry, setTelemetry] = useState<HostTelemetry>(DEFAULT_TELEMETRY);
   const [telemetryLoaded, setTelemetryLoaded] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
@@ -50,7 +49,6 @@ const SystemCenterPage: React.FC = () => {
   const [versionInfo, setVersionInfo] = useState<VersionInfo>(DEFAULT_VERSION);
 
   const switchTab = (tab: SystemTabId) => {
-    setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
 
@@ -134,7 +132,7 @@ const SystemCenterPage: React.FC = () => {
       <PageHeader
         eyebrow="20 · TELEMETRY & INFRASTRUCTURE"
         title="系统中心与算力遥测"
-        subtitle="实时监控 KUNGONG 192 核 CPU、1TB 内存、/mnt/data 存储与 8×昇腾 910B4-1 NPU 显存温度功耗，管理工作流、LoRA 插件与动态品牌。"
+        subtitle="实时监控 192 核 CPU、1TB 内存、/mnt/data 存储与 8×昇腾 910B4-1 NPU 显存温度功耗，管理工作流、LoRA 插件与动态品牌。"
         badge={
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-ok-soft)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--status-ok)]">
             <Activity className="h-3 w-3" />8×Ascend 910B4-1

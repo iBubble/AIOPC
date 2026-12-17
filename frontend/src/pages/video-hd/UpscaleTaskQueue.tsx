@@ -12,6 +12,7 @@ interface UpscaleTaskQueueProps {
   onCancel: (task: TaskRecord) => void | Promise<unknown>;
   onRetry: (task: TaskRecord) => void | Promise<unknown>;
   onReuse: (task: TaskRecord) => void | Promise<unknown>;
+  onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 /** 11 视频高清处理：右侧实时任务队列视图 */
@@ -23,6 +24,7 @@ export const UpscaleTaskQueue: React.FC<UpscaleTaskQueueProps> = ({
   onCancel,
   onRetry,
   onReuse,
+  onDelete,
 }) => (
   <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -56,6 +58,7 @@ export const UpscaleTaskQueue: React.FC<UpscaleTaskQueueProps> = ({
             onRetry={onRetry}
             onReuse={onReuse}
             onReview={onReviewTask}
+            onDelete={onDelete}
           />
         ))}
       </div>

@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
-import { Film, ImagePlus, Music, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Film, FolderOpen, ImagePlus, Music, X } from 'lucide-react';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { CommonAssetsState, UploadedMediaSlot } from './types';
 
@@ -19,6 +20,7 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, onChan
   const imgRef = useRef<HTMLInputElement | null>(null);
   const vidRef = useRef<HTMLInputElement | null>(null);
   const audRef = useRef<HTMLInputElement | null>(null);
+  const [pickerKey, setPickerKey] = useState<keyof CommonAssetsState | null>(null);
 
   const refs: Record<keyof CommonAssetsState, React.RefObject<HTMLInputElement>> = {
     images: imgRef,
@@ -114,6 +116,14 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, onChan
                 >
                   + 上传
                 </button>
+                <button
+                  type="button"
+                  disabled={list.length >= cfg.max}
+                  onClick={() => setPickerKey(key)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--accent)] hover:border-[var(--accent-border)] disabled:opacity-40"
+                >
+                  <FolderOpen className="h-3 w-3" /> 素材库
+                </button>
                 {list.map((slot, idx) => (
                   <span
                     key={slot.id}
@@ -131,6 +141,29 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, onChan
           );
         })}
       </div>
+
+      <AssetLibraryPickerModal
+        open={pickerKey !== null}
+        title={pickerKey ? `从素材库选择${LIMITS[pickerKey].label}` : '从素材库选择'}
+        category={pickerKey ? LIMITS[pickerKey].kind : 'all'}
+        onClose={() => setPickerKey(null)}
+        onSelect={(asset) => {
+          if (!pickerKey) return;
+          const cfg = LIMITS[pickerKey];
+          const cur = assets[pickerKey];
+          if (cur.length >= cfg.max || cur.some((s) => s.assetId === asset.id)) return;
+          const slot: UploadedMediaSlot = {
+            id: `${pickerKey}_lib_${asset.id}`,
+            assetId: asset.id,
+            name: asset.filename || asset.id,
+            url: asset.url || asset.thumbnail_url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`,
+            kind: cfg.kind,
+            uploading: false,
+            progress: 100,
+          };
+          onChange({ ...assets, [pickerKey]: [...cur, slot] });
+        }}
+      />
     </div>
   );
 };

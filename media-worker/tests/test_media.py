@@ -506,3 +506,77 @@ def test_grid_6_keyframe_and_jianying_bundle_media(
         assert any(n.startswith("media/") for n in names)
         dc = json.loads(zf.read("draft_content.json").decode("utf-8"))
         assert dc["materials"]["videos"][0]["path"].startswith("##_draftpath_placeholder_")
+
+
+def test_depth_edit_render_doc_extract_and_muted_trim_concat(
+    client: TestClient, auth_headers: dict[str, str], sample_assets: dict[str, Any], tmp_path: Path
+) -> None:
+    """校验新增 /depth、/video/edit-render、/doc/extract-text 与 /video/concat(mute+trim_durations)。"""
+    # 1. 结构化时序深度视频提取（无音轨且真实有效帧）
+    depth_mp4 = tmp_path / "depth_out.mp4"
+    r_depth = client.post(
+        "/internal/v1/depth",
+        headers=auth_headers,
+        json={"input_path": sample_assets["clip_a"], "output_path": str(depth_mp4), "max_width": 320, "enable_rmbg": False},
+    )
+    assert r_depth.status_code == 200, r_depth.text
+    dd = r_depth.json()
+    assert dd["mode"] == "structural_temporal_depth" and dd["frame_count"] >= 10
+    assert dd["media"]["has_video"] is True and dd["media"]["has_audio"] is False
+
+    # 2. 整工程精裁、构图裁切与音量/字幕渲染
+    edit_mp4 = tmp_path / "edit_out.mp4"
+    r_edit = client.post(
+        "/internal/v1/video/edit-render",
+        headers=auth_headers,
+        json={
+            "output_path": str(edit_mp4),
+            "aspect_ratio": "9:16",
+            "fps": 24,
+            "volume": 1.1,
+            "clips": [
+                {"input_path": sample_assets["clip_a"], "start_sec": 0.2, "end_sec": 1.0, "crop_mode": "fill", "volume": 1.0},
+                {"input_path": sample_assets["clip_a"], "start_sec": 1.0, "end_sec": 1.7, "crop_mode": "fit", "volume": 0.8},
+            ],
+            "subtitles": [{"start_sec": 0.1, "end_sec": 1.2, "text": "OPC工作站精裁字幕"}],
+        },
+    )
+    assert r_edit.status_code == 200, r_edit.text
+    ed = r_edit.json()
+    assert ed["clip_count"] == 2 and ed["media"]["width"] == 720 and ed["media"]["height"] == 1280
+    assert 1.2 <= ed["media"]["duration_sec"] <= 1.9
+
+    # 3. 强制静音 + 每段精准裁切拼接
+    muted_mp4 = tmp_path / "muted_trim.mp4"
+    r_mc = client.post(
+        "/internal/v1/video/concat",
+        headers=auth_headers,
+        json={
+            "input_paths": [sample_assets["clip_a"], sample_assets["clip_a"]],
+            "output_path": str(muted_mp4),
+            "mode": "concat",
+            "mute": True,
+            "trim_durations": [0.6, 0.5],
+        },
+    )
+    assert r_mc.status_code == 200, r_mc.text
+    md = r_mc.json()["media"]
+    assert md["has_video"] is True and md["has_audio"] is False
+    assert 0.9 <= md["duration_sec"] <= 1.4
+
+    # 4. 文档纯文本安全提取（DOCX XML + TXT）
+    docx_path = tmp_path / "sample.docx"
+    with zipfile.ZipFile(docx_path, "w") as zf:
+        zf.writestr(
+            "word/document.xml",
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            "<w:body><w:p><w:r><w:t>OPC工作站年度营销策划案</w:t></w:r></w:p></w:body></w:document>",
+        )
+    r_doc = client.post(
+        "/internal/v1/doc/extract-text",
+        headers=auth_headers,
+        json={"input_path": str(docx_path)},
+    )
+    assert r_doc.status_code == 200, r_doc.text
+    assert "OPC工作站年度营销策划案" in r_doc.json()["text"]
+    assert r_doc.json()["extractor"] == "docx_xml"

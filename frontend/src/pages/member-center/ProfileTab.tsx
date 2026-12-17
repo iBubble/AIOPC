@@ -1,12 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, Camera, Mail, Save, Shield, User as UserIcon } from 'lucide-react';
+import { ArrowRight, Building2, Camera, KeyRound, Mail, Save, Shield, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
 
 const MAX_NICKNAME_LEN = 80;
 
-export const ProfileTab: React.FC = () => {
+interface ProfileTabProps {
+  onGoSecurity?: () => void;
+}
+
+function isValidAvatarUrl(raw: string): boolean {
+  if (!raw) return true;
+  if (raw.startsWith('/')) return !raw.startsWith('//');
+  return /^https?:\/\/.+/i.test(raw);
+}
+
+export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity }) => {
   const { user, refreshMe, openAuthModal } = useAuth();
   const [nickname, setNickname] = useState(user?.nickname ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url ?? '');
@@ -30,10 +40,9 @@ export const ProfileTab: React.FC = () => {
       const nextUrl = asset?.url || (asset as { storage_path?: string })?.storage_path || '';
       if (nextUrl) {
         setAvatarUrl(nextUrl);
-        setFeedback({ ok: true, text: '头像上传成功，请点击下方「保存资料」生效。' });
+        setFeedback({ ok: true, text: '头像上传成功，请点击下方「保存个人资料」生效。' });
       } else {
-        setAvatarUrl(URL.createObjectURL(file));
-        setFeedback({ ok: true, text: '已生成本地预览图，后端存储接口完成后将自动持久化。' });
+        setFeedback({ ok: false, text: '头像上传完成但服务端未返回有效访问地址，请重试。' });
       }
     } catch (err) {
       setFeedback({ ok: false, text: `头像上传失败：${err instanceof Error ? err.message : '请稍后重试'}` });
@@ -46,16 +55,20 @@ export const ProfileTab: React.FC = () => {
     e.preventDefault();
     if (!user) return openAuthModal('login');
     const trimmed = nickname.trim();
+    const cleanedAvatar = avatarUrl.trim();
     if (!trimmed) return setFeedback({ ok: false, text: '昵称不能为空。' });
     if (trimmed.length > MAX_NICKNAME_LEN) {
       return setFeedback({ ok: false, text: `昵称长度严禁超过 ${MAX_NICKNAME_LEN} 字。` });
+    }
+    if (!isValidAvatarUrl(cleanedAvatar)) {
+      return setFeedback({ ok: false, text: '头像地址需为 http(s):// 网址或以 / 开头的站内资源路径。' });
     }
     setSaving(true);
     setFeedback(null);
     try {
       await api.patch('/api/v1/member/profile', {
         nickname: trimmed,
-        avatar_url: avatarUrl.trim(),
+        avatar_url: cleanedAvatar,
       });
       await refreshMe();
       setFeedback({ ok: true, text: '个人资料已更新并同步至当前工作空间。' });
@@ -119,10 +132,10 @@ export const ProfileTab: React.FC = () => {
               <span className="text-[11px] text-[var(--text-muted)]">支持 PNG / JPG / WebP，≤50MB 直传</span>
             </div>
             <input
-              type="url"
+              type="text"
               value={avatarUrl}
               onChange={(e) => setAvatarUrl(e.target.value)}
-              placeholder="或粘贴头像 URL 预览地址..."
+              placeholder="输入头像地址（支持 /api/v1/assets/... 相对路径或 https:// 网址）"
               className="studio-input w-full rounded-lg px-3 py-1.5 font-mono text-xs"
             />
           </div>
@@ -211,6 +224,21 @@ export const ProfileTab: React.FC = () => {
             </div>
           </div>
         </div>
+        {onGoSecurity && (
+          <div className="border-t border-[var(--border-subtle)] pt-3">
+            <button
+              type="button"
+              onClick={onGoSecurity}
+              className="flex w-full items-center justify-between rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>修改登录密码 / 会话安全</span>
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </aside>
     </form>
   );

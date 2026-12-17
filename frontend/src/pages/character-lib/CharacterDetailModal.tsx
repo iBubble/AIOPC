@@ -1,20 +1,47 @@
-import React, { useState } from 'react';
-import { AtSign, Check, Copy, Image as ImageIcon, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AtSign, Check, ChevronLeft, ChevronRight, Copy, Image as ImageIcon, Sparkles, X } from 'lucide-react';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { CharacterItem } from './types';
 
 interface CharacterDetailModalProps {
   item: CharacterItem | null;
+  items?: CharacterItem[];
+  onSelectItem?: (item: CharacterItem) => void;
   onClose: () => void;
   onUseInImageGen: (item: CharacterItem) => void;
 }
 
-/** 角色资产（姿态/服饰/人像）详情预览弹窗 */
+/** 角色资产（姿态/服饰/人像）详情预览弹窗（支持上下张与左右方向键切换） */
 export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
   item,
+  items = [],
+  onSelectItem,
   onClose,
   onUseInImageGen,
 }) => {
   const [copiedField, setCopiedField] = useState<'token' | 'prompt' | null>(null);
+  const currentIndex = item ? items.findIndex((x) => x.id === item.id) : -1;
+  const canNavigate = Boolean(onSelectItem) && items.length > 1 && currentIndex >= 0;
+
+  useEscapeKey(Boolean(item), onClose);
+
+  useEffect(() => {
+    if (!item || !canNavigate || !onSelectItem) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        onSelectItem(items[(currentIndex - 1 + items.length) % items.length]);
+      } else if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        onSelectItem(items[(currentIndex + 1) % items.length]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [item, canNavigate, onSelectItem, items, currentIndex]);
+
   if (!item) return null;
 
   const mentionToken = `@[character:${item.id}|${item.name}]`;
@@ -49,7 +76,23 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
         style={{ boxShadow: 'var(--shadow-popover)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-center bg-[var(--bg-input)] p-4 md:col-span-5">
+        <div className="relative flex items-center justify-center bg-[var(--bg-input)] p-4 md:col-span-5">
+          {canNavigate && (
+            <span className="absolute left-3 top-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-primary)]">
+              {currentIndex + 1} / {items.length}
+            </span>
+          )}
+          {canNavigate && onSelectItem && (
+            <button
+              type="button"
+              onClick={() => onSelectItem(items[(currentIndex - 1 + items.length) % items.length])}
+              aria-label="上一张"
+              title="上一张 (←)"
+              className="absolute left-2.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+          )}
           {item.imageUrl ? (
             <img src={item.imageUrl} alt={item.name} className="max-h-[420px] w-full rounded-xl object-contain" />
           ) : (
@@ -57,6 +100,17 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
               <ImageIcon className="h-8 w-8" />
               <span className="mt-2 text-xs">暂无预览图</span>
             </div>
+          )}
+          {canNavigate && onSelectItem && (
+            <button
+              type="button"
+              onClick={() => onSelectItem(items[(currentIndex + 1) % items.length])}
+              aria-label="下一张"
+              title="下一张 (→)"
+              className="absolute right-2.5 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           )}
         </div>
 

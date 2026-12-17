@@ -114,6 +114,12 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 				_, _ = d.DB.Pool.Exec(r.Context(), `
 					UPDATE generation_tasks SET watermark_confirmed=FALSE, updated_at=NOW() WHERE id=$1
 				`, taskID)
+				if outAssetID != "" {
+					_, _ = d.DB.Pool.Exec(r.Context(), `
+						UPDATE media_assets SET source_tag='upscale_rejected', deleted_at=NOW(), updated_at=NOW()
+						WHERE id=$1 AND workspace_id=$2 AND source_tag='upscale_pending'
+					`, outAssetID, claims.WorkspaceID)
+				}
 			} else {
 				memHDStore.Lock()
 				if rec := memHDStore.items[taskID]; rec != nil {
@@ -125,10 +131,12 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 			}
 			updateTaskProgress(r.Context(), d, claims.WorkspaceID, taskID, queue.StatusFailed, 100, 2, 2, "验收未通过（报告有水印）", reason, outAssetID, map[string]any{
 				"watermark_free": false, "download_unlocked": false, "note": req.Note,
+				"guidance": "已自动隔离该含水印成片并禁止入库与下载，请检查源素材或切换处理档位后点击「断点重试」重新增强",
 			})
 			common.OK(w, map[string]any{
 				"task_id": taskID, "status": queue.StatusFailed,
 				"watermark_free": false, "download_unlocked": false, "message": reason,
+				"guidance": "已隔离该待验收成片，请重新提交增强任务或更换无水印源片",
 			})
 			return
 		}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image as ImageIcon, ShoppingBag } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -15,7 +15,14 @@ import type { CharacterBrief, ImageGenTab, IncomingRefAsset, LoraItem, SmartImag
 /** 03 图片生成与电商制图主工作台 */
 const ImageGenPage: React.FC = () => {
   const location = useLocation();
-  const [activeTab, setActiveTab] = useState<ImageGenTab>('smart-image');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<ImageGenTab>(() =>
+    searchParams.get('tab') === 'ecommerce' ? 'ecommerce' : 'smart-image',
+  );
+  const switchTab = (tab: ImageGenTab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
   const [loras, setLoras] = useState<LoraItem[]>(FALLBACK_LORAS);
   const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
@@ -32,28 +39,58 @@ const ImageGenPage: React.FC = () => {
     refImages: [],
   });
 
-  // 接收角色资源库「用于图片生成」及 18 提示词库大师提示词带参跳转
+  // 接收角色资源库「用于图片生成」及 18 提示词库大师提示词带参跳转，并双向同步 ?tab=
   useEffect(() => {
-    const queryTab = new URLSearchParams(location.search).get('tab');
+    const queryTab = searchParams.get('tab');
     if (queryTab === 'ecommerce' || queryTab === 'smart-image') setActiveTab(queryTab);
     const state = location.state as {
       refAsset?: IncomingRefAsset;
       tab?: ImageGenTab;
-      masterPrompt?: { prompt_zh?: string; prompt_en?: string; recommended_lora?: string; modality?: string };
+      masterPrompt?: {
+        prompt_zh?: string;
+        prompt_en?: string;
+        recommended_lora?: string | { name?: string; scale?: number };
+        modality?: string;
+      };
     } | null;
-    if (!state) return;
-    if (state.tab === 'ecommerce' || state.tab === 'smart-image') setActiveTab(state.tab);
-    if (state.masterPrompt) {
-      const mp = state.masterPrompt;
+
+    let mp = state?.masterPrompt;
+    if (!mp) {
+      try {
+        const cached = window.sessionStorage.getItem('opc-selected-prompt');
+        if (cached) {
+          const parsed = JSON.parse(cached) as { modality?: string; prompt_zh?: string; prompt_en?: string; recommended_lora?: string | { name?: string; scale?: number } };
+          if (parsed && (!parsed.modality || parsed.modality === 't2i' || parsed.modality === 'i2i')) {
+            mp = parsed;
+            window.sessionStorage.removeItem('opc-selected-prompt');
+          }
+        }
+      } catch {
+        // 忽略存储异常
+      }
+    } else {
+      try {
+        window.sessionStorage.removeItem('opc-selected-prompt');
+      } catch {
+        // 忽略
+      }
+    }
+
+    if (state?.tab === 'ecommerce' || state?.tab === 'smart-image') setActiveTab(state.tab);
+    if (mp) {
+      const loraObj = typeof mp.recommended_lora === 'object' && mp.recommended_lora ? mp.recommended_lora : null;
+      const loraName = typeof mp.recommended_lora === 'string' ? mp.recommended_lora : loraObj?.name || '';
+      const loraScale = typeof loraObj?.scale === 'number' ? loraObj.scale : undefined;
       setActiveTab('smart-image');
       setParams((prev) => ({
         ...prev,
-        prompt: mp.prompt_zh || mp.prompt_en || prev.prompt,
-        channel: mp.modality === 'i2i' ? 'qwen_image_edit' : prev.channel,
-        loraId: typeof mp.recommended_lora === 'string' && mp.recommended_lora ? mp.recommended_lora : prev.loraId,
+        prompt: mp?.prompt_zh || mp?.prompt_en || prev.prompt,
+        channel: mp?.modality === 'i2i' ? 'qwen_image_edit' : prev.channel,
+        loraId: loraName || prev.loraId,
+        loraScale: loraScale ?? prev.loraScale,
       }));
     }
-    if (state.refAsset) {
+    if (state?.refAsset) {
       const ref = state.refAsset;
       const token = `@[${ref.type === 'asset' ? 'asset' : 'character'}:${ref.id}|${ref.name}] `;
       setActiveTab('smart-image');
@@ -70,7 +107,7 @@ const ImageGenPage: React.FC = () => {
             : prev.refImages,
       }));
     }
-  }, [location.search, location.state]);
+  }, [searchParams, location.state]);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -164,7 +201,7 @@ const ImageGenPage: React.FC = () => {
   }, [fetchTasks]);
 
   return (
-    <div className="mx-auto max-w-[1440px] pb-10">
+    <div className={`mx-auto max-w-[1440px] ${activeTab === 'smart-image' ? 'pb-0' : 'pb-10'}`}>
       <PageHeader
         eyebrow="03 · IMAGE & E-COMMERCE STUDIO"
         title="图片生成与电商制图"
@@ -173,7 +210,7 @@ const ImageGenPage: React.FC = () => {
           <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-card)]">
             <button
               type="button"
-              onClick={() => setActiveTab('smart-image')}
+              onClick={() => switchTab('smart-image')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === 'smart-image'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
@@ -185,7 +222,7 @@ const ImageGenPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('ecommerce')}
+              onClick={() => switchTab('ecommerce')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === 'ecommerce'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
@@ -208,6 +245,11 @@ const ImageGenPage: React.FC = () => {
           onParamsChange={(patch) => setParams((p) => ({ ...p, ...patch }))}
           onRefreshTasks={() => void fetchTasks()}
           onTaskCreated={(t) => setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)])}
+          onDeleteTask={async (taskId) => {
+            if (!taskId) return;
+            await api.delete(`/api/v1/tasks/${encodeURIComponent(taskId)}?delete_asset=1`);
+            setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== taskId));
+          }}
         />
       ) : (
         <EcommerceTab refreshSignal={ecomRefresh} />

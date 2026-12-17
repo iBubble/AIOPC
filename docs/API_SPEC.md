@@ -135,9 +135,9 @@ data: {"task_id":"tsk_xxx","module":"digital_human","status":"segmented","progre
 | | `POST /api/v1/digital-human/hd-fixed` | 模式 5：高清固定镜头试用（主图+辅助侧脸 + 3-12s + 24fps 帧数对齐） |
 | | `GET /api/v1/digital-human/public-avatars`、`GET/POST/DELETE /api/v1/digital-human/custom-roles` | 全驱数字人公共形象(8 位)与「我的角色」管理（支持自动签发公网图链） |
 | | `GET/PUT /api/v1/digital-human/channels`、`POST /api/v1/digital-human/full-drive/submit`、`GET /api/v1/digital-human/full-drive/tasks/{remote_id}` | 全驱数字人渠道配置（主站/中转站 AES 加密）、三步向导提交与任务号反查 |
-| **音乐创作(09)** | `POST /api/v1/music/polish-style`、`POST /api/v1/music/generate`、`POST /api/v1/music/transcribe` | 本地曲风整理预览、YuE2 异步音乐生成、SheetSage2 音频扒谱 |
+| **音乐创作(09)** | `POST /api/v1/music/polish-style`、`POST /api/v1/music/generate-lyrics`、`POST /api/v1/music/generate`、`POST /api/v1/music/transcribe` | 本地曲风整理预览、Qwen3.8 AI 一键生成/润色结构化歌词（带 `[Intro]`/`[Verse]`/`[Chorus]`/`[Bridge]`/`[Outro]` 与建议曲风）、YuE2 异步音乐生成、SheetSage2 音频扒谱 |
 | | `GET /api/v1/music/backend-status` | 工作后台状态（普通用户脱敏队列摘要，管理员看详情） |
-| **语音实验室(10)** | `GET /api/v1/voices`、`POST /api/v1/voices/clone`、`DELETE /api/v1/voices/{id}` | 共享音色库（与数字人实时同步）、声音克隆（3-20s + 强制授权勾选） |
+| **语音实验室(10)** | `GET /api/v1/voices`、`GET /api/v1/voices/{id}/sample`、`POST /api/v1/voices/clone`、`DELETE /api/v1/voices/{id}` | 共享音色库（规范预置秒播 + 与数字人实时同步）、音色样音缓存直出（Range 206）、声音克隆（3-20s + 强制授权勾选） |
 | | `GET /api/v1/voices/dialects`、`POST /api/v1/voices/tts`、`POST /api/v1/voices/convert`、`POST /api/v1/voices/separate` | 19 种中文方言列表、克隆 TTS 试听、变声、人声分离 |
 | | `GET /api/v1/voices/volc-catalog`、`POST /api/v1/voices/volc-synthesize` | 火山豆包云音色 V3 检索与参考音频入库 |
 | | `POST /api/v1/audio/stt` | 中文语音转文字（供页内测试与全局 `F1` / 右下角悬浮球语音输入） |

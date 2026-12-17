@@ -109,16 +109,14 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
 }
 
 /**
- * 调用后端 GET /api/v1/history/export?format=md|jsonl&ids=... 下载真实 Blob，
- * 当后端不可用或返回非文件内容时自动降级前端合规生成并提示用户。
+ * 调用后端 GET /api/v1/history/export?format=md|jsonl|memory&ids=... 下载真实文件
  */
 export async function downloadHistoryExport(
-  format: 'md' | 'jsonl',
+  format: 'md' | 'jsonl' | 'memory',
   ids: string[],
-  fallbackReports: HistoryReportItem[],
-): Promise<{ fallback: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string }> {
   const stamp = new Date().toISOString().slice(0, 10);
-  const ext = format === 'md' ? 'md' : 'jsonl';
+  const ext = format === 'md' ? 'md' : format === 'memory' ? 'json' : 'jsonl';
   const defaultFilename =
     ids.length === 1 ? `opc-memory-${ids[0]}.${ext}` : `opc-history-${stamp}.${ext}`;
 
@@ -136,28 +134,26 @@ export async function downloadHistoryExport(
       method: 'GET',
       headers,
     });
-    const contentType = resp.headers.get('content-type') || '';
+    const cd = resp.headers.get('content-disposition') || '';
+    const ct = resp.headers.get('content-type') || '';
+    const isAttachment = cd.toLowerCase().includes('attachment');
 
-    if (resp.ok && !contentType.includes('application/json')) {
+    if (resp.ok && (isAttachment || format === 'memory' || !ct.includes('application/json'))) {
       const blob = await resp.blob();
-      const cd = resp.headers.get('content-disposition') || '';
       const match = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
       const filename = match?.[1] ? decodeURIComponent(match[1]) : defaultFilename;
       triggerBlobDownload(blob, filename);
-      return { fallback: false, message: `已从服务端导出 ${filename}` };
+      return { ok: true, message: `已从服务端导出 ${filename}` };
     }
-  } catch {
-    // 服务端离线或网络异常时进入本地回退导出
+    const errText = await resp.text().catch(() => '');
+    return {
+      ok: false,
+      message: errText ? `服务端导出失败（HTTP ${resp.status}）` : `导出失败（HTTP ${resp.status}）`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? `导出失败：${err.message}` : '导出请求失败，请检查网络连接。',
+    };
   }
-
-  const targetReports =
-    ids.length > 0 ? fallbackReports.filter((r) => ids.includes(r.id)) : fallbackReports;
-  const content =
-    format === 'md' ? buildReportMarkdown(targetReports) : buildReportJsonl(targetReports);
-  const mime = format === 'md' ? 'text/markdown;charset=utf-8' : 'application/x-ndjson;charset=utf-8';
-  triggerBlobDownload(new Blob([content], { type: mime }), defaultFilename);
-  return {
-    fallback: true,
-    message: `服务端导出通道暂未就绪，已使用本地合规生成器导出 ${defaultFilename}`,
-  };
 }

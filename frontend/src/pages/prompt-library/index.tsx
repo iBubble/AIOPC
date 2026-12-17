@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { CreatePackModal } from './CreatePackModal';
 import { DirectorPacksSection } from './DirectorPacksSection';
 import { MasterPromptsSection } from './MasterPromptsSection';
-import { exportDirectorPackZip, fetchPromptLibraryData } from './packActions';
+import { deleteDirectorPack, exportDirectorPackZip, fetchPromptLibraryData } from './packActions';
 import { MODALITY_META, type DirectorPack, type MasterPromptItem, type PromptModality } from './types';
 
 const PromptLibraryPage: React.FC = () => {
@@ -18,11 +18,11 @@ const PromptLibraryPage: React.FC = () => {
   const [packs, setPacks] = useState<DirectorPack[]>([]);
   const [prompts, setPrompts] = useState<MasterPromptItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [usingFallback, setUsingFallback] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -30,7 +30,7 @@ const PromptLibraryPage: React.FC = () => {
     const res = await fetchPromptLibraryData();
     setPacks(res.packs);
     setPrompts(res.prompts);
-    setUsingFallback(res.usingFallback);
+    if (res.error) setNotice({ tone: 'err', text: res.error });
     setLoading(false);
   }, []);
 
@@ -55,18 +55,25 @@ const PromptLibraryPage: React.FC = () => {
   const handleCreatePack = async (payload: Omit<DirectorPack, 'id' | 'created_at' | 'updated_at'>) => {
     setCreating(true);
     try {
-      const created = await api.post<DirectorPack>('/api/v1/prompt-library/packs', payload);
-      if (!created?.id) throw new Error('服务端暂未返回完整导演包对象');
-      setPacks((prev) => [created, ...prev]);
+      const created = await api.post<Partial<DirectorPack>>('/api/v1/prompt-library/packs', payload);
+      if (!created?.id) throw new Error('服务端未返回新建导演包 ID');
+      const merged: DirectorPack = {
+        ...payload,
+        ...created,
+        id: created.id,
+        name: created.name || payload.name,
+        description: created.description ?? payload.description,
+        workflow_id: created.workflow_id || payload.workflow_id,
+        segments: Array.isArray(created.segments) && created.segments.length > 0 ? created.segments : payload.segments,
+        common_params: created.common_params ?? payload.common_params,
+      };
+      setPacks((prev) => [merged, ...prev.filter((p) => p.id !== merged.id)]);
       setCreateOpen(false);
-      setNotice({ tone: 'ok', text: `导演包「${created.name}」已保存。` });
+      setNotice({ tone: 'ok', text: `导演包「${merged.name}」已保存。` });
     } catch (err) {
-      const localPack: DirectorPack = { ...payload, id: `pack_local_${Date.now().toString(36)}` };
-      setPacks((prev) => [localPack, ...prev]);
-      setCreateOpen(false);
       setNotice({
-        tone: 'warn',
-        text: `${err instanceof Error ? err.message : '服务端暂未就绪'}，已暂存至本地会话列表。`,
+        tone: 'err',
+        text: `保存导演包失败：${err instanceof Error ? err.message : '请检查登录状态或稍后重试'}`,
       });
     } finally {
       setCreating(false);
@@ -78,17 +85,44 @@ const PromptLibraryPage: React.FC = () => {
     try {
       const form = new FormData();
       form.append('file', file);
-      const imported = await api.post<DirectorPack>('/api/v1/prompt-library/packs/import', form);
-      if (imported?.id) {
-        setPacks((prev) => [imported, ...prev]);
-        setNotice({ tone: 'ok', text: `已导入跨机导演包「${imported.name}」。` });
+      const res = await api.post<
+        DirectorPack | { pack?: DirectorPack; remapped_assets?: number; asset_id_map?: Record<string, string> }
+      >('/api/v1/prompt-library/packs/import', form);
+      const importedPack =
+        res && typeof res === 'object' && 'pack' in res && res.pack ? res.pack : (res as DirectorPack);
+      if (importedPack?.id) {
+        const remappedCount =
+          res && typeof res === 'object' && 'remapped_assets' in res && typeof res.remapped_assets === 'number'
+            ? res.remapped_assets
+            : res && typeof res === 'object' && 'asset_id_map' in res && res.asset_id_map
+              ? Object.keys(res.asset_id_map).length
+              : 0;
+        setPacks((prev) => [importedPack, ...prev.filter((p) => p.id !== importedPack.id)]);
+        setNotice({
+          tone: 'ok',
+          text: `已导入跨机导演包「${importedPack.name}」${remappedCount > 0 ? `（重映射 ${remappedCount} 个关联素材）` : ''}。`,
+        });
       } else {
-        setNotice({ tone: 'warn', text: `已提交 ${file.name}，等待后端解析完成。` });
+        await loadAll();
+        setNotice({ tone: 'ok', text: `已导入 ${file.name} 并刷新导演包列表。` });
       }
     } catch (err) {
-      setNotice({ tone: 'err', text: `导入 ${file.name} 失败：${err instanceof Error ? err.message : '请检查服务连接'}` });
+      setNotice({ tone: 'err', text: `导入 ${file.name} 失败：${err instanceof Error ? err.message : '请检查文件格式与服务连接'}` });
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handleDeletePack = async (pack: DirectorPack) => {
+    setDeletingId(pack.id);
+    try {
+      await deleteDirectorPack(pack.id);
+      setPacks((prev) => prev.filter((p) => p.id !== pack.id));
+      setNotice({ tone: 'ok', text: `已删除导演包「${pack.name}」。` });
+    } catch (err) {
+      setNotice({ tone: 'err', text: err instanceof Error ? err.message : '删除导演包失败' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -112,12 +146,24 @@ const PromptLibraryPage: React.FC = () => {
 
   const handleUsePrompt = (item: MasterPromptItem) => {
     const key = (item.modality in MODALITY_META ? item.modality : 't2i') as Exclude<PromptModality, 'all'>;
+    const payload: MasterPromptItem =
+      key === 'music'
+        ? {
+            ...item,
+            title: item.title,
+            style: item.style || item.prompt_en || '',
+            lyrics: item.lyrics || item.prompt_zh || '',
+            duration_preset: item.duration_preset,
+            prompt_en: item.prompt_en || item.style || '',
+            prompt_zh: item.prompt_zh || item.lyrics || item.style || '',
+          }
+        : item;
     try {
-      window.sessionStorage.setItem('opc-selected-prompt', JSON.stringify(item));
+      window.sessionStorage.setItem('opc-selected-prompt', JSON.stringify(payload));
     } catch {
       // 忽略存储限制
     }
-    navigate(MODALITY_META[key].route, { state: { masterPrompt: item } });
+    navigate(MODALITY_META[key].route, { state: { masterPrompt: payload } });
   };
 
   return (
@@ -126,13 +172,6 @@ const PromptLibraryPage: React.FC = () => {
         eyebrow="18 · PROMPT & DIRECTOR PACKS"
         title="提示词库"
         subtitle="垂直聚合导演包跨机资产与 80+ 多模态大师提示词库，支持一键送入全功能导演台、ZIP 导入导出与全链路复用。"
-        badge={
-          usingFallback ? (
-            <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--status-warn-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
-              含内置精选回退库
-            </span>
-          ) : undefined
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -193,10 +232,12 @@ const PromptLibraryPage: React.FC = () => {
         loading={loading}
         importing={importing}
         exportingId={exportingId}
+        deletingId={deletingId}
         onOpenCreate={() => setCreateOpen(true)}
         onImportZip={handleImportZip}
         onSendToDirector={handleSendToDirector}
         onExportZip={(p) => void handleExportZip(p)}
+        onDeletePack={(p) => void handleDeletePack(p)}
       />
 
       <MasterPromptsSection prompts={prompts} loading={loading} onUsePrompt={handleUsePrompt} />

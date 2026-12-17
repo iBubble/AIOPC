@@ -72,6 +72,7 @@ func registerExistingFileAsset(
 			probedLocal = true
 		}
 	}
+	thumbRel := ""
 	if !probedLocal && d.Media != nil && absPath != "" {
 		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		if info, err := d.Media.Probe(probeCtx, absPath); err == nil && info != nil {
@@ -79,6 +80,12 @@ func registerExistingFileAsset(
 			height = toInt(info["height"])
 			durationSec = toFloat(info["duration_sec"])
 			fps = toFloat(info["fps"])
+		}
+		if assetType == "video" && d.Storage != nil {
+			thumbAbs := d.Storage.ThumbnailPath(assetID)
+			if _, tErr := d.Media.Thumbnail(probeCtx, absPath, thumbAbs, 0.2, 480); tErr == nil {
+				thumbRel = filepath.ToSlash(filepath.Join("thumbnails", filepath.Base(thumbAbs)))
+			}
 		}
 		cancel()
 	}
@@ -97,11 +104,11 @@ func registerExistingFileAsset(
 		_, err := d.DB.Pool.Exec(ctx, `
 			INSERT INTO media_assets(
 				id, workspace_id, user_id, asset_type, source_tag, filename, mime_type,
-				file_size, storage_path, width, height, duration_sec, fps,
+				file_size, storage_path, thumbnail_path, width, height, duration_sec, fps,
 				project_id, category_slot, checksum_sha256, meta
-			) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb)
+			) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)
 		`, assetID, wsID, userID, assetType, sourceTag, filename, mimeType,
-			size, relPath, width, height, durationSec, fps,
+			size, relPath, thumbRel, width, height, durationSec, fps,
 			projectID, categorySlot, sha, metaJSON)
 		if err != nil {
 			return nil, fmt.Errorf("写入 media_assets 失败: %w", err)

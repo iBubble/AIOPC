@@ -212,3 +212,64 @@ func handleMotionOpenDatasets(d *common.Deps) http.HandlerFunc {
 		})
 	}
 }
+
+func handleDeleteMotionTemplate(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		id := strings.TrimSpace(chi.URLParam(r, "id"))
+		if id == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "动作模板 ID 不能为空")
+			return
+		}
+		if !hasDB(d) {
+			memMotionTemplates.Lock()
+			rec, exists := memMotionTemplates.items[id]
+			if !exists {
+				memMotionTemplates.Unlock()
+				common.Error(w, http.StatusNotFound, common.CodeNotFound, "白模动作模板不存在")
+				return
+			}
+			if rec.WorkspaceID == "" || rec.SourceType == "open_dataset" || rec.SourceType == "builtin" {
+				memMotionTemplates.Unlock()
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "平台预置公开动作模板不允许删除")
+				return
+			}
+			if rec.WorkspaceID != claims.WorkspaceID {
+				memMotionTemplates.Unlock()
+				common.Error(w, http.StatusNotFound, common.CodeNotFound, "白模动作模板不存在或无权删除")
+				return
+			}
+			delete(memMotionTemplates.items, id)
+			memMotionTemplates.Unlock()
+			common.OK(w, map[string]any{"deleted": true, "id": id})
+			return
+		}
+		var ownerWS, srcType string
+		err := d.DB.Pool.QueryRow(r.Context(), `SELECT COALESCE(workspace_id, ''), source_type FROM motion_templates WHERE id=$1`, id).Scan(&ownerWS, &srcType)
+		if err != nil {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "白模动作模板不存在")
+			return
+		}
+		if ownerWS == "" || srcType == "open_dataset" || srcType == "builtin" {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, "平台预置公开动作模板不允许删除")
+			return
+		}
+		if ownerWS != claims.WorkspaceID {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "白模动作模板不存在或无权删除")
+			return
+		}
+		tag, err := d.DB.Pool.Exec(r.Context(), `DELETE FROM motion_templates WHERE id=$1 AND workspace_id=$2`, id, claims.WorkspaceID)
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "删除动作模板失败")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "白模动作模板不存在或已被删除")
+			return
+		}
+		common.OK(w, map[string]any{"deleted": true, "id": id})
+	}
+}

@@ -7,11 +7,11 @@ export type AuthModalTab = 'login' | 'register';
 const DEFAULT_BOOTSTRAP: BootstrapData = {
   brand_name: 'OPC工作站',
   brand_subtitle: '新媒体 Agent 智能工作台',
-  copyright_text: '© 2026 OPC工作站 · Powered by KUNGONG SRVOR',
+  copyright_text: '© 2026 OPC工作站 · 全模态 AI 创作平台',
   version: 'v1.0.0',
   compute_status: {
     online: true,
-    label: 'KUNGONG 8×910B 就绪',
+    label: '本地算力就绪',
     npu_count: 8,
     gateway_ok: true,
   },

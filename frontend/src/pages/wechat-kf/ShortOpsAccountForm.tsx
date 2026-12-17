@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { PlusCircle } from 'lucide-react';
 import { api } from '@/lib/api';
-import { isGracefulFallbackError } from './demoData';
 import type { NoticeState, SocialAccount, SocialPlatform } from './types';
 
 interface ShortOpsAccountFormProps {
@@ -41,17 +40,7 @@ export const ShortOpsAccountForm: React.FC<ShortOpsAccountFormProps> = ({ onAcco
       setAccountName(''); setOpenId(''); setClientKey('');
       onNotice({ tone: 'ok', text: `已成功登记${platform === 'douyin' ? '抖音' : '视频号'}运营账号` });
     } catch (err) {
-      if (isGracefulFallbackError(err)) {
-        onAccountAdded({
-          id: `acc_demo_${Date.now()}`, platform, account_name: payload.account_name,
-          open_id: payload.open_id || `demo_${Date.now().toString().slice(-6)}`,
-          client_key: payload.client_key, scopes: defaultScopes, status: defaultStatus,
-        });
-        setAccountName(''); setOpenId(''); setClientKey('');
-        onNotice({ tone: 'warn', text: '账号接口未联机，已在当前矩阵列表追加演示账号。' });
-      } else {
-        onNotice({ tone: 'err', text: err instanceof Error ? err.message : '新增账号失败' });
-      }
+      onNotice({ tone: 'err', text: err instanceof Error ? err.message : '新增账号失败，请确认登录状态后重试' });
     } finally {
       setSubmitting(false);
     }

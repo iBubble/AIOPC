@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, Loader2, Upload, Wand2 } from 'lucide-react';
+import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import type { VoiceProfile } from './types';
@@ -40,7 +41,6 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
     setErrorMsg('');
     try {
       const form = new FormData();
-      form.append('file', sourceFile, sourceFile.name);
       form.append('song', sourceFile, sourceFile.name);
       form.append('voice_id', targetVoiceId);
       form.append('target_voice_id', targetVoiceId);
@@ -100,16 +100,22 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
 
       <div>
         <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">目标音色</label>
-        <select
-          value={targetVoiceId}
-          onChange={(e) => setTargetVoiceId(e.target.value)}
-          className="studio-input w-full rounded-xl px-3 py-2 text-xs"
-        >
-          {voices.length === 0 && <option value="">暂无可用音色</option>}
-          {voices.map((v) => (
-            <option key={v.id} value={v.id}>{v.name}</option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={targetVoiceId}
+            onChange={(e) => setTargetVoiceId(e.target.value)}
+            className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs"
+          >
+            {voices.length === 0 && <option value="">暂无可用音色</option>}
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>{v.name}</option>
+            ))}
+          </select>
+          <VoiceAuditionButton
+            voice={voices.find((v) => v.id === targetVoiceId) ?? null}
+            voiceId={targetVoiceId}
+          />
+        </div>
       </div>
 
       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">

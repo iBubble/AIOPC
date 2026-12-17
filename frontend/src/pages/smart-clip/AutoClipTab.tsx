@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { FileText, Film, Loader2, Sliders, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
+import { FileText, Film, FolderOpen, Loader2, Sliders, Sparkles, Trash2, Upload, Wand2 } from 'lucide-react';
+import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { api } from '@/lib/api';
 import { uploadFileChunked } from '@/lib/uploader';
+import type { MediaAsset } from '@/types/api';
 import { CONTENT_STRUCTURES, PROCESSING_MODES } from './constants';
 import type { ClipProject, ProcessingMode, SourceAssetItem, TalkingTemplate } from './types';
 
@@ -21,6 +23,8 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
   const [aspectRatio, setAspectRatio] = useState('16:9');
   const [resolution, setResolution] = useState('1080p');
   const [assets, setAssets] = useState<SourceAssetItem[]>([]);
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false);
+  const [librarySelectedIds, setLibrarySelectedIds] = useState<string[]>([]);
   const [srtName, setSrtName] = useState('');
   const [srtContent, setSrtContent] = useState('');
   const [multicamSync, setMulticamSync] = useState(true);
@@ -42,6 +46,7 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
     setUploading(true);
     setNotice(null);
     const added: SourceAssetItem[] = [];
+    const failedNames: string[] = [];
     for (const file of list) {
       try {
         const uploaded = await uploadFileChunked({
@@ -56,18 +61,38 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
           duration_sec: uploaded.duration,
           size: uploaded.size || file.size,
         });
-      } catch {
-        added.push({
-          asset_id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          filename: file.name,
-          role: assets.length === 0 && added.length === 0 ? 'primary' : 'broll',
-          size: file.size,
-        });
+      } catch (err) {
+        failedNames.push(`${file.name}（${err instanceof Error ? err.message : '上传失败'}）`);
       }
     }
-    setAssets((prev) => [...prev, ...added]);
+    if (added.length > 0) {
+      setAssets((prev) => [...prev, ...added]);
+    }
+    if (failedNames.length > 0) {
+      setNotice(`以下素材上传失败，未加入工程：${failedNames.join('；')}`);
+    }
     setUploading(false);
     setUploadPct(0);
+  };
+
+  const handleLibraryMultiChange = (picked: MediaAsset[]) => {
+    const prevLibSet = new Set(librarySelectedIds);
+    const nextLibIds = picked.map((p) => p.id);
+    setLibrarySelectedIds(nextLibIds);
+    setAssets((prev) => {
+      const kept = prev.filter((item) => !prevLibSet.has(item.asset_id) || nextLibIds.includes(item.asset_id));
+      const existingIds = new Set(kept.map((item) => item.asset_id));
+      const additions: SourceAssetItem[] = picked
+        .filter((p) => !existingIds.has(p.id))
+        .map((p, i) => ({
+          asset_id: p.id,
+          filename: p.filename || p.id,
+          role: kept.length === 0 && i === 0 ? 'primary' : 'broll',
+          duration_sec: p.duration,
+          size: p.size,
+        }));
+      return [...kept, ...additions].slice(0, 100);
+    });
   };
 
   const handleSrtFile = async (files: FileList | null) => {
@@ -82,6 +107,10 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
   };
 
   const handleSubmit = async () => {
+    if (assets.length === 0) {
+      setNotice('请先上传至少 1 路视频或音频素材，再创建剪辑工程。');
+      return;
+    }
     const projectName = name.trim() || `智能剪辑工程_${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`;
     setSubmitting(true);
     setNotice(null);
@@ -109,25 +138,12 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
           multicam_sync: multicamSync,
           highlight_threshold: highlightThreshold,
         });
-      } catch {
-        // 工程已建好，分析任务排队异常时仍跳转任务中心
+      } catch (analyzeErr) {
+        setNotice(`工程已创建，但启动分析失败：${analyzeErr instanceof Error ? analyzeErr.message : '请在任务中心重试'}`);
       }
       onProjectCreated(created);
-    } catch {
-      const localProj: ClipProject = {
-        id: `clp_${Date.now().toString(36)}`,
-        name: projectName,
-        processing_mode: mode,
-        content_structure: structure,
-        template_id: templateId,
-        aspect_ratio: aspectRatio,
-        resolution,
-        status: 'analyzing',
-        source_assets: assets,
-        created_at: new Date().toLocaleString('zh-CN'),
-      };
-      setNotice('后端剪辑服务暂未响应，已以本地演示工程进入任务中心。');
-      onProjectCreated(localProj);
+    } catch (err) {
+      setNotice(`创建剪辑工程失败：${err instanceof Error ? err.message : '请检查登录状态或稍后重试'}`);
     } finally {
       setSubmitting(false);
     }
@@ -152,20 +168,50 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button type="button" onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)]">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <button type="button" onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-input)] px-4 py-5 text-center transition-colors hover:border-[var(--accent)]">
               {uploading ? <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" /> : <Upload className="h-6 w-6 text-[var(--accent)]" />}
-              <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">{uploading ? `分片上传中 ${uploadPct}%...` : '点击上传主素材 / 补充演示视频'}</span>
-              <span className="mt-1 text-[11px] text-[var(--text-muted)]">MP4 / MOV / MKV，支持多选（≤100 路）</span>
+              <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">{uploading ? `分片上传中 ${uploadPct}%...` : '本地上传视频 / 音频'}</span>
+              <span className="mt-1 text-[11px] text-[var(--text-muted)]">MP4 / MOV / MKV，多选 ≤100 路</span>
             </button>
-            <button type="button" onClick={() => srtInputRef.current?.click()} className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-input)] px-4 py-6 text-center transition-colors hover:border-[var(--accent)]">
+            <button
+              type="button"
+              onClick={() => setShowLibraryPicker((v) => !v)}
+              className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition-colors ${
+                showLibraryPicker
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'border-[var(--border-strong)] bg-[var(--bg-input)] hover:border-[var(--accent)]'
+              }`}
+            >
+              <FolderOpen className="h-6 w-6 text-[var(--accent)]" />
+              <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">
+                {showLibraryPicker ? '收起素材库多选面板' : '从素材库多选导入（选前可播放）'}
+              </span>
+              <span className="mt-1 text-[11px] text-[var(--text-muted)]">已从素材库勾选 {librarySelectedIds.length} 路</span>
+            </button>
+            <button type="button" onClick={() => srtInputRef.current?.click()} className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-input)] px-4 py-5 text-center transition-colors hover:border-[var(--accent)]">
               <FileText className="h-6 w-6 text-[var(--text-secondary)]" />
               <span className="mt-2 text-xs font-medium text-[var(--text-primary)]">{srtName ? `已挂载 SRT：${srtName}` : '可选导入 SRT 校对字幕'}</span>
-              <span className="mt-1 text-[11px] text-[var(--text-muted)]">优先对齐人工校对文稿，缺省自动走 Faster-Whisper ASR</span>
+              <span className="mt-1 text-[11px] text-[var(--text-muted)]">缺省自动走 Faster-Whisper ASR</span>
             </button>
             <input ref={fileInputRef} type="file" multiple accept="video/*,audio/*" className="hidden" onChange={(e) => void handleVideoFiles(e.target.files)} />
             <input ref={srtInputRef} type="file" accept=".srt,.vtt,.ass" className="hidden" onChange={(e) => void handleSrtFile(e.target.files)} />
           </div>
+
+          {showLibraryPicker && (
+            <div className="mt-3">
+              <AssetLibraryPicker
+                category="video"
+                multiple
+                selectedIds={librarySelectedIds}
+                onMultiSelectChange={handleLibraryMultiChange}
+                maxSelect={100}
+                gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+                maxHeightClass="max-h-64"
+                emptyText="素材库暂无视频素材，请先本地上传"
+              />
+            </div>
+          )}
 
           {assets.length > 0 && (
             <div className="mt-4 max-h-52 space-y-2 overflow-y-auto pr-1">
@@ -181,7 +227,14 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
                       <option value="screen_demo">补充演示</option>
                       <option value="broll">空镜 B-Roll</option>
                     </select>
-                    <button type="button" onClick={() => setAssets((prev) => prev.filter((_, i) => i !== idx))} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAssets((prev) => prev.filter((_, i) => i !== idx));
+                        setLibrarySelectedIds((prev) => prev.filter((id) => id !== item.asset_id));
+                      }}
+                      className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                    >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>

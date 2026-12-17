@@ -31,10 +31,12 @@ export interface AssetStats {
 
 export interface EcommerceSlot {
   slot_id?: string;
+  id?: string;
   category?: string;
   title?: string;
   status?: string;
   asset_id?: string;
+  asset_url?: string;
   image_url?: string;
 }
 
@@ -53,6 +55,7 @@ export interface EcommerceProjectItem {
 export const VIDEO_FILTERS = [
   { id: 'all', label: '全部视频' },
   { id: 'upscale_hd', label: '视频高清处理' },
+  { id: 'clip_output', label: '智能剪辑成片' },
   { id: 'digital_human', label: '数字人' },
   { id: 'gen_video', label: 'AI视频生成' },
   { id: 'upload', label: '本地上传' },

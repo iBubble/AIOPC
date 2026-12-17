@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -12,11 +13,24 @@ import { extractTaskList, type VideoHdTask } from './types';
 
 /** 11 视频高清处理模块独立页面入口（超分队列 + 强制无水印预览验收流） */
 const VideoHdPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'queue' | 'review'>('queue');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'queue' | 'review'>(() =>
+    searchParams.get('tab') === 'review' ? 'review' : 'queue',
+  );
   const [tasks, setTasks] = useState<VideoHdTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
   const [reuseParams, setReuseParams] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'queue' || t === 'review') setActiveTab(t);
+  }, [searchParams]);
+
+  const switchTab = (tab: 'queue' | 'review') => {
+    setActiveTab(tab);
+    setSearchParams({ tab }, { replace: true });
+  };
 
   const loadTasks = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -84,13 +98,25 @@ const VideoHdPage: React.FC = () => {
     if (!id) return;
     const snap = await api.get<Record<string, unknown>>(`/api/v1/tasks/${encodeURIComponent(id)}/reuse`).catch(() => task.params_snapshot ?? null);
     setReuseParams(snap);
-    setActiveTab('queue');
+    switchTab('queue');
   };
 
   const handleConfirmed = (taskId: string, downloadUrl?: string) => {
     setTasks((prev) =>
       prev.map((t) => ((t.id || t.task_id) === taskId ? { ...t, status: 'completed', watermark_confirmed: true, output_url: downloadUrl || t.output_url } : t)),
     );
+  };
+
+  const handleRejected = () => {
+    void loadTasks(true);
+  };
+
+  const handleDelete = async (task: TaskRecord) => {
+    const id = task.id || task.task_id;
+    if (!id) return;
+    await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+    setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
+    if (selectedReviewId === id) setSelectedReviewId(null);
   };
 
   const tabCls = (active: boolean) =>
@@ -112,10 +138,10 @@ const VideoHdPage: React.FC = () => {
       />
 
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3">
-        <button type="button" onClick={() => setActiveTab('queue')} className={tabCls(activeTab === 'queue')}>
+        <button type="button" onClick={() => switchTab('queue')} className={tabCls(activeTab === 'queue')}>
           <Sparkles className="h-3.5 w-3.5" /> 超分队列
         </button>
-        <button type="button" onClick={() => setActiveTab('review')} className={tabCls(activeTab === 'review')}>
+        <button type="button" onClick={() => switchTab('review')} className={tabCls(activeTab === 'review')}>
           <ShieldCheck className="h-3.5 w-3.5" /> 无水印验收
           {pendingReviewCount > 0 && <span className="rounded-full bg-[var(--status-warn)] px-1.5 font-mono text-[10px] font-semibold text-[var(--accent-fg)]">{pendingReviewCount}</span>}
         </button>
@@ -130,16 +156,17 @@ const VideoHdPage: React.FC = () => {
             <UpscaleTaskQueue
               tasks={tasks}
               pendingReviewCount={pendingReviewCount}
-              onOpenReviewTab={() => setActiveTab('review')}
-              onReviewTask={(t) => { setSelectedReviewId(t.id || t.task_id || null); setActiveTab('review'); }}
+              onOpenReviewTab={() => switchTab('review')}
+              onReviewTask={(t) => { setSelectedReviewId(t.id || t.task_id || null); switchTab('review'); }}
               onCancel={(t) => postTaskAction(t, 'cancel')}
               onRetry={(t) => postTaskAction(t, 'retry')}
               onReuse={handleReuse}
+              onDelete={handleDelete}
             />
           </div>
         </div>
       ) : (
-        <WatermarkReviewDesk tasks={tasks} selectedTaskId={selectedReviewId} onSelectTask={setSelectedReviewId} onConfirmed={handleConfirmed} />
+        <WatermarkReviewDesk tasks={tasks} selectedTaskId={selectedReviewId} onSelectTask={setSelectedReviewId} onConfirmed={handleConfirmed} onRejected={handleRejected} onDelete={handleDelete} />
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Loader2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
+import { useEscapeKey } from '@/lib/useEscapeKey';
 import {
   OUTFIT_CATEGORIES,
   OUTFIT_COLORS,
@@ -36,6 +37,7 @@ export const CreateCharacterModal: React.FC<CreateCharacterModalProps> = ({ kind
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEscapeKey(open, onClose);
   if (!open) return null;
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

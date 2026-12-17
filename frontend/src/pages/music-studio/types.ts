@@ -7,7 +7,7 @@ export interface MusicComposeForm {
   instrumental: boolean;
   durationSec: number;
   seed: string;
-  cot: 'full' | 'none';
+  cot: 'full' | 'melody' | 'off';
   outputFormat: 'mp3' | 'wav';
 }
 

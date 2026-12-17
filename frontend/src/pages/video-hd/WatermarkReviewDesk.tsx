@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, Film, ShieldAlert } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { api } from '@/lib/api';
 import { ReviewConfirmPanel } from './ReviewConfirmPanel';
 import { SyncComparePlayer } from './SyncComparePlayer';
@@ -10,6 +11,8 @@ interface WatermarkReviewDeskProps {
   selectedTaskId: string | null;
   onSelectTask: (taskId: string) => void;
   onConfirmed: (taskId: string, downloadUrl?: string) => void;
+  onRejected?: (taskId: string) => void;
+  onDelete?: (task: VideoHdTask) => Promise<void> | void;
 }
 
 /** 11 视频高清处理：无水印预览验收工作台 */
@@ -18,6 +21,8 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
   selectedTaskId,
   onSelectTask,
   onConfirmed,
+  onRejected,
+  onDelete,
 }) => {
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved'>('all');
 
@@ -99,11 +104,18 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
               const selected = activeMeta?.taskId === m.taskId;
               const isPending = t.status === 'pending_review';
               return (
-                <button
+                <div
                   key={m.taskId}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onSelectTask(m.taskId)}
-                  className={`w-full rounded-xl border p-3 text-left transition-colors ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectTask(m.taskId);
+                    }
+                  }}
+                  className={`w-full cursor-pointer rounded-xl border p-3 text-left transition-colors ${
                     selected
                       ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
@@ -120,13 +132,25 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
                       {isPending ? <Eye className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
                       {isPending ? '待人工无水印验收' : '已解锁入库'}
                     </span>
-                    <span className="font-mono text-[10px] text-[var(--text-muted)]">{m.resolution}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">{m.resolution}</span>
+                      {onDelete && (
+                        <InlineDeleteConfirm
+                          compact
+                          title="删除该超分验收任务"
+                          confirmLabel="删"
+                          onConfirm={async () => {
+                            await onDelete(t);
+                          }}
+                        />
+                      )}
+                    </div>
                   </div>
                   <div className="mt-1.5 truncate text-xs font-semibold text-[var(--text-primary)]">
                     {t.title || `高清任务 ${m.taskId}`}
                   </div>
                   <div className="mt-0.5 truncate font-mono text-[10px] text-[var(--text-muted)]">{m.taskId}</div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -144,7 +168,30 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
               enhanceModeLabel={modeLabel}
               keepFps={activeMeta.keepFps}
             />
-            <ReviewConfirmPanel task={activeTask} onConfirmed={onConfirmed} />
+            {activeMeta.keyframe2kUrl && (
+              <div className="studio-card space-y-2.5 rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">2K 关键帧高清参考对比图</span>
+                  <a
+                    href={activeMeta.keyframe2kUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+                  >
+                    新窗口查看 2K 原图 ↗
+                  </a>
+                </div>
+                <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2">
+                  <img
+                    src={activeMeta.keyframe2kUrl}
+                    alt="2K 关键帧超分对比"
+                    loading="lazy"
+                    className="max-h-64 w-full rounded-lg object-contain"
+                  />
+                </div>
+              </div>
+            )}
+            <ReviewConfirmPanel task={activeTask} onConfirmed={onConfirmed} onRejected={onRejected} />
           </>
         ) : (
           <div className="studio-card flex flex-col items-center justify-center rounded-2xl py-20 text-center">

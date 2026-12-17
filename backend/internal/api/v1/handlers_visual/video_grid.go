@@ -169,6 +169,9 @@ func handleGridStoryboardCompose(d *common.Deps) http.HandlerFunc {
 			Title:       "宫格分镜合成 · " + truncateRunes(req.Title, 32),
 			SegTotal:    len(activeShots),
 			Stage:       "排队合成宫格分镜",
+			ParamsSnapshot: map[string]any{
+				"title": req.Title, "aspect_ratio": req.AspectRatio, "fps": req.FPS, "shots": activeShots,
+			},
 		})
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
@@ -198,6 +201,7 @@ func handleGridStoryboardCompose(d *common.Deps) http.HandlerFunc {
 
 func executeGridCompose(ctx context.Context, d *common.Deps, wsID, userID, taskID, ratio string, fps int, shots []gridShotItem) (*savedAsset, error) {
 	clipPaths := make([]string, 0, len(shots))
+	trimDurations := make([]float64, 0, len(shots))
 	mute := false
 	for i, shot := range shots {
 		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusSegmented, 10+(i*75)/len(shots), i+1, len(shots),
@@ -206,9 +210,12 @@ func executeGridCompose(ctx context.Context, d *common.Deps, wsID, userID, taskI
 		if err != nil {
 			return nil, err
 		}
-		if strings.TrimSpace(shot.InpaintPrompt) != "" {
+		inpaint := strings.TrimSpace(shot.InpaintPrompt)
+		prompt := strings.TrimSpace(shot.Prompt)
+		// 仅在显式提供独立局部重绘指令（且非与运镜 prompt 重复混填）时触发局部重绘
+		if inpaint != "" && inpaint != prompt {
 			editResp, err := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
-				Prompt: shot.InpaintPrompt, Images: []srvor.FilePart{imgPart}, Size: "auto", N: 1,
+				Prompt: inpaint, Images: []srvor.FilePart{imgPart}, Size: "auto", N: 1,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("第 %d 镜局部重绘失败: %w", i+1, err)
@@ -219,16 +226,22 @@ func executeGridCompose(ctx context.Context, d *common.Deps, wsID, userID, taskI
 			}
 			imgPart = srvor.FilePart{Filename: fmt.Sprintf("repaired_%02d.png", i+1), Data: fixed}
 		}
-		dur := shot.DurationSec
-		if dur <= 0 {
-			dur = 2
+		targetDur := shot.DurationSec
+		if targetDur <= 0 {
+			targetDur = 2
 		}
-		prompt := strings.TrimSpace(shot.Prompt)
+		if targetDur > 10 {
+			targetDur = 10
+		}
+		h3Dur := targetDur
+		if h3Dur < 4 {
+			h3Dur = 4 // H3 最小生成 4s，拼接阶段按 targetDur 精准裁切
+		}
 		if prompt == "" {
 			prompt = "smooth natural cinematic camera motion preserving exact storyboard frame"
 		}
 		h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
-			Prompt: prompt, Task: "fl2va", Duration: dur, FPS: fps, AspectRatio: ratio,
+			Prompt: prompt, Task: "fl2va", Duration: h3Dur, FPS: fps, AspectRatio: ratio,
 			TurboMode: "fl2v_turbo4", GenerateSound: &mute, InputImages: []srvor.FilePart{imgPart},
 		})
 		if err != nil {
@@ -239,15 +252,17 @@ func executeGridCompose(ctx context.Context, d *common.Deps, wsID, userID, taskI
 			return nil, err
 		}
 		clipPaths = append(clipPaths, clipAbs)
+		trimDurations = append(trimDurations, float64(targetDur))
 	}
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 90, len(shots), len(shots), "正在执行静音硬切拼接", "", "", nil)
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 90, len(shots), len(shots), "正在执行精准裁切与静音硬切拼接", "", "", nil)
 	outRel := filepath.Join("assets", sanitizeForRel(wsID), "gen_video", fmt.Sprintf("grid_%s.mp4", taskID))
 	outAbs, err := d.Storage.SafePath(outRel)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := d.Media.ConcatVideo(ctx, map[string]any{
-		"input_paths": clipPaths, "output_path": outAbs, "mode": "concat", "target_fps": float64(fps),
+		"input_paths": clipPaths, "output_path": outAbs, "mode": "concat",
+		"target_fps": float64(fps), "mute": true, "trim_durations": trimDurations,
 	}); err != nil {
 		return nil, fmt.Errorf("宫格分镜静音硬切合成失败: %w", err)
 	}

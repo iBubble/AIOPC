@@ -1,14 +1,15 @@
-import React from 'react';
-import { CalendarClock, Download, RefreshCw } from 'lucide-react';
-import { getAuthToken } from '@/lib/api';
+import React, { useState } from 'react';
+import { CalendarClock, Download, RefreshCw, Trash2 } from 'lucide-react';
+import { api, getAuthToken } from '@/lib/api';
 import { AUDIO_MIX_OPTIONS } from './constants';
-import { formatShortTime } from './demoData';
+import { formatShortTime } from './utils';
 import type { NoticeState, PublishTask, PublishTaskStatus } from './types';
 
 interface ShortOpsTasksSubTabProps {
   tasks: PublishTask[];
   loading: boolean;
   onRefresh: () => void;
+  onTaskDeleted: (id: string) => void;
   onNotice: (n: NoticeState) => void;
 }
 
@@ -32,7 +33,23 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 }
 
 /** 短视频运营 2.4：定时任务中心与微信视频号人工发布包导出 */
-export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks, loading, onRefresh, onNotice }) => {
+export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks, loading, onRefresh, onTaskDeleted, onNotice }) => {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteTask = async (task: PublishTask) => {
+    setDeletingId(task.id);
+    try {
+      await api.delete(`/api/v1/ops/publish-tasks/${encodeURIComponent(task.id)}`);
+      onTaskDeleted(task.id);
+      onNotice({ tone: 'ok', text: `已删除发布任务「${task.title}」` });
+    } catch (err) {
+      onNotice({ tone: 'err', text: err instanceof Error ? err.message : '删除发布任务失败' });
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
+    }
+  };
   const handleExportManualPackage = async (task: PublishTask) => {
     const remoteZip = typeof task.meta?.manual_package_download_url === 'string' ? task.meta.manual_package_download_url : '';
     if (remoteZip) {
@@ -111,11 +128,41 @@ export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks,
                   )}
                   {task.error_message && <p className="text-xs text-[var(--status-err)]">失败原因：{task.error_message}</p>}
                 </div>
-                {isWechatChannels && (
-                  <button type="button" onClick={() => void handleExportManualPackage(task)} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
-                    <Download className="h-3.5 w-3.5" /><span>导出视频号发布包</span>
-                  </button>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  {isWechatChannels && (
+                    <button type="button" onClick={() => void handleExportManualPackage(task)} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
+                      <Download className="h-3.5 w-3.5" /><span>导出视频号发布包</span>
+                    </button>
+                  )}
+                  {confirmDeleteId === task.id ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={deletingId === task.id}
+                        onClick={() => void handleDeleteTask(task)}
+                        className="rounded-lg bg-[var(--status-err)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                      >
+                        {deletingId === task.id ? '删除中' : '确认删除'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-lg border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)]"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(task.id)}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                      aria-label={`删除任务 ${task.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}

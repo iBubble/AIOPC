@@ -9,6 +9,11 @@ export interface DirectorPackSegment {
 
 export interface DirectorPack {
   id: string;
+  workspace_id?: string;
+  is_builtin?: boolean;
+  is_system?: boolean;
+  is_public?: boolean;
+  deletable?: boolean;
   name: string;
   description?: string;
   workflow_id: string;
@@ -17,6 +22,15 @@ export interface DirectorPack {
   asset_refs?: string[];
   created_at?: string;
   updated_at?: string;
+}
+
+export function isBuiltinDirectorPack(pack: DirectorPack): boolean {
+  if (pack.is_builtin === true || pack.is_system === true || pack.is_public === true || pack.deletable === false) {
+    return true;
+  }
+  if (typeof pack.workspace_id === 'string' && pack.workspace_id.trim() === '') return true;
+  if (/^(dpk|pack)_(builtin|seed|preset|system)_/i.test(pack.id)) return true;
+  return false;
 }
 
 export interface RecommendedLoraObj {
@@ -33,8 +47,13 @@ export interface MasterPromptItem {
   sub_category?: string;
   engine?: string;
   aspect_ratio?: string;
-  prompt_zh: string;
+  prompt_zh?: string;
   prompt_en?: string;
+  style?: string;
+  lyrics?: string;
+  duration_preset?: string;
+  mood?: string;
+  genre?: string;
   negative_prompt?: string;
   recommended_lora?: string | RecommendedLoraObj | null;
   tags?: string[];

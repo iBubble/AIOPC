@@ -14,6 +14,7 @@ type ecommercePlatform struct {
 	ID         string `json:"id"`
 	Badge      string `json:"badge"`
 	Name       string `json:"name"`
+	Ratio      string `json:"ratio"`
 	Desc       string `json:"desc"`
 	StyleGuide string `json:"style_guide"`
 }
@@ -43,14 +44,14 @@ type ecommerceSlot struct {
 }
 
 var ecommercePlatforms = []ecommercePlatform{
-	{ID: "universal", Badge: "通用", Name: "全平台通用", Desc: "兼顾货架与内容电商", StyleGuide: "干净通透商业摄影布光，突出主体比例与品牌高级感"},
-	{ID: "taobao", Badge: "淘", Name: "淘宝", Desc: "生活场景与搜索点击", StyleGuide: "高点击率明亮生活化氛围，主体饱满居中，清晰卖点呈现"},
-	{ID: "tmall", Badge: "猫", Name: "天猫", Desc: "品牌感与品质表达", StyleGuide: "极简高级棚拍质感，强调精工材质与旗舰品牌格调"},
-	{ID: "jd", Badge: "京", Name: "京东", Desc: "清晰参数与信赖感", StyleGuide: "专业理性数码/品质棚拍，结构清晰、干净背景突出信赖感"},
-	{ID: "pdd", Badge: "拼", Name: "拼多多", Desc: "利益点突出、高转化", StyleGuide: "高饱和明快视觉焦点，丰富场景展示高性价比与实用价值"},
-	{ID: "douyin", Badge: "抖", Name: "抖音", Desc: "视觉冲击与内容种草", StyleGuide: "电影感强对比种草构图，潮流年轻生活方式镜头"},
-	{ID: "kuaishou", Badge: "快", Name: "快手", Desc: "真实亲和与使用场景", StyleGuide: "接地气真实家庭/日常实拍光影，亲切直观展示使用效果"},
-	{ID: "channels", Badge: "视", Name: "视频号", Desc: "社交信任与分享传播", StyleGuide: "温润雅致轻奢质感，柔和自然光强调品质与社交分享欲"},
+	{ID: "universal", Badge: "通用", Name: "全平台通用", Ratio: "1:1 / 3:4", Desc: "兼顾货架与内容电商", StyleGuide: "干净通透商业摄影布光，突出主体比例与品牌高级感"},
+	{ID: "taobao", Badge: "淘", Name: "淘宝", Ratio: "1:1 / 3:4", Desc: "生活场景与搜索点击", StyleGuide: "高点击率明亮生活化氛围，主体饱满居中，清晰卖点呈现"},
+	{ID: "tmall", Badge: "猫", Name: "天猫", Ratio: "1:1 / 3:4", Desc: "品牌感与品质表达", StyleGuide: "极简高级棚拍质感，强调精工材质与旗舰品牌格调"},
+	{ID: "jd", Badge: "京", Name: "京东", Ratio: "1:1", Desc: "清晰参数与信赖感", StyleGuide: "专业理性数码/品质棚拍，结构清晰、干净背景突出信赖感"},
+	{ID: "pdd", Badge: "拼", Name: "拼多多", Ratio: "1:1", Desc: "利益点突出、高转化", StyleGuide: "高饱和明快视觉焦点，丰富场景展示高性价比与实用价值"},
+	{ID: "douyin", Badge: "抖", Name: "抖音", Ratio: "3:4 / 9:16", Desc: "视觉冲击与内容种草", StyleGuide: "电影感强对比种草构图，潮流年轻生活方式镜头"},
+	{ID: "kuaishou", Badge: "快", Name: "快手", Ratio: "3:4 / 9:16", Desc: "真实亲和与使用场景", StyleGuide: "接地气真实家庭/日常实拍光影，亲切直观展示使用效果"},
+	{ID: "channels", Badge: "视", Name: "视频号", Ratio: "1:1 / 3:4", Desc: "社交信任与分享传播", StyleGuide: "温润雅致轻奢质感，柔和自然光强调品质与社交分享欲"},
 }
 
 var ecommerceTiers = []ecommerceTier{

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
+import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { api } from '@/lib/api';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
-import { LANGUAGES_8, type VoiceItem } from './types';
+import { inferAvatarGender, LANGUAGES_8, pickVoiceForGender, type VoiceItem } from './types';
 
 interface FormProps {
   voices: VoiceItem[];
@@ -15,18 +16,60 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
   const [scriptText, setScriptText] = useState('');
   const [voiceMode, setVoiceMode] = useState<'shared' | 'system' | 'temp'>('shared');
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
+  const [voiceManualPicked, setVoiceManualPicked] = useState(false);
   const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
   const [language, setLanguage] = useState('zh');
   const [engine, setEngine] = useState<'ditto_liveportrait' | 'h3_ref2va'>('ditto_liveportrait');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
-  }, [voices, voiceId]);
+  const filteredVoices = useMemo(() => {
+    if (voiceMode === 'system') {
+      const sys = voices.filter((v) => v.is_system || v.source === 'system' || v.source === 'preset' || v.source === 'builtin');
+      return sys.length > 0 ? sys : voices;
+    }
+    return voices;
+  }, [voices, voiceMode]);
 
   useEffect(() => {
-    if (reuseSeed && typeof reuseSeed.text === 'string') setScriptText(reuseSeed.text);
+    if (filteredVoices.length === 0) return;
+    if (!voiceManualPicked && portrait) {
+      const inferred = inferAvatarGender({ id: portrait.assetId, name: portrait.filename });
+      if (inferred) {
+        const matched = pickVoiceForGender(filteredVoices, inferred);
+        if (matched && matched.id !== voiceId) {
+          setVoiceId(matched.id);
+          return;
+        }
+      }
+    }
+    if (!filteredVoices.some((v) => v.id === voiceId)) {
+      setVoiceId(filteredVoices[0].id);
+    }
+  }, [filteredVoices, voiceId, voiceManualPicked, portrait]);
+
+  const selectedVoice = useMemo(
+    () => filteredVoices.find((v) => v.id === voiceId) ?? voices.find((v) => v.id === voiceId) ?? null,
+    [filteredVoices, voices, voiceId],
+  );
+
+  useEffect(() => {
+    if (!reuseSeed) return;
+    const textVal =
+      typeof reuseSeed.script === 'string' && reuseSeed.script.trim()
+        ? reuseSeed.script
+        : typeof reuseSeed.text === 'string'
+          ? reuseSeed.text
+          : '';
+    if (textVal) setScriptText(textVal);
+    if (typeof reuseSeed.voice_id === 'string' && reuseSeed.voice_id) {
+      setVoiceManualPicked(true);
+      setVoiceId(reuseSeed.voice_id);
+    }
+    if (typeof reuseSeed.language === 'string' && reuseSeed.language) setLanguage(reuseSeed.language);
+    if (reuseSeed.driver_engine === 'ditto_liveportrait' || reuseSeed.driver_engine === 'h3_ref2va') {
+      setEngine(reuseSeed.driver_engine);
+    }
   }, [reuseSeed]);
 
   const charCount = scriptText.trim().length;
@@ -89,10 +132,24 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
       {voiceMode === 'temp' ? (
         <MediaUploadField label="临时参考音频（3–15s 清晰人声）" accept="audio/*" kind="audio" maxMb={20} value={tempAudio} onChange={setTempAudio} />
       ) : (
-        <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
-          {voices.length === 0 && <option value="default_zh_female">甜美知性女声（默认）</option>}
-          {voices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={voiceId}
+            onChange={(e) => {
+              setVoiceManualPicked(true);
+              setVoiceId(e.target.value);
+            }}
+            className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs"
+          >
+            {filteredVoices.length === 0 && <option value="default_zh_female">甜美知性女声（默认）</option>}
+            {filteredVoices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}{v.gender ? ` · ${v.gender}` : ''}{v.dialect ? ` · ${v.dialect}` : ''}
+              </option>
+            ))}
+          </select>
+          <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-3">

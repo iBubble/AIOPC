@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
-import { ImagePlus, Upload, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { FolderOpen, ImagePlus, Upload, X } from 'lucide-react';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { RefImageSlot } from './types';
 
@@ -13,6 +14,7 @@ interface RefImageStripProps {
 /** 最多 9 张参考图拖拽/分片上传缩略条 */
 export const RefImageStrip: React.FC<RefImageStripProps> = ({ items, onChange }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   const handleFiles = async (files: FileList | File[]) => {
     const incoming = Array.from(files).filter((f) => f.type.startsWith('image/'));
@@ -90,6 +92,15 @@ export const RefImageStrip: React.FC<RefImageStripProps> = ({ items, onChange })
         <ImagePlus className="h-4 w-4" />
         <span>参考图 {items.length}/{MAX_REF_IMAGES}</span>
       </button>
+      <button
+        type="button"
+        disabled={items.length >= MAX_REF_IMAGES}
+        onClick={() => setLibraryOpen(true)}
+        className="flex h-14 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] text-[var(--accent)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
+      >
+        <FolderOpen className="h-4 w-4" />
+        <span>素材库</span>
+      </button>
 
       {items.map((slot, idx) => (
         <div
@@ -117,9 +128,29 @@ export const RefImageStrip: React.FC<RefImageStripProps> = ({ items, onChange })
       {items.length === 0 && (
         <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
           <Upload className="h-3.5 w-3.5" />
-          <span>拖拽或点击添加最多 9 张参考图（自动切换多图编辑），或在提示词中键入 @ 引入角色</span>
+          <span>拖拽、点击上传或从素材库选最多 9 张参考图（自动切换多图编辑），或键入 @ 引入角色</span>
         </div>
       )}
+
+      <AssetLibraryPickerModal
+        open={libraryOpen}
+        title="从素材库选择参考图片"
+        category="image"
+        onClose={() => setLibraryOpen(false)}
+        onSelect={(asset) => {
+          if (items.length >= MAX_REF_IMAGES || items.some((r) => r.assetId === asset.id)) return;
+          const next: RefImageSlot = {
+            id: `lib_${asset.id}`,
+            assetId: asset.id,
+            name: asset.filename || asset.id,
+            previewUrl: asset.thumbnail_url || asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`,
+            uploading: false,
+            progress: 100,
+            source: 'upload',
+          };
+          onChange([...items, next], true);
+        }}
+      />
     </div>
   );
 };

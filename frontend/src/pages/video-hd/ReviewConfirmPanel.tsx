@@ -1,21 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Download, ExternalLink, Loader2, Lock, ShieldCheck, Unlock } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, Loader2, Lock, ShieldCheck, Unlock } from 'lucide-react';
 import { api } from '@/lib/api';
 import { buildAssetDownloadUrl, resolveHdTaskMeta, type VideoHdTask } from './types';
 
 interface ReviewConfirmPanelProps {
   task: VideoHdTask;
   onConfirmed: (taskId: string, downloadUrl?: string) => void;
+  onRejected?: (taskId: string) => void;
 }
 
 /** 强制无水印人工确认门禁面板：确认前锁定正式下载与素材库入库状态 */
-export const ReviewConfirmPanel: React.FC<ReviewConfirmPanelProps> = ({ task, onConfirmed }) => {
+export const ReviewConfirmPanel: React.FC<ReviewConfirmPanelProps> = ({ task, onConfirmed, onRejected }) => {
   const navigate = useNavigate();
   const meta = resolveHdTaskMeta(task);
   const [checked, setChecked] = useState(false);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [rejectedMsg, setRejectedMsg] = useState<string | null>(null);
   const [unlockedUrl, setUnlockedUrl] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -23,11 +26,36 @@ export const ReviewConfirmPanel: React.FC<ReviewConfirmPanelProps> = ({ task, on
     setChecked(false);
     setNote('');
     setErrorMsg(null);
+    setRejectedMsg(null);
     setUnlockedUrl(meta.confirmed ? meta.enhancedUrl : '');
   }, [meta.taskId, meta.confirmed, meta.enhancedUrl]);
 
   const isUnlocked = meta.confirmed || Boolean(unlockedUrl);
-  const downloadUrl = unlockedUrl || (meta.outputAssetId ? buildAssetDownloadUrl(meta.outputAssetId) : meta.enhancedUrl);
+  const downloadUrl = meta.outputAssetId
+    ? buildAssetDownloadUrl(meta.outputAssetId, false)
+    : unlockedUrl || meta.enhancedUrl;
+
+  const handleReportWatermark = async () => {
+    if (reporting || submitting) return;
+    setReporting(true);
+    setErrorMsg(null);
+    setRejectedMsg(null);
+    try {
+      const res = await api.post<Record<string, unknown>>(`/api/v1/video-hd/${encodeURIComponent(meta.taskId)}/confirm`, {
+        watermark_free: false,
+        approved: false,
+        note: note.trim() || '人工验收发现水印/异常，拒绝入库',
+      });
+      setRejectedMsg(
+        String(res?.message ?? '已上报水印/画质异常并驳回入库：建议更换无角标片源或调整超分档位后重新提交。'),
+      );
+      onRejected?.(meta.taskId);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '上报水印异常失败，请重试');
+    } finally {
+      setReporting(false);
+    }
+  };
 
   const handleConfirm = async () => {
     if (!checked || submitting) return;
@@ -88,15 +116,25 @@ export const ReviewConfirmPanel: React.FC<ReviewConfirmPanelProps> = ({ task, on
             className="studio-input w-full rounded-xl px-3 py-2 text-xs"
           />
           {errorMsg && <div className="rounded-lg bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{errorMsg}</div>}
+          {rejectedMsg && <div className="rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-3 py-2 text-xs text-[var(--status-warn)]">{rejectedMsg}</div>}
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              disabled={!checked || submitting}
+              disabled={!checked || submitting || reporting}
               onClick={handleConfirm}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-45"
             >
               {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
               <span>确认无水印并解锁入库</span>
+            </button>
+            <button
+              type="button"
+              disabled={reporting || submitting}
+              onClick={() => void handleReportWatermark()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--status-err)] bg-[var(--status-err-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--status-err)] hover:opacity-90 disabled:opacity-45"
+            >
+              {reporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+              <span>报告有水印 / 驳回入库</span>
             </button>
             <button
               type="button"
@@ -118,7 +156,16 @@ export const ReviewConfirmPanel: React.FC<ReviewConfirmPanelProps> = ({ task, on
             <span>无水印核验已完成，成片已解锁正式下载并写入素材库（视频高清处理）。</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <a href={downloadUrl || '#'} download target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--status-ok)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-fg)] hover:opacity-90">
+            <a
+              href={downloadUrl || '#'}
+              download
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => {
+                if (!downloadUrl) e.preventDefault();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--status-ok)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-fg)] hover:opacity-90"
+            >
               <Download className="h-3.5 w-3.5" /> 下载正式成片
             </a>
             <button

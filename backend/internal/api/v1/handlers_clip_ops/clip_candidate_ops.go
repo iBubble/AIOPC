@@ -37,15 +37,16 @@ func handlePatchClipCandidate(d *common.Deps) http.HandlerFunc {
 		}
 
 		var req struct {
-			Title          *string            `json:"title"`
-			StartFrame     *int               `json:"start_frame"`
-			EndFrame       *int               `json:"end_frame"`
-			StartSec       *float64           `json:"start_sec"`
-			EndSec         *float64           `json:"end_sec"`
-			SubtitleCues   *[]SubtitleCueItem `json:"subtitle_cues"`
-			FramingMode    *string            `json:"framing_mode"`
-			AudioConfig    map[string]any     `json:"audio_config"`
-			ApprovalStatus *string            `json:"approval_status"`
+			Title            *string            `json:"title"`
+			StartFrame       *int               `json:"start_frame"`
+			EndFrame         *int               `json:"end_frame"`
+			StartSec         *float64           `json:"start_sec"`
+			EndSec           *float64           `json:"end_sec"`
+			SubtitleCues     *[]SubtitleCueItem `json:"subtitle_cues"`
+			FramingMode      *string            `json:"framing_mode"`
+			AudioConfig      map[string]any     `json:"audio_config"`
+			MulticamOffsetMS *float64           `json:"multicam_offset_ms"`
+			ApprovalStatus   *string            `json:"approval_status"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -88,10 +89,16 @@ func handlePatchClipCandidate(d *common.Deps) http.HandlerFunc {
 		if req.SubtitleCues != nil {
 			subJSON = marshalJSON(*req.SubtitleCues, "[]")
 		}
-		audJSON := string(audRaw)
+		audMap := unmarshalJSONOr(audRaw, map[string]any{})
 		if req.AudioConfig != nil {
-			audJSON = marshalJSON(req.AudioConfig, "{}")
+			for k, v := range req.AudioConfig {
+				audMap[k] = v
+			}
 		}
+		if req.MulticamOffsetMS != nil {
+			audMap["multicam_offset_ms"] = *req.MulticamOffsetMS
+		}
+		audJSON := marshalJSON(audMap, "{}")
 
 		_, err = d.DB.Pool.Exec(r.Context(), `
 			UPDATE clip_candidates

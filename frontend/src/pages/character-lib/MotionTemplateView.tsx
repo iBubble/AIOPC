@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Eye, Film, Import, Loader2, Wand2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Clock, Eye, Film, Import, Loader2, Wand2 } from 'lucide-react';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { MotionCreateModal } from './MotionCreateModals';
 import { MotionReviewModal } from './MotionReviewModal';
 import { OpenDatasetsPanel } from './OpenDatasetsPanel';
@@ -14,11 +17,23 @@ import {
 
 /** 12 角色资源库 - 视频模板库（白模提取、导入、人工验收与开源动作数据集许可） */
 export const MotionTemplateView: React.FC = () => {
+  const navigate = useNavigate();
   const [templates, setTemplates] = useState<MotionTemplateItem[]>([]);
   const [datasets, setDatasets] = useState<OpenDatasetItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [createMode, setCreateMode] = useState<'from-video' | 'import' | null>(null);
   const [reviewTarget, setReviewTarget] = useState<MotionTemplateItem | null>(null);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+
+  const handleDeleteTemplate = async (tpl: MotionTemplateItem) => {
+    setDeleteErr(null);
+    try {
+      await api.delete(`/api/v1/motion-templates/${encodeURIComponent(tpl.id)}`);
+      setTemplates((prev) => prev.filter((x) => x.id !== tpl.id));
+    } catch (err) {
+      setDeleteErr(err instanceof Error ? err.message : '删除白模模板失败');
+    }
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -59,6 +74,12 @@ export const MotionTemplateView: React.FC = () => {
         </div>
       </div>
 
+      {deleteErr && (
+        <div className="rounded-xl bg-[var(--status-err-soft)] px-4 py-2 text-xs text-[var(--status-err)]">
+          {deleteErr}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center py-14 text-xs text-[var(--text-muted)]">
           <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载视频动作模板...
@@ -71,9 +92,24 @@ export const MotionTemplateView: React.FC = () => {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((tpl) => {
             const pending = tpl.review_status === 'pending_review';
+            const isPrivate =
+              Boolean(tpl.workspace_id) &&
+              !tpl.is_public &&
+              tpl.source_type !== 'preset' &&
+              tpl.source_type !== 'builtin' &&
+              tpl.source_type !== 'open_dataset';
+            const rawThumb = (tpl.thumbnail_url || tpl.thumbnail_path || '').trim();
+            const thumbSrc = rawThumb
+              ? toThumbnailUrl(/^(https?:\/\/|data:|blob:|\/)/i.test(rawThumb) ? rawThumb : `/${rawThumb}`)
+              : '';
             return (
-              <div key={tpl.id} className="studio-card flex flex-col justify-between rounded-2xl p-4 space-y-3">
+              <div key={tpl.id} className="studio-card flex flex-col justify-between overflow-hidden rounded-2xl p-4 space-y-3">
                 <div className="space-y-2">
+                  {thumbSrc && (
+                    <div className="aspect-video w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]">
+                      <img src={thumbSrc} alt={tpl.name} loading="lazy" className="h-full w-full object-cover" />
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
@@ -97,15 +133,35 @@ export const MotionTemplateView: React.FC = () => {
                     {tpl.source_video_asset_id && <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5">含关联原片</span>}
                   </div>
                 </div>
-                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5">
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                   <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">{tpl.id}</span>
-                  {pending ? (
-                    <button type="button" onClick={() => setReviewTarget(tpl)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--status-warn)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)]">
-                      <Eye className="h-3 w-3" /> 人工验收
-                    </button>
-                  ) : (
-                    <span className="text-[11px] font-medium text-[var(--status-ok)]">可送入视频复刻</span>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {pending ? (
+                      <button type="button" onClick={() => setReviewTarget(tpl)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--status-warn)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)]">
+                        <Eye className="h-3 w-3" /> 人工验收
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/video-replica?tab=white-model&motion=${encodeURIComponent(tpl.id)}`, {
+                            state: { motionTemplate: tpl },
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors"
+                      >
+                        送入视频复刻 <ArrowRight className="h-3 w-3" />
+                      </button>
+                    )}
+                    {isPrivate && (
+                      <InlineDeleteConfirm
+                        compact
+                        title={`删除私有白模模板「${tpl.name}」`}
+                        confirmLabel="删"
+                        onConfirm={() => handleDeleteTemplate(tpl)}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             );

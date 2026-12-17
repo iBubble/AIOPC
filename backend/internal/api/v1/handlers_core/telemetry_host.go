@@ -138,18 +138,26 @@ func readDiskStatsGB(path string) (float64, float64, float64) {
 }
 
 func probeSRVORNodes(ctx context.Context, cfg config.SRVORConfig) map[string]any {
+	avatarBase := strings.TrimRight(strings.TrimSpace(cfg.AvatarEngineURL), "/")
+	if avatarBase == "" {
+		avatarBase = "http://127.0.0.1:29132"
+	}
 	targets := map[string]string{
-		"gateway":      cfg.GatewayURL + "/healthz",
-		"llm_qwen":     cfg.LLMURL + "/v1/models",
-		"llm_deepseek": cfg.DeepSeekURL + "/v1/models",
-		"t2i_zimage":   cfg.T2IURL + "/v1/models",
-		"i2i_qwen":     cfg.I2IURL + "/v1/models",
-		"video_h3":     cfg.VideoURL + "/v1/models",
-		"music_yue2":   cfg.MusicURL + "/healthz",
-		"voiceclone":   cfg.VoiceCloneURL + "/healthz",
-		"cosyvoice3":   cfg.CosyVoiceURL + "/healthz",
-		"subtitle":     cfg.SubtitleURL + "/healthz",
-		"lipsync":      cfg.LipsyncURL + "/health",
+		"gateway":       cfg.GatewayURL + "/healthz",
+		"llm_qwen":      cfg.LLMURL + "/v1/models",
+		"llm_deepseek":  cfg.DeepSeekURL + "/v1/models",
+		"t2i_zimage":    cfg.T2IURL + "/v1/models",
+		"i2i_qwen":      cfg.I2IURL + "/v1/models",
+		"video_h3":      cfg.VideoURL + "/v1/models",
+		"music_yue2":    cfg.MusicURL + "/healthz",
+		"voiceclone":    cfg.VoiceCloneURL + "/healthz",
+		"cosyvoice3":    cfg.CosyVoiceURL + "/healthz",
+		"subtitle":      cfg.SubtitleURL + "/healthz",
+		"lipsync":       cfg.LipsyncURL + "/health",
+		"avatar_engine": avatarBase + "/healthz",
+	}
+	serviceLabels := map[string]string{
+		"avatar_engine": "EchoMimicV3 活体数字人引擎",
 	}
 	services := make(map[string]any, len(targets))
 	var mu sync.Mutex
@@ -164,8 +172,12 @@ func probeSRVORNodes(ctx context.Context, cfg config.SRVORConfig) map[string]any
 			start := time.Now()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 			if err != nil {
+				entry := map[string]any{"online": false, "endpoint": endpoint, "error": err.Error()}
+				if lbl, has := serviceLabels[k]; has {
+					entry["name"] = lbl
+				}
 				mu.Lock()
-				services[k] = map[string]any{"online": false, "endpoint": endpoint, "error": err.Error()}
+				services[k] = entry
 				mu.Unlock()
 				return
 			}
@@ -174,7 +186,11 @@ func probeSRVORNodes(ctx context.Context, cfg config.SRVORConfig) map[string]any
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
-				services[k] = map[string]any{"online": false, "endpoint": endpoint, "latency_ms": lat, "error": err.Error()}
+				entry := map[string]any{"online": false, "endpoint": endpoint, "latency_ms": lat, "error": err.Error()}
+				if lbl, has := serviceLabels[k]; has {
+					entry["name"] = lbl
+				}
+				services[k] = entry
 				return
 			}
 			_ = resp.Body.Close()
@@ -182,7 +198,11 @@ func probeSRVORNodes(ctx context.Context, cfg config.SRVORConfig) map[string]any
 			if ok {
 				onlineCount++
 			}
-			services[k] = map[string]any{"online": ok, "status_code": resp.StatusCode, "endpoint": endpoint, "latency_ms": lat}
+			entry := map[string]any{"online": ok, "status_code": resp.StatusCode, "endpoint": endpoint, "latency_ms": lat}
+			if lbl, has := serviceLabels[k]; has {
+				entry["name"] = lbl
+			}
+			services[k] = entry
 		}(name, ep)
 	}
 	wg.Wait()

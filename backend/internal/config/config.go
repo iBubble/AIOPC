@@ -26,9 +26,10 @@ type SRVORConfig struct {
 	MusicURL       string
 	VoiceCloneURL  string
 	CosyVoiceURL   string
-	SubtitleURL    string
-	LipsyncURL     string
-	NPU5SwitchdURL string
+	SubtitleURL     string
+	LipsyncURL      string
+	AvatarEngineURL string
+	NPU5SwitchdURL  string
 	ServiceAPIKeys map[string]string
 }
 
@@ -102,9 +103,10 @@ func Load() (*Config, error) {
 			MusicURL:       strings.TrimRight(envOrDefault("SRVOR_MUSIC_URL", "http://127.0.0.1:29109"), "/"),
 			VoiceCloneURL:  strings.TrimRight(envOrDefault("SRVOR_VOICECLONE_URL", "http://127.0.0.1:29110"), "/"),
 			CosyVoiceURL:   strings.TrimRight(envOrDefault("SRVOR_COSYVOICE_URL", "http://127.0.0.1:29111"), "/"),
-			SubtitleURL:    strings.TrimRight(envOrDefault("SRVOR_SUBTITLE_URL", "http://127.0.0.1:29196"), "/"),
-			LipsyncURL:     strings.TrimRight(envOrDefault("SRVOR_LIPSYNC_URL", "http://127.0.0.1:29198"), "/"),
-			NPU5SwitchdURL: strings.TrimRight(envOrDefault("SRVOR_NPU5_SWITCHD_URL", "http://127.0.0.1:29195"), "/"),
+			SubtitleURL:     strings.TrimRight(envOrDefault("SRVOR_SUBTITLE_URL", "http://127.0.0.1:29196"), "/"),
+			LipsyncURL:      strings.TrimRight(envOrDefault("SRVOR_LIPSYNC_URL", "http://127.0.0.1:29198"), "/"),
+			AvatarEngineURL: strings.TrimRight(envOrDefault("OPC_AVATAR_ENGINE_URL", "http://127.0.0.1:29132"), "/"),
+			NPU5SwitchdURL:  strings.TrimRight(envOrDefault("SRVOR_NPU5_SWITCHD_URL", "http://127.0.0.1:29195"), "/"),
 			ServiceAPIKeys: map[string]string{},
 		},
 	}

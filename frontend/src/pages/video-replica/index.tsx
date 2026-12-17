@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CopyCheck, UserRoundCog } from 'lucide-react';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -18,6 +18,34 @@ const TABS: { id: ReplicaTabId; label: string; icon: React.ComponentType<{ class
 
 function normalizeTab(raw: string | null): ReplicaTabId {
   return raw === 'person-replace' ? 'person-replace' : 'white-model';
+}
+
+function isWhiteModelTask(task: TaskRecord): boolean {
+  const sub = (task.sub_mode || '').toLowerCase();
+  if (sub.includes('white_model') || sub.includes('motion_transfer')) return true;
+  if (
+    sub.includes('original_replace') ||
+    sub.includes('person_replace') ||
+    sub.includes('replace') ||
+    sub.includes('analyze')
+  ) {
+    return false;
+  }
+  const title = task.title || '';
+  if (title.includes('单人替换') || title.includes('角色替换') || title.includes('原视频')) {
+    return false;
+  }
+  return true;
+}
+
+function isPersonReplaceTask(task: TaskRecord): boolean {
+  const sub = (task.sub_mode || '').toLowerCase();
+  if (sub.includes('original_replace') || sub.includes('person_replace') || sub.includes('replace')) {
+    return true;
+  }
+  if (sub.includes('white_model') || sub.includes('motion_transfer')) return false;
+  const title = task.title || '';
+  return title.includes('单人替换') || title.includes('角色替换') || title.includes('原视频');
 }
 
 /** 16 视频复刻模块：白模动作迁移与原视频单人替换（蓝遮罩 + 切点复核 + 断点续跑） */
@@ -124,6 +152,9 @@ const VideoReplicaPage: React.FC = () => {
     }
   };
 
+  const whiteModelTasks = useMemo(() => tasks.filter(isWhiteModelTask), [tasks]);
+  const personReplaceTasks = useMemo(() => tasks.filter(isPersonReplaceTask), [tasks]);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -169,7 +200,7 @@ const VideoReplicaPage: React.FC = () => {
       {activeTab === 'white-model' ? (
         <WhiteModelTab
           initialMotionId={motionFromUrl}
-          tasks={tasks}
+          tasks={whiteModelTasks}
           onTaskCreated={handleTaskCreated}
           onCancelTask={handleCancelTask}
           onRetryTask={handleRetryTask}
@@ -177,7 +208,7 @@ const VideoReplicaPage: React.FC = () => {
         />
       ) : (
         <PersonReplaceTab
-          tasks={tasks}
+          tasks={personReplaceTasks}
           onTaskCreated={handleTaskCreated}
           onCancelTask={handleCancelTask}
           onRetryTask={handleRetryTask}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Copy, Download, Link2, Loader2, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Link2, Loader2, Music, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { buildDownloadHref, downloadBlobWithAuth, formatBytes, formatDuration, type AssetItem } from './types';
 
@@ -49,6 +49,7 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, ite
   if (!asset) return null;
 
   const isVideo = asset.asset_type === 'video' || asset.mime_type.startsWith('video/');
+  const isAudio = asset.asset_type === 'audio' || asset.mime_type.startsWith('audio/');
   const mediaSrc = asset.url || buildDownloadHref(asset.id);
 
   const fetchSignedUrl = async () => {
@@ -90,8 +91,9 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, ite
             <div className="min-w-0">
               <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">{asset.filename}</h3>
               <p className="font-mono text-[11px] text-[var(--text-muted)]">
-                {asset.id} · {asset.width && asset.height ? `${asset.width}×${asset.height}` : '未知尺寸'}
-                {isVideo ? ` · ${formatDuration(asset.duration_sec)}` : ''} · {formatBytes(asset.file_size)}
+                {asset.id}
+                {!isAudio && ` · ${asset.width && asset.height ? `${asset.width}×${asset.height}` : '未知尺寸'}`}
+                {(isVideo || isAudio) && asset.duration_sec > 0 ? ` · ${formatDuration(asset.duration_sec)}` : ''} · {formatBytes(asset.file_size)}
               </p>
             </div>
           </div>
@@ -114,6 +116,13 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, ite
           )}
           {isVideo ? (
             <video key={mediaSrc} src={mediaSrc} controls autoPlay playsInline className="max-h-[56vh] w-full rounded-xl object-contain" />
+          ) : isAudio ? (
+            <div className="flex w-full max-w-xl flex-col items-center gap-4 py-10">
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Music className="h-8 w-8" />
+              </span>
+              <audio key={mediaSrc} src={mediaSrc} controls autoPlay className="w-full" />
+            </div>
           ) : (
             <img src={mediaSrc} alt={asset.filename} className="max-h-[56vh] rounded-xl object-contain" />
           )}

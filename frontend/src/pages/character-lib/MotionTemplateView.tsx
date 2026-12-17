@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, Eye, Film, Import, Loader2, Play, Wand2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Eye, Film, Import, Loader2, Play, RefreshCw, Wand2 } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
-import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { TaskProgressCard } from '@/components/common/TaskProgressCard';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
+import { subscribeWorkspaceEvents } from '@/lib/sse';
+import type { TaskProgressEvent, TaskRecord, TaskStatus } from '@/types/api';
 import { MotionCreateModal } from './MotionCreateModals';
 import { MotionPreviewModal } from './MotionPreviewModal';
 import { MotionReviewModal } from './MotionReviewModal';
@@ -16,16 +19,28 @@ import {
   type OpenDatasetItem,
 } from './types';
 
+function unwrapTaskList(res: unknown): TaskRecord[] {
+  if (Array.isArray(res)) return res as TaskRecord[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as TaskRecord[];
+    if (Array.isArray(obj.tasks)) return obj.tasks as TaskRecord[];
+  }
+  return [];
+}
+
 /** 12 角色资源库 - 视频模板库（白模提取、导入、人工验收与开源动作数据集许可） */
 export const MotionTemplateView: React.FC = () => {
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<MotionTemplateItem[]>([]);
   const [datasets, setDatasets] = useState<OpenDatasetItem[]>([]);
+  const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [createMode, setCreateMode] = useState<'from-video' | 'import' | null>(null);
   const [previewTarget, setPreviewTarget] = useState<MotionTemplateItem | null>(null);
   const [reviewTarget, setReviewTarget] = useState<MotionTemplateItem | null>(null);
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const prevStatusRef = useRef<Map<string, TaskStatus>>(new Map());
 
   const openInReplica = (tpl: MotionTemplateItem) => {
     navigate(`/video-replica?tab=white-model&motion=${encodeURIComponent(tpl.id)}`, {
@@ -43,8 +58,8 @@ export const MotionTemplateView: React.FC = () => {
     }
   };
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [tplRes, dsRes] = await Promise.all([
         api.get<unknown>('/api/v1/motion-templates').catch(() => []),
@@ -53,15 +68,79 @@ export const MotionTemplateView: React.FC = () => {
       setTemplates(normalizeMotionTemplates(tplRes));
       setDatasets(normalizeOpenDatasets(dsRes));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void loadAll();
+  const fetchTasks = useCallback(async () => {
+    try {
+      const res = await api.get<unknown>('/api/v1/tasks', {
+        query: { module: 'character_lib', page_size: 20 },
+      });
+      const list = unwrapTaskList(res);
+      let newlyCompleted = false;
+      const nextMap = new Map<string, TaskStatus>();
+      for (const item of list) {
+        const id = item.id || item.task_id;
+        if (!id) continue;
+        const prevSt = prevStatusRef.current.get(id);
+        if (prevSt && prevSt !== 'completed' && item.status === 'completed') {
+          newlyCompleted = true;
+        }
+        nextMap.set(id, item.status);
+      }
+      prevStatusRef.current = nextMap;
+      setTasks(list);
+      if (newlyCompleted) void loadAll(true);
+    } catch {
+      // 保留当前任务列表
+    }
   }, [loadAll]);
 
-  useAuthRefresh(() => void loadAll());
+  useEffect(() => {
+    void loadAll();
+    void fetchTasks();
+  }, [loadAll, fetchTasks]);
+
+  useAuthRefresh(() => {
+    void loadAll();
+    void fetchTasks();
+  });
+
+  useActiveTaskPolling(tasks, fetchTasks, { intervalMs: 2500 });
+
+  useEffect(() => {
+    const client = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent;
+        if (ev.module && ev.module !== 'character_lib') return;
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === ev.task_id || t.task_id === ev.task_id
+              ? {
+                  ...t,
+                  status: ev.status,
+                  progress: ev.progress,
+                  stage: ev.stage,
+                  message: ev.message,
+                  error_message: ev.error_message ?? t.error_message,
+                  output_asset_id: ev.output_asset_id || t.output_asset_id,
+                  output_url: ev.output_url || t.output_url,
+                  result_payload: ev.result_payload || t.result_payload,
+                }
+              : t,
+          ),
+        );
+        if (eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void fetchTasks();
+          if (eventName === 'task.completed') void loadAll(true);
+        }
+      },
+      { onOpen: () => void fetchTasks() },
+    );
+    return () => client.close();
+  }, [fetchTasks, loadAll]);
 
   return (
     <div className="space-y-5">
@@ -86,6 +165,55 @@ export const MotionTemplateView: React.FC = () => {
         <div className="rounded-xl bg-[var(--status-err-soft)] px-4 py-2 text-xs text-[var(--status-err)]">
           {deleteErr}
         </div>
+      )}
+
+      {tasks.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              白模异步制作任务队列 ({tasks.length})
+            </h3>
+            <button
+              type="button"
+              onClick={() => {
+                void fetchTasks();
+                void loadAll(true);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>刷新状态</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {tasks.slice(0, 6).map((t) => (
+              <TaskProgressCard
+                key={t.id || t.task_id}
+                task={t}
+                onCancel={async (task) => {
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/cancel`);
+                  } finally {
+                    void fetchTasks();
+                  }
+                }}
+                onRetry={async (task) => {
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/retry`);
+                  } finally {
+                    void fetchTasks();
+                  }
+                }}
+                onDelete={async (task) => {
+                  const id = task.id || task.task_id || '';
+                  if (!id) return;
+                  await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+                  setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
+                }}
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       {loading ? (
@@ -194,7 +322,14 @@ export const MotionTemplateView: React.FC = () => {
       )}
 
       <OpenDatasetsPanel datasets={datasets} />
-      <MotionCreateModal mode={createMode} onClose={() => setCreateMode(null)} onCreated={() => void loadAll()} />
+      <MotionCreateModal
+        mode={createMode}
+        onClose={() => setCreateMode(null)}
+        onCreated={() => {
+          void loadAll(true);
+          void fetchTasks();
+        }}
+      />
       <MotionPreviewModal
         template={previewTarget}
         onClose={() => setPreviewTarget(null)}

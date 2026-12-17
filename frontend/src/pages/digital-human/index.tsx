@@ -159,7 +159,7 @@ const DigitalHumanPage: React.FC = () => {
     if (!id) return;
     if (task.sub_mode === 'text_avatar') switchMode('text-avatar');
     else if (task.sub_mode === 'long_audio') switchMode('long-audio');
-    else if (task.sub_mode === 'video_avatar') switchMode('video-avatar');
+    else if (String(task.sub_mode || '').startsWith('video_avatar')) switchMode('video-avatar');
     else if (task.sub_mode === 'faceless_dubbing') switchMode('faceless-dubbing');
     else if (task.sub_mode === 'hd_fixed') switchMode('hd-fixed');
     else if (task.sub_mode === 'full_drive') switchMode('full-drive');

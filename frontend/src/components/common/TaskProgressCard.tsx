@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { InlineDeleteConfirm } from './InlineDeleteConfirm';
+import { TaskMediaPreview } from './TaskMediaPreview';
 import type { TaskRecord, TaskStatus } from '@/types/api';
 
 function resolveTaskErrorMessage(task: TaskRecord): string {
@@ -47,6 +48,8 @@ function parseTs(iso?: string): number | null {
 
 interface TaskProgressCardProps {
   task: TaskRecord;
+  /** 外部已有独立成片播放器时设为 true，避免重复渲染内置成品预览 */
+  hideMediaPreview?: boolean;
   onCancel?: (task: TaskRecord) => void | Promise<unknown>;
   onRetry?: (task: TaskRecord) => void | Promise<unknown>;
   onReuse?: (task: TaskRecord) => void | Promise<unknown>;
@@ -77,6 +80,7 @@ const STATUS_MAP: Record<TaskStatus, StatusStyle> = {
  */
 export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
   task,
+  hideMediaPreview = false,
   onCancel,
   onRetry,
   onReuse,
@@ -281,6 +285,9 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
           {actionError}
         </div>
       )}
+
+      {/* 已完成任务自动渲染内置成品预览与一键下载区 */}
+      {task.status === 'completed' && !hideMediaPreview && <TaskMediaPreview task={task} />}
 
       {/* 底部操作栏 */}
       <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">

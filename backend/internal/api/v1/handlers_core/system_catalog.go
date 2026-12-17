@@ -33,7 +33,8 @@ func handleSystemWorkflows(d *common.Deps) http.HandlerFunc {
 			{"id": "wf_video_h3_fl2v_turbo", "category": "video", "name": "MiniMax-H3 首尾帧 4 步极速 Turbo", "engine": "MiniMax-H3 (:29102)", "steps": 4, "ready": isOnline("video_h3"), "desc": "挂载 FL2V 4-Step Turbo 加速器，秒级首尾帧过渡"},
 			{"id": "wf_video_h3_ref2v_turbo", "category": "video", "name": "MiniMax-H3 多主体参考 8 步 Turbo", "engine": "MiniMax-H3 (:29102)", "steps": 8, "ready": isOnline("video_h3"), "desc": "多主体角色锁定 + 声音克隆参考，用于导演台与复刻"},
 			{"id": "wf_orbit_360", "category": "video", "name": "360° 商品环绕展示", "engine": "Qwen-Edit Multi-Angles + H3 Bullet-Time", "steps": 8, "ready": isOnline("i2i_qwen") && isOnline("video_h3"), "desc": "单商品图自动补白生成多视角与 360° 环绕无声短片"},
-			{"id": "wf_avatar_long", "category": "digital_human", "name": "长音频分段口播数字人", "engine": "VoiceClone + Ditto LivePortrait (:29198)", "steps": 1, "ready": isOnline("lipsync"), "desc": "自动切段采样、延续动作并 100% 保留原始上传配音"},
+			{"id": "wf_avatar_living", "category": "digital_human", "name": "EchoMimicV3 活体半身手势与 Ditto 6DoF 全头数字人", "engine": "opc-avatar (:29132)", "steps": 8, "ready": isOnline("avatar_engine"), "desc": "单图驱动自然转头、眨眼、肩胸呼吸与上半身手势律动，av_diff=0.000s 精准口型"},
+			{"id": "wf_avatar_long", "category": "digital_human", "name": "长音频分段口播数字人", "engine": "VoiceClone + opc-avatar (:29132)", "steps": 8, "ready": isOnline("avatar_engine") || isOnline("lipsync"), "desc": "原生跨窗无缝续接，自动切段采样并 100% 保留原始上传配音"},
 			{"id": "wf_avatar_text", "category": "digital_human", "name": "文字口播数字人 & 19 种方言", "engine": "VoiceClone (:29110) + CosyVoice3 (:29111)", "steps": 1, "ready": isOnline("voiceclone"), "desc": "内置 13 音色与声音克隆，支持中英日韩多语种自动翻译"},
 			{"id": "wf_music_yue2", "category": "audio", "name": "YuE2-3B 歌曲创作与 SheetSage2 扒谱", "engine": "YuE2-3B (:29109)", "steps": 1, "ready": isOnline("music_yue2"), "desc": "结构化分段歌词生成完整歌曲与和弦旋律 ABC 扒谱"},
 			{"id": "wf_clip_motion", "category": "clip", "name": "玻璃星轨/口播笔记动效剪辑与剪映导出", "engine": "Media-Worker (:29131) + SRVOR-Subtitle (:29196)", "steps": 1, "ready": isOnline("subtitle"), "desc": "ASR 高光切片、前景压字 RMBG、多模板动效渲染与剪映/OTIO 导出"},
@@ -55,10 +56,17 @@ func handleSystemPlugins(d *common.Deps) http.HandlerFunc {
 				mediaOnline = true
 			}
 		}
+		avatarEngineOnline := false
+		if svcMap, ok := srvorSnap["services"].(map[string]any); ok {
+			if ae, ok := svcMap["avatar_engine"].(map[string]any); ok {
+				avatarEngineOnline, _ = ae["online"].(bool)
+			}
+		}
 		components := []map[string]any{
 			{"name": "PostgreSQL 16 关系数据库", "type": "database", "online": d.DB != nil && d.DB.Pool != nil, "readonly": true},
 			{"name": "Redis 7 会话与 SSE 总线", "type": "cache_pubsub", "online": d.Redis != nil, "readonly": true},
 			{"name": "Python Media-Worker 媒体侧车", "type": "media_worker", "endpoint": d.Config.MediaWorkerURL, "online": mediaOnline, "readonly": true},
+			{"name": "EchoMimicV3 活体数字人引擎", "type": "avatar_engine", "endpoint": d.Config.SRVOR.AvatarEngineURL, "online": avatarEngineOnline, "readonly": true},
 			{"name": "本地全模态推理网关", "type": "srvor_gateway", "endpoint": d.Config.SRVOR.GatewayURL, "online": srvorSnap["online_count"].(int) > 0, "readonly": true},
 		}
 

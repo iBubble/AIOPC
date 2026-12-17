@@ -1,6 +1,7 @@
 package handlers_avatar_audio
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -10,7 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
+
+	"github.com/ai-opc/opc-server/internal/security"
 )
 
 func TestDHBuildStylePromptAndSafeH3NoTextOrLipConflict(t *testing.T) {
@@ -50,6 +52,10 @@ func TestDHAutoFullDriveAndLongAudioPureBaseAndExactTrimDurations(t *testing.T) 
 		case "/v1/voices/tts-clone":
 			w.Header().Set("Content-Type", "audio/wav")
 			_, _ = w.Write(buildFakeWAV(6.2))
+		case "/v1/avatar/generate":
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			_, _ = w.Write([]byte("LIVING_AUTO_MP4"))
 		case "/v1/videos/sync":
 			_ = r.ParseMultipartForm(16 << 20)
 			mu.Lock()
@@ -126,7 +132,7 @@ func TestDHAutoFullDriveAndLongAudioPureBaseAndExactTrimDurations(t *testing.T) 
 
 	env := newTestEnv(t, mockSRVOR.URL, mockMedia.URL)
 
-	// 1. 全驱 auto 模式：使用 fd_local_ 前缀、0 次 H3、走精确浮点纯净底片、ConcatVideo 传精确 trim_durations
+	// 1. 全驱 auto 模式：使用 fd_local_ 前缀、0 次 H3、路由至 EchoMimicV3-Flash-Pro 活体引擎
 	rec, body := doJSONReq(env.router, http.MethodPost, "/digital-human/full-drive/submit", env.creatorToken, map[string]any{
 		"avatar_id": "beauty_host", "voice_id": "vc_female_01",
 		"script": "你好，这是一条精准口型同步测试台词", "resolution": "1080p", "motion_mode": "auto",
@@ -139,38 +145,26 @@ func TestDHAutoFullDriveAndLongAudioPureBaseAndExactTrimDurations(t *testing.T) 
 		t.Fatalf("本地全驱任务号前缀应为 fd_local_，实际: %q", toString(fd["remote_task_id"]))
 	}
 
-	// 2. 长音频模式（未勾选 fixed_camera）：同样走毫秒级纯净底片，0 次 H3
-	rec, _ = doMultipartReq(env.router, "/digital-human/long-audio", env.creatorToken,
-		map[string]string{"avatar_id": "beauty_host"},
-		map[string]struct {
-			Name string
-			Data []byte
-		}{"audio": {Name: "long.wav", Data: buildFakeWAV(6.2)}})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("长音频提交失败: %d %s", rec.Code, rec.Body.String())
+	// 2. 验证传统分段管线（UseLegacyLipsync: true）auto 模式 0 次 H3 + 精确浮点底片 + ConcatVideo 精确 trim_durations
+	h := NewHandler(env.deps)
+	claims := &security.Claims{UserID: "u_creator", WorkspaceID: "ws_test"}
+	tmpDir := t.TempDir()
+	tmpImg, tmpAud := filepath.Join(tmpDir, "p.png"), filepath.Join(tmpDir, "a.wav")
+	_ = os.WriteFile(tmpImg, []byte("PNG"), 0o600)
+	_ = os.WriteFile(tmpAud, buildFakeWAV(6.2), 0o600)
+	if _, _, err := h.runLongAudioPipeline(context.Background(), claims, "tsk_legacy_auto", longAudioPipelineOpts{
+		ImagePath: tmpImg, ImageBytes: []byte("PNG"), AudioPath: tmpAud,
+		MotionMode: "auto", FPS: 24.0, UseLegacyLipsync: true,
+	}); err != nil {
+		t.Fatalf("传统分段 auto 管线失败: %v", err)
 	}
-
-	waitFor := func(cond func() bool, msg string) {
-		deadline := time.Now().Add(3 * time.Second)
-		for time.Now().Before(deadline) {
-			mu.Lock()
-			ok := cond()
-			mu.Unlock()
-			if ok {
-				return
-			}
-			time.Sleep(15 * time.Millisecond)
-		}
-		t.Fatal(msg)
-	}
-	waitFor(func() bool { return len(finalConcatTrims) >= 2 }, "等待 auto 全驱与长音频拼接完成超时")
 
 	mu.Lock()
 	if len(h3Calls) != 0 {
-		t.Fatalf("auto 全驱与默认长音频不应触发 H3（防乱码字幕），实际触发 %d 次", len(h3Calls))
+		t.Fatalf("auto 模式不应触发 H3（防乱码字幕），实际触发 %d 次", len(h3Calls))
 	}
-	if len(renderDurs) < 4 {
-		t.Fatalf("期望至少 4 段纯净底片渲染，实际 %v", renderDurs)
+	if len(renderDurs) < 2 {
+		t.Fatalf("期望至少 2 段纯净底片渲染，实际 %v", renderDurs)
 	}
 	for idx, trims := range finalConcatTrims {
 		if len(trims) != 2 || math.Abs(trims[0]-3.42) > 0.005 || math.Abs(trims[1]-2.78) > 0.005 {
@@ -179,16 +173,18 @@ func TestDHAutoFullDriveAndLongAudioPureBaseAndExactTrimDurations(t *testing.T) 
 	}
 	mu.Unlock()
 
-	// 3. 显式 timeline 动作模式：允许受控闭口无字 H3，且输出喂 Ditto 前必须经 mute+trim_durations 对齐
-	rec, _ = doJSONReq(env.router, http.MethodPost, "/digital-human/full-drive/submit", env.creatorToken, map[string]any{
-		"avatar_id": "beauty_host", "script": "右手指向产品展示细节", "resolution": "1080p",
-		"motion_mode": "timeline", "timeline_actions": []map[string]any{{"start_sec": 0, "end_sec": 6, "action": "右手轻举展示"}},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("timeline 全驱提交失败: %d %s", rec.Code, rec.Body.String())
+	// 3. 传统分段显式 timeline 动作模式：允许受控闭口无字 H3，且输出喂 Ditto 前必须经 mute+trim_durations 对齐
+	if _, _, err := h.runLongAudioPipeline(context.Background(), claims, "tsk_legacy_tl", longAudioPipelineOpts{
+		ImagePath: tmpImg, ImageBytes: []byte("PNG"), AudioPath: tmpAud,
+		MotionMode: "timeline", TimelineActions: []timelineActionItem{{StartSec: 0, EndSec: 6, Action: "右手轻举展示"}},
+		FPS: 24.0, UseLegacyLipsync: true,
+	}); err != nil {
+		t.Fatalf("传统分段 timeline 管线失败: %v", err)
 	}
-	waitFor(func() bool { return len(finalConcatTrims) >= 3 && len(h3Calls) >= 2 && alignMuteCalls >= 2 }, "等待 timeline H3 对齐与拼接超时")
 	mu.Lock()
+	if len(h3Calls) < 2 || alignMuteCalls < 2 {
+		t.Fatalf("期望 timeline 触发 2 次闭口 H3 与 2 次静音对齐: h3=%d alignMute=%d", len(h3Calls), alignMuteCalls)
+	}
 	for _, hp := range h3Calls {
 		if !strings.Contains(hp, "lips gently closed without speaking") || !strings.Contains(hp, "strictly NO text, NO subtitles") {
 			t.Fatalf("timeline H3 Prompt 缺少闭口无字约束: %s", hp)

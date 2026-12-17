@@ -21,6 +21,7 @@ import (
 func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 	var mu sync.Mutex
 	var h3Prompts []string
+	var livingPrompts []string
 	var h3Tasks []string
 	var h3RefCounts []int
 	var h3Steps []string
@@ -39,6 +40,14 @@ func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 		case r.URL.Path == "/v1/voices/tts-clone":
 			w.Header().Set("Content-Type", "audio/wav")
 			_, _ = w.Write(buildFakeWAV(4.0))
+		case r.URL.Path == "/v1/avatar/generate":
+			_ = r.ParseMultipartForm(16 << 20)
+			mu.Lock()
+			livingPrompts = append(livingPrompts, r.FormValue("prompt"))
+			mu.Unlock()
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			_, _ = w.Write([]byte("FAKE_LIVING_MP4"))
 		case r.URL.Path == "/v1/videos/sync":
 			_ = r.ParseMultipartForm(16 << 20)
 			extraRaw := r.FormValue("extra_params")
@@ -116,9 +125,9 @@ func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 		t.Fatalf("第二次样音请求应命中本地磁盘缓存，实际回源次数=%d", sampleFetchCount.Load())
 	}
 
-	// 2. 验证高清固定镜头传入 side_image 真实送入 ref2va 双图，且 full_frame 走 25 步非 Turbo
+	// 2. 验证高清固定镜头传入 side_image + driver_engine=h3_ref2va 真实送入 ref2va 双图，且 full_frame 走 25 步非 Turbo
 	rec, _ = doMultipartReq(env.router, "/digital-human/hd-fixed", env.creatorToken,
-		map[string]string{"avatar_id": "beauty_host", "sampling_mode": "full_frame"},
+		map[string]string{"avatar_id": "beauty_host", "sampling_mode": "full_frame", "driver_engine": "h3_ref2va"},
 		map[string]struct {
 			Name string
 			Data []byte
@@ -130,7 +139,7 @@ func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 		t.Fatalf("hd-fixed 提交失败: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 3. 验证全驱本地管线真实应用整秒 timeline_actions
+	// 3. 验证全驱本地活体管线真实应用整秒 timeline_actions
 	rec, _ = doJSONReq(env.router, http.MethodPost, "/digital-human/full-drive/submit", env.creatorToken, map[string]any{
 		"avatar_id": "beauty_host", "script": "测试全驱时间轴动作", "resolution": "1080p",
 		"motion_mode": "timeline", "visible_body": "upper_body_hands",
@@ -143,24 +152,26 @@ func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		mu.Lock()
-		n := len(h3Tasks)
+		okBoth := len(h3Tasks) >= 1 && len(livingPrompts) >= 1
 		mu.Unlock()
-		if n >= 2 {
+		if okBoth {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(h3Tasks) < 2 {
-		t.Fatalf("期望至少 2 次 H3 推理（hd_fixed + full_drive），实际 %d", len(h3Tasks))
+	if len(h3Tasks) < 1 || len(livingPrompts) < 1 {
+		t.Fatalf("期望至少 1 次 H3 推理（hd_fixed h3_ref2va）与 1 次活体推理（full_drive），实际 h3=%d living=%d", len(h3Tasks), len(livingPrompts))
 	}
 	foundSideRef2VA, foundTimeline := false, false
 	for i := range h3Tasks {
 		if h3Tasks[i] == "ref2va" && h3RefCounts[i] == 2 && h3Steps[i] == "25" {
 			foundSideRef2VA = true
 		}
-		if strings.Contains(h3Prompts[i], "右手指向左侧商品图微笑介绍") {
+	}
+	for _, lp := range livingPrompts {
+		if strings.Contains(lp, "右手指向左侧商品图微笑介绍") {
 			foundTimeline = true
 		}
 	}
@@ -168,7 +179,7 @@ func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 		t.Fatalf("hd_fixed 未将侧脸图送入 ref2va 2图或未生效 full_frame 25步: tasks=%v refs=%v steps=%v", h3Tasks, h3RefCounts, h3Steps)
 	}
 	if !foundTimeline {
-		t.Fatalf("full_drive 本地管线未将 timeline_actions 注入分镜指令: prompts=%v", h3Prompts)
+		t.Fatalf("full_drive 本地活体管线未将 timeline_actions 注入分镜指令: livingPrompts=%v h3Prompts=%v", livingPrompts, h3Prompts)
 	}
 
 	// 4. 验证 digital_human 断点重试处理器已注册并可调度

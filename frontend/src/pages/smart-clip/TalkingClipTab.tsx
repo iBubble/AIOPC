@@ -84,10 +84,10 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
       const talking = list.filter(
         (t) =>
           t.sub_mode === 'talking_render' ||
-          (t.title ?? '').includes('口播') ||
-          (t.params_snapshot && 'template_id' in t.params_snapshot),
+          t.sub_mode === 'talking_clip' ||
+          t.sub_mode === 'talking',
       );
-      setTasks(talking.length > 0 ? talking : list);
+      setTasks(talking);
     } catch {
       // 保留本地已提交任务列表
     } finally {
@@ -385,6 +385,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
                 <div key={taskId} className="space-y-2">
                   <TaskProgressCard
                     task={t}
+                    hideMediaPreview
                     onCancel={async (task) => {
                       const id = task.id || task.task_id;
                       if (!id) return;

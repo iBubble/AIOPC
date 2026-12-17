@@ -52,6 +52,7 @@ export const SmartVideoQueue: React.FC<SmartVideoQueueProps> = ({
             <div key={task.id || task.task_id} className="space-y-2">
               <TaskProgressCard
                 task={task}
+                hideMediaPreview
                 onCancel={async (t) => {
                   try {
                     await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);

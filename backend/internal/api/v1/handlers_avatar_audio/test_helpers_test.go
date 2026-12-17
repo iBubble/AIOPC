@@ -49,13 +49,14 @@ func newTestEnv(t *testing.T, srvorURL, mediaURL string) *testEnv {
 		AssetsDir:     assetsDir,
 		OutputDir:     outputDir,
 		SRVOR: config.SRVORConfig{
-			LLMURL:        srvorURL,
-			VideoURL:      srvorURL,
-			MusicURL:      srvorURL,
-			VoiceCloneURL: srvorURL,
-			CosyVoiceURL:  srvorURL,
-			SubtitleURL:   srvorURL,
-			LipsyncURL:    srvorURL,
+			LLMURL:          srvorURL,
+			VideoURL:        srvorURL,
+			MusicURL:        srvorURL,
+			VoiceCloneURL:   srvorURL,
+			CosyVoiceURL:    srvorURL,
+			SubtitleURL:     srvorURL,
+			LipsyncURL:      srvorURL,
+			AvatarEngineURL: srvorURL,
 		},
 	}
 	deps := &common.Deps{

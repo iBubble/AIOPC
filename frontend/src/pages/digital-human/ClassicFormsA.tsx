@@ -3,7 +3,17 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { api } from '@/lib/api';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
-import { inferAvatarGender, LANGUAGES_8, pickVoiceForGender, type VoiceItem } from './types';
+import {
+  inferAvatarGender,
+  LANGUAGES_8,
+  LOCAL_LIVING_ENGINES,
+  normalizeDriverEngine,
+  pickVoiceForGender,
+  TEXT_AVATAR_ENGINES,
+  type LivingAvatarEngine,
+  type LocalLivingEngine,
+  type VoiceItem,
+} from './types';
 
 interface FormProps {
   voices: VoiceItem[];
@@ -19,7 +29,7 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
   const [voiceManualPicked, setVoiceManualPicked] = useState(false);
   const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
   const [language, setLanguage] = useState('zh');
-  const [engine, setEngine] = useState<'ditto_liveportrait' | 'h3_ref2va'>('ditto_liveportrait');
+  const [engine, setEngine] = useState<LivingAvatarEngine>('echomimic_v3');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,8 +77,8 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
       setVoiceId(reuseSeed.voice_id);
     }
     if (typeof reuseSeed.language === 'string' && reuseSeed.language) setLanguage(reuseSeed.language);
-    if (reuseSeed.driver_engine === 'ditto_liveportrait' || reuseSeed.driver_engine === 'h3_ref2va') {
-      setEngine(reuseSeed.driver_engine);
+    if (reuseSeed.driver_engine) {
+      setEngine(normalizeDriverEngine(reuseSeed.driver_engine));
     }
   }, [reuseSeed]);
 
@@ -152,13 +162,18 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input rounded-xl px-3 py-2 text-xs">
           {LANGUAGES_8.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
         </select>
-        <select value={engine} onChange={(e) => setEngine(e.target.value as 'ditto_liveportrait' | 'h3_ref2va')} className="studio-input rounded-xl px-3 py-2 text-xs">
-          <option value="ditto_liveportrait">Ditto LivePortrait（精准口型）</option>
-          <option value="h3_ref2va">MiniMax-H3 ref2va（自然大幅动作）</option>
+        <select
+          value={engine}
+          onChange={(e) => setEngine(e.target.value as LivingAvatarEngine)}
+          className="studio-input rounded-xl px-3 py-2 text-xs"
+        >
+          {TEXT_AVATAR_ENGINES.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
         </select>
       </div>
 
@@ -174,6 +189,7 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
 export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted }) => {
   const [portrait, setPortrait] = useState<UploadedRef | null>(null);
   const [audio, setAudio] = useState<UploadedRef | null>(null);
+  const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('echomimic_v3');
   const [style, setStyle] = useState<'calm' | 'passionate'>('calm');
   const [fixedCam, setFixedCam] = useState(true);
   const [quality, setQuality] = useState<'balanced' | 'detail'>('detail');
@@ -189,6 +205,7 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
       await api.post('/api/v1/digital-human/long-audio', {
         image_asset_id: portrait.assetId,
         audio_asset_id: audio.assetId,
+        driver_engine: driverEngine,
         performance_style: style,
         fixed_camera: fixedCam,
         quality,
@@ -204,7 +221,33 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
   return (
     <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
       <MediaUploadField label="半身人像图片" accept="image/*" kind="image" maxMb={20} value={portrait} onChange={setPortrait} />
-      <MediaUploadField label="完整长音频录音（WAV/MP3/M4A）" hint="≤150MB · 100% 保留原声" accept="audio/*" kind="audio" maxMb={150} value={audio} onChange={setAudio} />
+      <MediaUploadField label="完整长音频录音（WAV/MP3/M4A）" hint="≤150MB · 跨窗无缝续接 · 100% 保留原声" accept="audio/*" kind="audio" maxMb={150} value={audio} onChange={setAudio} />
+
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">活体驱动引擎（支持跨窗无缝续接）</label>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {LOCAL_LIVING_ENGINES.map((opt) => {
+            const active = driverEngine === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDriverEngine(opt.id)}
+                className={`rounded-xl border px-3 py-2 text-left transition-colors ${
+                  active
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className={`text-xs font-semibold ${active ? 'text-[var(--accent)]' : 'text-[var(--text-primary)]'}`}>
+                  {opt.label}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{opt.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -217,8 +260,8 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
         <div>
           <label className="mb-1 block text-xs text-[var(--text-secondary)]">渲染画质档位</label>
           <select value={quality} onChange={(e) => setQuality(e.target.value as 'balanced' | 'detail')} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
-            <option value="detail">细节精绘（Ditto 强口型）</option>
-            <option value="balanced">高速均衡（MuseTalk 极速）</option>
+            <option value="detail">旗舰精绘（EchoMimicV3 活体细节）</option>
+            <option value="balanced">极速均衡（低延迟快速出片）</option>
           </select>
         </div>
       </div>
@@ -226,7 +269,7 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs">
         <label className="flex items-center gap-2 text-[var(--text-primary)]">
           <input type="checkbox" checked={fixedCam} onChange={(e) => setFixedCam(e.target.checked)} className="accent-[var(--accent)]" />
-          <span>锁定固定机位防止背景抖动（默认保留完整原声）</span>
+          <span>锁定固定机位防止背景抖动（≤45s 跨窗无缝一步直出，默认 100% 保留原声）</span>
         </label>
       </div>
 

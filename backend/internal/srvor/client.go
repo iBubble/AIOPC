@@ -112,8 +112,12 @@ func (c *Client) HealthSnapshot(ctx context.Context) map[string]any {
 		"music_yue2": c.cfg.MusicURL + "/healthz",
 		"voiceclone": c.cfg.VoiceCloneURL + "/healthz",
 		"cosyvoice3": c.cfg.CosyVoiceURL + "/healthz",
-		"subtitle":   c.cfg.SubtitleURL + "/healthz",
-		"lipsync":    c.cfg.LipsyncURL + "/health",
+		"subtitle":      c.cfg.SubtitleURL + "/healthz",
+		"lipsync":       c.cfg.LipsyncURL + "/health",
+		"avatar_engine": c.avatarEngineBaseURL() + "/healthz",
+	}
+	serviceLabels := map[string]string{
+		"avatar_engine": "EchoMimicV3 活体数字人引擎",
 	}
 	result := make(map[string]any, len(targets))
 	probeCli := &http.Client{Timeout: 3 * time.Second}
@@ -128,25 +132,37 @@ func (c *Client) HealthSnapshot(ctx context.Context) map[string]any {
 			defer wg.Done()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 			if err != nil {
+				entry := map[string]any{"online": false, "error": err.Error()}
+				if lbl, hasLbl := serviceLabels[svcName]; hasLbl {
+					entry["name"] = lbl
+				}
 				mu.Lock()
-				result[svcName] = map[string]any{"online": false, "error": err.Error()}
+				result[svcName] = entry
 				mu.Unlock()
 				return
 			}
 			resp, err := probeCli.Do(req)
 			if err != nil {
+				entry := map[string]any{"online": false, "error": err.Error()}
+				if lbl, hasLbl := serviceLabels[svcName]; hasLbl {
+					entry["name"] = lbl
+				}
 				mu.Lock()
-				result[svcName] = map[string]any{"online": false, "error": err.Error()}
+				result[svcName] = entry
 				mu.Unlock()
 				return
 			}
 			_ = resp.Body.Close()
 			ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+			entry := map[string]any{"online": ok, "status_code": resp.StatusCode, "endpoint": url}
+			if lbl, hasLbl := serviceLabels[svcName]; hasLbl {
+				entry["name"] = lbl
+			}
 			mu.Lock()
 			if ok {
 				onlineCount++
 			}
-			result[svcName] = map[string]any{"online": ok, "status_code": resp.StatusCode, "endpoint": url}
+			result[svcName] = entry
 			mu.Unlock()
 		}(name, endpoint)
 	}

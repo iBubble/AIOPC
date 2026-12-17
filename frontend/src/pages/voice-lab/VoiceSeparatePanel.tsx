@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Scissors, Upload } from 'lucide-react';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { extractAudioUrlFromJson, postAudioEndpoint } from './audioApi';
+import { VoiceHistoryList } from './VoiceHistoryList';
 
 interface SeparateTracks {
   vocalsUrl: string;
@@ -40,6 +41,7 @@ export const VoiceSeparatePanel: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [tracks, setTracks] = useState<SeparateTracks | null>(null);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(() => {
     return () => {
@@ -66,6 +68,7 @@ export const VoiceSeparatePanel: React.FC = () => {
         throw new Error('分轨处理完成，但未返回人声或伴奏地址');
       }
       setTracks(parsed);
+      setHistoryRefresh((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '人声与伴奏分离失败');
     } finally {
@@ -144,6 +147,8 @@ export const VoiceSeparatePanel: React.FC = () => {
           )}
         </div>
       )}
+
+      <VoiceHistoryList mode="separate" title="近期分离人声成品" refreshKey={historyRefresh} />
     </form>
   );
 };

@@ -41,6 +41,7 @@ func newTestRouter(t *testing.T, srvorURL string) (*chi.Mux, *common.Deps, *secu
 		cfg.SRVOR.CosyVoiceURL = srvorURL
 		cfg.SRVOR.SubtitleURL = srvorURL
 		cfg.SRVOR.LipsyncURL = srvorURL
+		cfg.SRVOR.AvatarEngineURL = srvorURL
 	}
 	cipher, err := security.NewCipher(cfg.AESMasterKey)
 	if err != nil {

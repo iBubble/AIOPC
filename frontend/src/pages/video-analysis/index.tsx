@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpenCheck, Film, Layers, ScanSearch } from 'lucide-react';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -129,6 +129,28 @@ const VideoAnalysisPage: React.FC = () => {
     }
   };
 
+  const extractTasks = useMemo(
+    () =>
+      tasks.filter((t) => {
+        const sub = (t.sub_mode || '').toLowerCase();
+        if (sub.includes('motion_replica')) return false;
+        if (sub === 'white_model' || sub === 'depth' || sub.includes('extract')) return true;
+        return !(t.title || '').includes('动作复刻');
+      }),
+    [tasks],
+  );
+
+  const motionReplicaTasks = useMemo(
+    () =>
+      tasks.filter((t) => {
+        const sub = (t.sub_mode || '').toLowerCase();
+        if (sub.includes('motion_replica')) return true;
+        if (sub === 'white_model' || sub === 'depth' || sub.includes('extract')) return false;
+        return (t.title || '').includes('动作复刻');
+      }),
+    [tasks],
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -173,7 +195,7 @@ const VideoAnalysisPage: React.FC = () => {
 
       {activeTab === 'extract' && (
         <ExtractTab
-          tasks={tasks}
+          tasks={extractTasks}
           onTaskCreated={handleTaskCreated}
           onCancelTask={handleCancelTask}
           onRetryTask={handleRetryTask}
@@ -183,7 +205,7 @@ const VideoAnalysisPage: React.FC = () => {
       {activeTab === 'motion-lib' && <MotionLibTab />}
       {activeTab === 'motion-replica' && (
         <MotionReplicaTab
-          tasks={tasks}
+          tasks={motionReplicaTasks}
           onTaskCreated={handleTaskCreated}
           onCancelTask={handleCancelTask}
           onRetryTask={handleRetryTask}

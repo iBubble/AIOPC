@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Download, FolderArchive, History, Loader2, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -27,15 +27,28 @@ const DramaWorkshopPage: React.FC = () => {
 
   const [projects, setProjects] = useState<DramaProjectDetail[]>([]);
   const [activeProject, setActiveProject] = useState<DramaProjectDetail | null>(null);
+  const activeProjectIdRef = useRef<string | null>(null);
+  const projectsRef = useRef<DramaProjectDetail[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    activeProjectIdRef.current = activeProject?.id ?? null;
+  }, [activeProject]);
+
+  useEffect(() => {
+    projectsRef.current = projects;
+  }, [projects]);
 
   const hydrateDetail = useCallback(async (proj: DramaProjectDetail) => {
     setLoadingDetail(true);
     try {
       const detail = await fetchDramaProjectDetail(proj.id);
-      setActiveProject((curr) => (curr && curr.id === detail.id ? detail : curr ?? detail));
+      if (!activeProjectIdRef.current || activeProjectIdRef.current === detail.id) {
+        activeProjectIdRef.current = detail.id;
+        setActiveProject(detail);
+      }
       setProjects((prev) => prev.map((p) => (p.id === detail.id ? detail : p)));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '拉取短剧拆解详情失败');
@@ -49,19 +62,22 @@ const DramaWorkshopPage: React.FC = () => {
     setErrorMsg(null);
     try {
       const list = await fetchDramaProjects();
+      projectsRef.current = list;
       setProjects(list);
       if (list.length === 0) {
+        activeProjectIdRef.current = null;
         setActiveProject(null);
         return;
       }
-      let nextTarget: DramaProjectDetail | null = null;
-      setActiveProject((curr) => {
-        const matched = curr ? list.find((p) => p.id === curr.id) : undefined;
-        nextTarget = matched ?? list[0];
-        return nextTarget;
-      });
-      if (nextTarget) void hydrateDetail(nextTarget);
+      const currentId = activeProjectIdRef.current;
+      const matched = currentId ? list.find((p) => p.id === currentId) : undefined;
+      const nextTarget = matched ?? list[0];
+      activeProjectIdRef.current = nextTarget.id;
+      setActiveProject(nextTarget);
+      void hydrateDetail(nextTarget);
     } catch (err) {
+      projectsRef.current = [];
+      activeProjectIdRef.current = null;
       setProjects([]);
       setActiveProject(null);
       setErrorMsg(err instanceof Error ? err.message : '加载短剧工程列表失败，请确认登录状态');
@@ -114,11 +130,13 @@ const DramaWorkshopPage: React.FC = () => {
   };
 
   const handleSelectProject = async (item: DramaProjectDetail) => {
+    activeProjectIdRef.current = item.id;
     setActiveProject(item);
     await hydrateDetail(item);
   };
 
   const handleProjectCreated = (project: DramaProjectDetail) => {
+    activeProjectIdRef.current = project.id;
     setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
     setActiveProject(project);
     setErrorMsg(null);
@@ -128,17 +146,15 @@ const DramaWorkshopPage: React.FC = () => {
     setErrorMsg(null);
     try {
       await deleteDramaProject(id);
-      let nextSelected: DramaProjectDetail | null = null;
-      setProjects((prev) => {
-        const remaining = prev.filter((p) => p.id !== id);
-        setActiveProject((curr) => {
-          if (!curr || curr.id !== id) return curr;
-          nextSelected = remaining[0] ?? null;
-          return nextSelected;
-        });
-        return remaining;
-      });
-      if (nextSelected) void hydrateDetail(nextSelected);
+      const remaining = projectsRef.current.filter((p) => p.id !== id);
+      projectsRef.current = remaining;
+      setProjects(remaining);
+      if (activeProjectIdRef.current === id) {
+        const nextSelected = remaining[0] ?? null;
+        activeProjectIdRef.current = nextSelected?.id ?? null;
+        setActiveProject(nextSelected);
+        if (nextSelected) void hydrateDetail(nextSelected);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '删除短剧工程失败');
     }

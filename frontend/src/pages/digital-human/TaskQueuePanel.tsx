@@ -1,9 +1,50 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Film, RefreshCw } from 'lucide-react';
+import { Download, Film, Loader2, RefreshCw } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { getAuthToken } from '@/lib/api';
 import type { TaskRecord } from '@/types/api';
 import { normalizeMediaUrl } from './types';
+
+function resolveDigitalHumanUrls(task: TaskRecord | null): { previewUrl: string; downloadUrl: string } | null {
+  if (!task) return null;
+  const payload = (task.result_payload ?? {}) as Record<string, unknown>;
+  const raw =
+    (typeof payload.video_url === 'string' && payload.video_url.trim()) ||
+    (typeof payload.output_url === 'string' && payload.output_url.trim()) ||
+    (typeof payload.media_url === 'string' && payload.media_url.trim()) ||
+    (task.output_url ? task.output_url.trim() : '') ||
+    (task.output_asset_id ? `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1` : '');
+  if (!raw) return null;
+  const normalized = normalizeMediaUrl(raw);
+  const isAssetDl = /\/api\/v1\/assets\/[^/]+\/download/i.test(normalized);
+  const previewUrl =
+    isAssetDl && !/[?&]inline=1(?:&|$)/i.test(normalized)
+      ? `${normalized}${normalized.includes('?') ? '&' : '?'}inline=1`
+      : normalized;
+  const downloadUrl = isAssetDl
+    ? normalized
+        .replace(/([?&])inline=1(&?)/i, (_, p1: string, p2: string) => (p1 === '?' && p2 ? '?' : ''))
+        .replace(/[?&]$/, '')
+    : normalized;
+  return { previewUrl, downloadUrl };
+}
+
+async function downloadDigitalHumanVideo(url: string, filename: string): Promise<void> {
+  const headers = new Headers();
+  const token = getAuthToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const resp = await fetch(url, { headers, credentials: 'same-origin' });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const blob = await resp.blob();
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+}
 
 interface TaskQueuePanelProps {
   tasks: TaskRecord[];
@@ -25,25 +66,31 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   onDelete,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const activeTask = useMemo(() => {
     if (selectedId) {
       const found = tasks.find((t) => (t.id || t.task_id) === selectedId);
       if (found) return found;
     }
-    return tasks.find((t) => t.status === 'completed' && (t.output_url || t.output_asset_id)) ?? tasks[0] ?? null;
+    return tasks.find((t) => t.status === 'completed' && Boolean(resolveDigitalHumanUrls(t))) ?? tasks[0] ?? null;
   }, [tasks, selectedId]);
 
-  const videoSrc = useMemo(() => {
-    if (!activeTask) return null;
-    if (activeTask.output_url) return normalizeMediaUrl(activeTask.output_url);
-    if (activeTask.output_asset_id) {
-      const token = getAuthToken();
-      const q = token ? `?token=${encodeURIComponent(token)}` : '';
-      return `/api/v1/assets/${encodeURIComponent(activeTask.output_asset_id)}/download${q}`;
+  const mediaUrls = useMemo(() => resolveDigitalHumanUrls(activeTask), [activeTask]);
+  const videoSrc = mediaUrls?.previewUrl ?? null;
+
+  const handleDownload = async () => {
+    if (!mediaUrls || !activeTask || downloading) return;
+    setDownloading(true);
+    const filename = `${(activeTask.title || activeTask.id || 'digital-human').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 48)}.mp4`;
+    try {
+      await downloadDigitalHumanVideo(mediaUrls.downloadUrl, filename);
+    } catch {
+      window.open(mediaUrls.downloadUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloading(false);
     }
-    return null;
-  }, [activeTask]);
+  };
 
   return (
     <div className="space-y-4">
@@ -54,14 +101,15 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
             <span className="text-xs font-semibold text-[var(--text-primary)]">数字人成片实时预览台</span>
           </div>
           {videoSrc && activeTask?.status === 'completed' && (
-            <a
-              href={videoSrc}
-              download
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)]"
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={() => void handleDownload()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-50"
             >
-              <Download className="h-3 w-3" />
-              <span>下载成片</span>
-            </a>
+              {downloading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+              <span>{downloading ? '下载中...' : '下载成片'}</span>
+            </button>
           )}
         </div>
 
@@ -115,6 +163,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
                 >
                   <TaskProgressCard
                     task={task}
+                    hideMediaPreview
                     onCancel={onCancel}
                     onRetry={onRetry}
                     onReuse={onReuse}

@@ -35,6 +35,10 @@ type longAudioPipelineOpts struct {
 	VisibleBody       string               // 可选：head_shoulders | upper_body | upper_body_hands
 	MotionMode        string               // 可选：auto | timeline
 	AIAutoMotion      bool
+	DriverEngine      string // echomimic_v3 (默认) | ditto_fullhead
+	Resolution        string // 512p | 720p | 480p
+	Seed              *int64
+	UseLegacyLipsync  bool // 仅模式 3 首帧分段等需传统 :29198 分段路径时置 true
 }
 
 type audioSegSlice struct {
@@ -45,8 +49,12 @@ type audioSegSlice struct {
 	DurSec   float64
 }
 
-// runLongAudioPipeline 执行：音频智能切段 -> 逐段动作延续底片 + Lipsync 驱动 + SSE 分段进度 -> 无痕拼接并用原声完整覆盖音轨。
+// runLongAudioPipeline 执行长音频/全驱数字人编排管线：默认路由至 opc-avatar (:29132) 活体双引擎，显式 UseLegacyLipsync 时走传统分段路径。
 func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Claims, taskID string, opts longAudioPipelineOpts) (*assetInfo, int, error) {
+	if !opts.UseLegacyLipsync {
+		asset, segTotal, _, err := h.runLivingAvatarLongPipeline(ctx, claims, taskID, opts)
+		return asset, segTotal, err
+	}
 	if opts.SegmentSec <= 0 {
 		opts.SegmentSec = 7.0
 	}

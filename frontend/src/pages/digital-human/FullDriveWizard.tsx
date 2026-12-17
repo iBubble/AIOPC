@@ -11,6 +11,7 @@ import {
   inferAvatarGender,
   pickVoiceForGender,
   type CustomRole,
+  type LocalLivingEngine,
   type PublicAvatar,
   type TimelineCue,
   type VoiceItem,
@@ -42,6 +43,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   const [script, setScript] = useState('');
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
   const [voiceManualPicked, setVoiceManualPicked] = useState(false);
+  const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('echomimic_v3');
   const [resolution, setResolution] = useState<'720p' | '1080p' | '2k'>('1080p');
   const [visibleBody, setVisibleBody] = useState<'head_shoulders' | 'upper_body' | 'upper_body_hands'>('upper_body_hands');
   const [motionMode, setMotionMode] = useState<'auto' | 'timeline'>('auto');
@@ -125,6 +127,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         script: script.trim(),
         voice_source: 'shared',
         voice_id: voiceId,
+        driver_engine: driverEngine,
         resolution,
         visible_body: visibleBody,
         motion_mode: motionMode,
@@ -235,6 +238,8 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         )}
         {step === 3 && (
           <FullDriveStep3
+            driverEngine={driverEngine}
+            onDriverEngineChange={setDriverEngine}
             resolution={resolution}
             onResolutionChange={setResolution}
             visibleBody={visibleBody}

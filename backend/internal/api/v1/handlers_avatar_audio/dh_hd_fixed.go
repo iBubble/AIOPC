@@ -24,6 +24,8 @@ type hdFixedReq struct {
 	ExpressionStyle  string `json:"expression_style"`
 	SamplingMode     string `json:"sampling_mode"` // spatial_tile | full_stream | full_frame | full_offload
 	AspectRatio      string `json:"aspect_ratio"`  // 默认 2:3 (576x864)
+	DriverEngine     string `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead | h3_ref2va
+	Resolution       string `json:"resolution"`    // 默认 720p
 	Seed             *int64 `json:"seed"`
 }
 
@@ -84,6 +86,8 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 		req.ExpressionStyle = strings.TrimSpace(r.FormValue("expression_style"))
 		req.SamplingMode = strings.TrimSpace(r.FormValue("sampling_mode"))
 		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
+		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
+		req.Resolution = strings.TrimSpace(r.FormValue("resolution"))
 		if v, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("seed")), 10, 64); err == nil {
 			req.Seed = &v
 		}
@@ -150,6 +154,8 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 	if req.AspectRatio == "" {
 		req.AspectRatio = "2:3"
 	}
+	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
+	req.Resolution = normalizeLivingGenRes(req.Resolution, "720p")
 	wDim, hDim := aspectToDims(req.AspectRatio)
 
 	snapshot := map[string]any{
@@ -157,7 +163,8 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 		"avatar_id": req.AvatarID, "audio_asset_id": req.AudioAssetID, "script": req.Script,
 		"voice_source": req.VoiceSource, "voice_id": req.VoiceID, "dialect": req.Dialect,
 		"expression_style": req.ExpressionStyle, "sampling_mode": req.SamplingMode,
-		"aspect_ratio": req.AspectRatio, "width": wDim, "height": hDim,
+		"driver_engine": req.DriverEngine, "engine_label": livingAvatarEngineLabel(req.DriverEngine),
+		"resolution": req.Resolution, "aspect_ratio": req.AspectRatio, "width": wDim, "height": hDim,
 		"fps": 24, "aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec,
 	}
 	if req.Seed != nil {

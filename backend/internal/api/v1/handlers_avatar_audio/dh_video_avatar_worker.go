@@ -117,7 +117,7 @@ func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, r
 		ImagePath: firstFramePath, ImageBytes: frameBytes, AudioPath: audioAsset.AbsPath,
 		SegmentSec: 7.0, PerformanceStyle: req.PerformanceStyle, PerformancePrompt: req.PerformancePrompt,
 		FixedCamera: false, LipsyncMode: req.LipsyncMode, FPS: 24.0,
-		EngineLabel: "video_first_frame_segmented",
+		EngineLabel: "video_first_frame_segmented", UseLegacyLipsync: true,
 	})
 	if err != nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 50, 0, segTotal, "首帧分段口播失败", err.Error(), "", nil)

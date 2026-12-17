@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookmarkPlus, CheckCircle2, Clapperboard, Loader2, Plus } from 'lucide-react';
+import { BookmarkPlus, CheckCircle2, Clapperboard, Film, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { api } from '@/lib/api';
 import type { MentionOption, TaskRecord } from '@/types/api';
@@ -119,7 +119,8 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
       onSubmitted(
         res.task ?? {
           id: res.task_id || `tsk_dir_${Date.now()}`,
-          module: 'director',
+          module: 'video',
+          sub_mode: `director_${workflowId.toLowerCase()}`,
           title: payload.title,
           status: 'segmented',
           progress: 5,
@@ -183,6 +184,68 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
         ))}
       </div>
 
+      {/* 导演台成品与渲染任务队列（常驻呈现，已完成卡片内置高清播放与一键下载） */}
+      <section className="space-y-3 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              导演台成品与渲染队列 ({directorTasks.length})
+            </h3>
+            {directorTasks.length > 0 && (
+              <span className="rounded-full bg-[var(--status-ok-soft)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--status-ok)]">
+                已完成 {directorTasks.filter((t) => t.status === 'completed').length}
+              </span>
+            )}
+          </div>
+          {onRefreshTasks && (
+            <button
+              type="button"
+              onClick={onRefreshTasks}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>刷新队列</span>
+            </button>
+          )}
+        </div>
+
+        {directorTasks.length === 0 ? (
+          <div className="studio-card flex flex-col items-center justify-center rounded-2xl px-6 py-10 text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--accent)]">
+              <Film className="h-5 w-5" />
+            </div>
+            <p className="mt-2.5 text-sm font-semibold text-[var(--text-primary)]">暂无导演台成品与渲染任务</p>
+            <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
+              配置上方分段分镜轨道并点击「提交全功能导演台渲染」后，多段串联成片将在此实时追踪、在线播放与一键下载。
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {directorTasks.map((t) => (
+              <TaskProgressCard
+                key={t.id || t.task_id}
+                task={t}
+                onCancel={async (task) => {
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/cancel`);
+                  } finally {
+                    onRefreshTasks?.();
+                  }
+                }}
+                onRetry={async (task) => {
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/retry`);
+                  } finally {
+                    onRefreshTasks?.();
+                  }
+                }}
+                onDelete={onDeleteTask}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* 吸底统计与提交栏（带实色底栏与下裙，彻底覆盖滚动容器底部 pb-12 防下方分段卡片透字） */}
       <div className="sticky bottom-0 z-20 -mx-4 bg-[var(--bg-canvas)] px-4 pt-2 pb-3 lg:-mx-8 lg:px-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full h-14 bg-[var(--bg-canvas)]" />
@@ -229,39 +292,6 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
           </div>
         </div>
       </div>
-
-      {directorTasks.length > 0 && (
-        <div className="space-y-2.5 pt-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              导演台渲染任务队列 ({directorTasks.length})
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {directorTasks.map((t) => (
-              <TaskProgressCard
-                key={t.id || t.task_id}
-                task={t}
-                onCancel={async (task) => {
-                  try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/cancel`);
-                  } finally {
-                    onRefreshTasks?.();
-                  }
-                }}
-                onRetry={async (task) => {
-                  try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/retry`);
-                  } finally {
-                    onRefreshTasks?.();
-                  }
-                }}
-                onDelete={onDeleteTask}
-              />
-            ))}
-          </div>
-        </div>
-      )}
 
       <SaveDirectorPackModal
         open={packModalOpen}

@@ -13,7 +13,7 @@ import (
 )
 
 func TestDigitalHumanModes1To5(t *testing.T) {
-	var gotTranslate, gotH3, gotLipsync, gotReplaceAudio, gotSegAudio, gotConcatOrigAudio, gotFaceless atomic.Bool
+	var gotTranslate, gotH3, gotLivingAvatar, gotLipsync, gotReplaceAudio, gotFaceless atomic.Bool
 
 	mockSRVOR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -27,6 +27,11 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 		case "/v1/voices/tts-clone":
 			w.Header().Set("Content-Type", "audio/wav")
 			_, _ = w.Write(buildFakeWAV(4.0))
+		case "/v1/avatar/generate":
+			gotLivingAvatar.Store(true)
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			_, _ = w.Write([]byte("FAKE_LIVING_MP4"))
 		case "/v1/videos/sync":
 			gotH3.Store(true)
 			w.Header().Set("Content-Type", "video/mp4")
@@ -56,7 +61,6 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 		case "/internal/v1/probe":
 			_, _ = w.Write([]byte(`{"duration_sec":4.0,"width":720,"height":1280,"fps":24,"has_video":true,"has_audio":true}`))
 		case "/internal/v1/audio/segment":
-			gotSegAudio.Store(true)
 			outDir := toString(body["output_dir"])
 			_ = os.MkdirAll(outDir, 0o755)
 			seg1 := filepath.Join(outDir, "seg_0001.wav")
@@ -75,9 +79,6 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 				gotFaceless.Store(true)
 				_, _ = w.Write([]byte(`{"mode":"faceless_align","alignment_action":"looped","output_path":"` + outPath + `"}`))
 			} else {
-				if toString(body["replace_audio_path"]) != "" {
-					gotConcatOrigAudio.Store(true)
-				}
 				_, _ = w.Write([]byte(`{"mode":"concat","audio_replaced":true,"output_path":"` + outPath + `"}`))
 			}
 		case "/internal/v1/frames":
@@ -160,13 +161,13 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 		t.Fatalf("模式 5 24fps 帧对齐不合规范: frames=%d", frames)
 	}
 
-	// 等待异步管线全部真实触达上游接口（含 /v1/media/replace-audio 混回原声音轨）
+	// 等待异步管线全部真实触达上游接口（含 EchoMimicV3 活体引擎、H3+Ditto 与 faceless_align）
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && !(gotTranslate.Load() && gotH3.Load() && gotLipsync.Load() && gotReplaceAudio.Load() && gotSegAudio.Load() && gotConcatOrigAudio.Load() && gotFaceless.Load()) {
+	for time.Now().Before(deadline) && !(gotTranslate.Load() && gotH3.Load() && gotLivingAvatar.Load() && gotLipsync.Load() && gotReplaceAudio.Load() && gotFaceless.Load()) {
 		time.Sleep(25 * time.Millisecond)
 	}
-	if !gotTranslate.Load() || !gotH3.Load() || !gotLipsync.Load() || !gotReplaceAudio.Load() || !gotSegAudio.Load() || !gotConcatOrigAudio.Load() || !gotFaceless.Load() {
-		t.Fatalf("异步编排未完整触达上游: translate=%v h3=%v lipsync=%v replaceAudio=%v seg=%v concatOrig=%v faceless=%v",
-			gotTranslate.Load(), gotH3.Load(), gotLipsync.Load(), gotReplaceAudio.Load(), gotSegAudio.Load(), gotConcatOrigAudio.Load(), gotFaceless.Load())
+	if !gotTranslate.Load() || !gotH3.Load() || !gotLivingAvatar.Load() || !gotLipsync.Load() || !gotReplaceAudio.Load() || !gotFaceless.Load() {
+		t.Fatalf("异步编排未完整触达上游: translate=%v h3=%v living=%v lipsync=%v replaceAudio=%v faceless=%v",
+			gotTranslate.Load(), gotH3.Load(), gotLivingAvatar.Load(), gotLipsync.Load(), gotReplaceAudio.Load(), gotFaceless.Load())
 	}
 }

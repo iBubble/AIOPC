@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { FolderOpen, Loader2, Mic, Plus, Subtitles, Trash2, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen, Loader2, Mic, Plus, Subtitles, Trash2, Upload, X } from 'lucide-react';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
+import { getAuthToken } from '@/lib/api';
 import type { UploadProgress } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
 
@@ -46,6 +47,35 @@ export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
   onTitleChange, onTagInputChange, onAddTag, onRemoveTag,
 }) => {
   const [libraryPicker, setLibraryPicker] = useState<'source' | 'voice' | null>(null);
+  const [downloadingRendered, setDownloadingRendered] = useState(false);
+
+  const handleDownloadRenderedMp4 = async () => {
+    if (!renderedAssetId || downloadingRendered) return;
+    setDownloadingRendered(true);
+    const dlUrl = `/api/v1/assets/${encodeURIComponent(renderedAssetId)}/download`;
+    try {
+      const token = getAuthToken();
+      const resp = await fetch(dlUrl, {
+        credentials: 'same-origin',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      const safeName = (title.trim() || `short_ops_${renderedAssetId}`).replace(/[^\u4e00-\u9fa5\w-]+/g, '_');
+      a.download = `${safeName}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+    } catch {
+      window.open(dlUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingRendered(false);
+    }
+  };
 
   return (
   <div className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-7">
@@ -166,7 +196,7 @@ export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
     )}
 
     {renderedAssetId && (
-      <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2.5">
+      <div className="space-y-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2.5">
         <video
           src={`/api/v1/assets/${encodeURIComponent(renderedAssetId)}/download?inline=1`}
           controls
@@ -174,6 +204,26 @@ export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
           preload="metadata"
           className="max-h-60 w-full rounded-lg object-contain"
         />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            disabled={downloadingRendered}
+            onClick={() => void handleDownloadRenderedMp4()}
+            className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{downloadingRendered ? '正在下载...' : '下载 MP4'}</span>
+          </button>
+          <a
+            href={`/api/v1/assets/${encodeURIComponent(renderedAssetId)}/download?inline=1`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>新窗口打开</span>
+          </a>
+        </div>
       </div>
     )}
 

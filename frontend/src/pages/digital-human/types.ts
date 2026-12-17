@@ -6,6 +6,35 @@ export type DhMode =
   | 'hd-fixed'
   | 'full-drive';
 
+export type LocalLivingEngine = 'echomimic_v3' | 'ditto_fullhead';
+export type LivingAvatarEngine = LocalLivingEngine | 'h3_ref2va';
+
+export const TEXT_AVATAR_ENGINES: Array<{ id: LivingAvatarEngine; label: string }> = [
+  { id: 'echomimic_v3', label: 'EchoMimicV3 活体半身手势（旗舰推荐 · 头动/眨眼/手势/精准口型）' },
+  { id: 'ditto_fullhead', label: 'Ditto 6DoF 全头驱动（极速 ~27s · 转头点头/眨眼/表情）' },
+  { id: 'h3_ref2va', label: 'MiniMax-H3 电影级动态（长时采样 · 大幅肢体动作）' },
+];
+
+export const LOCAL_LIVING_ENGINES: Array<{ id: LocalLivingEngine; label: string; desc: string }> = [
+  {
+    id: 'echomimic_v3',
+    label: 'EchoMimicV3 活体半身手势（旗舰）',
+    desc: '自然转头、眨眼、上半身呼吸与手势律动 · 跨窗无缝续接',
+  },
+  {
+    id: 'ditto_fullhead',
+    label: 'Ditto 6DoF 极速全头（~27s）',
+    desc: '完整 6DoF 转头点头与自然眨眼表情 · 极速出片',
+  },
+];
+
+export function normalizeDriverEngine(raw: unknown): LivingAvatarEngine {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'h3_ref2va') return 'h3_ref2va';
+  if (val === 'ditto_fullhead' || val === 'ditto_liveportrait' || val === 'ditto') return 'ditto_fullhead';
+  return 'echomimic_v3';
+}
+
 export interface VoiceItem {
   id: string;
   name: string;
@@ -168,12 +197,12 @@ export interface TimelineCue {
 }
 
 export const DH_TABS: { id: DhMode; label: string; desc: string; isPurple?: boolean }[] = [
-  { id: 'text-avatar', label: '文字口播', desc: '共享音色 + ≤200字智能推荐时长' },
-  { id: 'long-audio', label: '长音频分段', desc: '切段采样延续动作 + 100% 保留原声' },
+  { id: 'text-avatar', label: '文字口播', desc: 'EchoMimicV3 活体手势 + ≤200字智能时长' },
+  { id: 'long-audio', label: '长音频分段', desc: 'EchoMimicV3 跨窗无缝续接 + 100% 原声' },
   { id: 'video-avatar', label: '视频人物口播', desc: '原片动作参考 ≤5s / 首帧分段' },
   { id: 'faceless-dubbing', label: '不露脸解说', desc: '画面循环/截短自动对齐解说音轨' },
-  { id: 'hd-fixed', label: '高清固定镜头', desc: '主图+侧脸辅助 · 3-12s 24fps' },
-  { id: 'full-drive', label: '全驱数字人 · API', desc: '紫韵三步向导 · 8 主播与自定义时间轴', isPurple: true },
+  { id: 'hd-fixed', label: '高清固定镜头', desc: 'EchoMimicV3 720p 固定机位 · 零乱码' },
+  { id: 'full-drive', label: '全驱数字人 · API', desc: 'EchoMimicV3 活体手势旗舰 · 三步向导', isPurple: true },
 ];
 
 export const LANGUAGES_8 = [

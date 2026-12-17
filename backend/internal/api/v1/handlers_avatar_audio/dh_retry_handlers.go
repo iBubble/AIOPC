@@ -33,9 +33,8 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 			if err != nil {
 				return err
 			}
-			if req.DriverEngine == "" {
-				req.DriverEngine = "h3_ref2va"
-			}
+			req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
+			req.Resolution = normalizeLivingGenRes(req.Resolution, "512p")
 			if req.AspectRatio == "" {
 				req.AspectRatio = "9:16"
 			}
@@ -164,6 +163,8 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 			if req.AspectRatio == "" {
 				req.AspectRatio = "2:3"
 			}
+			req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
+			req.Resolution = normalizeLivingGenRes(req.Resolution, "720p")
 			wDim, hDim := aspectToDims(req.AspectRatio)
 			go h.runHDFixedWorker(claims, task.ID, req, mainFn, mainAbs, mainBytes, sideFn, sideBytes, audioAsset, alignedFrames, alignedSec, wDim, hDim)
 			return nil
@@ -193,8 +194,9 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 				go h.runExternalFullDrivePoller(claims, task.ID, extRemoteID, extChan, req)
 				return nil
 			}
+			req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
 			remoteID := defaultStr(task.RemoteTaskID, "fd_local_"+task.ID)
-			engineLabel := defaultStr(toString(task.ParamsSnapshot["engine_label"]), "本地全驱管线（断点重试）")
+			engineLabel := defaultStr(toString(task.ParamsSnapshot["engine_label"]), livingAvatarEngineLabel(req.DriverEngine))
 			go h.runLocalFullDriveWorker(claims, task.ID, remoteID, req, engineLabel)
 			return nil
 

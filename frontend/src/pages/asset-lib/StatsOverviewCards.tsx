@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, HardDrive, Image as ImageIcon, Package, Sparkles } from 'lucide-react';
+import { Film, HardDrive, Image as ImageIcon, Music, Package, Sparkles } from 'lucide-react';
 import { formatBytes, type AssetStats } from './types';
 
 interface StatsOverviewCardsProps {
@@ -13,7 +13,7 @@ export const StatsOverviewCards: React.FC<StatsOverviewCardsProps> = ({ stats })
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="studio-card rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[var(--text-secondary)]">视频资产总量</span>
@@ -38,6 +38,18 @@ export const StatsOverviewCards: React.FC<StatsOverviewCardsProps> = ({ stats })
             <span className="text-xs text-[var(--text-muted)]">张</span>
           </div>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">包含文生图、多图编辑、电商子图与参考素材</p>
+        </div>
+
+        <div className="studio-card rounded-2xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">音频资产总量</span>
+            <Music className="h-4 w-4 text-[var(--accent)]" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-semibold text-[var(--text-primary)]">{stats.audio_count}</span>
+            <span className="text-xs text-[var(--text-muted)]">条</span>
+          </div>
+          <p className="mt-1 text-[11px] text-[var(--text-muted)]">覆盖 AI 音乐成曲、方言合成、变声干声与本地上传</p>
         </div>
 
         <div className="studio-card rounded-2xl p-4">

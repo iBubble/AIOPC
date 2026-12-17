@@ -1,8 +1,10 @@
 import React from 'react';
 import { Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
-import type { TimelineCue } from './types';
+import { LOCAL_LIVING_ENGINES, type LocalLivingEngine, type TimelineCue } from './types';
 
 interface FullDriveStep3Props {
+  driverEngine: LocalLivingEngine;
+  onDriverEngineChange: (e: LocalLivingEngine) => void;
   resolution: '720p' | '1080p' | '2k';
   onResolutionChange: (r: '720p' | '1080p' | '2k') => void;
   visibleBody: 'head_shoulders' | 'upper_body' | 'upper_body_hands';
@@ -22,6 +24,8 @@ interface FullDriveStep3Props {
 }
 
 export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
+  driverEngine,
+  onDriverEngineChange,
   resolution,
   onResolutionChange,
   visibleBody,
@@ -59,6 +63,32 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
 
   return (
     <div className="space-y-5">
+      <div>
+        <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">本地活体驱动引擎</label>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {LOCAL_LIVING_ENGINES.map((eng) => {
+            const active = driverEngine === eng.id;
+            return (
+              <button
+                key={eng.id}
+                type="button"
+                onClick={() => onDriverEngineChange(eng.id)}
+                className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                  active
+                    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--avatar-border)]'
+                }`}
+              >
+                <div className={`text-xs font-semibold ${active ? 'text-[var(--avatar-accent)]' : 'text-[var(--text-primary)]'}`}>
+                  {eng.label}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{eng.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>
           <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">输出画质规格</label>
@@ -123,8 +153,8 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         </div>
 
         {motionMode === 'auto' ? (
-          <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs text-[var(--text-secondary)]">
-            AI 将根据口播语调重音与停顿自动编排自然眨眼、头部微动与配合手势。未配置外部云渠道密钥时，将自动无缝路由至本地全驱管线渲染。
+          <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+            未配置外部云端密钥时，默认自动采用本地 <strong className="font-semibold text-[var(--avatar-accent)]">EchoMimicV3-Flash-Pro</strong> 活体手势引擎（支持自然转头、眨眼、上半身呼吸与手势律动）。
           </div>
         ) : (
           <div className="space-y-2.5 rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] p-3.5">

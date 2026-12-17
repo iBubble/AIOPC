@@ -2,6 +2,18 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.4.0] - 2026-12-17
+
+### 开源活体数字人双引擎旗舰架构升级与全站 21 模块成品呈现 0 死角闭环（Living Avatar Engine & Full Delivery Views）
+- **[Feature] 接入开源活体旗舰 `EchoMimicV3-Flash-Pro` + `Ditto 6DoF Full-Head` 微服务（`:29132`）**：
+  - 底座配置与客户端：`config/config.go` 与 `deploy/.env.example` 新增 `OPC_AVATAR_ENGINE_URL`（默认 `http://127.0.0.1:29132`）；新建 `srvor/avatar_engine.go` 实现 `GenerateLivingAvatar`（支持 `echomimic_v3` / `ditto_fullhead`，透传 `X-Avatar-Engine`/`X-Avatar-Elapsed-Ms`/`X-Avatar-Duration`）与 `AvatarEngineHealth`；
+  - 08 数字人全线重构（`handlers_avatar_audio/dh_living_avatar.go` 及模式 1/2/5/6 与重试执行器）：单图口播、长音频分段（`<=45s` 内置跨窗无缝续接、`>45s` 30s 大段末帧续接）、高清固定镜头（`720p`）与本地全驱默认升级为 `EchoMimicV3-Flash-Pro` 活体半身手势引擎（支持自然头动、眨眼、肩胸呼吸、手势律动与 0 乱码精准口型），旧 `ditto_liveportrait` 自动升级映射至 `ditto_fullhead` 6DoF 全头驱动，支持服务不可用时优雅回退；前端同步切换三档引擎选择并默认 `echomimic_v3`。
+- **[Feature] 系统中心纳入活体引擎实时健康探活**：`srvor/client.go` 与 `handlers_core/{telemetry_host.go,system_catalog.go}` 纳入 `avatar_engine`（`EchoMimicV3 活体数字人引擎`）探活、工作流与插件状态，实时反映全链路算力健康。
+- **[UX / Closure] `UBUG-019` / `UBUG-020` 全站 21 模块成品呈现 0 死角补齐（`DV-01`~`DV-05`）**：
+  - `02 短视频运营` 新增持久化历史成片队列（`<video>` 预览、一键回填发布、鉴权下载、内联删）与发布任务卡预览下载，同步清理 `06 口播剪辑` 队列串流污染；
+  - `13 素材库` 新增「音频资产」第 4 Tab 与音频卡片试听/下载/弹窗，修复音频分片上传误标 `video`；
+  - `12 角色库视频模板库` 补齐异步白模任务进度队列与完成后自动刷新；`10 语音实验室`（方言/变声/分离/STT）与 `09 音乐扒谱` 全面补齐历史成品持久化，切 Tab/刷新永不蒸发；`08 数字人` 补全预览 URL 兜底与 Bearer 鉴权下载；新增统一 `TaskMediaPreview.tsx`。
+
 ## [1.3.2] - 2026-12-17
 
 ### 实弹验收最后 3 P0 + 2 P1 + 4 P2 彻底清零（Final E2E Closure & Polish）

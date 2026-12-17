@@ -170,7 +170,7 @@ func TestPublicBootstrapLiveComputeStatus(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Code != 0 {
 		t.Fatalf("解析 bootstrap 响应失败: %s", rec.Body.String())
 	}
-	if resp.Data.BrandName == "" || !resp.Data.ComputeStatus.Online || resp.Data.ComputeStatus.ActiveModels != 11 || !resp.Data.ComputeStatus.GatewayOK {
+	if resp.Data.BrandName == "" || !resp.Data.ComputeStatus.Online || resp.Data.ComputeStatus.ActiveModels != 12 || !resp.Data.ComputeStatus.GatewayOK {
 		t.Fatalf("bootstrap 算力探活状态不符合预期: %+v", resp.Data)
 	}
 }

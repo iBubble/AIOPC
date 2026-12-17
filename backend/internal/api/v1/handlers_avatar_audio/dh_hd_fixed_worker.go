@@ -104,8 +104,43 @@ func (h *Handler) runHDFixedWorker(
 		return
 	}
 
-	// 1. MiniMax-H3 构图/多视角参考推理：有辅助侧脸图时真实送入 [mainBytes, sideBytes]（ref2va 多图参考），
-	// 并严格按 sampling_mode 映射真实推理步数、采样器与显存/加速配置。
+	// 主力默认模式（v1.4.0）：采用 EchoMimicV3-Flash-Pro 720p（或 Ditto 6DoF Full-Head）高清固定机位活体渲染，彻底消除乱码字幕与静态贴嘴。
+	// 仅当显式指定 driver_engine="h3_ref2va"（如多图侧脸 ref2va 实验路径）时走 MiniMax-H3 + Ditto。
+	reqEngine := normalizeLivingAvatarEngine(req.DriverEngine)
+	if reqEngine != livingEngineH3Ref2VA {
+		hdRes := normalizeLivingGenRes(req.Resolution, "720p")
+		hdPrompt := buildLivingAvatarPrompt("upper_body", req.ExpressionStyle, "locked tripod fixed studio camera framing, zero camera drift, crisp 720p facial clarity", nil)
+		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 40, 0, 0, fmt.Sprintf("正在调用 %s 渲染高清固定镜头活体数字人（%s）", livingAvatarEngineLabel(reqEngine), hdRes), "", "", nil)
+		livRes, livErr := h.callLivingAvatarEngine(ctx,
+			srvor.FilePart{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
+			srvor.FilePart{Filename: audioAsset.Filename, Data: audioBytes},
+			reqEngine, hdPrompt, hdRes, 24, req.Seed)
+		if livErr != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 70, 0, 0, "高清固定镜头活体渲染失败", livErr.Error(), "", nil)
+			return
+		}
+		engLabel := livingAvatarEngineLabel(livRes.EffectiveEngine)
+		asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "hd_fixed_"+taskID+".mp4", "video/mp4", livRes.MP4Bytes, map[string]any{
+			"mode": "hd_fixed", "fps": 24, "aligned_frames": alignedFrames,
+			"aligned_duration_sec": alignedSec, "sampling_mode": req.SamplingMode,
+			"driver_engine": livRes.EffectiveEngine, "engine": livRes.EffectiveEngine,
+			"engine_label": engLabel, "resolution": hdRes, "elapsed_ms": livRes.ElapsedMS,
+			"has_side_profile": len(sideBytes) > 0,
+		})
+		if err != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 94, 0, 0, "归档成片失败", err.Error(), "", nil)
+			return
+		}
+		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "高清固定镜头数字人生成完成", "", asset.ID, map[string]any{
+			"asset_id": asset.ID, "video_url": asset.PublicURL, "fps": 24,
+			"aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec, "duration_sec": asset.DurationSec,
+			"sampling_mode": req.SamplingMode, "driver_engine": livRes.EffectiveEngine,
+			"engine_label": engLabel, "resolution": hdRes, "elapsed_ms": livRes.ElapsedMS,
+		})
+		return
+	}
+
+	// 兼容实验路径（driver_engine="h3_ref2va"）：MiniMax-H3 构图/多视角参考推理 + 精准浮点对齐静音 + Ditto LivePortrait
 	hasSide := len(sideBytes) > 0
 	prof := resolveHDFixedH3Profile(req.SamplingMode, hasSide, wDim, hDim)
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 35, 0, 0, fmt.Sprintf("正在调用 MiniMax-H3 %s 生成高清固定构图底片（%s）", prof.Task, req.SamplingMode), "", "", nil)

@@ -1,10 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Film, RefreshCw } from 'lucide-react';
+import { TaskProgressCard } from '@/components/common/TaskProgressCard';
+import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { uploadFileChunked, type UploadProgress } from '@/lib/uploader';
-import type { TaskRecord } from '@/types/api';
+import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { ShortOpsUploadCard } from './ShortOpsUploadCard';
 import { ShortOpsPublishPanel } from './ShortOpsPublishPanel';
 import type { AudioMixMode, NoticeState, OpsTemplate, PublishTask, SocialAccount } from './types';
+
+function resolveRenderOutputAssetId(task: TaskRecord): string {
+  const payload = (task.result_payload ?? {}) as Record<string, unknown>;
+  return (
+    task.output_asset_id ||
+    (typeof payload.output_asset_id === 'string' ? payload.output_asset_id : '') ||
+    (typeof payload.rendered_asset_id === 'string' ? payload.rendered_asset_id : '')
+  );
+}
 
 interface ShortOpsStudioSubTabProps {
   templates: OpsTemplate[];
@@ -54,7 +67,66 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
   const [renderStage, setRenderStage] = useState('');
   const [renderedAssetId, setRenderedAssetId] = useState('');
   const [publishing, setPublishing] = useState(false);
+  const [renderHistory, setRenderHistory] = useState<TaskRecord[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const pollTimerRef = useRef<number | null>(null);
+
+  const loadRenderHistory = useCallback(async (silent = false) => {
+    if (!silent) setLoadingHistory(true);
+    try {
+      const res = await api.get<PaginatedData<TaskRecord> | TaskRecord[]>('/api/v1/tasks', {
+        query: { module: 'clip', page_size: 40 },
+      });
+      const list = Array.isArray(res) ? res : res?.items ?? [];
+      setRenderHistory(list.filter((t) => t.sub_mode === 'short_ops_render'));
+    } catch {
+      // 保留现有渲染队列状态
+    } finally {
+      if (!silent) setLoadingHistory(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRenderHistory();
+  }, [loadRenderHistory]);
+
+  useAuthRefresh(() => void loadRenderHistory());
+  useActiveTaskPolling(renderHistory, () => loadRenderHistory(true), { intervalMs: 2500 });
+
+  useEffect(() => {
+    const sse = subscribeWorkspaceEvents(
+      (eventName, raw) => {
+        if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
+        const ev = raw as TaskProgressEvent;
+        if (ev.module && ev.module !== 'clip' && ev.module !== 'smart_clip') return;
+        let matched = false;
+        setRenderHistory((prev) => {
+          const idx = prev.findIndex((t) => (t.id || t.task_id) === ev.task_id);
+          if (idx < 0) return prev;
+          matched = true;
+          const next = [...prev];
+          next[idx] = {
+            ...next[idx],
+            status: ev.status,
+            progress: ev.progress ?? next[idx].progress,
+            stage: ev.stage ?? next[idx].stage,
+            message: ev.message ?? next[idx].message,
+            error_message: ev.error_message ?? next[idx].error_message,
+            output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
+            output_url: ev.output_url || next[idx].output_url,
+            result_payload: ev.result_payload || next[idx].result_payload,
+            updated_at: ev.updated_at || next[idx].updated_at,
+          };
+          return next;
+        });
+        if (!matched || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+          void loadRenderHistory(true);
+        }
+      },
+      { onOpen: () => void loadRenderHistory(true) },
+    );
+    return () => sse.close();
+  }, [loadRenderHistory]);
 
   useEffect(() => {
     setAccountId((prev) => (prev && accounts.some((a) => a.id === prev) ? prev : accounts[0]?.id ?? ''));
@@ -84,12 +156,14 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
           } else {
             onNotice({ tone: 'err', text: '渲染任务已完成但未返回有效的 output_asset_id，请在素材库核查。' });
           }
+          void loadRenderHistory(true);
           return;
         }
         if (status === 'failed' || status === 'cancelled') {
           setRendering(false);
           setRenderTaskId('');
           onNotice({ tone: 'err', text: task?.error_message || task?.message || '9:16 竖屏成片合成失败' });
+          void loadRenderHistory(true);
           return;
         }
         pollTimerRef.current = window.setTimeout(() => void check(), 2000);
@@ -173,11 +247,13 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
         setRendering(false);
         setRenderProgress(100);
         onNotice({ tone: 'ok', text: `9:16 竖屏成片已生成（${directAsset}）` });
+        void loadRenderHistory(true);
         return;
       }
       if (res.task_id) {
         setRenderTaskId(res.task_id);
         onNotice({ tone: 'info', text: `渲染任务 ${res.task_id} 已入队，正在等待成片产出真实资产 ID...` });
+        void loadRenderHistory(true);
         pollRenderTask(res.task_id);
         return;
       }
@@ -225,41 +301,134 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <ShortOpsUploadCard
-        sourceAssetId={sourceAssetId}
-        renderedAssetId={renderedAssetId} sourceFilename={sourceFilename} uploading={uploading}
-        uploadProgress={uploadProgress} voiceAssetId={voiceAssetId} voiceFilename={voiceFilename} uploadingVoice={uploadingVoice}
-        autoSubtitles={autoSubtitles} subtitlesText={subtitlesText}
-        rendering={rendering} renderTaskId={renderTaskId} renderProgress={renderProgress} renderStage={renderStage}
-        title={title} tags={tags} tagInput={tagInput}
-        onFileChange={(e) => void handleFileChange(e)}
-        onSelectSourceAsset={(asset) => {
-          setSourceAssetId(asset.id);
-          setSourceFilename(asset.filename || asset.id);
-          setRenderedAssetId('');
-          onNotice({ tone: 'ok', text: `已从素材库选用主素材「${asset.filename || asset.id}」` });
-        }}
-        onVoiceChange={(e) => void handleVoiceChange(e)}
-        onSelectVoiceAsset={(asset) => {
-          setVoiceAssetId(asset.id);
-          setVoiceFilename(asset.filename || asset.id);
-          onNotice({ tone: 'ok', text: `已从素材库选用配音「${asset.filename || asset.id}」` });
-        }}
-        onClearVoice={() => { setVoiceAssetId(''); setVoiceFilename(''); }}
-        onAutoSubtitlesChange={setAutoSubtitles}
-        onSubtitlesTextChange={setSubtitlesText}
-        onTitleChange={setTitle} onTagInputChange={setTagInput}
-        onAddTag={addTag} onRemoveTag={(tag) => setTags((prev) => prev.filter((t) => t !== tag))}
-      />
-      <ShortOpsPublishPanel
-        templates={templates} accounts={accounts} selectedTemplateId={selectedTemplateId}
-        audioMix={audioMix} accountId={accountId} publishMode={publishMode} scheduleAt={scheduleAt}
-        rendering={rendering} publishing={publishing} onSelectTemplate={onSelectTemplate}
-        onAudioMixChange={setAudioMix} onAccountChange={setAccountId} onGoAccounts={onGoAccounts}
-        onPublishModeChange={setPublishMode} onScheduleAtChange={setScheduleAt}
-        onRender={() => void handleRender()} onPublish={() => void handlePublish()}
-      />
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <ShortOpsUploadCard
+          sourceAssetId={sourceAssetId}
+          renderedAssetId={renderedAssetId} sourceFilename={sourceFilename} uploading={uploading}
+          uploadProgress={uploadProgress} voiceAssetId={voiceAssetId} voiceFilename={voiceFilename} uploadingVoice={uploadingVoice}
+          autoSubtitles={autoSubtitles} subtitlesText={subtitlesText}
+          rendering={rendering} renderTaskId={renderTaskId} renderProgress={renderProgress} renderStage={renderStage}
+          title={title} tags={tags} tagInput={tagInput}
+          onFileChange={(e) => void handleFileChange(e)}
+          onSelectSourceAsset={(asset) => {
+            setSourceAssetId(asset.id);
+            setSourceFilename(asset.filename || asset.id);
+            setRenderedAssetId('');
+            onNotice({ tone: 'ok', text: `已从素材库选用主素材「${asset.filename || asset.id}」` });
+          }}
+          onVoiceChange={(e) => void handleVoiceChange(e)}
+          onSelectVoiceAsset={(asset) => {
+            setVoiceAssetId(asset.id);
+            setVoiceFilename(asset.filename || asset.id);
+            onNotice({ tone: 'ok', text: `已从素材库选用配音「${asset.filename || asset.id}」` });
+          }}
+          onClearVoice={() => { setVoiceAssetId(''); setVoiceFilename(''); }}
+          onAutoSubtitlesChange={setAutoSubtitles}
+          onSubtitlesTextChange={setSubtitlesText}
+          onTitleChange={setTitle} onTagInputChange={setTagInput}
+          onAddTag={addTag} onRemoveTag={(tag) => setTags((prev) => prev.filter((t) => t !== tag))}
+        />
+        <ShortOpsPublishPanel
+          templates={templates} accounts={accounts} selectedTemplateId={selectedTemplateId}
+          audioMix={audioMix} accountId={accountId} publishMode={publishMode} scheduleAt={scheduleAt}
+          rendering={rendering} publishing={publishing} onSelectTemplate={onSelectTemplate}
+          onAudioMixChange={setAudioMix} onAccountChange={setAccountId} onGoAccounts={onGoAccounts}
+          onPublishModeChange={setPublishMode} onScheduleAtChange={setScheduleAt}
+          onRender={() => void handleRender()} onPublish={() => void handlePublish()}
+        />
+      </div>
+
+      {/* 短视频运营历史成片队列（持久化自后端，支持播放/下载/一键回填发布/删除） */}
+      <section className="studio-card space-y-4 rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
+              <Film className="h-4 w-4 text-[var(--accent)]" />
+              <span>短视频运营历史成片队列（{renderHistory.length}）</span>
+            </h3>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              所有 9:16 竖屏合成任务均持久化保存，刷新或切页后仍可直接播放、下载或一键选用提交发布。
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingHistory}
+            onClick={() => void loadRenderHistory()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
+            <span>刷新成片队列</span>
+          </button>
+        </div>
+
+        {renderHistory.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-input)] px-4 py-8 text-center text-xs text-[var(--text-muted)]">
+            暂无 9:16 短视频运营成片记录，在上方选择主素材并点击「渲染 9:16 竖屏成片」后将自动归档显示于此。
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {renderHistory.map((task) => {
+              const tid = task.id || task.task_id || '';
+              const outAssetId = task.status === 'completed' ? resolveRenderOutputAssetId(task) : '';
+              const isPicked = Boolean(outAssetId && outAssetId === renderedAssetId);
+              return (
+                <div key={tid} className="space-y-2">
+                  <TaskProgressCard
+                    task={task}
+                    onCancel={async (t) => {
+                      const id = t.id || t.task_id;
+                      if (!id) return;
+                      try {
+                        await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`);
+                      } finally {
+                        void loadRenderHistory(true);
+                      }
+                    }}
+                    onRetry={async (t) => {
+                      const id = t.id || t.task_id;
+                      if (!id) return;
+                      try {
+                        await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
+                      } finally {
+                        void loadRenderHistory(true);
+                      }
+                    }}
+                    onDelete={async (t) => {
+                      const id = t.id || t.task_id;
+                      if (!id) return;
+                      await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+                      setRenderHistory((prev) => prev.filter((item) => (item.id || item.task_id) !== id));
+                      if (outAssetId && outAssetId === renderedAssetId) setRenderedAssetId('');
+                      onNotice({ tone: 'ok', text: `已删除短视频成片任务「${t.title || id}」` });
+                    }}
+                  />
+                  {outAssetId && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenderedAssetId(outAssetId);
+                          if (!title.trim() && task.title) setTitle(task.title);
+                          onNotice({ tone: 'ok', text: `已选用历史成片（${outAssetId}）用于本次发布` });
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                          isPicked
+                            ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+                            : 'border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{isPicked ? '已选为当前发布成片' : '选用此成片用于发布'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

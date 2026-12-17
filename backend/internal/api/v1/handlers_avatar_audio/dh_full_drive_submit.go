@@ -35,7 +35,8 @@ type fullDriveSubmitReq struct {
 	VisibleBody     string               `json:"visible_body"` // head_shoulders | upper_body | upper_body_hands
 	AIAutoMotion    bool                 `json:"ai_auto_motion"`
 	TimelineActions []timelineActionItem `json:"timeline_actions"`
-	ChannelType     string               `json:"channel_type"` // auto | main | relay | local
+	ChannelType     string               `json:"channel_type"`  // auto | main | relay | local
+	DriverEngine    string               `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead
 }
 
 var allowedFullDriveLangs = map[string]bool{
@@ -119,10 +120,14 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则优雅路由至本地全驱管线
+	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则优雅路由至本地 EchoMimicV3-Flash-Pro 活体手势引擎（支持切换 Ditto 6DoF）
+	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
+	if req.DriverEngine == livingEngineH3Ref2VA {
+		req.DriverEngine = livingEngineEchoMimicV3
+	}
 	extChan, hasExternal := h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, req.ChannelType)
 	engine := "local_full_drive"
-	engineLabel := "本地全驱管线（VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 增强）"
+	engineLabel := livingAvatarEngineLabel(req.DriverEngine)
 	remoteID := "fd_local_" + uuid.NewString()[:12]
 	routedChannel := "local"
 	if hasExternal {
@@ -139,7 +144,7 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		"audio_asset_id": req.AudioAssetID, "audio_url": req.AudioURL, "tts_task_id": req.TTSTaskID,
 		"resolution": req.Resolution, "motion_mode": req.MotionMode, "visible_body": req.VisibleBody,
 		"ai_auto_motion": req.AIAutoMotion, "languages": req.Languages,
-		"timeline_actions": req.TimelineActions,
+		"timeline_actions": req.TimelineActions, "driver_engine": req.DriverEngine,
 		"channel_type": routedChannel, "engine": engine, "engine_label": engineLabel,
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
@@ -177,6 +182,7 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		"remote_task_id":  remoteID,
 		"status":          queue.StatusQueued,
 		"engine":          engine,
+		"driver_engine":   req.DriverEngine,
 		"engine_label":    engineLabel,
 		"channel_type":    routedChannel,
 		"resolution":      req.Resolution,

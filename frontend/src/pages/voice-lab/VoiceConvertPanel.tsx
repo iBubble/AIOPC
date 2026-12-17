@@ -4,6 +4,7 @@ import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import type { VoiceProfile } from './types';
+import { VoiceHistoryList } from './VoiceHistoryList';
 
 interface VoiceConvertPanelProps {
   voices: VoiceProfile[];
@@ -20,6 +21,7 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
   const [errorMsg, setErrorMsg] = useState('');
   const [resultUrl, setResultUrl] = useState('');
   const [resultIsBlob, setResultIsBlob] = useState(false);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(() => {
     return () => {
@@ -53,6 +55,7 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
       if (!res.url) throw new Error('变声完成但未返回可播放音频');
       setResultIsBlob(res.isBlobUrl);
       setResultUrl(res.url);
+      setHistoryRefresh((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '歌声/人声变声处理失败');
     } finally {
@@ -169,6 +172,8 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
       {resultUrl && (
         <AudioMiniPlayer src={resultUrl} label="变声输出音频" downloadName="converted-voice.mp3" autoPlay />
       )}
+
+      <VoiceHistoryList mode="convert" title="近期变声成品" refreshKey={historyRefresh} />
     </form>
   );
 };

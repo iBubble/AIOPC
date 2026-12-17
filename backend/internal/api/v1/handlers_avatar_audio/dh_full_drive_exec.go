@@ -306,24 +306,18 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		audioPath = synth.Asset.AbsPath
 	}
 
-	// 3. 映射 720p/1080p/2k 目标增强档位并执行分段 Ditto LivePortrait + 整秒时间轴分镜驱动 + Media Worker 分辨率增强
-	upscaleTarget := "1080p"
-	switch req.Resolution {
-	case "720p":
-		upscaleTarget = "720p"
-	case "2k":
-		upscaleTarget = "4k"
+	// 3. 映射 720p/1080p/2k 活体渲染档位并执行 EchoMimicV3-Flash-Pro（或 Ditto 6DoF）活体半身/全身手势渲染 + Media Worker 分辨率增强
+	genRes, upscaleTarget := resolveLivingAvatarResolution(req.Resolution)
+	driverEng := normalizeLivingAvatarEngine(req.DriverEngine)
+	if driverEng == livingEngineH3Ref2VA {
+		driverEng = livingEngineEchoMimicV3
 	}
 	sortedTimeline := normalizeTimelineActions(req.TimelineActions)
-	motionHint := fmt.Sprintf("visible_body=%s, motion_mode=%s", req.VisibleBody, req.MotionMode)
-	// 默认 auto 模式无自定义时间轴时走毫秒级纯净底片 + Ditto LivePortrait（杜绝 H3 乱码字幕与错拍）；
-	// 仅当 motion_mode == "timeline" 且配置了有效时间轴动作时启用受控闭口对齐 H3。
-	useFixedPureBase := !(strings.EqualFold(req.MotionMode, "timeline") && len(sortedTimeline) > 0)
-	asset, segTotal, err := h.runLongAudioPipeline(ctx, claims, taskID, longAudioPipelineOpts{
+	asset, segTotal, effEng, err := h.runLivingAvatarLongPipeline(ctx, claims, taskID, longAudioPipelineOpts{
 		ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioPath,
-		SegmentSec: 7.0, PerformancePrompt: motionHint, FixedCamera: useFixedPureBase,
-		LipsyncMode: "strong", FPS: 24.0, TargetUpscaleRes: upscaleTarget,
-		EngineLabel: "local_full_drive",
+		SegmentSec: 30.0, FPS: 24.0,
+		DriverEngine: driverEng, Resolution: genRes, TargetUpscaleRes: upscaleTarget,
+		EngineLabel:     livingAvatarEngineLabel(driverEng),
 		TimelineActions: sortedTimeline, VisibleBody: req.VisibleBody,
 		MotionMode: req.MotionMode, AIAutoMotion: req.AIAutoMotion,
 	})
@@ -331,11 +325,13 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 50, 0, segTotal, "本地全驱管线执行失败", err.Error(), "", nil)
 		return
 	}
+	finalEngLabel := livingAvatarEngineLabel(effEng)
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, segTotal, segTotal, "本地全驱数字人生成完成", "", asset.ID, map[string]any{
 		"remote_task_id": remoteID, "asset_id": asset.ID, "video_url": asset.PublicURL,
-		"engine": "local_full_drive", "engine_label": engineLabel,
-		"resolution": req.Resolution, "upscale_applied": upscaleTarget, "seg_total": segTotal,
-		"timeline_actions_applied": len(sortedTimeline),
+		"engine": "local_full_drive", "driver_engine": effEng, "engine_label": finalEngLabel,
+		"resolution": req.Resolution, "gen_resolution": genRes, "upscale_applied": upscaleTarget,
+		"seg_total": segTotal, "timeline_actions_applied": len(sortedTimeline),
+		"duration_sec": asset.DurationSec,
 	})
 }
 

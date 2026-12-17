@@ -92,12 +92,18 @@ func TestHealthSnapshotConcurrentSpeed(t *testing.T) {
 		GatewayURL: srv.URL, LLMURL: srv.URL, T2IURL: srv.URL, I2IURL: srv.URL,
 		VideoURL: srv.URL, MusicURL: srv.URL, VoiceCloneURL: srv.URL,
 		CosyVoiceURL: srv.URL, SubtitleURL: srv.URL, LipsyncURL: srv.URL,
+		AvatarEngineURL: srv.URL,
 	})
 	start := time.Now()
 	snap := cli.HealthSnapshot(context.Background())
 	elapsed := time.Since(start)
-	if snap["online_count"] != 10 || snap["total_count"] != 10 {
+	if snap["online_count"] != 11 || snap["total_count"] != 11 {
 		t.Fatalf("并发探活节点统计异常: %+v", snap)
+	}
+	if svcs, ok := snap["services"].(map[string]any); !ok {
+		t.Fatalf("缺少 services 字段")
+	} else if ae, ok := svcs["avatar_engine"].(map[string]any); !ok || ae["name"] != "EchoMimicV3 活体数字人引擎" || ae["online"] != true {
+		t.Fatalf("avatar_engine 探活节点信息异常: %+v", svcs["avatar_engine"])
 	}
 	if elapsed >= 700*time.Millisecond {
 		t.Fatalf("探活耗时 %v 过长，疑似未并发执行", elapsed)
@@ -315,5 +321,75 @@ func TestPlanMusicEndpoint(t *testing.T) {
 	}
 	if res["id"] != "pln_test_01" || !strings.Contains(res["abc"].(string), "V: Vocal") {
 		t.Fatalf("PlanMusic 响应解析异常: %+v", res)
+	}
+}
+
+func TestGenerateLivingAvatarAndHealth(t *testing.T) {
+	var gotFields map[string]string
+	var gotImageName, gotAudioName string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/healthz":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"device":"npu:0","engines":{"echomimic_v3":{"ready":true,"loaded":true,"mode":"flash-pro"},"ditto_fullhead":{"ready":true,"loaded":true}},"busy":false}`))
+		case "/v1/avatar/generate":
+			if err := r.ParseMultipartForm(8 << 20); err != nil {
+				t.Errorf("解析 multipart 失败: %v", err)
+			}
+			gotFields = map[string]string{
+				"engine":     r.FormValue("engine"),
+				"prompt":     r.FormValue("prompt"),
+				"fps":        r.FormValue("fps"),
+				"resolution": r.FormValue("resolution"),
+				"num_steps":  r.FormValue("num_steps"),
+				"seed":       r.FormValue("seed"),
+				"emo":        r.FormValue("emo"),
+			}
+			if _, hdr, err := r.FormFile("image"); err == nil {
+				gotImageName = hdr.Filename
+			}
+			if _, hdr, err := r.FormFile("audio"); err == nil {
+				gotAudioName = hdr.Filename
+			}
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("X-Avatar-Engine", gotFields["engine"])
+			w.Header().Set("X-Avatar-Elapsed-Ms", "71500")
+			w.Header().Set("X-Avatar-Duration", "5.04")
+			_, _ = w.Write([]byte("ftypisom-living-avatar-mp4"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{AvatarEngineURL: srv.URL})
+	health, err := cli.AvatarEngineHealth(context.Background())
+	if err != nil || health["ok"] != true {
+		t.Fatalf("AvatarEngineHealth 探活失败: health=%+v err=%v", health, err)
+	}
+
+	seed := int64(42)
+	res, err := cli.GenerateLivingAvatar(context.Background(), AvatarGenerateRequest{
+		Image:      FilePart{Filename: "host.png", Data: []byte("png-bytes")},
+		Audio:      FilePart{Filename: "speech.wav", Data: []byte("wav-bytes")},
+		Prompt:     "natural hand gestures, clean studio background",
+		Resolution: "720p",
+		Seed:       &seed,
+	})
+	if err != nil {
+		t.Fatalf("GenerateLivingAvatar 失败: %v", err)
+	}
+	if !res.IsBinary || string(res.BinaryData) != "ftypisom-living-avatar-mp4" {
+		t.Fatalf("期望返回二进制 MP4，实际: isBin=%v len=%d", res.IsBinary, len(res.BinaryData))
+	}
+	if gotImageName != "host.png" || gotAudioName != "speech.wav" {
+		t.Fatalf("multipart 文件名异常: img=%q audio=%q", gotImageName, gotAudioName)
+	}
+	if gotFields["engine"] != "echomimic_v3" || gotFields["fps"] != "24" || gotFields["resolution"] != "720p" ||
+		gotFields["num_steps"] != "8" || gotFields["seed"] != "42" || gotFields["emo"] != "4" {
+		t.Fatalf("multipart 表单参数异常: %+v", gotFields)
+	}
+	if res.Headers["X-Avatar-Engine"] != "echomimic_v3" || res.Headers["X-Avatar-Elapsed-Ms"] != "71500" || res.Headers["X-Avatar-Duration"] != "5.04" {
+		t.Fatalf("响应头未正确解码: %+v", res.Headers)
 	}
 }

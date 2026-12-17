@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { Check, Copy, FileAudio, Keyboard, Loader2, Mic, Square, Upload } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, FileAudio, History, Keyboard, Loader2, Mic, Square, Trash2, Upload } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { useAudioRecorder } from './useAudioRecorder';
 
@@ -11,15 +12,55 @@ interface SttApiResponse {
   language?: string;
 }
 
+interface SttHistoryEntry {
+  id: string;
+  filename: string;
+  text: string;
+  elapsedMs: number;
+  createdAt: string;
+}
+
+function loadSttHistory(storageKey: string): SttHistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? (parsed as SttHistoryEntry[]).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** 工具 ①：页内中文语音转文字 STT 测试卡（上传或录音 + 识别耗时 + 一键复制 + 全局 F1 快捷键引导） */
 export const SttTestPanel: React.FC = () => {
+  const { user } = useAuth();
+  const storageKey = `opc-voice-stt-history:${user?.id || 'guest'}`;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const recorder = useAudioRecorder('stt-recording.webm');
   const [running, setRunning] = useState(false);
-  const [text, setText] = useState('');
-  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
+  const [history, setHistory] = useState<SttHistoryEntry[]>(() => loadSttHistory(storageKey));
+  const [text, setText] = useState(() => loadSttHistory(storageKey)[0]?.text ?? '');
+  const [elapsedMs, setElapsedMs] = useState<number | null>(() => loadSttHistory(storageKey)[0]?.elapsedMs ?? null);
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const list = loadSttHistory(storageKey);
+    setHistory(list);
+    if (list[0]) {
+      setText(list[0].text);
+      setElapsedMs(list[0].elapsedMs);
+    }
+  }, [storageKey]);
+
+  const persistHistory = (next: SttHistoryEntry[]) => {
+    const trimmed = next.slice(0, 5);
+    setHistory(trimmed);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(trimmed));
+    } catch {
+      // 忽略配额限制
+    }
+  };
 
   const runStt = async () => {
     if (!recorder.audioFile) {
@@ -35,8 +76,22 @@ export const SttTestPanel: React.FC = () => {
       form.append('language', 'zh');
       const res = await api.post<SttApiResponse>('/api/v1/audio/stt', form);
       const out = (res?.text || res?.transcript || '').trim();
-      setText(out || '（未检出清晰中文语音）');
-      setElapsedMs(Math.round(res?.elapsed_ms ?? res?.duration_ms ?? performance.now() - t0));
+      const finalText = out || '（未检出清晰中文语音）';
+      const costMs = Math.round(res?.elapsed_ms ?? res?.duration_ms ?? performance.now() - t0);
+      setText(finalText);
+      setElapsedMs(costMs);
+      if (out) {
+        persistHistory([
+          {
+            id: `stt_${Date.now()}`,
+            filename: recorder.audioFile.name,
+            text: out,
+            elapsedMs: costMs,
+            createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+          },
+          ...history,
+        ]);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '中文 STT 语音识别失败');
     } finally {
@@ -162,6 +217,38 @@ export const SttTestPanel: React.FC = () => {
             placeholder="识别出的中文文本将在此展示..."
             className="studio-input w-full resize-none rounded-xl p-3 text-xs leading-relaxed"
           />
+          {history.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <History className="h-3 w-3 text-[var(--accent)]" /> 最近识别记录（{history.length}/5）
+                </span>
+                <button
+                  type="button"
+                  onClick={() => persistHistory([])}
+                  className="inline-flex items-center gap-0.5 hover:text-[var(--status-err)]"
+                >
+                  <Trash2 className="h-3 w-3" /> 清空
+                </button>
+              </div>
+              <div className="space-y-1">
+                {history.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setText(item.text);
+                      setElapsedMs(item.elapsedMs);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-left text-[11px] hover:border-[var(--accent-border)]"
+                  >
+                    <span className="truncate text-[var(--text-primary)]">{item.text}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">{item.createdAt}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

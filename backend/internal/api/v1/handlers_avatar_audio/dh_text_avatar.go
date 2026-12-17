@@ -28,7 +28,8 @@ type textAvatarReq struct {
 	PerformancePrompt string `json:"performance_prompt"`
 	AspectRatio       string `json:"aspect_ratio"`
 	DurationSec       int    `json:"duration_sec"`  // 0 表示按字数智能推荐
-	DriverEngine      string `json:"driver_engine"` // h3_ref2va | ditto_liveportrait
+	DriverEngine      string `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead | h3_ref2va
+	Resolution        string `json:"resolution"`    // 512p (默认) | 720p | 480p
 	Seed              *int64 `json:"seed"`
 }
 
@@ -79,6 +80,7 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		req.PerformancePrompt = strings.TrimSpace(r.FormValue("performance_prompt"))
 		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
 		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
+		req.Resolution = strings.TrimSpace(r.FormValue("resolution"))
 		if v, err := strconv.Atoi(strings.TrimSpace(r.FormValue("duration_sec"))); err == nil && v > 0 {
 			req.DurationSec = v
 		}
@@ -132,13 +134,12 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 			req.VoiceSource = "system"
 		}
 	}
-	if req.DriverEngine == "" {
-		req.DriverEngine = "h3_ref2va"
-	}
-	if req.DriverEngine != "h3_ref2va" && req.DriverEngine != "ditto_liveportrait" {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "driver_engine 仅支持 h3_ref2va 或 ditto_liveportrait")
+	if !isAcceptedTextAvatarEngine(req.DriverEngine) {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "driver_engine 仅支持 echomimic_v3、ditto_fullhead 或 h3_ref2va")
 		return
 	}
+	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
+	req.Resolution = normalizeLivingGenRes(req.Resolution, "512p")
 	if req.AspectRatio == "" {
 		req.AspectRatio = "9:16"
 	}
@@ -148,13 +149,15 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		targetDur = recSec
 	}
 
+	engineLabel := livingAvatarEngineLabel(req.DriverEngine)
 	snapshot := map[string]any{
 		"script": req.Script, "voice_source": req.VoiceSource, "voice_id": req.VoiceID,
 		"dialect": defaultStr(req.Dialect, "standard"), "language": defaultStr(req.Language, "zh"),
 		"aspect_ratio": req.AspectRatio, "duration_sec": targetDur, "recommended_duration_sec": recSec,
-		"driver_engine": req.DriverEngine, "expression_style": req.ExpressionStyle,
-		"performance_prompt": req.PerformancePrompt, "temp_audio_asset_id": req.TempAudioAssetID,
-		"image_asset_id": req.ImageAssetID, "avatar_id": req.AvatarID, "role_id": req.RoleID,
+		"driver_engine": req.DriverEngine, "engine_label": engineLabel, "resolution": req.Resolution,
+		"expression_style": req.ExpressionStyle, "performance_prompt": req.PerformancePrompt,
+		"temp_audio_asset_id": req.TempAudioAssetID, "image_asset_id": req.ImageAssetID,
+		"avatar_id": req.AvatarID, "role_id": req.RoleID,
 	}
 	if req.Seed != nil {
 		snapshot["seed"] = *req.Seed

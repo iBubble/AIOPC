@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Film, Image as ImageIcon, Loader2, Package, Trash2, UploadCloud, X } from 'lucide-react';
+import { AlertTriangle, Film, Image as ImageIcon, Loader2, Music, Package, Trash2, UploadCloud, X } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api, ApiError } from '@/lib/api';
@@ -18,10 +18,11 @@ import { downloadBlobWithAuth, normalizeAssets, normalizeStats, type AssetItem, 
 const MAIN_TABS = [
   ['videos', '视频资产', Film],
   ['images', '图片资产', ImageIcon],
+  ['audio', '音频资产', Music],
   ['ecommerce', '电商套图包', Package],
 ] as const;
 
-const VALID_ASSET_TABS: AssetLibTab[] = ['videos', 'images', 'ecommerce'];
+const VALID_ASSET_TABS: AssetLibTab[] = ['videos', 'images', 'audio', 'ecommerce'];
 
 /** 13 素材库模块独立页面入口（统计总览 + 10MB 分片上传 + 视频/图片/电商套图 + 批量 ZIP） */
 const AssetLibPage: React.FC = () => {
@@ -62,8 +63,9 @@ const AssetLibPage: React.FC = () => {
     if (activeTab === 'ecommerce') return;
     setLoading(true);
     try {
+      const category = activeTab === 'videos' ? 'video' : activeTab === 'audio' ? 'audio' : 'image';
       const res = await api.get<unknown>('/api/v1/assets', {
-        query: { category: activeTab === 'videos' ? 'video' : 'image', source_tag: sourceFilter === 'all' ? undefined : sourceFilter, page_size: 80 },
+        query: { category, source_tag: sourceFilter === 'all' ? undefined : sourceFilter, page_size: 80 },
       });
       setAssets(normalizeAssets(res));
     } catch {
@@ -141,7 +143,7 @@ const AssetLibPage: React.FC = () => {
       <PageHeader
         eyebrow="13 · UNIFIED MEDIA LIBRARY"
         title="素材库"
-        subtitle="集中管理视频（含无水印高清成片）、图片与电商套图项目，支持 10MB 分片断点上传、HMAC 签名直链与批量流式 ZIP。"
+        subtitle="集中管理视频（含无水印高清成片）、图片、音频（AI 音乐/语音/干声）与电商套图项目，支持 10MB 分片断点上传、HMAC 签名直链与批量流式 ZIP。"
         actions={
           <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]">
             <UploadCloud className="h-4 w-4" /> 10MB 分片上传素材
@@ -179,7 +181,7 @@ const AssetLibPage: React.FC = () => {
           {loading ? (
             <div className="flex items-center justify-center py-16 text-xs text-[var(--text-muted)]"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载素材列表...</div>
           ) : (
-            <MediaAssetGrid mode={activeTab === 'videos' ? 'video' : 'image'} items={filteredAssets} selectedIds={selectedIds} onToggleSelect={toggleSelect} onPreview={setPreviewAsset} onDownload={(it) => void downloadBlobWithAuth(`/api/v1/assets/${encodeURIComponent(it.id)}/download`, it.filename)} onDelete={(it) => setPendingDelete(it)} />
+            <MediaAssetGrid mode={activeTab === 'videos' ? 'video' : activeTab === 'audio' ? 'audio' : 'image'} items={filteredAssets} selectedIds={selectedIds} onToggleSelect={toggleSelect} onPreview={setPreviewAsset} onDownload={(it) => void downloadBlobWithAuth(`/api/v1/assets/${encodeURIComponent(it.id)}/download`, it.filename)} onDelete={(it) => setPendingDelete(it)} />
           )}
         </div>
       )}

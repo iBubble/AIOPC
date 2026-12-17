@@ -33,9 +33,15 @@ export const ChunkUploadDrawer: React.FC<ChunkUploadDrawerProps> = ({ open, onCl
       const controller = new AbortController();
       setQueue((prev) => [{ key, file, status: 'uploading', controller }, ...prev]);
 
+      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+      const isAudio =
+        file.type.startsWith('audio/') || ['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'].includes(ext);
+      const isImage =
+        file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext);
+
       void uploadFileChunked({
         file,
-        category: file.type.startsWith('image/') ? 'image' : 'video',
+        category: isAudio ? 'audio' : isImage ? 'image' : 'video',
         signal: controller.signal,
         onProgress: (prog) => {
           setQueue((prev) => prev.map((it) => (it.key === key ? { ...it, progress: prog } : it)));

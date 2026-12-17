@@ -1,8 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, FileAudio, Loader2, Music4, Upload } from 'lucide-react';
+import { Check, Copy, Download, FileAudio, History, Loader2, Music4, Trash2, Upload } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { formatDuration, type MusicChordEvent, type TranscribeResult } from './types';
+
+interface TranscribeHistoryEntry {
+  id: string;
+  filename: string;
+  createdAt: string;
+  result: TranscribeResult;
+}
+
+function loadTranscribeHistory(key: string): TranscribeHistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? (parsed as TranscribeHistoryEntry[]).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
 
 function normalizeTranscribe(raw: Record<string, unknown>, melodyOnly: boolean): TranscribeResult {
   const nested =
@@ -35,6 +53,8 @@ function normalizeTranscribe(raw: Record<string, unknown>, melodyOnly: boolean):
 
 /** 音频扒谱（SheetSage2）：上传 MP3/WAV/M4A 识别 BPM、调式、和弦时间轴与 ABC 乐谱 */
 export const TranscribeTab: React.FC = () => {
+  const { user } = useAuth();
+  const storageKey = `opc-music-transcribe-history:${user?.id || 'guest'}`;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -42,8 +62,29 @@ export const TranscribeTab: React.FC = () => {
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [result, setResult] = useState<TranscribeResult | null>(null);
+  const [history, setHistory] = useState<TranscribeHistoryEntry[]>(() => loadTranscribeHistory(storageKey));
+  const [result, setResult] = useState<TranscribeResult | null>(() => loadTranscribeHistory(storageKey)[0]?.result ?? null);
+  const [activeFilename, setActiveFilename] = useState(() => loadTranscribeHistory(storageKey)[0]?.filename ?? '');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const list = loadTranscribeHistory(storageKey);
+    setHistory(list);
+    if (list[0]) {
+      setResult(list[0].result);
+      setActiveFilename(list[0].filename);
+    }
+  }, [storageKey]);
+
+  const persistHistory = (next: TranscribeHistoryEntry[]) => {
+    const trimmed = next.slice(0, 5);
+    setHistory(trimmed);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(trimmed));
+    } catch {
+      // 忽略存储限额
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -84,7 +125,19 @@ export const TranscribeTab: React.FC = () => {
         filename: asset.filename || file.name,
         melody_only: melodyOnly,
       });
-      setResult(normalizeTranscribe(raw || {}, melodyOnly));
+      const normalized = normalizeTranscribe(raw || {}, melodyOnly);
+      const sourceName = asset.filename || file.name;
+      setResult(normalized);
+      setActiveFilename(sourceName);
+      persistHistory([
+        {
+          id: `tr_${Date.now()}`,
+          filename: sourceName,
+          createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+          result: normalized,
+        },
+        ...history,
+      ]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'SheetSage2 音频扒谱失败，请稍后重试');
     } finally {
@@ -106,7 +159,7 @@ export const TranscribeTab: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${(file?.name || 'sheetsage-score').replace(/\.[^.]+$/, '')}.abc`;
+    a.download = `${(file?.name || activeFilename || 'sheetsage-score').replace(/\.[^.]+$/, '')}.abc`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -185,6 +238,44 @@ export const TranscribeTab: React.FC = () => {
           {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileAudio className="h-4 w-4" />}
           <span>{running ? 'SheetSage2 扒谱解析中...' : '开始音频扒谱'}</span>
         </button>
+
+        {history.length > 0 && (
+          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <History className="h-3.5 w-3.5 text-[var(--accent)]" /> 近期扒谱记录（{history.length}/5）
+              </span>
+              <button
+                type="button"
+                onClick={() => persistHistory([])}
+                className="inline-flex items-center gap-0.5 hover:text-[var(--status-err)]"
+              >
+                <Trash2 className="h-3 w-3" /> 清空
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {history.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setResult(item.result);
+                    setActiveFilename(item.filename);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-left text-xs hover:border-[var(--accent-border)]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium text-[var(--text-primary)]">{item.filename}</div>
+                    <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                      {item.result.bpm ? `${item.result.bpm} BPM` : '--'} · {item.result.key} · {item.result.chords.length} 段和弦
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)]">{item.createdAt}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 右侧乐理指标 + 和弦时间轴 + ABC 乐谱 */}

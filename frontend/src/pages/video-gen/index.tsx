@@ -184,10 +184,17 @@ const VideoGenPage: React.FC = () => {
   const fetchTasks = useCallback(async () => {
     try {
       const [vRes, dRes] = await Promise.all([
-        api.get<unknown>('/api/v1/tasks', { query: { module: 'video', page_size: 25 } }).catch(() => []),
-        api.get<unknown>('/api/v1/tasks', { query: { module: 'director', page_size: 25 } }).catch(() => []),
+        api.get<unknown>('/api/v1/tasks', { query: { module: 'video', page_size: 50 } }).catch(() => []),
+        api.get<unknown>('/api/v1/tasks', { query: { module: 'director', page_size: 30 } }).catch(() => []),
       ]);
-      const merged = [...unwrapVideoList<TaskRecord>(vRes), ...unwrapVideoList<TaskRecord>(dRes)];
+      const rawMerged = [...unwrapVideoList<TaskRecord>(vRes), ...unwrapVideoList<TaskRecord>(dRes)];
+      const seen = new Set<string>();
+      const merged = rawMerged.filter((item) => {
+        const key = item.id || item.task_id;
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
       merged.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
       setTasks(merged);
     } catch {
@@ -273,7 +280,12 @@ const VideoGenPage: React.FC = () => {
     setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== id));
   };
 
-  const directorTasks = tasks.filter((t) => t.module === 'director');
+  const isDirectorTask = (t: TaskRecord): boolean =>
+    t.module === 'director' ||
+    String(t.sub_mode || '').toLowerCase().startsWith('director_') ||
+    String(t.title || '').includes('导演台');
+  const directorTasks = tasks.filter(isDirectorTask);
+  const smartVideoTasks = tasks.filter((t) => !isDirectorTask(t));
 
   return (
     <div className="mx-auto max-w-[1440px] pb-10">
@@ -302,6 +314,11 @@ const VideoGenPage: React.FC = () => {
             >
               <Clapperboard className="h-3.5 w-3.5" />
               <span>全功能导演台</span>
+              {directorTasks.length > 0 && (
+                <span className="rounded-full bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  {directorTasks.length}
+                </span>
+              )}
             </button>
           </div>
         }
@@ -309,7 +326,7 @@ const VideoGenPage: React.FC = () => {
 
       {activeTab === 'smart-video' ? (
         <SmartVideoTab
-          tasks={tasks}
+          tasks={smartVideoTasks}
           mentionOptions={mentionOptions}
           incomingPrompt={incomingPrompt}
           onRefreshTasks={() => void fetchTasks()}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CalendarClock, Download, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarClock, Download, Film, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { api, getAuthToken } from '@/lib/api';
 import { AUDIO_MIX_OPTIONS } from './constants';
 import { formatShortTime } from './utils';
@@ -41,6 +41,40 @@ function resolvePackageDownloadUrl(task: PublishTask): string {
   return assetId.trim() ? `/api/v1/assets/${encodeURIComponent(assetId.trim())}/download` : '';
 }
 
+function resolveTaskVideoUrl(task: PublishTask): { previewUrl: string; downloadUrl: string } {
+  const meta = task.meta ?? {};
+  const directCandidates = [
+    task.video_url,
+    typeof meta.video_url === 'string' ? meta.video_url : '',
+    typeof meta.output_url === 'string' ? meta.output_url : '',
+  ];
+  for (const raw of directCandidates) {
+    const trimmed = (raw || '').trim();
+    if (trimmed) {
+      const normalized = /^(https?:|data:|blob:|\/)/i.test(trimmed) ? trimmed : `/${trimmed}`;
+      const previewUrl =
+        normalized.includes('/download') && !/[?&]inline=/.test(normalized)
+          ? `${normalized}${normalized.includes('?') ? '&' : '?'}inline=1`
+          : normalized;
+      const downloadUrl = normalized
+        .replace(/([?&])inline=1(&|$)/, (_, sep, tail) => (tail ? sep : ''))
+        .replace(/[?&]$/, '');
+      return { previewUrl, downloadUrl };
+    }
+  }
+  const assetId = (
+    task.rendered_asset_id ||
+    task.video_asset_id ||
+    (typeof meta.rendered_asset_id === 'string' ? meta.rendered_asset_id : '') ||
+    (typeof meta.output_asset_id === 'string' ? meta.output_asset_id : '') ||
+    task.source_asset_id ||
+    ''
+  ).trim();
+  if (!assetId) return { previewUrl: '', downloadUrl: '' };
+  const base = `/api/v1/assets/${encodeURIComponent(assetId)}/download`;
+  return { previewUrl: `${base}?inline=1`, downloadUrl: base };
+}
+
 function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -54,6 +88,28 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks, loading, onRefresh, onTaskDeleted, onNotice }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [expandedPreviewId, setExpandedPreviewId] = useState<string | null>(null);
+  const [downloadingVideoId, setDownloadingVideoId] = useState<string | null>(null);
+
+  const handleDownloadTaskVideo = async (task: PublishTask, downloadUrl: string) => {
+    if (!downloadUrl || downloadingVideoId === task.id) return;
+    setDownloadingVideoId(task.id);
+    try {
+      const token = getAuthToken();
+      const resp = await fetch(downloadUrl, {
+        credentials: 'same-origin',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const safeName = (task.title || `short_ops_${task.id}`).replace(/[^\u4e00-\u9fa5\w-]+/g, '_');
+      triggerBlobDownload(await resp.blob(), `${safeName}.mp4`);
+      onNotice({ tone: 'ok', text: `已下载成片 MP4：${safeName}.mp4` });
+    } catch {
+      window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingVideoId(null);
+    }
+  };
 
   const handleDeleteTask = async (task: PublishTask) => {
     setDeletingId(task.id);
@@ -124,68 +180,109 @@ export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks,
             const st = STATUS_META[task.status] ?? STATUS_META.queued;
             const mixLabel = AUDIO_MIX_OPTIONS.find((o) => o.value === task.audio_mix_mode)?.label ?? task.audio_mix_mode;
             const isWechatChannels = task.platform === 'wechat_channels';
+            const { previewUrl, downloadUrl } = resolveTaskVideoUrl(task);
+            const hasVideo = Boolean(previewUrl);
+            const isPreviewOpen = expandedPreviewId === task.id;
             return (
-              <div key={task.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
-                      {isWechatChannels ? '微信视频号' : '抖音矩阵'}
-                    </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
-                    <h4 className="truncate text-sm font-semibold text-[var(--text-primary)]">{task.title}</h4>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
-                    <span>模板：{task.template_id}</span>
-                    <span>混音：{mixLabel}</span>
-                    <span className="inline-flex items-center gap-1 font-mono text-[var(--text-muted)]">
-                      <CalendarClock className="h-3 w-3" />{task.schedule_at ? `定时：${formatShortTime(task.schedule_at)}` : '即时任务'}
-                    </span>
-                  </div>
-                  {task.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {task.tags.map((tag) => (
-                        <span key={tag} className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)]">#{tag}</span>
-                      ))}
+              <div key={task.id} className="space-y-3 px-5 py-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]">
+                        {isWechatChannels ? '微信视频号' : '抖音矩阵'}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
+                      <h4 className="truncate text-sm font-semibold text-[var(--text-primary)]">{task.title}</h4>
                     </div>
-                  )}
-                  {task.error_message && <p className="text-xs text-[var(--status-err)]">失败原因：{task.error_message}</p>}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {(isWechatChannels || Boolean(resolvePackageDownloadUrl(task))) && (
-                    <button type="button" onClick={() => void handleExportManualPackage(task)} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
-                      <Download className="h-3.5 w-3.5" />
-                      <span>{resolvePackageDownloadUrl(task) ? '下载发布包 ZIP' : '导出视频号发布包'}</span>
-                    </button>
-                  )}
-                  {confirmDeleteId === task.id ? (
-                    <div className="inline-flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                      <span>模板：{task.template_id}</span>
+                      <span>混音：{mixLabel}</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[var(--text-muted)]">
+                        <CalendarClock className="h-3 w-3" />{task.schedule_at ? `定时：${formatShortTime(task.schedule_at)}` : '即时任务'}
+                      </span>
+                    </div>
+                    {task.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {task.tags.map((tag) => (
+                          <span key={tag} className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent)]">#{tag}</span>
+                        ))}
+                      </div>
+                    )}
+                    {task.error_message && <p className="text-xs text-[var(--status-err)]">失败原因：{task.error_message}</p>}
+                  </div>
+                  <div className="flex flex-wrap shrink-0 items-center gap-2">
+                    {hasVideo && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedPreviewId((cur) => (cur === task.id ? null : task.id))}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                            isPreviewOpen
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          <span>{isPreviewOpen ? '收起预览' : '预览成片'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={downloadingVideoId === task.id}
+                          onClick={() => void handleDownloadTaskVideo(task, downloadUrl)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-50"
+                        >
+                          <Film className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          <span>{downloadingVideoId === task.id ? '下载中...' : '下载成片 MP4'}</span>
+                        </button>
+                      </>
+                    )}
+                    {(isWechatChannels || Boolean(resolvePackageDownloadUrl(task))) && (
+                      <button type="button" onClick={() => void handleExportManualPackage(task)} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
+                        <Download className="h-3.5 w-3.5" />
+                        <span>{resolvePackageDownloadUrl(task) ? '下载发布包 ZIP' : '导出视频号发布包'}</span>
+                      </button>
+                    )}
+                    {confirmDeleteId === task.id ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={deletingId === task.id}
+                          onClick={() => void handleDeleteTask(task)}
+                          className="rounded-lg bg-[var(--status-err)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        >
+                          {deletingId === task.id ? '删除中' : '确认删除'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)]"
+                        >
+                          取消
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        disabled={deletingId === task.id}
-                        onClick={() => void handleDeleteTask(task)}
-                        className="rounded-lg bg-[var(--status-err)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)] disabled:opacity-50"
+                        onClick={() => setConfirmDeleteId(task.id)}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-muted)] hover:text-[var(--status-err)]"
+                        aria-label={`删除任务 ${task.title}`}
                       >
-                        {deletingId === task.id ? '删除中' : '确认删除'}
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-lg border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)]"
-                      >
-                        取消
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(task.id)}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-muted)] hover:text-[var(--status-err)]"
-                      aria-label={`删除任务 ${task.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                    )}
+                  </div>
                 </div>
+                {hasVideo && isPreviewOpen && (
+                  <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2.5">
+                    <video
+                      src={previewUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="max-h-72 w-full rounded-lg object-contain"
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

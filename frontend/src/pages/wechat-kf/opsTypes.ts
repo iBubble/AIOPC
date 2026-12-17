@@ -44,6 +44,8 @@ export interface PublishTask {
   tags: string[];
   source_asset_id?: string;
   rendered_asset_id?: string;
+  video_asset_id?: string;
+  video_url?: string;
   template_id: string;
   audio_mix_mode: AudioMixMode;
   schedule_at?: string;

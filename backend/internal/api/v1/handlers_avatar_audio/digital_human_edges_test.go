@@ -12,7 +12,7 @@ import (
 )
 
 func TestDigitalHumanEdgeGuardsAndSecondEngineBranches(t *testing.T) {
-	var gotDittoStaticBase, gotExtractFrames, gotLipsyncCount, gotReplaceAudioCount atomic.Int32
+	var gotDittoStaticBase, gotDittoFullHead, gotExtractFrames, gotLipsyncCount, gotReplaceAudioCount atomic.Int32
 
 	mockSRVOR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -22,6 +22,14 @@ func TestDigitalHumanEdgeGuardsAndSecondEngineBranches(t *testing.T) {
 		case "/v1/voices/tts-clone":
 			w.Header().Set("Content-Type", "audio/wav")
 			_, _ = w.Write(buildFakeWAV(3.5))
+		case "/v1/avatar/generate":
+			_ = r.ParseMultipartForm(16 << 20)
+			if r.FormValue("engine") == livingEngineDittoFullHead {
+				gotDittoFullHead.Add(1)
+			}
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("X-Avatar-Engine", livingEngineDittoFullHead)
+			_, _ = w.Write([]byte("DITTO_FULLHEAD_EDGE_MP4"))
 		case "/v1/process":
 			gotLipsyncCount.Add(1)
 			w.Header().Set("Content-Type", "video/mp4")
@@ -132,11 +140,11 @@ func TestDigitalHumanEdgeGuardsAndSecondEngineBranches(t *testing.T) {
 	}
 
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && (gotDittoStaticBase.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 2 || gotReplaceAudioCount.Load() < 2) {
+	for time.Now().Before(deadline) && (gotDittoStaticBase.Load() < 1 || gotDittoFullHead.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 1 || gotReplaceAudioCount.Load() < 1) {
 		time.Sleep(25 * time.Millisecond)
 	}
-	if gotDittoStaticBase.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 2 || gotReplaceAudioCount.Load() < 2 {
-		t.Fatalf("双分支异步未全部命中: staticBase=%d frames=%d lipsync=%d replaceAudio=%d",
-			gotDittoStaticBase.Load(), gotExtractFrames.Load(), gotLipsyncCount.Load(), gotReplaceAudioCount.Load())
+	if gotDittoStaticBase.Load() < 1 || gotDittoFullHead.Load() < 1 || gotExtractFrames.Load() < 1 || gotLipsyncCount.Load() < 1 || gotReplaceAudioCount.Load() < 1 {
+		t.Fatalf("双分支异步未全部命中: staticBase=%d dittoFullHead=%d frames=%d lipsync=%d replaceAudio=%d",
+			gotDittoStaticBase.Load(), gotDittoFullHead.Load(), gotExtractFrames.Load(), gotLipsyncCount.Load(), gotReplaceAudioCount.Load())
 	}
 }

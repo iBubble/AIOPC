@@ -1,9 +1,9 @@
 import React from 'react';
 import { CheckSquare, Search } from 'lucide-react';
-import { IMAGE_FILTERS, VIDEO_FILTERS } from './types';
+import { AUDIO_FILTERS, IMAGE_FILTERS, VIDEO_FILTERS } from './types';
 
 interface AssetFilterToolbarProps {
-  tab: 'videos' | 'images';
+  tab: 'videos' | 'images' | 'audio';
   sourceFilter: string;
   onSourceChange: (id: string) => void;
   keyword: string;
@@ -11,7 +11,7 @@ interface AssetFilterToolbarProps {
   onSelectAll: () => void;
 }
 
-/** 视频与图片资产子筛选胶囊、关键词搜索与全选当前工具条 */
+/** 视频、图片与音频资产子筛选胶囊、关键词搜索与全选当前工具条 */
 export const AssetFilterToolbar: React.FC<AssetFilterToolbarProps> = ({
   tab,
   sourceFilter,
@@ -20,7 +20,7 @@ export const AssetFilterToolbar: React.FC<AssetFilterToolbarProps> = ({
   onKeywordChange,
   onSelectAll,
 }) => {
-  const subFilters = tab === 'videos' ? VIDEO_FILTERS : IMAGE_FILTERS;
+  const subFilters = tab === 'videos' ? VIDEO_FILTERS : tab === 'audio' ? AUDIO_FILTERS : IMAGE_FILTERS;
 
   return (
     <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5">

@@ -170,6 +170,8 @@ export const HdFixedForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted
         main_image_asset_id: mainImg.assetId,
         side_image_asset_id: sideImg?.assetId,
         audio_asset_id: audio.assetId,
+        driver_engine: 'echomimic_v3',
+        resolution: '720p',
         sampling_mode: samplingMode,
         aspect_ratio: '2:3',
       });
@@ -183,6 +185,9 @@ export const HdFixedForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted
 
   return (
     <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+      <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-primary)]">
+        默认采用 <strong className="font-semibold text-[var(--accent)]">EchoMimicV3 720p</strong> 活体高清固定机位渲染：锁定画面构图、自然头眼呼吸手势、精准口型对齐且严格零乱码字幕。
+      </div>
       <MediaUploadField label="高清正面主图" accept="image/*" kind="image" maxMb={20} value={mainImg} onChange={setMainImg} />
       <MediaUploadField label="辅助侧脸人像（可选，提升转头立体一致性）" accept="image/*" kind="image" maxMb={20} value={sideImg} onChange={setSideImg} />
       <MediaUploadField label="驱动口播音频（3–12s，自动按 24fps 帧数对齐）" accept="audio/*" kind="audio" maxMb={50} value={audio} onChange={setAudio} />

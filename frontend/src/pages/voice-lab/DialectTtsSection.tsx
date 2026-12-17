@@ -4,6 +4,7 @@ import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import type { DialectItem, VoiceProfile } from './types';
+import { VoiceHistoryList } from './VoiceHistoryList';
 
 interface DialectTtsSectionProps {
   voices: VoiceProfile[];
@@ -33,6 +34,7 @@ export const DialectTtsSection: React.FC<DialectTtsSectionProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [audioIsBlob, setAudioIsBlob] = useState(false);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(() => {
     return () => {
@@ -76,6 +78,7 @@ export const DialectTtsSection: React.FC<DialectTtsSectionProps> = ({
       if (!res.url) throw new Error('合成完成但未返回音频地址');
       setAudioIsBlob(res.isBlobUrl);
       setAudioUrl(res.url);
+      setHistoryRefresh((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '克隆 TTS 方言合成失败');
     } finally {
@@ -223,6 +226,8 @@ export const DialectTtsSection: React.FC<DialectTtsSectionProps> = ({
           autoPlay
         />
       )}
+
+      <VoiceHistoryList mode="tts" title="近期方言/克隆合成成品" refreshKey={historyRefresh} />
     </form>
   );
 };

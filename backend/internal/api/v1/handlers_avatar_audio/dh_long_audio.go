@@ -25,6 +25,8 @@ type longAudioReq struct {
 	PerformancePrompt string  `json:"performance_prompt"`
 	SegmentSec        float64 `json:"segment_sec"`
 	AspectRatio       string  `json:"aspect_ratio"`
+	DriverEngine      string  `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead
+	Resolution        string  `json:"resolution"`    // 512p (默认) | 720p | 480p
 }
 
 // handleLongAudio POST /digital-human/long-audio：模式 2 长音频数字人（切段 -> 逐段动作与口型驱动 + SSE 分段进度 -> 无痕拼接保留原声）。
@@ -75,6 +77,8 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 		req.Quality = strings.TrimSpace(r.FormValue("quality"))
 		req.PerformancePrompt = strings.TrimSpace(r.FormValue("performance_prompt"))
 		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
+		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
+		req.Resolution = strings.TrimSpace(r.FormValue("resolution"))
 		if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("segment_sec")), 64); err == nil && v > 0 {
 			req.SegmentSec = v
 		}
@@ -120,17 +124,24 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 	if strings.EqualFold(req.Quality, "balanced") || strings.EqualFold(req.Quality, "fast") {
 		lipsyncMode = "light"
 	}
+	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
+	if req.DriverEngine == livingEngineH3Ref2VA {
+		req.DriverEngine = livingEngineEchoMimicV3
+	}
+	req.Resolution = normalizeLivingGenRes(req.Resolution, "512p")
 	wDim, hDim := 0, 0
 	if req.AspectRatio != "" {
 		wDim, hDim = aspectToDims(req.AspectRatio)
 	}
 
+	engLabel := livingAvatarEngineLabel(req.DriverEngine)
 	snapshot := map[string]any{
 		"image_asset_id": req.ImageAssetID, "avatar_id": req.AvatarID, "role_id": req.RoleID,
 		"audio_asset_id": req.AudioAssetID, "performance_style": defaultStr(req.PerformanceStyle, "calm"),
 		"performance_prompt": req.PerformancePrompt, "aspect_ratio": req.AspectRatio,
 		"fixed_camera": req.FixedCamera, "quality": defaultStr(req.Quality, "detail"),
 		"lipsync_mode": lipsyncMode, "segment_sec": req.SegmentSec,
+		"driver_engine": req.DriverEngine, "engine_label": engLabel, "resolution": req.Resolution,
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
@@ -147,6 +158,7 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 
 	common.OK(w, map[string]any{
 		"task_id": task.ID, "status": task.Status, "lipsync_mode": lipsyncMode,
+		"driver_engine": req.DriverEngine, "engine_label": engLabel, "resolution": req.Resolution,
 		"segment_sec": req.SegmentSec, "params_snapshot": snapshot,
 	})
 }
@@ -162,12 +174,17 @@ func (h *Handler) runLongAudioTaskWorker(
 		defer h.d.Queue.UnregisterCancel(taskID)
 	}
 	defer cancel()
-	asset, segTotal, runErr := h.runLongAudioPipeline(ctx, claims, taskID, longAudioPipelineOpts{
+	driverEng := normalizeLivingAvatarEngine(req.DriverEngine)
+	if driverEng == livingEngineH3Ref2VA {
+		driverEng = livingEngineEchoMimicV3
+	}
+	asset, segTotal, effEng, runErr := h.runLivingAvatarLongPipeline(ctx, claims, taskID, longAudioPipelineOpts{
 		ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioAbsPath,
 		SegmentSec: req.SegmentSec, PerformanceStyle: req.PerformanceStyle,
 		PerformancePrompt: req.PerformancePrompt, FixedCamera: req.FixedCamera,
 		LipsyncMode: lipsyncMode, Width: wDim, Height: hDim, FPS: 24.0,
-		EngineLabel: "local_long_audio_" + lipsyncMode,
+		DriverEngine: driverEng, Resolution: normalizeLivingGenRes(req.Resolution, "512p"),
+		EngineLabel: livingAvatarEngineLabel(driverEng),
 	})
 	if runErr != nil {
 		status := queue.StatusFailed
@@ -179,6 +196,7 @@ func (h *Handler) runLongAudioTaskWorker(
 	}
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, segTotal, segTotal, "长音频数字人合成完成（100% 保留原声）", "", asset.ID, map[string]any{
 		"asset_id": asset.ID, "video_url": asset.PublicURL, "seg_total": segTotal,
+		"driver_engine": effEng, "engine_label": livingAvatarEngineLabel(effEng),
 		"duration_sec": asset.DurationSec, "original_audio_preserved": true,
 	})
 }

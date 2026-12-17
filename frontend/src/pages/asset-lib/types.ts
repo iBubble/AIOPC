@@ -2,7 +2,7 @@ import { appendTokenIfApiAsset, buildDownloadHref } from './downloadUtils';
 
 export { buildDownloadHref, downloadBlobWithAuth, formatBytes, formatDuration } from './downloadUtils';
 
-export type AssetLibTab = 'videos' | 'images' | 'ecommerce';
+export type AssetLibTab = 'videos' | 'images' | 'audio' | 'ecommerce';
 
 export interface AssetItem {
   id: string;
@@ -23,6 +23,7 @@ export interface AssetStats {
   video_count: number;
   hd_video_count: number;
   image_count: number;
+  audio_count: number;
   ecommerce_project_count: number;
   ecommerce_image_count: number;
   storage_used_bytes: number;
@@ -56,8 +57,10 @@ export const VIDEO_FILTERS = [
   { id: 'all', label: '全部视频' },
   { id: 'upscale_hd', label: '视频高清处理' },
   { id: 'clip_output', label: '智能剪辑成片' },
+  { id: 'orbit_360', label: '360°商品展示' },
   { id: 'digital_human', label: '数字人' },
   { id: 'gen_video', label: 'AI视频生成' },
+  { id: 'video_replica', label: '视频复刻' },
   { id: 'upload', label: '本地上传' },
 ] as const;
 
@@ -65,6 +68,14 @@ export const IMAGE_FILTERS = [
   { id: 'all', label: '全部图片' },
   { id: 'gen_image', label: '智能图片' },
   { id: 'ecommerce', label: '电商子图' },
+  { id: 'upload', label: '本地上传' },
+] as const;
+
+export const AUDIO_FILTERS = [
+  { id: 'all', label: '全部音频' },
+  { id: 'music', label: 'AI音乐创作' },
+  { id: 'voice', label: '语音实验室' },
+  { id: 'digital_human', label: '数字人音频' },
   { id: 'upload', label: '本地上传' },
 ] as const;
 
@@ -104,6 +115,7 @@ export function normalizeStats(res: unknown): AssetStats {
     video_count: Number(r.video_count ?? r.videos ?? 0),
     hd_video_count: Number(r.video_hd_count ?? r.hd_video_count ?? r.upscale_hd_count ?? 0),
     image_count: Number(r.image_count ?? r.images ?? 0),
+    audio_count: Number(r.audio_count ?? r.audios ?? 0),
     ecommerce_project_count: Number(r.ecommerce_projects ?? r.ecommerce_project_count ?? 0),
     ecommerce_image_count: Number(r.ecommerce_images ?? r.ecommerce_image_count ?? r.ecommerce_outputs ?? 0),
     storage_used_bytes: Number(r.storage_used_bytes ?? r.used_bytes ?? 0),

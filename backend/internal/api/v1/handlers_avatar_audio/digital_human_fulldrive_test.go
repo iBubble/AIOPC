@@ -23,6 +23,10 @@ func TestDigitalHumanMode6FullDriveStudio(t *testing.T) {
 		case "/v1/voices/tts-clone":
 			w.Header().Set("Content-Type", "audio/wav")
 			_, _ = w.Write(buildFakeWAV(4.0))
+		case "/v1/avatar/generate":
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			_, _ = w.Write([]byte("LIVING_FULLDRIVE_MP4"))
 		case "/v1/videos/sync":
 			w.Header().Set("Content-Type", "video/mp4")
 			_, _ = w.Write([]byte("H3_BASE_MP4"))

@@ -135,3 +135,22 @@ func TestLLMDrivenHighlightDramaAndKFDebugRoutes(t *testing.T) {
 		t.Fatalf("/kf/debug/simulate 响应异常: %d %s", recSim.Code, recSim.Body.String())
 	}
 }
+
+func TestTalkingRenderSubtitlesNonNullAndPointsToCards(t *testing.T) {
+	// 1. nil subtitles 必须序列化为 [] 而非 null，杜绝 media-worker HTTP 422
+	subs := sanitizeSubtitleCues(nil)
+	raw, err := json.Marshal(map[string]any{"subtitles": subs})
+	if err != nil || string(raw) != `{"subtitles":[]}` {
+		t.Fatalf("空字幕序列化必须为 []，实际: %s err=%v", string(raw), err)
+	}
+
+	// 2. 前端 points 文本列表自动转为合规左右浮卡
+	cards := buildFloatingCardsFromPoints([]string{
+		"核心痛点：手工加花字耗时",
+		"方案：数据驱动动效引擎",
+		"纯文本要点无冒号",
+	})
+	if len(cards) != 3 || cards[0]["side"] != "left" || cards[1]["side"] != "right" || cards[0]["title"] != "核心痛点" {
+		t.Fatalf("points 转换浮卡异常: %+v", cards)
+	}
+}

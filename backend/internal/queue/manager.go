@@ -74,25 +74,76 @@ type cancelEntry struct {
 	cancel      context.CancelFunc
 }
 
-// Manager 维护任务状态持久化、租户隔离取消句柄注册与 SSE 实时广播。
+// RetryHandler 定义按模块注册的异步任务断点重试执行器。
+type RetryHandler func(task *Task) error
+
+// Manager 维护任务状态持久化、租户隔离取消句柄注册、断点重试分发与 SSE 实时广播。
 type Manager struct {
-	pool        *pgxpool.Pool
-	broker      *sse.Broker
-	mu          sync.Mutex
-	cancels     map[string]cancelEntry
-	taskOwners  map[string]string
-	taskModules map[string]string
+	pool          *pgxpool.Pool
+	broker        *sse.Broker
+	mu            sync.Mutex
+	cancels       map[string]cancelEntry
+	taskOwners    map[string]string
+	taskModules   map[string]string
+	retryHandlers map[string]RetryHandler
 }
 
 // NewManager 初始化异步任务管理器。
 func NewManager(pool *pgxpool.Pool, broker *sse.Broker) *Manager {
 	return &Manager{
-		pool:        pool,
-		broker:      broker,
-		cancels:     make(map[string]cancelEntry),
-		taskOwners:  make(map[string]string),
-		taskModules: make(map[string]string),
+		pool:          pool,
+		broker:        broker,
+		cancels:       make(map[string]cancelEntry),
+		taskOwners:    make(map[string]string),
+		taskModules:   make(map[string]string),
+		retryHandlers: make(map[string]RetryHandler),
 	}
+}
+
+// RegisterRetryHandler 注册指定业务模块的断点重试执行器。
+func (m *Manager) RegisterRetryHandler(module string, fn RetryHandler) {
+	if m == nil || module == "" || fn == nil {
+		return
+	}
+	m.mu.Lock()
+	if m.retryHandlers == nil {
+		m.retryHandlers = make(map[string]RetryHandler)
+	}
+	m.retryHandlers[module] = fn
+	m.mu.Unlock()
+}
+
+// DispatchRetry 依据任务所属模块派发真正的断点重试执行器；返回是否命中执行器及派发错误。
+func (m *Manager) DispatchRetry(task *Task) (bool, error) {
+	if m == nil || task == nil || task.Module == "" {
+		return false, nil
+	}
+	m.mu.Lock()
+	fn := m.retryHandlers[task.Module]
+	if task.ID != "" && task.WorkspaceID != "" {
+		m.taskOwners[task.ID] = task.WorkspaceID
+		m.taskModules[task.ID] = task.Module
+	}
+	m.mu.Unlock()
+	if fn == nil {
+		return false, nil
+	}
+	return true, fn(task)
+}
+
+// TruncateRunes 按 Unicode 字符安全截断字符串，避免触发列宽限制（如历史库 VARCHAR(120) SQLSTATE 22001）。
+func TruncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	if maxRunes <= 3 {
+		return string(runes[:maxRunes])
+	}
+	return string(runes[:maxRunes-3]) + "..."
 }
 
 // Create 在数据库中新建 queued 状态任务并发布 task.created 事件。
@@ -109,6 +160,9 @@ func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
 	if t.Engine == "" {
 		t.Engine = "srvor_local"
 	}
+	t.Title = TruncateRunes(t.Title, 160)
+	t.Stage = TruncateRunes(t.Stage, 100)
+	t.SubMode = TruncateRunes(t.SubMode, 60)
 	paramsBytes, _ := json.Marshal(nonNilMap(t.ParamsSnapshot))
 	resBytes, _ := json.Marshal(nonNilMap(t.ResultPayload))
 	now := time.Now()
@@ -214,6 +268,7 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 	if workspaceID == "" || taskID == "" {
 		return ErrTaskNotFoundOrForbidden
 	}
+	stage = TruncateRunes(stage, 100)
 	if m.pool != nil {
 		outPtr, resultPtr, finishedAt := buildProgressNullableArgs(status, outputAssetID, result)
 		tag, err := m.pool.Exec(ctx, updateTaskProgressSQL,

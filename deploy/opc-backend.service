@@ -1,5 +1,5 @@
 [Unit]
-Description=AI-OPC 创业谷 Web 平台 Go 主服务 (127.0.0.1:29130, ARM64 纯 CPU)
+Description=OPC工作站 Web 平台 Go 主服务 (127.0.0.1:29130, ARM64 纯 CPU)
 After=network-online.target docker.service opc-media.service
 Wants=network-online.target opc-media.service
 

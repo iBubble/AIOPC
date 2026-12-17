@@ -10,9 +10,9 @@ interface MusicTaskQueueProps {
   loading: boolean;
   sseConnected: boolean;
   onRefresh: () => void;
-  onCancel: (task: TaskRecord) => void;
-  onRetry: (task: TaskRecord) => void;
-  onReuse: (task: TaskRecord) => void;
+  onCancel: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry: (task: TaskRecord) => void | Promise<unknown>;
+  onReuse: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 /** 右侧异步音乐生成任务队列：SSE 实时进度 + 已完成波形播放与参数复用 */

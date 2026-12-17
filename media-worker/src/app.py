@@ -1,4 +1,4 @@
-"""AI-OPC 创业谷 Python 媒体侧车 FastAPI 入口（127.0.0.1:29131）。"""
+"""OPC工作站 Python 媒体侧车 FastAPI 入口（127.0.0.1:29131）。"""
 
 from __future__ import annotations
 

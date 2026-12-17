@@ -1,5 +1,5 @@
 [Unit]
-Description=AI-OPC 创业谷 Python 媒体侧车服务 (127.0.0.1:29131, 纯 CPU FFmpeg/Pillow)
+Description=OPC工作站 Python 媒体侧车服务 (127.0.0.1:29131, 纯 CPU FFmpeg/Pillow)
 After=network-online.target
 Wants=network-online.target
 

@@ -171,6 +171,10 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			extProv = prov
 		}
 
+		samplerMode := strings.ToLower(strings.TrimSpace(req.SamplerMode))
+		if samplerMode != "euler" && samplerMode != "res_multistep" {
+			samplerMode = "res_multistep"
+		}
 		h3Req := srvor.H3VideoRequest{
 			Prompt:            cleanPrompt,
 			Task:              h3Task,
@@ -183,7 +187,7 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			NumInferenceSteps: effectiveSteps,
 			FlowShift:         req.FlowShift,
 			AudioFlowShift:    req.AudioFlowShift,
-			SamplerMode:       req.SamplerMode,
+			SamplerMode:       samplerMode,
 			Seed:              req.Seed,
 			NegativePrompt:    req.NegativePrompt,
 			GenerateSound:     req.GenerateSound,
@@ -207,7 +211,13 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			Stage:       "排队等待视频推理",
 			ParamsSnapshot: map[string]any{
 				"prompt": req.Prompt, "task": h3Task, "duration_sec": dur, "channel": channel,
-				"aspect_ratio": req.AspectRatio, "turbo_mode": req.TurboMode, "lora_id": req.LoRAID, "mentions": refs,
+				"aspect_ratio": req.AspectRatio, "width": req.Width, "height": req.Height, "short_edge": req.ShortEdge,
+				"fps": req.FPS, "num_inference_steps": effectiveSteps, "sampler_mode": samplerMode,
+				"flow_shift": req.FlowShift, "audio_flow_shift": req.AudioFlowShift,
+				"negative_prompt": req.NegativePrompt, "generate_sound": req.GenerateSound, "seed": req.Seed,
+				"turbo_mode": effectiveTurbo, "lora_id": req.LoRAID, "lora_scale": req.LoRAScale,
+				"reference_asset_ids": req.ReferenceAssetIDs,
+				"audio_reference_url": req.AudioReferenceURL, "mentions": refs,
 			},
 		})
 		if err != nil {

@@ -133,7 +133,8 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			SegTotal:    3,
 			Stage:       "已完成白底正方形补白，排队生成多视角与环绕短片",
 			ParamsSnapshot: map[string]any{
-				"asset_id": req.AssetID, "steps": req.Steps, "duration_sec": req.DurationSec, "output_size": req.OutputSize, "seed": req.Seed,
+				"asset_id": req.AssetID, "product_name": req.ProductName, "steps": req.Steps,
+				"duration_sec": req.DurationSec, "output_size": req.OutputSize, "seed": req.Seed,
 			},
 		})
 		if err != nil {

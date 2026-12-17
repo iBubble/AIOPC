@@ -121,6 +121,7 @@ func executeProduct360(
 	if steps == 4 {
 		h3Req.TurboMode = "fl2v_turbo4"
 	} else {
+		h3Req.SamplerMode = "res_multistep"
 		bulletLoRA := &srvor.LoRAConfig{Name: "h3-bullet-time", LocalPath: srvor.LoRABulletTimePath, Scale: 0.9}
 		if cfg, _, lErr := resolveLoRAConfig(d, "h3-bullet-time", "video", nil); lErr == nil && cfg != nil {
 			bulletLoRA = cfg
@@ -182,7 +183,7 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 		var total int64
 		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM generation_tasks WHERE workspace_id=$1 AND module='orbit_360'`, claims.WorkspaceID).Scan(&total)
 		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT id, title, sub_mode, status, progress, stage, output_asset_id, params_snapshot, result_payload, created_at, updated_at
+			SELECT id, title, sub_mode, status, progress, stage, error_message, output_asset_id, params_snapshot, result_payload, created_at, updated_at
 			FROM generation_tasks
 			WHERE workspace_id=$1 AND module='orbit_360'
 			ORDER BY created_at DESC LIMIT $2 OFFSET $3
@@ -194,12 +195,12 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 		defer rows.Close()
 		items := make([]map[string]any, 0)
 		for rows.Next() {
-			var id, title, subMode, status, stage string
+			var id, title, subMode, status, stage, errMsg string
 			var progress int
 			var outAssetPtr *string
 			var paramsRaw, resRaw []byte
 			var createdAt, updatedAt time.Time
-			if err := rows.Scan(&id, &title, &subMode, &status, &progress, &stage, &outAssetPtr, &paramsRaw, &resRaw, &createdAt, &updatedAt); err == nil {
+			if err := rows.Scan(&id, &title, &subMode, &status, &progress, &stage, &errMsg, &outAssetPtr, &paramsRaw, &resRaw, &createdAt, &updatedAt); err == nil {
 				var params, res map[string]any
 				_ = json.Unmarshal(paramsRaw, &params)
 				_ = json.Unmarshal(resRaw, &res)
@@ -207,11 +208,16 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 				if outAssetPtr != nil {
 					outID = *outAssetPtr
 				}
-				items = append(items, map[string]any{
-					"id": id, "title": title, "sub_mode": subMode, "status": status, "progress": progress,
-					"stage": stage, "output_asset_id": outID, "params_snapshot": params, "result_payload": res,
+				it := map[string]any{
+					"id": id, "task_id": id, "module": "orbit_360", "title": title, "sub_mode": subMode,
+					"status": status, "progress": progress, "stage": stage, "error_message": errMsg,
+					"output_asset_id": outID, "params_snapshot": params, "result_payload": res,
 					"created_at": createdAt, "updated_at": updatedAt,
-				})
+				}
+				if outID != "" {
+					it["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
+				}
+				items = append(items, it)
 			}
 		}
 		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: size})

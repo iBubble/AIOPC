@@ -140,7 +140,17 @@ const ImageGenPage: React.FC = () => {
           if (!exists) return prev;
           return prev.map((t) =>
             t.id === ev.task_id || t.task_id === ev.task_id
-              ? { ...t, status: ev.status, progress: ev.progress, stage: ev.stage, message: ev.message, output_asset_id: ev.output_asset_id || t.output_asset_id }
+              ? {
+                  ...t,
+                  status: ev.status,
+                  progress: ev.progress,
+                  stage: ev.stage,
+                  message: ev.message,
+                  error_message: ev.error_message ?? t.error_message,
+                  output_asset_id: ev.output_asset_id || t.output_asset_id,
+                  output_url: ev.output_url || t.output_url,
+                  result_payload: ev.result_payload || t.result_payload,
+                }
               : t,
           );
         });

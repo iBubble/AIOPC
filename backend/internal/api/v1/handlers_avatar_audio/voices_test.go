@@ -49,7 +49,7 @@ func TestVoicesLabAndGlobalF1STT(t *testing.T) {
 		case r.URL.Path == "/v1/subtitles/extract":
 			gotSTTPath = r.URL.Path
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"status":"ok","duration_s":3.2,"elapsed_ms":145,"cues":[{"text":"欢迎来到"},{"text":"AI-OPC 创业谷"}]}`))
+			_, _ = w.Write([]byte(`{"status":"ok","duration_s":3.2,"elapsed_ms":145,"cues":[{"text":"欢迎来到"},{"text":"OPC工作站"}]}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -176,7 +176,7 @@ func TestVoicesLabAndGlobalF1STT(t *testing.T) {
 	if rec.Code != http.StatusOK || gotSTTPath != "/v1/subtitles/extract" {
 		t.Fatalf("POST /audio/stt 失败: %d %s", rec.Code, rec.Body.String())
 	}
-	if body.Data.(map[string]any)["text"] != "欢迎来到 AI-OPC 创业谷" {
+	if body.Data.(map[string]any)["text"] != "欢迎来到 OPC工作站" {
 		t.Fatalf("STT 识别文本不匹配: %+v", body.Data)
 	}
 }

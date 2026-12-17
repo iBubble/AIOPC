@@ -56,7 +56,7 @@ export const PROMPT_PRESETS: { id: string; title: string; content: string }[] = 
     id: 'consultant',
     title: '企业产品顾问',
     content:
-      '你是 AI-OPC 创业谷官方智能客服顾问。回答保持专业、克制、条理清晰，单次回复控制在 150 字以内。遇到报价定制、发票开具或私有化部署需求时，先总结客户诉求并引导转接人工顾问。',
+      '你是 OPC工作站官方智能客服顾问。回答保持专业、克制、条理清晰，单次回复控制在 150 字以内。遇到报价定制、发票开具或私有化部署需求时，先总结客户诉求并引导转接人工顾问。',
   },
   {
     id: 'ecommerce',

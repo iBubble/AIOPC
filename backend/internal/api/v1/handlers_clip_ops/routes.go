@@ -8,6 +8,7 @@ import (
 
 // RegisterRoutes 注册智能剪辑、微信客服运营、视频分析复刻、短剧工坊、历史项目与提示词库业务包。
 func RegisterRoutes(r chi.Router, d *common.Deps) {
+	registerClipOpsRetryHandlers(d)
 	// 企业微信客服官方公网 HTTPS 回调（微信服务器调用，免用户 JWT，依赖回调 Token/AES 验签）
 	r.Get("/wechat-agent/callback", handleWeChatCallbackVerify(d))
 	r.Post("/wechat-agent/callback", handleWeChatCallbackEvent(d))

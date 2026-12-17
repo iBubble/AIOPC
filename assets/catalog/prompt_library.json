@@ -415,8 +415,8 @@
           "guidance_scale": 0.0,
           "size": "896x1152"
         },
-        "prompt_zh": "高端新中式科技峰会海报，深邃暗夜墨蓝宣纸底纹上流动着一抹莹润酸橙荧光绿与青金水墨云龙气韵，海报顶部居中清晰工整呈现大号白色极简无衬线中文主标题“AI-OPC 创业谷”，下方配细小银灰副标题“超级个体全模态工作台”，极简留白大师级平面设计构图",
-        "prompt_en": "High-end neo-Chinese tech summit poster on deep midnight-indigo textured backdrop with flowing ink-wash dragon mist illuminated by subtle neon lime-green and teal light ribbons, crisp centered white minimalist Chinese title text 'AI-OPC 创业谷' at top with refined silver subtitle below, museum-grade graphic design balance",
+        "prompt_zh": "高端新中式科技峰会海报，深邃暗夜墨蓝宣纸底纹上流动着一抹莹润酸橙荧光绿与青金水墨云龙气韵，海报顶部居中清晰工整呈现大号白色极简无衬线中文主标题“OPC工作站”，下方配细小银灰副标题“超级个体全模态工作台”，极简留白大师级平面设计构图",
+        "prompt_en": "High-end neo-Chinese tech summit poster on deep midnight-indigo textured backdrop with flowing ink-wash dragon mist illuminated by subtle neon lime-green and teal light ribbons, crisp centered white minimalist Chinese title text 'OPC工作站' at top with refined silver subtitle below, museum-grade graphic design balance",
         "tags": [
           "中文原生排版",
           "发布会海报",
@@ -2341,8 +2341,8 @@
         "guidance_scale": 0.0,
         "size": "896x1152"
       },
-      "prompt_zh": "高端新中式科技峰会海报，深邃暗夜墨蓝宣纸底纹上流动着一抹莹润酸橙荧光绿与青金水墨云龙气韵，海报顶部居中清晰工整呈现大号白色极简无衬线中文主标题“AI-OPC 创业谷”，下方配细小银灰副标题“超级个体全模态工作台”，极简留白大师级平面设计构图",
-      "prompt_en": "High-end neo-Chinese tech summit poster on deep midnight-indigo textured backdrop with flowing ink-wash dragon mist illuminated by subtle neon lime-green and teal light ribbons, crisp centered white minimalist Chinese title text 'AI-OPC 创业谷' at top with refined silver subtitle below, museum-grade graphic design balance",
+      "prompt_zh": "高端新中式科技峰会海报，深邃暗夜墨蓝宣纸底纹上流动着一抹莹润酸橙荧光绿与青金水墨云龙气韵，海报顶部居中清晰工整呈现大号白色极简无衬线中文主标题“OPC工作站”，下方配细小银灰副标题“超级个体全模态工作台”，极简留白大师级平面设计构图",
+      "prompt_en": "High-end neo-Chinese tech summit poster on deep midnight-indigo textured backdrop with flowing ink-wash dragon mist illuminated by subtle neon lime-green and teal light ribbons, crisp centered white minimalist Chinese title text 'OPC工作站' at top with refined silver subtitle below, museum-grade graphic design balance",
       "tags": [
         "中文原生排版",
         "发布会海报",

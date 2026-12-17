@@ -9,6 +9,7 @@ import (
 // RegisterRoutes 注册数字人与音频业务包全部 27 个真实业务接口（数字人 6 模式 / 音乐创作 / 语音实验室 / 全局 F1 STT）。
 func RegisterRoutes(r chi.Router, d *common.Deps) {
 	h := NewHandler(d)
+	h.registerAvatarAudioRetryHandlers()
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(security.AuthMiddleware(d.Sessions))

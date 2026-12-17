@@ -97,7 +97,7 @@ func handleDirectorTemplates(d *common.Deps) http.HandlerFunc {
 func handleDirectorWorks(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		works := []map[string]any{
-			{"id": "work_01", "eyebrow": "BRAND FILM · 4 × 10S", "badge": "企业宣传片", "title": "AI-OPC 创业谷｜从一个问题到协同生态", "total_sec": 40, "segments": 4, "aspect_ratio": "16:9", "summary": "40秒横屏概念宣传片，将平台能力拆解为痛点、机制、协作与品牌承诺四段。", "linked_script_id": "dir_001"},
+			{"id": "work_01", "eyebrow": "BRAND FILM · 4 × 10S", "badge": "企业宣传片", "title": "OPC工作站｜从一个问题到协同生态", "total_sec": 40, "segments": 4, "aspect_ratio": "16:9", "summary": "40秒横屏概念宣传片，将平台能力拆解为痛点、机制、协作与品牌承诺四段。", "linked_script_id": "dir_001"},
 			{"id": "work_02", "eyebrow": "NARRATIVE · 3 × 10S", "badge": "叙事短片", "title": "古籍修复师｜晨曦档案馆", "total_sec": 30, "segments": 3, "aspect_ratio": "9:16", "summary": "30秒竖屏无对白自然光短片，以翻页、晨光与推门三因果动作完成情绪转变。"},
 			{"id": "work_03", "eyebrow": "PRODUCT · 3 × 10S", "badge": "产品广告", "title": "晨雾腕表｜极简新品发布", "total_sec": 30, "segments": 3, "aspect_ratio": "9:16", "summary": "30秒竖屏产品广告，以轮廓、材质、防水动作与佩戴结果完成四层产品实证。"},
 			{"id": "work_04", "eyebrow": "PRODUCT · 1 × 10S", "badge": "产品广告", "title": "山雾手冲｜单段咖啡质感短片", "total_sec": 10, "segments": 1, "aspect_ratio": "9:16", "summary": "10秒单段竖屏案例，用一次注水、一缕香气升腾与稳定英雄帧完成完整表达。"},

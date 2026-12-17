@@ -68,7 +68,7 @@ export const BrandVersionTab: React.FC<BrandVersionTabProps> = ({ versionInfo })
               disabled={!isAdmin}
               value={brandName}
               onChange={(e) => setBrandName(e.target.value)}
-              placeholder="例如：AI-OPC 创业谷"
+              placeholder="例如：OPC工作站"
               className="studio-input w-full rounded-xl px-3.5 py-2 text-xs disabled:opacity-60"
             />
           </label>

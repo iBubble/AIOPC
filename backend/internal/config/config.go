@@ -74,7 +74,7 @@ func Load() (*Config, error) {
 		StorageDir:         envOrDefault("OPC_STORAGE_DIR", "./storage"),
 		AssetsDir:          envOrDefault("OPC_ASSETS_DIR", "../assets"),
 		OutputDir:          envOrDefault("OPC_OUTPUT_DIR", "../output"),
-		BrandName:          envOrDefault("BRAND_NAME", "AI-OPC 创业谷"),
+		BrandName:          envOrDefault("BRAND_NAME", "OPC工作站"),
 		BrandSubtitle:      envOrDefault("BRAND_SUBTITLE", "新媒体 Agent 智能创作平台"),
 		CopyrightText:      envOrDefault("COPYRIGHT_TEXT", "AI-OPC Studio · 专业新媒体创作工作台"),
 		AppVersion:         envOrDefault("OPC_APP_VERSION", "0.1.0"),

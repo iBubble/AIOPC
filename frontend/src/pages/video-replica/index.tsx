@@ -63,7 +63,10 @@ const VideoReplicaPage: React.FC = () => {
             seg_total: ev.seg_total,
             stage: ev.stage,
             message: ev.message,
+            error_message: ev.error_message ?? next[idx].error_message,
             output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
+            output_url: ev.output_url || next[idx].output_url,
+            result_payload: ev.result_payload || next[idx].result_payload,
             updated_at: ev.updated_at,
           };
           return next;

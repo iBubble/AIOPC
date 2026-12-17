@@ -97,10 +97,11 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			outAbs, _ := d.Storage.SafePath(outRel)
 			_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
 			preset := resolveShortOpsPreset(req.TemplateID)
+			safeCues := sanitizeSubtitleCues(cues)
 			mwReq := map[string]any{
 				"template_id": preset, "output_path": outAbs, "width": 720, "height": 1280, "fps": 30.0,
 				"enable_rmbg": preset == "glass_star_orbit" || preset == "beauty_fast",
-				"config":      map[string]any{"hero_title": req.Title, "topic": req.Title, "subtitles": cues},
+				"config":      map[string]any{"hero_title": req.Title, "topic": req.Title, "subtitles": safeCues},
 			}
 			if src.AssetType == "image" {
 				mwReq["image_path"] = src.AbsPath

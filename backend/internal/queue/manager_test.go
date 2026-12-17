@@ -132,6 +132,29 @@ func TestUpdateProgressBroadcastIncludesModuleAndSanitizedResultPayload(t *testi
 	}
 }
 
+func TestTruncateStageAndRetryHandlerDispatch(t *testing.T) {
+	longStage := strings.Repeat("超长错误信息阶段描述测试", 25) // 300 runes
+	cut := TruncateRunes(longStage, 100)
+	if len([]rune(cut)) > 100 || !strings.HasSuffix(cut, "...") {
+		t.Fatalf("TruncateRunes 截断异常: len=%d val=%q", len([]rune(cut)), cut)
+	}
+
+	mgr := NewManager(nil, nil)
+	var dispatchedID string
+	mgr.RegisterRetryHandler("orbit_360", func(task *Task) error {
+		dispatchedID = task.ID
+		return nil
+	})
+	ok, err := mgr.DispatchRetry(&Task{ID: "tsk_retry_01", WorkspaceID: "ws_1", Module: "orbit_360"})
+	if err != nil || !ok || dispatchedID != "tsk_retry_01" {
+		t.Fatalf("DispatchRetry 未触发已注册模块执行器: ok=%v err=%v id=%s", ok, err, dispatchedID)
+	}
+	okMiss, errMiss := mgr.DispatchRetry(&Task{ID: "tsk_retry_02", WorkspaceID: "ws_1", Module: "unknown_mod"})
+	if errMiss != nil || okMiss {
+		t.Fatalf("未注册模块不应误报已派发: ok=%v err=%v", okMiss, errMiss)
+	}
+}
+
 func containsSubstr(s, sub string) bool {
 	return len(sub) == 0 || (len(s) >= len(sub) && indexOf(s, sub) >= 0)
 }

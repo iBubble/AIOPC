@@ -93,7 +93,7 @@ export const FALLBACK_TEMPLATES: TalkingTemplate[] = [
 export const SAMPLE_PROJECTS: ClipProject[] = [
   {
     id: 'clp_demo_01',
-    name: 'AI 创业谷发布会 · 玻璃星轨口播精剪',
+    name: 'OPC工作站发布会 · 玻璃星轨口播精剪',
     processing_mode: 'multi_replay_best',
     content_structure: 'golden_hook',
     template_id: 'glass_star_orbit',

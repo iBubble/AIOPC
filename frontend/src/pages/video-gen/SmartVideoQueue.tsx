@@ -51,12 +51,18 @@ export const SmartVideoQueue: React.FC<SmartVideoQueueProps> = ({
               <TaskProgressCard
                 task={task}
                 onCancel={async (t) => {
-                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id)}/cancel`).catch(() => undefined);
-                  onRefresh();
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+                  } finally {
+                    onRefresh();
+                  }
                 }}
                 onRetry={async (t) => {
-                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id)}/retry`).catch(() => undefined);
-                  onRefresh();
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`);
+                  } finally {
+                    onRefresh();
+                  }
                 }}
                 onReuse={onReuseTask}
               />

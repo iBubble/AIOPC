@@ -19,7 +19,7 @@ export const VolcSynthesizePanel: React.FC<VolcSynthesizePanelProps> = ({
 }) => {
   const [aliasName, setAliasName] = useState('');
   const [sampleText, setSampleText] = useState(
-    '您好，欢迎体验 AI-OPC 创业谷火山豆包云音色 V3，本段参考音频将直接沉淀至共享音色库。',
+    '您好，欢迎体验 OPC工作站火山豆包云音色 V3，本段参考音频将直接沉淀至共享音色库。',
   );
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');

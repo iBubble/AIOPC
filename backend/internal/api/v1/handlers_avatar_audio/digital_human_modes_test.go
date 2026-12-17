@@ -105,7 +105,7 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 
 	// 模式 1：外语翻译 + MiniMax-H3 ref2va 正常编排
 	rec, body := doJSONReq(env.router, http.MethodPost, "/digital-human/text-avatar", env.creatorToken, map[string]any{
-		"avatar_id": "beauty_host", "script": "欢迎来到创业谷", "language": "en", "driver_engine": "h3_ref2va",
+		"avatar_id": "beauty_host", "script": "欢迎来到 OPC工作站", "language": "en", "driver_engine": "h3_ref2va",
 	})
 	if rec.Code != http.StatusOK || toInt(body.Data.(map[string]any)["recommended_duration_sec"]) <= 0 {
 		t.Fatalf("模式 1 提交失败: %d %s", rec.Code, rec.Body.String())

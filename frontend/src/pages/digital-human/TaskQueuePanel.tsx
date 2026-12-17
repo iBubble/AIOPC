@@ -9,9 +9,9 @@ interface TaskQueuePanelProps {
   tasks: TaskRecord[];
   loading: boolean;
   onRefresh: () => void;
-  onCancel: (task: TaskRecord) => void;
-  onRetry: (task: TaskRecord) => void;
-  onReuse: (task: TaskRecord) => void;
+  onCancel: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry: (task: TaskRecord) => void | Promise<unknown>;
+  onReuse: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({

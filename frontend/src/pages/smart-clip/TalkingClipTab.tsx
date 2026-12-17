@@ -56,7 +56,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
   const [videoAsset, setVideoAsset] = useState<{ id: string; name: string } | null>(null);
   const [avatarAsset, setAvatarAsset] = useState<{ id: string; name: string } | null>(null);
   const [audioAsset, setAudioAsset] = useState<{ id: string; name: string } | null>(null);
-  const [title, setTitle] = useState('AI 创业谷 · 3 分钟搭建全自动口播流水线');
+  const [title, setTitle] = useState('OPC工作站 · 3 分钟搭建全自动口播流水线');
   const [eyebrow, setEyebrow] = useState('深度实战拆解');
   const [stages, setStages] = useState('01素材,02包装,03成片,04分发');
   const [pointsText, setPointsText] = useState('核心痛点：手工加花字耗时\n方案：数据驱动动效引擎\n成果：导出剪映草稿二次精修');
@@ -116,6 +116,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
             progress: ev.progress ?? next[idx].progress,
             stage: ev.stage ?? next[idx].stage,
             message: ev.message ?? next[idx].message,
+            error_message: ev.error_message ?? next[idx].error_message,
             output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
             output_url: ev.output_url || next[idx].output_url,
             result_payload: ev.result_payload || next[idx].result_payload,
@@ -319,13 +320,21 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
                     task={t}
                     onCancel={async (task) => {
                       const id = task.id || task.task_id;
-                      if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`).catch(() => undefined);
-                      void loadTasks(true);
+                      if (!id) return;
+                      try {
+                        await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`);
+                      } finally {
+                        void loadTasks(true);
+                      }
                     }}
                     onRetry={async (task) => {
                       const id = task.id || task.task_id;
-                      if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`).catch(() => undefined);
-                      void loadTasks(true);
+                      if (!id) return;
+                      try {
+                        await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
+                      } finally {
+                        void loadTasks(true);
+                      }
                     }}
                   />
                   {videoUrl && (

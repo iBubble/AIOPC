@@ -72,8 +72,11 @@ const VideoHdPage: React.FC = () => {
   const postTaskAction = async (task: TaskRecord, action: 'cancel' | 'retry') => {
     const id = task.id || task.task_id;
     if (!id) return;
-    await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/${action}`).catch(() => undefined);
-    void loadTasks();
+    try {
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/${action}`);
+    } finally {
+      void loadTasks(true);
+    }
   };
 
   const handleReuse = async (task: TaskRecord) => {
@@ -129,9 +132,9 @@ const VideoHdPage: React.FC = () => {
               pendingReviewCount={pendingReviewCount}
               onOpenReviewTab={() => setActiveTab('review')}
               onReviewTask={(t) => { setSelectedReviewId(t.id || t.task_id || null); setActiveTab('review'); }}
-              onCancel={(t) => void postTaskAction(t, 'cancel')}
-              onRetry={(t) => void postTaskAction(t, 'retry')}
-              onReuse={(t) => void handleReuse(t)}
+              onCancel={(t) => postTaskAction(t, 'cancel')}
+              onRetry={(t) => postTaskAction(t, 'retry')}
+              onReuse={handleReuse}
             />
           </div>
         </div>

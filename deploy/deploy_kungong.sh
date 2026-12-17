@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# AI-OPC 创业谷 Web 平台 —— KUNGONG (ARM64 + 8×昇腾 910B4-1) 一键交叉编译与原子发布脚本
+# OPC工作站 Web 平台 —— KUNGONG (ARM64 + 8×昇腾 910B4-1) 一键交叉编译与原子发布脚本
 # 遵循 DirectorBoard 生产规范：本地编译 ARM64 Go 二进制 + 前端 Vite 静态包，全量同步资产与媒体侧车并软链零停机切换
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -74,11 +74,16 @@ func executeDirectorPipeline(
 			h3Task = "t2va"
 		}
 		segTurbo := turboMode
+		segSteps := steps
 		if h3Task == "fl2va" && segTurbo == "ref2v_turbo8" {
 			segTurbo = "fl2v_turbo4"
+			segSteps = 5
 		}
 		if h3Task == "t2va" {
 			segTurbo = ""
+			if segSteps <= 9 {
+				segSteps = 25
+			}
 		}
 
 		var loraCfg *srvor.LoRAConfig
@@ -95,8 +100,8 @@ func executeDirectorPipeline(
 			FPS:               fps,
 			AspectRatio:       cp.AspectRatio,
 			ShortEdge:         shortEdge,
-			NumInferenceSteps: steps,
-			SamplerMode:       map[bool]string{true: "euler", false: "default"}[cp.SelfLift],
+			NumInferenceSteps: segSteps,
+			SamplerMode:       map[bool]string{true: "euler", false: "res_multistep"}[cp.SelfLift],
 			Seed:              seg.Seed,
 			NegativePrompt:    cp.NegativePrompt,
 			GenerateSound:     &genSound,

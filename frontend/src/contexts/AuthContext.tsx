@@ -5,9 +5,9 @@ import type { AuthLoginResult, AuthUser, BootstrapData } from '@/types/api';
 export type AuthModalTab = 'login' | 'register';
 
 const DEFAULT_BOOTSTRAP: BootstrapData = {
-  brand_name: 'AI-OPC 创业谷',
+  brand_name: 'OPC工作站',
   brand_subtitle: '新媒体 Agent 智能工作台',
-  copyright_text: '© 2026 AI-OPC Studio · Powered by KUNGONG SRVOR',
+  copyright_text: '© 2026 OPC工作站 · Powered by KUNGONG SRVOR',
   version: 'v1.0.0',
   compute_status: {
     online: true,
@@ -88,6 +88,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoadingUser(false);
     }
   }, []);
+
+  useEffect(() => {
+    const name = bootstrap.brand_name?.trim() || 'OPC工作站';
+    const sub = bootstrap.brand_subtitle?.trim();
+    document.title = sub ? `${name} · ${sub}` : name;
+  }, [bootstrap.brand_name, bootstrap.brand_subtitle]);
 
   useEffect(() => {
     void refreshBootstrap();

@@ -174,14 +174,14 @@ func runLLMChat(
 	return clean, resp.Model, nil
 }
 
-// failTaskSafe 使用独立超时上下文安全将任务置为 failed，避免因原 ctx 超时/取消导致写库失败而卡死 running。
+// failTaskSafe 使用独立超时上下文安全将任务置为 failed，stage 保持简短、完整报错写入 error_message，避免触发列宽溢出。
 func failTaskSafe(d *common.Deps, workspaceID, taskID, msg string) {
 	if d == nil || d.Queue == nil {
 		return
 	}
 	fCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = d.Queue.UpdateProgress(fCtx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, msg, msg, "", nil)
+	_ = d.Queue.UpdateProgress(fCtx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, "执行失败", msg, "", nil)
 }
 
 // recoverClipOpsPanic 统一捕获后台协程 panic 并置任务失败。

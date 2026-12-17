@@ -198,7 +198,7 @@ export const WechatBindTab: React.FC = () => {
             <span>AI-OPC 微信小程序创作伴侣</span>
           </div>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            微信搜索「AI-OPC 创业谷助手」小程序，即可在移动端实时查看长视频渲染与数字人分段进度、一键审批高清无水印成片。
+            微信搜索「OPC工作站助手」小程序，即可在移动端实时查看长视频渲染与数字人分段进度、一键审批高清无水印成片。
           </p>
           <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-3 py-2 text-[11px] text-[var(--avatar-accent)]">
             完成左侧微信绑定后，小程序将自动同步您当前工作空间的全部素材与任务流。

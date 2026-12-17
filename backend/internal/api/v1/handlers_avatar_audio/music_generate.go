@@ -3,6 +3,7 @@ package handlers_avatar_audio
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -109,6 +110,39 @@ func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 		"title":           title,
 		"output_format":   outFmt,
 		"params_snapshot": snapshot,
+	})
+}
+
+func (h *Handler) registerAvatarAudioRetryHandlers() {
+	if h == nil || h.d == nil || h.d.Queue == nil {
+		return
+	}
+	h.d.Queue.RegisterRetryHandler("music", func(task *queue.Task) error {
+		var req musicGenerateReq
+		raw, _ := json.Marshal(task.ParamsSnapshot)
+		_ = json.Unmarshal(raw, &req)
+		if strings.TrimSpace(req.Style) == "" && strings.TrimSpace(req.Lyrics) == "" {
+			return fmt.Errorf("缺少曲风或歌词快照，请使用「复用参数」重新生成")
+		}
+		if req.DurationSec < 15 || req.DurationSec > 360 {
+			req.DurationSec = 60
+		}
+		outFmt := strings.ToLower(strings.TrimSpace(req.OutputFormat))
+		if outFmt != "mp3" && outFmt != "flac" && outFmt != "wav" {
+			outFmt = "mp3"
+		}
+		if req.CoT == "" {
+			req.CoT = "full"
+		}
+		title := strings.TrimSpace(req.Title)
+		if title == "" {
+			title = task.Title
+		}
+		claims := &security.Claims{UserID: task.UserID, WorkspaceID: task.WorkspaceID}
+		workerCtx, workerCancel := context.WithTimeout(context.Background(), 35*time.Minute)
+		h.d.Queue.RegisterWorkspaceCancel(task.WorkspaceID, task.ID, workerCancel)
+		go h.runMusicGenerateWorker(workerCtx, workerCancel, claims, task.ID, title, req, outFmt)
+		return nil
 	})
 }
 

@@ -40,7 +40,7 @@
   "scripts": [
     {
       "id": "dir_001",
-      "title": "AI-OPC 创业谷｜从一个问题到协同生态",
+      "title": "OPC工作站｜从一个问题到协同生态",
       "category": "品牌宣传",
       "duration_s": 40,
       "segment_duration_s": 10,
@@ -86,7 +86,7 @@
           "shot_size": "多维场景中景",
           "camera_movement": "稳态推进 Tracking-forward",
           "action": "画面无缝掠过电商高清棚拍图生成、数字人自然口播与玻璃星轨动效自动渲染画面，林晨起身走向窗边从容端起咖啡。",
-          "dialogue": "旁白（自信昂扬）：“一图成套、一键成片、多端协同，把十人团队的工业产能装进你的单人创业谷。”",
+          "dialogue": "旁白（自信昂扬）：“一图成套、一键成片、多端协同，把十人团队的工业产能装进你的 OPC工作站。”",
           "audio_bgm": "紧凑鼓点递进，穿插微弱快门与轨道吸附拟音。",
           "prompt_zh": "稳定前推跟拍，明亮现代工作室中创作者微笑起身端起手冲咖啡，背景大屏同步呈现高清电商视觉与流畅动效成片预览，清晨阳光穿透落地窗形成金色轮廓光。",
           "prompt_en": "Steady forward tracking shot in a sunlit modern creative loft, the creator stands smiling with a fresh pour-over coffee while wide displays smoothly render commercial photography and motion graphics behind him, golden morning rim light through tall windows, upbeat cinematic electronic strings."
@@ -98,7 +98,7 @@
           "shot_size": "全景定格",
           "camera_movement": "缓慢拉远 Dolly-out 接稳态停帧",
           "action": "林晨站在落地窗前迎着晨光回眸微笑，画面稳定留出右侧品牌Logo与Slogan后期合成安全区至少2秒。",
-          "dialogue": "旁白（温暖坚定）：“AI-OPC 创业谷，让每一位超级个体，拥有整支影视级创意军团。”",
+          "dialogue": "旁白（温暖坚定）：“OPC工作站，让每一位超级个体，拥有整支影视级创意军团。”",
           "audio_bgm": "管弦乐与温暖合成器推至高潮后优雅收尾，余韵淡出。",
           "prompt_zh": "电影级全景缓拉定格，创作者立于高空玻璃落地窗前迎着城市破晓金光从容微笑，画面右侧保留干净深海蓝青空间用于后期品牌标志合成，最后2秒完全静止稳定。",
           "prompt_en": "Slow continuous pull-back dolly shot revealing the confident creator framed on the left before panoramic city dawn windows, clean open atmospheric space on the right for end-card graphics, warm sunrise flare, final two seconds held rock steady, triumphant orchestral synth crescendo fading cleanly."

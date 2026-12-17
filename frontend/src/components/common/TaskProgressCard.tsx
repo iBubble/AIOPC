@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Eye,
@@ -11,6 +15,20 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { TaskRecord, TaskStatus } from '@/types/api';
+
+function resolveTaskErrorMessage(task: TaskRecord): string {
+  const payload = (task.result_payload ?? {}) as Record<string, unknown>;
+  const candidates = [
+    task.error_message,
+    task.status === 'failed' ? task.message : undefined,
+    typeof payload.error_message === 'string' ? payload.error_message : undefined,
+    typeof payload.error === 'string' ? payload.error : undefined,
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) return c.trim();
+  }
+  return '';
+}
 
 function formatElapsed(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -28,9 +46,9 @@ function parseTs(iso?: string): number | null {
 
 interface TaskProgressCardProps {
   task: TaskRecord;
-  onCancel?: (task: TaskRecord) => void;
-  onRetry?: (task: TaskRecord) => void;
-  onReuse?: (task: TaskRecord) => void;
+  onCancel?: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry?: (task: TaskRecord) => void | Promise<unknown>;
+  onReuse?: (task: TaskRecord) => void | Promise<unknown>;
   onReview?: (task: TaskRecord) => void;
 }
 
@@ -70,6 +88,10 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
   const fallbackStartRef = useRef<number>(Date.now());
   const startMs = parseTs(task.created_at) ?? fallbackStartRef.current;
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [errorExpanded, setErrorExpanded] = useState(false);
+  const [copiedError, setCopiedError] = useState(false);
+  const [actionBusy, setActionBusy] = useState<'cancel' | 'retry' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isActive) return;
@@ -77,6 +99,33 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [isActive]);
+
+  const errorMessage = task.status === 'failed' ? resolveTaskErrorMessage(task) : '';
+  const isLongError = errorMessage.length > 120 || errorMessage.includes('\n');
+  const detailText =
+    task.status === 'failed'
+      ? (task.stage && task.stage !== errorMessage ? task.stage : '')
+      : [task.stage, task.message].filter(Boolean).join(' · ');
+
+  const runAction = async (kind: 'cancel' | 'retry', handler: (t: TaskRecord) => void | Promise<unknown>) => {
+    if (actionBusy) return;
+    setActionBusy(kind);
+    setActionError(null);
+    try {
+      await handler(task);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : kind === 'retry' ? '触发断点重试失败' : '取消任务失败');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const handleCopyError = async () => {
+    if (!errorMessage) return;
+    await navigator.clipboard?.writeText(errorMessage).catch(() => undefined);
+    setCopiedError(true);
+    window.setTimeout(() => setCopiedError(false), 1800);
+  };
 
   const elapsedLabel = (() => {
     if (isActive) {
@@ -91,8 +140,6 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
     }
     return null;
   })();
-
-  const detailText = [task.stage, task.message || task.error_message].filter(Boolean).join(' · ');
 
   const statusText =
     task.status === 'segmented' && task.seg_idx && task.seg_total
@@ -169,16 +216,69 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
         )}
       </div>
 
+      {/* 失败原因高亮提示条（支持长错误展开/收起与一键复制） */}
+      {task.status === 'failed' && (
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-[var(--status-err)] bg-[var(--status-err-soft)] px-3 py-2.5 text-xs text-[var(--status-err)]"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">失败原因</span>
+                <div className="flex items-center gap-2">
+                  {errorMessage && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyError()}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--status-err)] px-1.5 py-0.5 text-[10px] font-medium opacity-85 hover:opacity-100"
+                    >
+                      {copiedError ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      <span>{copiedError ? '已复制' : '复制报错'}</span>
+                    </button>
+                  )}
+                  {isLongError && (
+                    <button
+                      type="button"
+                      onClick={() => setErrorExpanded((v) => !v)}
+                      className="inline-flex items-center gap-0.5 text-[11px] font-medium underline underline-offset-2"
+                    >
+                      <span>{errorExpanded ? '收起' : '展开完整错误'}</span>
+                      {errorExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p
+                className={`break-all font-mono text-[11px] leading-relaxed whitespace-pre-wrap ${
+                  !errorExpanded && isLongError ? 'line-clamp-2' : ''
+                }`}
+              >
+                {errorMessage || '任务执行异常（未返回详细报错信息，可点击下方「断点重试」重新执行）'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="mt-2.5 rounded-lg border border-[var(--status-err)] bg-[var(--status-err-soft)] px-2.5 py-1.5 text-[11px] text-[var(--status-err)]">
+          {actionError}
+        </div>
+      )}
+
       {/* 底部操作栏 */}
       <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
         {isActive && onCancel && (
           <button
             type="button"
-            onClick={() => onCancel(task)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--status-err)] hover:text-[var(--status-err)] transition-colors"
+            disabled={actionBusy !== null}
+            onClick={() => void runAction('cancel', onCancel)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--status-err)] hover:text-[var(--status-err)] transition-colors disabled:opacity-50"
           >
-            <Slash className="h-3.5 w-3.5" />
-            <span>取消</span>
+            {actionBusy === 'cancel' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Slash className="h-3.5 w-3.5" />}
+            <span>{actionBusy === 'cancel' ? '取消中...' : '取消'}</span>
           </button>
         )}
         {task.status === 'pending_review' && onReview && (
@@ -194,11 +294,12 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
         {canRetry && onRetry && (
           <button
             type="button"
-            onClick={() => onRetry(task)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)] hover:opacity-90 transition-opacity"
+            disabled={actionBusy !== null}
+            onClick={() => void runAction('retry', onRetry)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)] hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>断点重试</span>
+            {actionBusy === 'retry' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+            <span>{actionBusy === 'retry' ? '重试中...' : '断点重试'}</span>
           </button>
         )}
         {onReuse && (

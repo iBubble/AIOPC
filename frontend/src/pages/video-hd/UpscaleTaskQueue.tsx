@@ -9,9 +9,9 @@ interface UpscaleTaskQueueProps {
   pendingReviewCount: number;
   onOpenReviewTab: () => void;
   onReviewTask: (task: TaskRecord) => void;
-  onCancel: (task: TaskRecord) => void;
-  onRetry: (task: TaskRecord) => void;
-  onReuse: (task: TaskRecord) => void;
+  onCancel: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry: (task: TaskRecord) => void | Promise<unknown>;
+  onReuse: (task: TaskRecord) => void | Promise<unknown>;
 }
 
 /** 11 视频高清处理：右侧实时任务队列视图 */

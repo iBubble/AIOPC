@@ -126,9 +126,9 @@ func TestChatMultimodalAttachmentsAndSanitize(t *testing.T) {
 	}
 
 	// 5. UTF-8 中文按 rune 安全截断不产生乱码
-	zh := "人工智能创业谷新媒体智能创作平台"
+	zh := "OPC工作站新媒体智能创作平台"
 	cut := truncateString(zh, 6)
-	if !utf8.ValidString(cut) || !strings.HasPrefix(cut, "人工智能创业") {
+	if !utf8.ValidString(cut) || !strings.HasPrefix(cut, "OPC工作站") {
 		t.Fatalf("UTF-8 安全截断异常: %q", cut)
 	}
 }

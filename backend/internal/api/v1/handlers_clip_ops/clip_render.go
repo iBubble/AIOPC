@@ -20,6 +20,7 @@ type talkingRenderPayload struct {
 	TemplateID   string            `json:"template_id"`
 	Title        string            `json:"title"`
 	HeroEyebrow  string            `json:"hero_eyebrow"`
+	Eyebrow      string            `json:"eyebrow"`
 	VideoAssetID string            `json:"video_asset_id"`
 	ImageAssetID string            `json:"image_asset_id"`
 	AudioAssetID string            `json:"audio_asset_id"`
@@ -30,9 +31,60 @@ type talkingRenderPayload struct {
 	EnableRMBG   *bool             `json:"enable_rmbg"`
 	Stages       []string          `json:"stages"`
 	OrbitTags    []string          `json:"orbit_tags"`
+	Points       []string          `json:"points"`
 	Cards        []map[string]any  `json:"cards"`
 	Subtitles    []SubtitleCueItem `json:"subtitles"`
 	Config       map[string]any    `json:"config"`
+}
+
+func buildFloatingCardsFromPoints(points []string) []map[string]any {
+	cards := make([]map[string]any, 0, len(points))
+	for i, raw := range points {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		side := "left"
+		if len(cards)%2 == 1 {
+			side = "right"
+		}
+		title := p
+		bullets := []string{p}
+		if idx := strings.IndexAny(p, "：:"); idx > 0 && idx < len(p)-1 {
+			head := strings.TrimSpace(p[:idx])
+			body := strings.TrimSpace(p[idx+len(string([]rune(p[idx:])[0])):])
+			if head != "" && body != "" {
+				title = head
+				bullets = []string{body}
+			}
+		}
+		startSec := float64(len(cards)) * 2.5
+		cards = append(cards, map[string]any{
+			"side":      side,
+			"badge":     fmt.Sprintf("%02d", i+1),
+			"title":     title,
+			"bullets":   bullets,
+			"start_sec": startSec,
+			"end_sec":   startSec + 4.5,
+		})
+	}
+	return cards
+}
+
+func sanitizeSubtitleCues(in []SubtitleCueItem) []SubtitleCueItem {
+	out := make([]SubtitleCueItem, 0, len(in))
+	for _, c := range in {
+		txt := strings.TrimSpace(c.Text)
+		if txt == "" || c.EndSec <= 0 || c.EndSec <= c.StartSec {
+			continue
+		}
+		if c.StartSec < 0 {
+			c.StartSec = 0
+		}
+		c.Text = txt
+		out = append(out, c)
+	}
+	return out
 }
 
 func resolveCanvasDims(ratio, resolution string) (int, int) {
@@ -136,6 +188,13 @@ func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.D
 	if req.FPS <= 0 {
 		req.FPS = 30
 	}
+	if req.HeroEyebrow == "" && strings.TrimSpace(req.Eyebrow) != "" {
+		req.HeroEyebrow = strings.TrimSpace(req.Eyebrow)
+	}
+	if len(req.Cards) == 0 && len(req.Points) > 0 {
+		req.Cards = buildFloatingCardsFromPoints(req.Points)
+	}
+	req.Subtitles = sanitizeSubtitleCues(req.Subtitles)
 	task, err := d.Queue.Create(r.Context(), &queue.Task{
 		WorkspaceID: workspaceID,
 		UserID:      userID,
@@ -146,7 +205,11 @@ func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.D
 		Stage:       "准备渲染参数",
 		ParamsSnapshot: map[string]any{
 			"project_id": req.ProjectID, "candidate_id": req.CandidateID,
-			"template_id": req.TemplateID, "aspect_ratio": req.AspectRatio, "resolution": req.Resolution,
+			"template_id": req.TemplateID, "title": req.Title, "hero_eyebrow": req.HeroEyebrow,
+			"video_asset_id": req.VideoAssetID, "image_asset_id": req.ImageAssetID, "audio_asset_id": req.AudioAssetID,
+			"aspect_ratio": req.AspectRatio, "resolution": req.Resolution, "fps": req.FPS,
+			"duration_sec": req.DurationSec, "enable_rmbg": req.EnableRMBG,
+			"stages": req.Stages, "orbit_tags": req.OrbitTags, "cards": req.Cards, "subtitles": req.Subtitles, "config": req.Config,
 		},
 	})
 	if err != nil {
@@ -225,8 +288,13 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		cfg["hero_title"] = req.Title
 		cfg["topic"] = req.Title
 	}
-	if req.HeroEyebrow != "" {
-		cfg["hero_eyebrow"] = req.HeroEyebrow
+	eyebrow := strings.TrimSpace(req.HeroEyebrow)
+	if eyebrow == "" {
+		eyebrow = strings.TrimSpace(req.Eyebrow)
+	}
+	if eyebrow != "" {
+		cfg["hero_eyebrow"] = eyebrow
+		cfg["eyebrow"] = eyebrow
 	}
 	if len(req.Stages) > 0 {
 		cfg["stages"] = req.Stages
@@ -234,10 +302,15 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 	if len(req.OrbitTags) > 0 {
 		cfg["orbit_tags"] = req.OrbitTags
 	}
-	if len(req.Cards) > 0 {
-		cfg["cards"] = req.Cards
+	cards := req.Cards
+	if len(cards) == 0 && len(req.Points) > 0 {
+		cards = buildFloatingCardsFromPoints(req.Points)
 	}
-	cfg["subtitles"] = req.Subtitles
+	if len(cards) > 0 {
+		cfg["cards"] = cards
+	}
+	// 严禁传 nil slice 序列化为 JSON null，否则 media-worker Pydantic list[SubtitleCue] 直接拒收 422
+	cfg["subtitles"] = sanitizeSubtitleCues(req.Subtitles)
 
 	outRel := filepath.Join("assets", workspaceID, "clip_output", fmt.Sprintf("render_%s.mp4", taskID))
 	outAbs, err := d.Storage.SafePath(outRel)
@@ -257,7 +330,8 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		"config":      cfg,
 	}
 	if d.Config != nil && d.Config.SRVOR.SubtitleURL != "" {
-		mwReq["rmbg_endpoint"] = d.Config.SRVOR.SubtitleURL + "/v1/image/rmbg"
+		// media-worker rmbg_client.py 内部会自动拼接 /v1/image/rmbg，此处仅传基地址避免重复双路径
+		mwReq["rmbg_endpoint"] = strings.TrimRight(d.Config.SRVOR.SubtitleURL, "/")
 	}
 	if videoPath != "" {
 		mwReq["video_path"] = videoPath

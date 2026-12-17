@@ -31,7 +31,7 @@ export const FALLBACK_MESSAGES: Record<string, KfMessage[]> = {
     },
     {
       id: 'msg_demo_102', conversation_id: 'conv_demo_01', direction: 'outbound', source: 'rule_reply',
-      msg_type: 'text', content: '您好！AI-OPC 创业谷提供个人创作者版、工作室版与企业私有化版，支持微信客服托管与短视频批量制作。请问您团队大概的账号规模是多少？',
+      msg_type: 'text', content: '您好！OPC工作站提供个人创作者版、工作室版与企业私有化版，支持微信客服托管与短视频批量制作。请问您团队大概的账号规模是多少？',
       created_at: '2026-12-17T00:44:02Z',
     },
     {
@@ -74,7 +74,7 @@ export const FALLBACK_MESSAGES: Record<string, KfMessage[]> = {
 export const FALLBACK_RULES: KfReplyRule[] = [
   {
     id: 'rule_demo_01', priority: 1, match_mode: 'any', keywords: ['价格', '报价', '多少钱', '收费'],
-    reply_text: '您好！AI-OPC 创业谷提供创作者版、工作室版与企业私有化版，可根据账号规模与算力并发灵活配置。回复「人工」可立刻转接商务顾问获取详细报价单。',
+    reply_text: '您好！OPC工作站提供创作者版、工作室版与企业私有化版，可根据账号规模与算力并发灵活配置。回复「人工」可立刻转接商务顾问获取详细报价单。',
     enabled: true,
   },
   {
@@ -91,27 +91,27 @@ export const FALLBACK_RULES: KfReplyRule[] = [
 
 export const FALLBACK_ACCOUNTS: SocialAccount[] = [
   {
-    id: 'acc_demo_dy_01', platform: 'douyin', account_name: 'AI-OPC 创业谷官方号',
+    id: 'acc_demo_dy_01', platform: 'douyin', account_name: 'OPC工作站官方号',
     open_id: 'dy_open_9a72f1c4', client_key: 'aw9k2m7x01p8',
     scopes: ['video.create', 'video.data', 'user_info'], status: 'connected',
     token_expires_at: '2027-01-15T00:00:00Z',
   },
   {
-    id: 'acc_demo_wx_01', platform: 'wechat_channels', account_name: '创业谷短视频实验室（视频号）',
+    id: 'acc_demo_wx_01', platform: 'wechat_channels', account_name: 'OPC工作站短视频实验室（视频号）',
     open_id: 'sph_manual_01', scopes: ['manual_package_export'], status: 'manual_only',
   },
 ];
 
 export const FALLBACK_PUBLISH_TASKS: PublishTask[] = [
   {
-    id: 'pub_demo_01', account_id: 'acc_demo_dy_01', account_name: 'AI-OPC 创业谷官方号',
+    id: 'pub_demo_01', account_id: 'acc_demo_dy_01', account_name: 'OPC工作站官方号',
     platform: 'douyin', title: '3 分钟搭好企业微信 AI 客服：自动回复 + 人工无缝接管',
     tags: ['AI客服', '企业微信', '效率工具'], template_id: 'ops_knowledge_blue',
     audio_mix_mode: 'duck_original', schedule_at: '2026-12-17T18:30:00Z',
     status: 'scheduled', created_at: '2026-12-17T00:20:00Z',
   },
   {
-    id: 'pub_demo_02', account_id: 'acc_demo_wx_01', account_name: '创业谷短视频实验室（视频号）',
+    id: 'pub_demo_02', account_id: 'acc_demo_wx_01', account_name: 'OPC工作站短视频实验室（视频号）',
     platform: 'wechat_channels', title: '单人团队如何靠 8 套竖屏模板日更 5 条高质量干货？',
     tags: ['短视频运营', '视频号', '内容矩阵'], template_id: 'ops_ecom_pitch',
     audio_mix_mode: 'keep_original', status: 'manual_export',

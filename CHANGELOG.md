@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.2.0] - 2026-12-17
+
+### 品牌更名「OPC工作站」与全模型契约/失败重试根治（Brand Rename & Core Hardening）
+- **[Brand] 全站品牌更名为「OPC工作站」且 0 处旧名残留**：全面替换前端（`index.html`、`AuthContext.tsx` 及全部页面文案）、后端（默认 `BRAND_NAME`、迁移、路由、文案与单测）、`media-worker`、`assets/catalog/*.json` 及 `deploy/` 模板中的旧品牌名，同步清理生产环境 `.env` 与数据库存量记录。
+- **[P0] 根治 `MiniMax-H3` 全参数底层源码契约（彻底消灭非 Turbo 500）**：依据 KUNGONG 底层推理源码校准 `backend/internal/srvor/video.go` 与全部视觉/导演/360°/数字人入口：非 Turbo 模式归一化 `sampler_mode` 为 `"res_multistep"` / `"euler"`（彻底消灭 `"default"`）、默认 `flow_shift=12.0`、`audio_flow_shift=3.0`；Turbo 模式严格省略 `sampler_mode` 并锁死 `fl2v_turbo4 (5/6/3)` 与 `ref2v_turbo8 (9/6/3)`；强制 `fps=24`、`duration∈[4,15]` 与 `short_edge` 32px 对齐画布换算；数字人文字口播参考音频增加时长边界保护。
+- **[P0] 根治 `SQLSTATE 22001` 与任务状态假死**：新增幂等迁移 `backend/migrations/002_widen_task_stage.sql` 将 `generation_tasks.stage` 从 `VARCHAR(120)` 升级为 `TEXT`，同时在 `queue/manager.go` 底层增加 `TruncateRunes` 保护与 `failTaskSafe` 固定短 `stage` 写入，彻底避免超长报错写库失败导致任务永久卡死。
+- **[P0] 修复 `06 口播模板剪辑` 422 与 RMBG 双路径**：`clip_render.go`（及 `short_ops_render_publish.go`）保证 `subtitles` 永不序列化为 `null`（空数组 `[]`）、消除 `rmbg_endpoint` 重复拼接 `/v1/image/rmbg`、兼容 `eyebrow`→`hero_eyebrow` 与 `points`→`cards` 持久化。
+- **[P0] 全模块真实断点重试与失败原因全量透传**：`queue/manager.go` 新增模块级 `RegisterRetryHandler`/`DispatchRetry`，打通 `POST /api/v1/tasks/{id}/retry` 真重跑（覆盖 `orbit_360`/`image`/`video`/`upscale`/`clip`/`replica`/`music`）；后端全列表接口与 SSE 完整透传 `error_message`，前端 `TaskProgressCard` 与全部 10 个任务队列页在失败态以醒目语义告警条完整展示报错（支持展开/复制与重试防连点反馈）。
+
 ## [1.1.0] - 2026-12-17
 
 ### 全站实时体验与性能全面优化（Performance, Realtime UX & E2E Round 1 Fixes）

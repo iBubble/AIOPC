@@ -177,19 +177,55 @@ func handleTaskRetry(d *common.Deps) http.HandlerFunc {
 		}
 		claims, _ := security.ClaimsFromContext(r.Context())
 		taskID := chi.URLParam(r, "id")
-		var status string
-		err := d.DB.Pool.QueryRow(r.Context(), `SELECT status FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, claims.WorkspaceID).Scan(&status)
+		var mod, sub, eng, title, status string
+		var paramsRaw, resRaw []byte
+		err := d.DB.Pool.QueryRow(r.Context(), `
+			SELECT module, sub_mode, engine, title, status, params_snapshot, result_payload
+			FROM generation_tasks WHERE id=$1 AND workspace_id=$2
+		`, taskID, claims.WorkspaceID).Scan(&mod, &sub, &eng, &title, &status, &paramsRaw, &resRaw)
 		if errors.Is(err, errNoRows) {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "任务不存在")
+			return
+		}
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询任务信息失败")
 			return
 		}
 		if status != queue.StatusFailed && status != queue.StatusCancelled {
 			common.Error(w, http.StatusConflict, common.CodeConflict, "仅失败或已取消的任务支持断点重试")
 			return
 		}
+		params, result := map[string]any{}, map[string]any{}
+		_ = json.Unmarshal(paramsRaw, &params)
+		_ = json.Unmarshal(resRaw, &result)
+
 		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE task_segments SET status='queued', error_message='', updated_at=NOW() WHERE task_id=$1 AND status='failed'`, taskID)
 		_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusQueued, 0, 0, 0, "已重置为排队待重试", "", "", nil)
-		common.OK(w, map[string]any{"task_id": taskID, "status": queue.StatusQueued, "retried": true})
+
+		dispatched, dispatchErr := d.Queue.DispatchRetry(&queue.Task{
+			ID:             taskID,
+			WorkspaceID:    claims.WorkspaceID,
+			UserID:         claims.UserID,
+			Module:         mod,
+			SubMode:        sub,
+			Engine:         eng,
+			Title:          title,
+			Status:         queue.StatusQueued,
+			ParamsSnapshot: params,
+			ResultPayload:  result,
+		})
+		if dispatchErr != nil {
+			_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusFailed, 0, 0, 0, "断点重试启动失败", dispatchErr.Error(), "", nil)
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "断点重试启动失败: "+dispatchErr.Error())
+			return
+		}
+		if !dispatched {
+			msg := "该模块任务暂不支持原地断点重试，请点击「复用参数」重新提交"
+			_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusFailed, 0, 0, 0, "暂不支持原地重试", msg, "", nil)
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, msg)
+			return
+		}
+		common.OK(w, map[string]any{"task_id": taskID, "status": queue.StatusQueued, "retried": true, "dispatched": true})
 	}
 }
 

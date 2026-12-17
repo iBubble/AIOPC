@@ -8,6 +8,7 @@ import (
 
 // RegisterRoutes 注册视觉与导演引擎业务包（7 大模块全部真实路由）。
 func RegisterRoutes(r chi.Router, d *common.Deps) {
+	registerVisualRetryHandlers(d)
 	r.Group(func(pr chi.Router) {
 		pr.Use(security.AuthMiddleware(d.Sessions))
 

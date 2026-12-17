@@ -49,7 +49,7 @@ type VolcVoiceItem struct {
 
 // volcVoiceCatalog 内置火山豆包 V3 官方高频音色目录，支持多维筛选与一键合成入库。
 var volcVoiceCatalog = []VolcVoiceItem{
-	{SpeakerID: "zh_female_vv_uranus_bigtts", Name: "Vivi 2.0 · 通用知性女声", Dialect: "普通话", Language: "zh", UseCase: "知识口播", TTSVersion: "2.0", Gender: "女", Tags: []string{"自然", "双语", "短视频"}, SampleText: "欢迎来到 AI-OPC 创业谷，一键打造你的全自动新媒体内容产线。"},
+	{SpeakerID: "zh_female_vv_uranus_bigtts", Name: "Vivi 2.0 · 通用知性女声", Dialect: "普通话", Language: "zh", UseCase: "知识口播", TTSVersion: "2.0", Gender: "女", Tags: []string{"自然", "双语", "短视频"}, SampleText: "欢迎来到 OPC工作站，一键打造你的全自动新媒体内容产线。"},
 	{SpeakerID: "zh_male_m191_uranus_bigtts", Name: "云舟 2.0 · 沉稳商业男声", Dialect: "普通话", Language: "zh", UseCase: "财经商业", TTSVersion: "2.0", Gender: "男", Tags: []string{"磁性", "纪录片", "旁白"}, SampleText: "在内容工业化时代，决定效率上限的不是人力，而是自动化工作流。"},
 	{SpeakerID: "zh_female_xiaohe_uranus_bigtts", Name: "小何 2.0 · 亲切带货女声", Dialect: "普通话", Language: "zh", UseCase: "种草带货", TTSVersion: "2.0", Gender: "女", Tags: []string{"热情", "美妆", "直播"}, SampleText: "姐妹们看这个质地，清透服帖一整天完全不卡粉，今天福利直接拉满！"},
 	{SpeakerID: "zh_male_taocheng_uranus_bigtts", Name: "小天 2.0 · 科技评测男声", Dialect: "普通话", Language: "zh", UseCase: "数码评测", TTSVersion: "2.0", Gender: "男", Tags: []string{"清亮", "极客", "节奏感"}, SampleText: "实测八卡并行推理，文生图只需三秒，口型同步精度肉眼难辨真假。"},

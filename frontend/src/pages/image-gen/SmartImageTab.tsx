@@ -137,12 +137,18 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
                 key={task.id || task.task_id}
                 task={task}
                 onCancel={async (t) => {
-                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id)}/cancel`).catch(() => undefined);
-                  onRefreshTasks();
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+                  } finally {
+                    onRefreshTasks();
+                  }
                 }}
                 onRetry={async (t) => {
-                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id)}/retry`).catch(() => undefined);
-                  onRefreshTasks();
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`);
+                  } finally {
+                    onRefreshTasks();
+                  }
                 }}
                 onReuse={handleReuseTask}
               />

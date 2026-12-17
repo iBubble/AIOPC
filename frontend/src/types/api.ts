@@ -113,7 +113,10 @@ export interface TaskProgressEvent {
   seg_total?: number;
   stage?: string;
   message?: string;
+  error_message?: string;
   output_asset_id?: string;
+  output_url?: string;
+  result_payload?: Record<string, unknown>;
   updated_at?: string;
 }
 

@@ -1,4 +1,4 @@
--- AI-OPC 创业谷 Web 平台 PostgreSQL 16 全量初始化迁移脚本 (001_init.sql)
+-- OPC工作站 Web 平台 PostgreSQL 16 全量初始化迁移脚本 (001_init.sql)
 -- 涵盖全部 21 个一级功能模块及创作者空间共 33+ 张核心业务表
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -258,7 +258,7 @@ CREATE TABLE IF NOT EXISTS generation_tasks (
     progress INTEGER NOT NULL DEFAULT 0, -- 0..100
     seg_idx INTEGER NOT NULL DEFAULT 0,
     seg_total INTEGER NOT NULL DEFAULT 0,
-    stage VARCHAR(120) NOT NULL DEFAULT '',
+    stage TEXT NOT NULL DEFAULT '',
     error_message TEXT NOT NULL DEFAULT '',
     params_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
     result_payload JSONB NOT NULL DEFAULT '{}'::jsonb,

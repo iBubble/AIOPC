@@ -13,7 +13,7 @@ interface DialectTtsSectionProps {
 }
 
 const SAMPLE_SCRIPTS: Array<{ label: string; text: string }> = [
-  { label: '品牌口播', text: '欢迎来到 AI-OPC 创业谷，只需一段人声样本，即可一键驱动多语种与十九种中文方言高质量口播。' },
+  { label: '品牌口播', text: '欢迎来到 OPC工作站，只需一段人声样本，即可一键驱动多语种与十九种中文方言高质量口播。' },
   { label: '生活闲聊', text: '今天天气巴适得很，下班以后约上几个老朋友去江边吹吹风，顺便聊聊新项目的创意。' },
 ];
 

@@ -93,7 +93,10 @@ const MusicStudioPage: React.FC = () => {
             progress: ev.progress ?? next[idx].progress,
             stage: ev.stage ?? next[idx].stage,
             message: ev.message ?? next[idx].message,
+            error_message: ev.error_message ?? next[idx].error_message,
             output_asset_id: ev.output_asset_id || next[idx].output_asset_id,
+            output_url: ev.output_url || next[idx].output_url,
+            result_payload: ev.result_payload || next[idx].result_payload,
             updated_at: ev.updated_at || next[idx].updated_at,
           };
           return next;
@@ -178,15 +181,21 @@ const MusicStudioPage: React.FC = () => {
   const handleCancel = async (task: TaskRecord) => {
     const id = task.id || task.task_id;
     if (!id) return;
-    await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`).catch(() => undefined);
-    void loadTasks();
+    try {
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`);
+    } finally {
+      void loadTasks(true);
+    }
   };
 
   const handleRetry = async (task: TaskRecord) => {
     const id = task.id || task.task_id;
     if (!id) return;
-    await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`).catch(() => undefined);
-    void loadTasks();
+    try {
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
+    } finally {
+      void loadTasks(true);
+    }
   };
 
   const handleReuse = async (task: TaskRecord) => {
@@ -271,9 +280,9 @@ const MusicStudioPage: React.FC = () => {
               loading={loadingTasks}
               sseConnected={sseConnected}
               onRefresh={() => void loadTasks()}
-              onCancel={(t) => void handleCancel(t)}
-              onRetry={(t) => void handleRetry(t)}
-              onReuse={(t) => void handleReuse(t)}
+              onCancel={handleCancel}
+              onRetry={handleRetry}
+              onReuse={handleReuse}
             />
           </div>
         </div>

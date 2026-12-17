@@ -19,7 +19,7 @@ function resolveOrbitVideoUrl(task: TaskRecord): string | null {
   if (videoObj && typeof videoObj.url === 'string' && videoObj.url) return videoObj.url;
   if (typeof payload.output_url === 'string' && payload.output_url) return payload.output_url;
   if (typeof payload.video_url === 'string' && payload.video_url) return payload.video_url;
-  if (task.output_asset_id) return `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download`;
+  if (task.output_asset_id) return `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`;
   return null;
 }
 
@@ -81,12 +81,18 @@ export const Product360Queue: React.FC<Product360QueueProps> = ({
               <TaskProgressCard
                 task={task}
                 onCancel={async (t) => {
-                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id)}/cancel`).catch(() => undefined);
-                  onRefresh();
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+                  } finally {
+                    onRefresh();
+                  }
                 }}
                 onRetry={async (t) => {
-                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id)}/retry`).catch(() => undefined);
-                  onRefresh();
+                  try {
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`);
+                  } finally {
+                    onRefresh();
+                  }
                 }}
                 onReuse={onReuse}
               />

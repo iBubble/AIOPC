@@ -81,7 +81,11 @@ func (h *Handler) runTextAvatarWorker(
 		if h3Dur > 10 {
 			h3Dur = 10
 		}
-		h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
+		audioRef := ""
+		if durSec >= 2.2 && durSec <= 14.5 {
+			audioRef = synth.Asset.PublicURL
+		}
+		h3Req := srvor.H3VideoRequest{
 			Prompt:            prompt,
 			Task:              "ref2va",
 			Duration:          h3Dur,
@@ -91,9 +95,15 @@ func (h *Handler) runTextAvatarWorker(
 			Seed:              req.Seed,
 			GenerateSound:     &genSound,
 			TurboMode:         "ref2v_turbo8",
-			AudioReferenceURL: synth.Asset.PublicURL,
+			AudioReferenceURL: audioRef,
 			InputImages:       []srvor.FilePart{{Filename: ensureExt(imgFilename, ".png"), Data: imgBytes}},
-		})
+		}
+		h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+		if (h3Err != nil || len(h3Res.MP4Bytes) == 0) && audioRef != "" {
+			// 若参考音频 URL 容器内不可达或被 H3 拒收，剥离 AudioReferenceURL 兜底重试（后续由 Ditto 口型 + ReplaceAudio 精准合入原声）
+			h3Req.AudioReferenceURL = ""
+			h3Res, h3Err = h.d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+		}
 		if h3Err != nil || len(h3Res.MP4Bytes) == 0 {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "MiniMax-H3 ref2va 生成失败", fmt.Sprintf("%v", h3Err), "", nil)
 			return

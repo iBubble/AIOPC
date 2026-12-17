@@ -78,15 +78,21 @@ const DigitalHumanPage: React.FC = () => {
   const handleCancel = async (task: TaskRecord) => {
     const id = task.id || task.task_id;
     if (!id) return;
-    await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`).catch(() => {});
-    loadTasks();
+    try {
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`);
+    } finally {
+      loadTasks(true);
+    }
   };
 
   const handleRetry = async (task: TaskRecord) => {
     const id = task.id || task.task_id;
     if (!id) return;
-    await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`).catch(() => {});
-    loadTasks();
+    try {
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
+    } finally {
+      loadTasks(true);
+    }
   };
 
   const handleReuse = async (task: TaskRecord) => {
@@ -145,9 +151,9 @@ const DigitalHumanPage: React.FC = () => {
               tasks={tasks}
               loading={loadingTasks}
               onRefresh={loadTasks}
-              onCancel={(t) => void handleCancel(t)}
-              onRetry={(t) => void handleRetry(t)}
-              onReuse={(t) => void handleReuse(t)}
+              onCancel={handleCancel}
+              onRetry={handleRetry}
+              onReuse={handleReuse}
             />
           </div>
         </div>
@@ -165,9 +171,9 @@ const DigitalHumanPage: React.FC = () => {
               tasks={tasks}
               loading={loadingTasks}
               onRefresh={loadTasks}
-              onCancel={(t) => void handleCancel(t)}
-              onRetry={(t) => void handleRetry(t)}
-              onReuse={(t) => void handleReuse(t)}
+              onCancel={handleCancel}
+              onRetry={handleRetry}
+              onReuse={handleReuse}
             />
           </div>
         </div>

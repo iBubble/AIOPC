@@ -65,7 +65,7 @@ func TestVoiceCloneFormEncodedAndYuE2Tasks(t *testing.T) {
 	defer srv.Close()
 
 	cli := NewClient(config.SRVORConfig{VoiceCloneURL: srv.URL, MusicURL: srv.URL})
-	audioRes, err := cli.TTSClone(context.Background(), "欢迎来到创业谷", "vc_01", "sichuan", "+0%", "mp3", true, 12)
+	audioRes, err := cli.TTSClone(context.Background(), "欢迎来到 OPC工作站", "vc_01", "sichuan", "+0%", "mp3", true, 12)
 	if err != nil || !audioRes.IsBinary || string(audioRes.BinaryData) != "MP3_AUDIO" {
 		t.Fatalf("TTSClone 失败: res=%+v err=%v", audioRes, err)
 	}
@@ -226,5 +226,64 @@ func TestMiniMaxH3FL2VTurbo4ForcedParams(t *testing.T) {
 		if _, hasSampler := gotExtra["sampler_mode"]; hasSampler {
 			t.Fatalf("fl2v_turbo4 必须省略 sampler_mode: %+v", gotExtra)
 		}
+	}
+}
+
+func TestMiniMaxH3NonTurboSamplerFPSDurationAndShortEdgeContract(t *testing.T) {
+	var gotFPS, gotSteps, gotFlowShift, gotW, gotH, gotShortEdge string
+	var gotExtra map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(8 << 20)
+		gotFPS = r.FormValue("fps")
+		gotSteps = r.FormValue("num_inference_steps")
+		gotFlowShift = r.FormValue("flow_shift")
+		gotW = r.FormValue("width")
+		gotH = r.FormValue("height")
+		gotShortEdge = r.FormValue("short_edge")
+		gotExtra = nil
+		_ = json.Unmarshal([]byte(r.FormValue("extra_params")), &gotExtra)
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("H3_OK_MP4"))
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{VideoURL: srv.URL})
+
+	// 1. 非 Turbo 传入非法 'default' sampler_mode、fps=30、duration=2、short_edge=540 必须全部归一合规
+	_, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+		Prompt:            "360 studio turntable orbit",
+		Task:              "fl2va",
+		Duration:          2,
+		FPS:               30,
+		AspectRatio:       "16:9",
+		ShortEdge:         540,
+		NumInferenceSteps: 8,
+		SamplerMode:       "default",
+		InputImages:       []FilePart{{Filename: "f.png", Data: []byte("img")}},
+	})
+	if err != nil {
+		t.Fatalf("非 Turbo H3 调用失败: %v", err)
+	}
+	if gotFPS != "24" || gotSteps != "8" || gotFlowShift != "12" {
+		t.Fatalf("非 Turbo 默认参数异常: fps=%s steps=%s shift=%s", gotFPS, gotSteps, gotFlowShift)
+	}
+	if gotExtra["sampler_mode"] != "res_multistep" || gotExtra["duration"] != float64(4) || gotExtra["audio_flow_shift"] != float64(3) {
+		t.Fatalf("非 Turbo extra_params 归一化异常: %+v", gotExtra)
+	}
+	if gotShortEdge != "" || gotW != "960" || gotH != "544" {
+		t.Fatalf("非 768 short_edge 应换算为 32 对齐显式宽高 960x544: w=%s h=%s short_edge=%s", gotW, gotH, gotShortEdge)
+	}
+
+	// 2. 显式 euler 保留，fl2v_turbo4 传入 steps=9（跨段切换）也强制锁定 steps=5
+	_, err = cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+		Prompt:            "next shot",
+		Task:              "fl2va",
+		TurboMode:         "fl2v_turbo4",
+		NumInferenceSteps: 9,
+		InputImages:       []FilePart{{Filename: "f.png", Data: []byte("img")}},
+	})
+	if err != nil || gotSteps != "5" {
+		t.Fatalf("fl2v_turbo4 传入 steps=9 必须强制矫正为 5: err=%v steps=%s", err, gotSteps)
 	}
 }

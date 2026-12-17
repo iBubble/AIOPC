@@ -1,5 +1,15 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2026-12-17 16:11 CST
+- ✅ Done:
+  - 汇聚 **`v1.4.1`** 后端外科手术热修（`UBUG-021`）：`voices_handlers.go` 克隆音色签发 24h 免鉴权 `/media/s/` 签名直链秒播（彻底消除 `<audio>` 401 与 12s TTS 慢回退）并补齐 `pitch_label`/`f0_median_hz` 声纹音域展示；新增专项单测覆盖无 Auth HTTP 200 与 Range 206。
+  - 全仓 Go 11/11 `-race` PASS、ARM64 静态二进制 SHA256 `d3e11edf...` 就绪、0 `KUNGONG` / 0 `创业谷`（前端维持 `v1.4.0` 不变）。
+  - 更新 `CHANGELOG.md`（`v1.4.1`）并按 LRU 规则仅保留最近 3 条状态存档。
+- ⏳ To-Do:
+  - 洁净提交 `v1.4.1`，原子替换 KUNGONG `/mnt/data/opc/bin/opc-server`（`chcon -t bin_t`）并平滑重启 `opc-backend.service`。
+  - 核验 `opc-backend`/`opc-media`/`opc-avatar` 三服务 `active (running)` 及公网 `/healthz` & `/api/v1/public/bootstrap` 200 OK。
+  - 向 `@coordinator [done]` 汇报，交付 `UBUG-019~021` 真 Chrome 复验清零。
+
 ## 📅 2026-12-17 16:00 CST
 - ✅ Done:
   - 汇聚 **`v1.4.0`** 里程碑发布包：全栈接入开源活体旗舰 `EchoMimicV3-Flash-Pro` + `Ditto 6DoF` 微服务（`:29132`，08 数字人模式 1/2/5/6 及前端默认切换 `echomimic_v3`，系统中心纳入活体引擎探活）并完成 `UBUG-019`/`UBUG-020` 全站 21 模块成品呈现 0 死角补齐（02 短视频历史队列、13 音频资产 Tab、12 白模任务队列、10 语音 & 09 扒谱持久化）。
@@ -19,13 +29,3 @@
   - 原子替换 KUNGONG `/mnt/data/opc/bin/opc-server`（`chcon -t bin_t`）并切换 `/mnt/data/opc/frontend-dist` 至 `v1.3.2`，平滑重启 `opc-backend.service`。
   - 实测 `opc-backend` & `opc-media` 双 `active`、本机与公网 `/healthz` & `/api/v1/public/bootstrap` 200 OK 及新静态包 SHA256 一致。
   - 回报 `@coordinator [done]` 进入终极复验。
-
-## 📅 2026-12-17 11:25 CST
-- ✅ Done:
-  - 汇聚 **`v1.3.1`** 增量发布包：09 音乐两阶段 ABC 声部静音化从底层根治纯音乐零人声（`UBUG-017`）、上传扩展名白名单与 `nosniff`/安全内联防同源 Stored XSS（`R2-NEW-01`）、11 高清 `confirm_upscale` 门禁与 `media-worker` `keep_fps` 透传（`R2-NEW-02`）及会员图表/动作库播放/03 创作坞与全局任务 0ms 同步精修。
-  - 全仓 Go 11/11 `-race` PASS（ARM64 二进制 SHA256 `615f9429...`）、`media-worker` 13/13 pytest PASS、前端 `tsc` 0 错误构建就绪、全仓 0 `KUNGONG` / 0 `创业谷`。
-  - 更新 `CHANGELOG.md`（`v1.3.1`）并按 LRU 规则维护最近 3 条状态存档。
-- ⏳ To-Do:
-  - 增量同步 `media-worker/src/` 并平滑重启 `opc-media.service`。
-  - 原子替换 KUNGONG `opc-server`（`chcon -t bin_t`）与 `frontend-releases/v1.3.1` 软链，平滑重启 `opc-backend.service`。
-  - 实测本机与公网 `/healthz`、`/api/v1/public/bootstrap`、新静态包 SHA256 与安全头，回报 `@coordinator [done]`。

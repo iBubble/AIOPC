@@ -2,6 +2,12 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.4.1] - 2026-12-17
+
+### 克隆音色试听免鉴权秒播与声纹音域展示修复（UBUG-021 Hotfix）
+- **[P0] 克隆音色签发 24h 免鉴权 `/media/s/` 签名直链秒播（`handlers_avatar_audio/voices_handlers.go`）**：新增 `buildVoiceSampleURL`，核实本地样音文件存在后复用 `Storage.SignPublicURL` 签发同源 24h 免鉴权 `/media/s/{token}/{filename}` 直链（`handleListVoices` 联表 `media_assets` 兜底样本路径，`handleCloneVoice` 统一签发），彻底消除浏览器 `<audio>` / `VoiceAuditionButton` / 下载直链 HTTP 401 与 12s TTS 回退。
+- **[P1] 声纹音域特征补齐**：新增 `enrichClonedVoicePitchAndDesc`，当上游未回填 `pitch_label`/`f0_median_hz` 时从 `meta["voice"]` 自动补齐，缺省描述默认填充 `声纹音域：{pitch_label}`，新增专项单测覆盖无 Auth HTTP 200 & Range 206。
+
 ## [1.4.0] - 2026-12-17
 
 ### 开源活体数字人双引擎旗舰架构升级与全站 21 模块成品呈现 0 死角闭环（Living Avatar Engine & Full Delivery Views）

@@ -82,6 +82,57 @@ func (h *Handler) loadPresetVoicesCatalog() []presetVoiceItem {
 	return nil
 }
 
+// buildVoiceSampleURL 为工作空间克隆音色签发 24h 免鉴权 /media/s/{token}/{filename} 直链（支持 <audio> Range 206 秒播与直下）；
+// 仅当本地无有效样音文件时回退 /api/v1/voices/{id}/sample。
+func (h *Handler) buildVoiceSampleURL(id, samplePath string) string {
+	rel := strings.TrimSpace(samplePath)
+	if rel != "" && h != nil && h.d != nil && h.d.Storage != nil {
+		if abs, err := h.d.Storage.SafePath(rel); err == nil {
+			if st, sErr := os.Stat(abs); sErr == nil && !st.IsDir() && st.Size() > 0 {
+				fn := filepath.Base(abs)
+				if fn == "" || fn == "." || fn == string(filepath.Separator) {
+					fn = sanitizeFilename(id) + ".wav"
+				}
+				if _, token, _, signErr := h.d.Storage.SignPublicURL(rel, fn, 24*time.Hour); signErr == nil && token != "" {
+					return fmt.Sprintf("/media/s/%s/%s", token, url.PathEscape(fn))
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(id))
+}
+
+// enrichClonedVoicePitchAndDesc 若 :29110 未回填音域字段，从持久化 meta["voice"] 兜底补齐 pitch_label/f0_median_hz 与默认描述。
+func enrichClonedVoicePitchAndDesc(entry map[string]any) {
+	if entry == nil {
+		return
+	}
+	pitchLabel := strings.TrimSpace(toString(entry["pitch_label"]))
+	f0 := toFloat(entry["f0_median_hz"])
+	if meta, ok := entry["meta"].(map[string]any); ok {
+		if vObj, ok := meta["voice"].(map[string]any); ok {
+			if pitchLabel == "" {
+				pitchLabel = strings.TrimSpace(toString(vObj["pitch_label"]))
+			}
+			if f0 <= 0 {
+				f0 = toFloat(vObj["f0_median_hz"])
+			}
+			if toInt(entry["embedding_dim"]) <= 0 && toInt(vObj["embedding_dim"]) > 0 {
+				entry["embedding_dim"] = toInt(vObj["embedding_dim"])
+			}
+		}
+	}
+	if pitchLabel != "" {
+		entry["pitch_label"] = pitchLabel
+	}
+	if f0 > 0 {
+		entry["f0_median_hz"] = f0
+	}
+	if strings.TrimSpace(toString(entry["description"])) == "" && pitchLabel != "" {
+		entry["description"] = "声纹音域：" + pitchLabel
+	}
+}
+
 // handleListVoices GET /voices：优先加载规范预置音色（preset_voices.json 秒播），融合当前工作空间 voice_profiles 并过滤 :29110 测试脏声纹。
 func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 	claims, ok := requireClaims(w, r)
@@ -96,11 +147,13 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 	// 1. 先加载当前工作空间与全局数据库中的音色档案
 	if h.hasDB() {
 		rows, err := h.d.DB.Pool.Query(ctx, `
-			SELECT id, COALESCE(workspace_id,''), name, source, dialect, language, remote_voice_id,
-			       COALESCE(sample_asset_id,''), sample_path, duration_sec, authorized_confirmed, clone_status, meta, created_at
-			FROM voice_profiles
-			WHERE workspace_id IS NULL OR workspace_id=$1
-			ORDER BY created_at DESC
+			SELECT vp.id, COALESCE(vp.workspace_id,''), vp.name, vp.source, vp.dialect, vp.language, vp.remote_voice_id,
+			       COALESCE(vp.sample_asset_id,''), COALESCE(NULLIF(vp.sample_path,''), COALESCE(ma.storage_path,'')),
+			       vp.duration_sec, vp.authorized_confirmed, vp.clone_status, vp.meta, vp.created_at
+			FROM voice_profiles vp
+			LEFT JOIN media_assets ma ON ma.id = vp.sample_asset_id
+			WHERE vp.workspace_id IS NULL OR vp.workspace_id=$1
+			ORDER BY vp.created_at DESC
 		`, claims.WorkspaceID)
 		if err == nil {
 			defer rows.Close()
@@ -119,7 +172,7 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				entry := map[string]any{
 					"id": id, "workspace_id": wsID, "name": name, "source": source,
 					"dialect": dialect, "language": lang, "remote_voice_id": remoteID,
-					"sample_asset_id": sampleAssetID, "sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(id)),
+					"sample_asset_id": sampleAssetID, "sample_url": h.buildVoiceSampleURL(id, samplePath),
 					"duration_sec": dur, "authorized_confirmed": authOK, "clone_status": cloneStatus,
 					"deletable": wsID == claims.WorkspaceID, "meta": nonNilMap(meta), "created_at": createdAt,
 				}
@@ -166,6 +219,10 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	// 兜底补齐工作空间克隆音色的音域标注与默认描述（若 :29110 未回填，从 meta["voice"] 读取）
+	for i := 0; i < wsCount; i++ {
+		enrichClonedVoicePitchAndDesc(items[i])
 	}
 
 	// 3. 优先加载规范系统预置音色目录 assets/catalog/preset_voices.json（每条自带 0.1s 本地秒播 sample_url）
@@ -357,10 +414,16 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	common.OK(w, map[string]any{
+	respEntry := map[string]any{
 		"id": profileID, "name": name, "source": "srvor_voiceclone", "dialect": dialect, "language": language,
 		"remote_voice_id": remoteID, "sample_asset_id": sampleAsset.ID,
-		"sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(profileID)),
-		"duration_sec": dur, "authorized_confirmed": true, "clone_status": "ready", "voice_meta": learned["voice"],
-	})
+		"sample_url":           h.buildVoiceSampleURL(profileID, sampleAsset.StoragePath),
+		"duration_sec":         dur,
+		"authorized_confirmed": true,
+		"clone_status":         "ready",
+		"voice_meta":           learned["voice"],
+		"meta":                 learned,
+	}
+	enrichClonedVoicePitchAndDesc(respEntry)
+	common.OK(w, respEntry)
 }

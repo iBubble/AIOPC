@@ -1,11 +1,14 @@
 package handlers_avatar_audio
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
 func TestVoicesLabAndGlobalF1STT(t *testing.T) {
@@ -178,5 +181,84 @@ func TestVoicesLabAndGlobalF1STT(t *testing.T) {
 	}
 	if body.Data.(map[string]any)["text"] != "欢迎来到 OPC工作站" {
 		t.Fatalf("STT 识别文本不匹配: %+v", body.Data)
+	}
+}
+
+func TestClonedVoiceSignedSampleURLNoAuthAndPitchMeta(t *testing.T) {
+	mockSRVOR := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/voices/learn":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"voice":{"id":"vc_female_238","name":"验收女声","duration_s":6.0,"pitch_label":"女声清亮(238Hz)","f0_median_hz":238.5,"embedding_dim":192}}`))
+		case "/v1/voices":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"voices":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockSRVOR.Close()
+
+	env := newTestEnv(t, mockSRVOR.URL, "http://127.0.0.1:1")
+	// 挂载与线上 router.go 一致的免鉴权 HMAC 签名媒体路由，端到端验证浏览器 <audio> 无 Bearer 秒播
+	env.router.Get("/media/s/{token}/{filename}", func(w http.ResponseWriter, r *http.Request) {
+		absPath, err := env.deps.Storage.VerifySignedToken(chi.URLParam(r, "token"))
+		if err != nil {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Accept-Ranges", "bytes")
+		http.ServeFile(w, r, absPath)
+	})
+
+	wav6s := buildFakeWAV(6.0)
+	rec, body := doMultipartReq(env.router, "/voices/clone", env.creatorToken,
+		map[string]string{"name": "验收女声", "dialect": "standard", "authorized": "true"},
+		map[string]struct {
+			Name string
+			Data []byte
+		}{"audio": {Name: "female_ref.wav", Data: wav6s}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("克隆音色失败: %d %s", rec.Code, rec.Body.String())
+	}
+	dm := body.Data.(map[string]any)
+	sampleURL := toString(dm["sample_url"])
+	if !strings.HasPrefix(sampleURL, "/media/s/") {
+		t.Fatalf("克隆音色 sample_url 应为免鉴权 /media/s/ 签名直链，实际: %q", sampleURL)
+	}
+	if toString(dm["pitch_label"]) != "女声清亮(238Hz)" || toFloat(dm["f0_median_hz"]) < 238.0 || toString(dm["description"]) != "声纹音域：女声清亮(238Hz)" {
+		t.Fatalf("克隆音色音域字段或默认描述未补齐: %+v", dm)
+	}
+
+	// 不带 Authorization 头直连 sample_url（模拟浏览器 <audio src> 与直接下载），必须返 200 + audio/* + 完整音频
+	noAuthReq := httptest.NewRequest(http.MethodGet, sampleURL, nil)
+	noAuthRec := httptest.NewRecorder()
+	env.router.ServeHTTP(noAuthRec, noAuthReq)
+	if noAuthRec.Code != http.StatusOK || !strings.HasPrefix(noAuthRec.Header().Get("Content-Type"), "audio/") || !bytes.Equal(noAuthRec.Body.Bytes(), wav6s) {
+		t.Fatalf("无鉴权访问克隆音色签名直链异常: code=%d ct=%q len=%d wantLen=%d",
+			noAuthRec.Code, noAuthRec.Header().Get("Content-Type"), len(noAuthRec.Body.Bytes()), len(wav6s))
+	}
+
+	// 验证 Range 206 秒播支持
+	rangeReq := httptest.NewRequest(http.MethodGet, sampleURL, nil)
+	rangeReq.Header.Set("Range", "bytes=0-63")
+	rangeRec := httptest.NewRecorder()
+	env.router.ServeHTTP(rangeRec, rangeReq)
+	if rangeRec.Code != http.StatusPartialContent || len(rangeRec.Body.Bytes()) != 64 {
+		t.Fatalf("克隆音色签名直链 Range 206 异常: code=%d len=%d", rangeRec.Code, len(rangeRec.Body.Bytes()))
+	}
+
+	// 验证无本地文件时 buildVoiceSampleURL 回退 /api/v1/voices/{id}/sample，以及 enrichClonedVoicePitchAndDesc 兜底补齐
+	h := NewHandler(env.deps)
+	if fb := h.buildVoiceSampleURL("vp_missing_01", "assets/not_exist.wav"); fb != "/api/v1/voices/vp_missing_01/sample" {
+		t.Fatalf("缺失文件回退路径异常: %q", fb)
+	}
+	entry := map[string]any{
+		"id":   "vp_meta_only",
+		"meta": map[string]any{"voice": map[string]any{"pitch_label": "男声低沉(108Hz)", "f0_median_hz": 108.2}},
+	}
+	enrichClonedVoicePitchAndDesc(entry)
+	if toString(entry["pitch_label"]) != "男声低沉(108Hz)" || toFloat(entry["f0_median_hz"]) != 108.2 || toString(entry["description"]) != "声纹音域：男声低沉(108Hz)" {
+		t.Fatalf("meta['voice'] 音域兜底补齐失败: %+v", entry)
 	}
 }

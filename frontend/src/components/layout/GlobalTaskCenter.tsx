@@ -75,7 +75,7 @@ export const GlobalTaskCenter: React.FC = () => {
         detail: task.status === 'failed' ? task.error_message || task.message : task.stage || undefined,
       },
       ...prev.filter((x) => x.taskId !== id),
-    ].slice(0, 3));
+    ].slice(0, 2));
   }, []);
 
   const syncTaskSnapshots = useCallback(

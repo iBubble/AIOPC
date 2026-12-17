@@ -157,4 +157,23 @@ func TestPublicOutputStaticWhitelistAndRange(t *testing.T) {
 			t.Fatalf("越界或非白名单路径 %s 期望 403/404，实际 %d", blocked, wb.Code)
 		}
 	}
+
+	// 4. 签名直链 /media/s/{token}/{filename} 同时支持 GET 与 HEAD 探活并携带 nosniff 与 Accept-Ranges
+	rel, _, _, _, err := store.SaveBytes("ws_sig", "image", "sample.png", strings.NewReader("fake-png-bytes-12345"))
+	if err != nil {
+		t.Fatalf("SaveBytes 失败: %v", err)
+	}
+	_, token, _, err := store.SignPublicURL(rel, "sample.png", 5*time.Minute)
+	if err != nil {
+		t.Fatalf("SignPublicURL 失败: %v", err)
+	}
+	wHead := httptest.NewRecorder()
+	router.ServeHTTP(wHead, httptest.NewRequest(http.MethodHead, "/media/s/"+token+"/sample.png", nil))
+	if wHead.Code != http.StatusOK || wHead.Body.Len() != 0 {
+		t.Fatalf("签名直链 HEAD 期望 200 且空 Body，实际 code=%d bodyLen=%d", wHead.Code, wHead.Body.Len())
+	}
+	if wHead.Header().Get("X-Content-Type-Options") != "nosniff" || wHead.Header().Get("Accept-Ranges") != "bytes" || wHead.Header().Get("Content-Length") != "20" {
+		t.Fatalf("签名直链 HEAD 响应头不符合预期: nosniff=%q ranges=%q len=%q",
+			wHead.Header().Get("X-Content-Type-Options"), wHead.Header().Get("Accept-Ranges"), wHead.Header().Get("Content-Length"))
+	}
 }

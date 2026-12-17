@@ -1,6 +1,42 @@
 import { getAuthToken } from '@/lib/api';
 import type { TaskRecord } from '@/types/api';
-import type { AspectRatioId, GeneratedImageItem, ImageChannelId } from './types';
+import type { AspectRatioId, GeneratedImageItem, ImageChannelId, LoraItem } from './types';
+
+const VALID_IMAGE_CHANNELS: Set<string> = new Set([
+  'z_image_turbo',
+  'qwen_image_edit',
+  'h3_image_4k',
+  'image_std',
+  'image_26',
+  'image_async',
+]);
+
+/** 归一化后端快照中的图片通道标识（如 srvor_local -> z_image_turbo） */
+export function normalizeImageChannel(raw: unknown, fallback: ImageChannelId = 'z_image_turbo'): ImageChannelId {
+  const val = String(raw ?? '').trim();
+  if (!val || val === 'srvor_local' || val === 'Z-Image-Turbo') return 'z_image_turbo';
+  if (val === 'Qwen-Image-Edit-2511' || val === 'qwen_edit') return 'qwen_image_edit';
+  if (val === 'MiniMax-H3-Image') return 'h3_image_4k';
+  return VALID_IMAGE_CHANNELS.has(val) ? (val as ImageChannelId) : fallback;
+}
+
+/** 校验指定 LoRA 是否与目标图片通道引擎兼容 */
+export function isLoraCompatibleWithChannel(loraId: string, loras: LoraItem[], channel: ImageChannelId): boolean {
+  const id = loraId.trim();
+  if (!id) return true;
+  const lora = loras.find((l) => l.id === id || l.name === id);
+  if (channel === 'z_image_turbo') {
+    return lora ? lora.target === 't2i' || lora.engine === 'Z-Image-Turbo' : id.startsWith('zit-');
+  }
+  if (channel === 'qwen_image_edit') {
+    return lora ? lora.target === 'i2i' || lora.engine === 'Qwen-Image-Edit-2511' : id.startsWith('qwen');
+  }
+  if (channel === 'h3_image_4k') {
+    return lora ? lora.target === 'image' || lora.engine === 'MiniMax-H3-Image' : id.startsWith('h3img-');
+  }
+  // 外部商业生图通道不挂载本地 PEFT LoRA
+  return false;
+}
 
 /** 兼容分页对象 { items } 或直接数组的列表解包 */
 export function unwrapList<T>(res: unknown): T[] {

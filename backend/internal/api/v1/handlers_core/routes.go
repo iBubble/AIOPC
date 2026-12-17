@@ -83,6 +83,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/assets/{id}", handleAssetDetail(d))
 		pr.Get("/assets/{id}/signed-url", handleAssetSignedURL(d))
 		pr.Get("/assets/{id}/download", handleAssetDownload(d))
+		pr.Head("/assets/{id}/download", handleAssetDownload(d))
 		pr.Post("/assets/batch-zip", handleAssetsBatchZIP(d))
 		pr.Delete("/assets/{id}", handleAssetDelete(d))
 

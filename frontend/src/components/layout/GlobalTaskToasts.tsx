@@ -97,15 +97,16 @@ const SingleToastCard: React.FC<{
   );
 };
 
-/** 右上角顶栏正下方全局任务完成 Toast 提示栈（8 秒自动消失，悬停保活） */
+/** 右下角非侵入区全局任务完成 Toast 提示栈（最多同屏 2 条，8 秒自动消失，悬停保活，避让顶部 Tab 与右侧悬浮球） */
 export const GlobalTaskToasts: React.FC<GlobalTaskToastsProps> = ({ toasts, onNavigate, onDismiss }) => {
-  if (toasts.length === 0) return null;
+  const visibleToasts = toasts.slice(0, 2);
+  if (visibleToasts.length === 0) return null;
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-4 top-16 z-[70] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5"
+      className="pointer-events-none fixed bottom-5 right-16 z-[70] flex w-[min(24rem,calc(100vw-5rem))] flex-col gap-2.5"
     >
-      {toasts.map((t) => (
+      {visibleToasts.map((t) => (
         <SingleToastCard
           key={t.id}
           toast={t}

@@ -29,7 +29,19 @@ export const ScriptViewer: React.FC<ScriptViewerProps> = ({ script, onSendToCons
       const token = getAuthToken();
       if (token) headers.set('Authorization', `Bearer ${token}`);
       const resp = await fetch(`/api/v1/director/scripts/${encodeURIComponent(script.id)}/export`, { headers });
-      if (resp.ok) text = await resp.text();
+      if (resp.ok) {
+        const raw = await resp.text();
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          const unwrapped =
+            parsed && typeof parsed === 'object' && 'data' in parsed && (parsed as Record<string, unknown>).data != null
+              ? (parsed as Record<string, unknown>).data
+              : parsed;
+          text = JSON.stringify(unwrapped, null, 2);
+        } catch {
+          text = raw;
+        }
+      }
     } catch {
       // 兜底本地 JSON 导出
     }

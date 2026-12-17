@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.3.2] - 2026-12-17
+
+### 实弹验收最后 3 P0 + 2 P1 + 4 P2 彻底清零（Final E2E Closure & Polish）
+- **[P0-1] 19 短剧复刻本地视频拆解防 126K 上下文撑爆**：`handlers_clip_ops/drama_worker.go` 新增递归 `stripBase64ForPrompt` 与 16KB UTF-8 安全上限 `serializeUnderstandForPrompt`，同步剥离归档 `history_reports` 中的大体积 base64，彻底杜绝 LLM 上下文溢出。
+- **[P0-2] 16 视频复刻白模动作迁移 `flexString` 兼容修复 HTTP 400**：`handlers_clip_ops/video_replica_white.go` 将 `ConsistencyStrength`/`Quality` 升级为 `flexString`，无缝兼容前端数字/字符串/空值入参并完整落库。
+- **[P0-3] 16 视频复刻原视频单人替换双纯色黑/白差分精确 Alpha 蓝人遮罩**：`handlers_clip_ops/video_replica_overlay.go` 依据 `#000000`/`#FFFFFF` 双纯色背景差分恒等式亚像素精确还原前景 Alpha 并合成高辨识科技蓝遮罩与亮青轮廓，诚实计算 `mask_confidence`/`foreground_ratio`（失败归 0 绝不硬编码）。
+- **[P1] 03 智能图片切多图编辑自动清理不兼容 LoRA & 02 短视频运营发布包对齐**：`image-gen` 存在参考图或切引擎时自动高亮 `Qwen-Edit-2511` 并清理不兼容 `t2i` LoRA；短视频运营发布包 ZIP 对齐后端真实导出路由。
+- **[P2] 全局 Toast 右下角避让、导演台防透字、分镜导出解包与签名直链 `HEAD` 支持**：`GlobalTaskToasts` 移至右下角非侵入区（同屏上限 2 条）；`DirectorConsoleTab` 吸底栏加实色下裙防透字；`ScriptViewer` 导出 JSON 自动解包信封；`router.go` 与 `handlers_core/routes.go` 补全 `HEAD /media/s/{token}/{filename}` 与 `HEAD /api/v1/assets/{id}/download` 200 OK 支持。
+
 ## [1.3.1] - 2026-12-17
 
 ### 增量安全加固、ABC 乐谱纯音乐零人声与 Round 2 体验精修（Security, Pure-Instrumental ABC & UX Polish）

@@ -212,7 +212,9 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
         id: created.id || `pub_${Date.now()}`, account_id: targetAcc.id, account_name: targetAcc.account_name,
         platform, title: title.trim(), tags, source_asset_id: sourceAssetId || undefined,
         rendered_asset_id: renderedAssetId || undefined, template_id: selectedTemplateId, audio_mix_mode: audioMix,
-        schedule_at: sched, status: created.status || defaultStatus, meta: created.meta, created_at: created.created_at || new Date().toISOString(),
+        schedule_at: sched, status: created.status || defaultStatus,
+        package_asset_id: created.package_asset_id, package_download_url: created.package_download_url,
+        meta: created.meta, created_at: created.created_at || new Date().toISOString(),
       });
       onNotice({ tone: 'ok', text: '发布任务已创建并进入任务中心队列' });
     } catch (err) {

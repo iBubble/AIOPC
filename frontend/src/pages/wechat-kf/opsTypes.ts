@@ -6,7 +6,7 @@ export type SocialAccountStatus = 'connected' | 'expired' | 'manual_only';
 export type AudioMixMode = 'keep_original' | 'duck_original' | 'replace_original';
 export type PublishTaskStatus =
   | 'queued' | 'rendering' | 'scheduled' | 'publishing'
-  | 'published' | 'manual_export' | 'failed';
+  | 'published' | 'manual_export' | 'ready_to_publish' | 'failed';
 
 export interface SocialAccount {
   id: string;
@@ -49,6 +49,8 @@ export interface PublishTask {
   schedule_at?: string;
   status: PublishTaskStatus;
   remote_item_id?: string;
+  package_asset_id?: string;
+  package_download_url?: string;
   error_message?: string;
   meta?: Record<string, unknown>;
   created_at?: string;

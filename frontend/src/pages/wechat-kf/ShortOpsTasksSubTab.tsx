@@ -20,8 +20,26 @@ const STATUS_META: Record<PublishTaskStatus, { label: string; cls: string }> = {
   publishing: { label: '发布中', cls: 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]' },
   published: { label: '已发布', cls: 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' },
   manual_export: { label: '待人工发布', cls: 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]' },
+  ready_to_publish: { label: '发布包就绪', cls: 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' },
   failed: { label: '发布失败', cls: 'bg-[var(--status-err-soft)] text-[var(--status-err)]' },
 };
+
+function resolvePackageDownloadUrl(task: PublishTask): string {
+  const candidates = [
+    task.package_download_url,
+    typeof task.meta?.package_download_url === 'string' ? task.meta.package_download_url : '',
+    typeof task.meta?.manual_package_download_url === 'string' ? task.meta.manual_package_download_url : '',
+  ];
+  for (const raw of candidates) {
+    const trimmed = (raw || '').trim();
+    if (trimmed) return trimmed;
+  }
+  const assetId =
+    task.package_asset_id ||
+    (typeof task.meta?.package_asset_id === 'string' ? task.meta.package_asset_id : '') ||
+    (typeof task.meta?.manual_package_asset_id === 'string' ? task.meta.manual_package_asset_id : '');
+  return assetId.trim() ? `/api/v1/assets/${encodeURIComponent(assetId.trim())}/download` : '';
+}
 
 function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -51,14 +69,18 @@ export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks,
     }
   };
   const handleExportManualPackage = async (task: PublishTask) => {
-    const remoteZip = typeof task.meta?.manual_package_download_url === 'string' ? task.meta.manual_package_download_url : '';
+    const remoteZip = resolvePackageDownloadUrl(task);
     if (remoteZip) {
       try {
         const token = getAuthToken();
-        const resp = await fetch(remoteZip, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        const resp = await fetch(remoteZip, {
+          credentials: 'same-origin',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (resp.ok) {
-          triggerBlobDownload(await resp.blob(), `wechat_channels_${task.id}.zip`);
-          onNotice({ tone: 'ok', text: `已下载服务端视频号人工发布包：wechat_channels_${task.id}.zip` });
+          const filename = `${task.platform === 'wechat_channels' ? 'wechat_channels' : 'short_ops'}_${task.id}.zip`;
+          triggerBlobDownload(await resp.blob(), filename);
+          onNotice({ tone: 'ok', text: `已下载服务端发布包 ZIP：${filename}` });
           return;
         }
       } catch {
@@ -129,9 +151,10 @@ export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({ tasks,
                   {task.error_message && <p className="text-xs text-[var(--status-err)]">失败原因：{task.error_message}</p>}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  {isWechatChannels && (
+                  {(isWechatChannels || Boolean(resolvePackageDownloadUrl(task))) && (
                     <button type="button" onClick={() => void handleExportManualPackage(task)} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)]">
-                      <Download className="h-3.5 w-3.5" /><span>导出视频号发布包</span>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{resolvePackageDownloadUrl(task) ? '下载发布包 ZIP' : '导出视频号发布包'}</span>
                     </button>
                   )}
                   {confirmDeleteId === task.id ? (

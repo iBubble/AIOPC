@@ -34,6 +34,41 @@ func parseReplicaMentions(prompt string) (roleMentions []string, motionMentions 
 	return roleMentions, motionMentions
 }
 
+// flexString 兼容前端同时传入 JSON 字符串（"0.85"/"high"）、数值（0.85/768）或布尔/null，避免反序列化 400。
+type flexString string
+
+func (f *flexString) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		*f = ""
+		return nil
+	}
+	if len(trimmed) >= 2 && trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"' {
+		var s string
+		if err := json.Unmarshal(data, &s); err != nil {
+			return err
+		}
+		*f = flexString(strings.TrimSpace(s))
+		return nil
+	}
+	var num json.Number
+	if err := json.Unmarshal(data, &num); err == nil {
+		*f = flexString(num.String())
+		return nil
+	}
+	var b bool
+	if err := json.Unmarshal(data, &b); err == nil {
+		if b {
+			*f = "true"
+		} else {
+			*f = "false"
+		}
+		return nil
+	}
+	*f = flexString(trimmed)
+	return nil
+}
+
 func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := requireClaims(w, r)
@@ -41,16 +76,16 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			CharacterAssetIDs   []string `json:"character_asset_ids"`
-			CharacterID         string   `json:"character_id"`
-			MotionTemplateID    string   `json:"motion_template_id"`
-			WhiteModelAssetID   string   `json:"white_model_asset_id"`
-			Prompt              string   `json:"prompt"`
-			Quality             string   `json:"quality"` // 512 | 768 | 1280
-			KeepMotionAudio     *bool    `json:"keep_motion_audio"`
-			AspectPolicy        string   `json:"aspect_policy"`
-			ConsistencyStrength string   `json:"consistency_strength"`
-			Seed                *int64   `json:"seed"`
+			CharacterAssetIDs   []string   `json:"character_asset_ids"`
+			CharacterID         string     `json:"character_id"`
+			MotionTemplateID    string     `json:"motion_template_id"`
+			WhiteModelAssetID   string     `json:"white_model_asset_id"`
+			Prompt              string     `json:"prompt"`
+			Quality             flexString `json:"quality"` // 512 | 768 | 1280（兼容 string/number）
+			KeepMotionAudio     *bool      `json:"keep_motion_audio"`
+			AspectPolicy        string     `json:"aspect_policy"`
+			ConsistencyStrength flexString `json:"consistency_strength"` // 兼容 number(0.85) / string("0.85"|"high")
+			Seed                *int64     `json:"seed"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -69,7 +104,7 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		shortEdge := 768
-		switch req.Quality {
+		switch strings.TrimSpace(string(req.Quality)) {
 		case "512":
 			shortEdge = 512
 		case "1280", "1080":
@@ -85,6 +120,7 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 				"character_asset_ids": req.CharacterAssetIDs, "motion_template_id": req.MotionTemplateID,
 				"white_model_asset_id": req.WhiteModelAssetID, "prompt": req.Prompt,
 				"short_edge": shortEdge, "keep_motion_audio": keepAudio, "aspect_policy": req.AspectPolicy,
+				"consistency_strength": string(req.ConsistencyStrength),
 			},
 		})
 		if err != nil {

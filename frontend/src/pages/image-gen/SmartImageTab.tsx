@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { api } from '@/lib/api';
 import type { MentionOption, TaskRecord } from '@/types/api';
 import { ASPECT_RATIOS, IMAGE_CHANNELS } from './constants';
 import { GalleryPreviewModal } from './GalleryPreviewModal';
-import { extractMentions, taskToGalleryItems } from './helpers';
+import { extractMentions, isLoraCompatibleWithChannel, normalizeImageChannel, taskToGalleryItems } from './helpers';
 import { SmartImageComposer } from './SmartImageComposer';
 import { SmartImageGallery } from './SmartImageGallery';
 import type { GeneratedImageItem, LoraItem, SmartImageParams } from './types';
@@ -34,7 +34,66 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
 }) => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<GeneratedImageItem | null>(null);
+
+  const applyParamsChange = useCallback(
+    (patch: Partial<SmartImageParams>) => {
+      const nextRefs = patch.refImages ?? params.refImages;
+      let nextChannel = normalizeImageChannel(patch.channel ?? params.channel, params.channel);
+      let autoSwitched = false;
+      if (nextRefs.length > 0 && nextChannel === 'z_image_turbo') {
+        nextChannel = 'qwen_image_edit';
+        autoSwitched = true;
+      }
+      const candidateLoraId = patch.loraId !== undefined ? patch.loraId : params.loraId;
+      let clearedLora = false;
+      const finalPatch: Partial<SmartImageParams> = { ...patch };
+      if (autoSwitched || patch.channel !== undefined) {
+        finalPatch.channel = nextChannel;
+      }
+      if (candidateLoraId && !isLoraCompatibleWithChannel(candidateLoraId, loras, nextChannel)) {
+        finalPatch.loraId = '';
+        finalPatch.loraScale = 0.85;
+        clearedLora = true;
+      }
+      if (autoSwitched && clearedLora) {
+        setNoticeMsg('已自动切换至多图编辑通道并清理不兼容 LoRA');
+        setErrorMsg(null);
+      } else if (autoSwitched) {
+        setNoticeMsg('已检测到参考图，自动切换至 Qwen-Edit-2511 多图编辑通道');
+        setErrorMsg(null);
+      } else if (clearedLora) {
+        setNoticeMsg('已切换通道并自动清理不兼容 LoRA');
+        setErrorMsg(null);
+      }
+      onParamsChange(finalPatch);
+    },
+    [loras, onParamsChange, params.channel, params.loraId, params.refImages],
+  );
+
+  // 兜底监听：无论通过上传、素材库还是外部跳转带入参考图或切通道，始终保证通道高亮与 LoRA 引擎兼容
+  useEffect(() => {
+    const needEditSwitch = params.refImages.length > 0 && params.channel === 'z_image_turbo';
+    const targetChannel = needEditSwitch ? 'qwen_image_edit' : params.channel;
+    const needClearLora = Boolean(params.loraId) && !isLoraCompatibleWithChannel(params.loraId, loras, targetChannel);
+    if (!needEditSwitch && !needClearLora) return;
+    const fixPatch: Partial<SmartImageParams> = {};
+    if (needEditSwitch) fixPatch.channel = 'qwen_image_edit';
+    if (needClearLora) {
+      fixPatch.loraId = '';
+      fixPatch.loraScale = 0.85;
+    }
+    if (needEditSwitch && needClearLora) {
+      setNoticeMsg('已自动切换至多图编辑通道并清理不兼容 LoRA');
+    } else if (needEditSwitch) {
+      setNoticeMsg('已检测到参考图，自动切换至 Qwen-Edit-2511 多图编辑通道');
+    } else {
+      setNoticeMsg('已自动清理与当前通道不兼容的 LoRA');
+    }
+    setErrorMsg(null);
+    onParamsChange(fixPatch);
+  }, [loras, onParamsChange, params.channel, params.loraId, params.refImages.length]);
 
   const activeTasks = useMemo(
     () => tasks.filter((t) => ['queued', 'running', 'segmented', 'failed'].includes(t.status)),
@@ -50,11 +109,14 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
     setSubmitting(true);
     setErrorMsg(null);
     try {
+      const effectiveChannel =
+        params.refImages.length > 0 && params.channel === 'z_image_turbo' ? 'qwen_image_edit' : params.channel;
       const ratioMeta = ASPECT_RATIOS.find((r) => r.id === params.aspectRatio);
-      const channelMeta = IMAGE_CHANNELS.find((c) => c.id === params.channel);
-      const isExternalChannel = ['image_std', 'image_26', 'image_async'].includes(params.channel);
+      const channelMeta = IMAGE_CHANNELS.find((c) => c.id === effectiveChannel);
+      const isExternalChannel = ['image_std', 'image_26', 'image_async'].includes(effectiveChannel);
       const isEdit = !isExternalChannel && (params.refImages.length > 0 || channelMeta?.mode === 'edit');
-      const backendChannel = params.channel === 'z_image_turbo' ? 'srvor_local' : params.channel;
+      const backendChannel = effectiveChannel === 'z_image_turbo' ? 'srvor_local' : effectiveChannel;
+      const safeLoraId = isLoraCompatibleWithChannel(params.loraId, loras, effectiveChannel) ? params.loraId : '';
       const refIds = params.refImages.map((r) => r.assetId).filter(Boolean);
       const payload = {
         prompt: params.prompt.trim(),
@@ -64,9 +126,9 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         aspect_ratio: params.aspectRatio,
         size: ratioMeta?.size ?? '1024x1024',
         n: params.count,
-        lora_id: params.loraId || undefined,
-        lora_name: params.loraId || undefined,
-        lora_scale: params.loraId ? params.loraScale : undefined,
+        lora_id: safeLoraId || undefined,
+        lora_name: safeLoraId || undefined,
+        lora_scale: safeLoraId ? params.loraScale : undefined,
         reference_asset_ids: refIds,
         mentions: extractMentions(params.prompt),
       };
@@ -92,9 +154,9 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   };
 
   const handleReuseItem = (item: GeneratedImageItem) => {
-    onParamsChange({
+    applyParamsChange({
       prompt: item.prompt,
-      channel: item.channel,
+      channel: normalizeImageChannel(item.channel, 'z_image_turbo'),
       aspectRatio: item.aspectRatio,
       loraId: item.loraId ?? '',
       loraScale: item.loraScale ?? 0.85,
@@ -104,16 +166,16 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   const handleReuseTask = async (task: TaskRecord) => {
     try {
       const snap = await api.get<Record<string, unknown>>(`/api/v1/tasks/${encodeURIComponent(task.id)}/reuse`);
-      onParamsChange({
+      applyParamsChange({
         prompt: String(snap.prompt ?? ''),
-        channel: (snap.channel as SmartImageParams['channel']) || params.channel,
+        channel: normalizeImageChannel(snap.channel, params.channel),
         aspectRatio: (snap.aspect_ratio as SmartImageParams['aspectRatio']) || params.aspectRatio,
         loraId: typeof snap.lora_id === 'string' ? snap.lora_id : '',
         loraScale: typeof snap.lora_scale === 'number' ? snap.lora_scale : 0.85,
       });
     } catch {
       const snap = (task.params_snapshot ?? {}) as Record<string, unknown>;
-      if (snap.prompt) onParamsChange({ prompt: String(snap.prompt) });
+      if (snap.prompt) applyParamsChange({ prompt: String(snap.prompt) });
     }
   };
 
@@ -184,7 +246,9 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         mentionOptions={mentionOptions}
         submitting={submitting}
         errorMsg={errorMsg}
-        onChange={onParamsChange}
+        noticeMsg={noticeMsg}
+        onDismissNotice={() => setNoticeMsg(null)}
+        onChange={applyParamsChange}
         onSubmit={handleSubmit}
       />
 

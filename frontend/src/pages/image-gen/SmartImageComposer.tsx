@@ -13,6 +13,8 @@ interface SmartImageComposerProps {
   mentionOptions: MentionOption[];
   submitting: boolean;
   errorMsg: string | null;
+  noticeMsg?: string | null;
+  onDismissNotice?: () => void;
   onChange: (patch: Partial<SmartImageParams>) => void;
   onSubmit: () => void;
 }
@@ -24,6 +26,8 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
   mentionOptions,
   submitting,
   errorMsg,
+  noticeMsg,
+  onDismissNotice,
   onChange,
   onSubmit,
 }) => (
@@ -85,12 +89,7 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
 
     <RefImageStrip
       items={params.refImages}
-      onChange={(refImages, autoSwitch) =>
-        onChange({
-          refImages,
-          channel: autoSwitch && params.channel === 'z_image_turbo' ? 'qwen_image_edit' : params.channel,
-        })
-      }
+      onChange={(refImages) => onChange({ refImages })}
     />
 
     <div className="mb-3">
@@ -125,6 +124,20 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
         <span>{params.refImages.length > 0 ? '发起多图编辑' : '立即生成图片'}</span>
       </button>
     </div>
+    {noticeMsg && (
+      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs text-[var(--accent)]">
+        <span>{noticeMsg}</span>
+        {onDismissNotice && (
+          <button
+            type="button"
+            onClick={onDismissNotice}
+            className="shrink-0 text-[11px] opacity-80 hover:opacity-100"
+          >
+            知道了
+          </button>
+        )}
+      </div>
+    )}
     {errorMsg && <p className="mt-2 text-xs text-[var(--status-err)]">{errorMsg}</p>}
     </div>
   </div>

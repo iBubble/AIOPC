@@ -208,6 +208,10 @@ const ImageGenPage: React.FC = () => {
     return () => client.close();
   }, [fetchTasks]);
 
+  const handleParamsChange = useCallback((patch: Partial<SmartImageParams>) => {
+    setParams((p) => ({ ...p, ...patch }));
+  }, []);
+
   return (
     <div className={`mx-auto max-w-[1440px] ${activeTab === 'smart-image' ? 'pb-0' : 'pb-10'}`}>
       <PageHeader
@@ -250,7 +254,7 @@ const ImageGenPage: React.FC = () => {
           loras={loras}
           mentionOptions={mentionOptions}
           tasks={tasks}
-          onParamsChange={(patch) => setParams((p) => ({ ...p, ...patch }))}
+          onParamsChange={handleParamsChange}
           onRefreshTasks={() => void fetchTasks()}
           onTaskCreated={(t) => setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)])}
           onDeleteTask={async (taskId) => {

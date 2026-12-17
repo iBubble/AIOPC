@@ -183,47 +183,50 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
         ))}
       </div>
 
-      {/* 吸底统计与提交栏 */}
-      <div className="studio-card sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <span className="font-mono text-[var(--text-primary)]">
-            启用分段 <strong>{activeSegments.length}</strong>/{segments.length}
-          </span>
-          <span className="font-mono text-[var(--text-primary)]">
-            总时长 <strong>{totalSec}s</strong>
-          </span>
-          <span className="font-mono text-[var(--accent)]">
-            总帧数 <strong>{totalFrames}</strong> 帧 (24fps)
-          </span>
-          {hasInvalidDuration && (
-            <span className="font-medium text-[var(--status-err)]">存在超 10s 分段，请修正后提交</span>
-          )}
-          {notice && (
-            <span className={`inline-flex items-center gap-1 font-medium ${notice.kind === 'ok' ? 'text-[var(--status-ok)]' : 'text-[var(--status-err)]'}`}>
-              {notice.kind === 'ok' && <CheckCircle2 className="h-3.5 w-3.5" />}
-              <span>{notice.text}</span>
+      {/* 吸底统计与提交栏（带实色底栏与下裙，彻底覆盖滚动容器底部 pb-12 防下方分段卡片透字） */}
+      <div className="sticky bottom-0 z-20 -mx-4 bg-[var(--bg-canvas)] px-4 pt-2 pb-3 lg:-mx-8 lg:px-8">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full h-14 bg-[var(--bg-canvas)]" />
+        <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 shadow-[var(--shadow-popover)]">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <span className="font-mono text-[var(--text-primary)]">
+              启用分段 <strong>{activeSegments.length}</strong>/{segments.length}
             </span>
-          )}
-        </div>
+            <span className="font-mono text-[var(--text-primary)]">
+              总时长 <strong>{totalSec}s</strong>
+            </span>
+            <span className="font-mono text-[var(--accent)]">
+              总帧数 <strong>{totalFrames}</strong> 帧 (24fps)
+            </span>
+            {hasInvalidDuration && (
+              <span className="font-medium text-[var(--status-err)]">存在超 10s 分段，请修正后提交</span>
+            )}
+            {notice && (
+              <span className={`inline-flex items-center gap-1 font-medium ${notice.kind === 'ok' ? 'text-[var(--status-ok)]' : 'text-[var(--status-err)]'}`}>
+                {notice.kind === 'ok' && <CheckCircle2 className="h-3.5 w-3.5" />}
+                <span>{notice.text}</span>
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPackModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
-          >
-            <BookmarkPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
-            <span>保存为导演包</span>
-          </button>
-          <button
-            type="button"
-            disabled={submitting || activeSegments.length === 0 || hasInvalidDuration}
-            onClick={() => void handleSubmit()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-45"
-          >
-            {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
-            <span>提交全功能导演台渲染</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPackModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>保存为导演包</span>
+            </button>
+            <button
+              type="button"
+              disabled={submitting || activeSegments.length === 0 || hasInvalidDuration}
+              onClick={() => void handleSubmit()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-45"
+            >
+              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Clapperboard className="h-3.5 w-3.5" />}
+              <span>提交全功能导演台渲染</span>
+            </button>
+          </div>
         </div>
       </div>
 

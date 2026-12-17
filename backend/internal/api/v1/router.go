@@ -25,7 +25,7 @@ func NewRouter(d *common.Deps) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"https://opc.liukun.com", "http://localhost:5173", "http://127.0.0.1:5173", "http://127.0.0.1:29130"},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowedMethods:   []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
 		ExposedHeaders:   []string{"Content-Disposition", "X-Request-ID"},
 		AllowCredentials: true,
@@ -43,8 +43,8 @@ func NewRouter(d *common.Deps) http.Handler {
 	}
 	r.Get("/healthz", healthHandler)
 
-	// 公网 HMAC 签名媒体直链（供全驱数字人等外部云端渠道拉取本地上传人像/音频）
-	r.Get("/media/s/{token}/{filename}", func(w http.ResponseWriter, r *http.Request) {
+	// 公网 HMAC 签名媒体直链（供全驱数字人等外部云端渠道拉取本地上传人像/音频，支持 GET 与 HEAD 探活）
+	signedMediaHandler := func(w http.ResponseWriter, r *http.Request) {
 		token := chi.URLParam(r, "token")
 		absPath, err := d.Storage.VerifySignedToken(token)
 		if err != nil {
@@ -55,9 +55,18 @@ func NewRouter(d *common.Deps) http.Handler {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "媒体文件不存在")
 			return
 		}
+		switch strings.ToLower(filepath.Ext(absPath)) {
+		case ".html", ".htm", ".xhtml", ".svg", ".js", ".mjs":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Content-Disposition", "attachment")
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Accept-Ranges", "bytes")
 		w.Header().Set("Cache-Control", "private, max-age=300")
 		http.ServeFile(w, r, absPath)
-	})
+	}
+	r.Get("/media/s/{token}/{filename}", signedMediaHandler)
+	r.Head("/media/s/{token}/{filename}", signedMediaHandler)
 
 	// 公开只读种子静态媒体白名单挂载（/output/* 与 /api/v1/static/output/*，支持 ?thumb=1 缩略图与 MP4 Range 拖拽播放）
 	outputHandler := newPublicOutputHandler(d.Config.OutputDir, d.Storage)

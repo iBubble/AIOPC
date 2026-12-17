@@ -130,12 +130,12 @@ func executeDramaDecompose(
 			WHERE id=$1
 		`, projID, marshalJSON(parsed.DirectorThinking, "{}"), marshalJSON(parsed.CharacterBible, "[]"), marshalJSON(parsed.Storyboard, "[]"))
 
-		// 自动归档至历史项目 history_reports
+		// 自动归档至历史项目 history_reports（同步剥离大体积 base64 关键帧防止 JSONB 膨胀）
 		repID := newID("rep")
 		payload := map[string]any{
 			"drama_project_id": projID, "title": title, "target_segment_sec": targetSegSec,
 			"director_thinking": parsed.DirectorThinking, "character_bible": parsed.CharacterBible,
-			"storyboard": parsed.Storyboard, "media_understand": understandInfo,
+			"storyboard": parsed.Storyboard, "media_understand": stripBase64ForPrompt(understandInfo),
 		}
 		_, _ = d.DB.Pool.Exec(ctx, `
 			INSERT INTO history_reports(id, workspace_id, user_id, report_type, ref_id, title, duration_sec, resolution, summary, report_payload)
@@ -160,12 +160,116 @@ func runDramaDirectorLLM(
 	return out
 }
 
+// isBase64Key 判断 JSON 键名是否明显承载二进制或 base64 图像负载。
+func isBase64Key(k string) bool {
+	lk := strings.ToLower(strings.TrimSpace(k))
+	return strings.Contains(lk, "b64") ||
+		strings.Contains(lk, "base64") ||
+		strings.Contains(lk, "image_data") ||
+		strings.Contains(lk, "data_url") ||
+		strings.Contains(lk, "frame_bytes") ||
+		strings.Contains(lk, "raw_bytes")
+}
+
+// isLikelyBase64String 判断超长字符串是否属于 DataURL 或内联 base64 编码内容。
+func isLikelyBase64String(s string) bool {
+	trimmed := strings.TrimSpace(s)
+	low := strings.ToLower(trimmed)
+	if strings.HasPrefix(low, "data:image/") || strings.HasPrefix(low, "data:audio/") || strings.HasPrefix(low, "data:video/") {
+		return true
+	}
+	if len(trimmed) <= 2000 {
+		return false
+	}
+	b64Chars := 0
+	nonSpace := 0
+	for i := 0; i < len(trimmed); i++ {
+		c := trimmed[i]
+		if c == '\n' || c == '\r' || c == ' ' || c == '\t' {
+			continue
+		}
+		nonSpace++
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '=' || c == '_' || c == '-' {
+			b64Chars++
+		}
+	}
+	return nonSpace > 2000 && float64(b64Chars)/float64(nonSpace) >= 0.94
+}
+
+// stripBase64ForPrompt 递归剥离多模态理解响应中的大尺寸 base64 图像字段，仅保留时间戳、帧号、ASR 转写、场景摘要等纯结构化文本。
+func stripBase64ForPrompt(v any) any {
+	switch val := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(val))
+		for k, sub := range val {
+			if isBase64Key(k) {
+				continue
+			}
+			cleaned := stripBase64ForPrompt(sub)
+			if cleaned == nil {
+				continue
+			}
+			out[k] = cleaned
+		}
+		return out
+	case []any:
+		out := make([]any, 0, len(val))
+		for _, item := range val {
+			cleaned := stripBase64ForPrompt(item)
+			if cleaned == nil {
+				continue
+			}
+			out = append(out, cleaned)
+		}
+		return out
+	case string:
+		if isLikelyBase64String(val) {
+			return nil
+		}
+		if len(val) > 4000 {
+			return truncateUTF8Bytes(val, 4000) + "..."
+		}
+		return val
+	default:
+		return v
+	}
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes || maxBytes <= 0 {
+		return s
+	}
+	end := maxBytes
+	for end > 0 && (s[end]&0xC0) == 0x80 {
+		end--
+	}
+	return s[:end]
+}
+
+// serializeUnderstandForPrompt 将清洗后的多模态理解结果序列化并严控总长度 <= maxBytes，杜绝撑爆大模型上下文。
+func serializeUnderstandForPrompt(understand map[string]any, maxBytes int) string {
+	if maxBytes <= 0 {
+		maxBytes = 16000
+	}
+	cleaned := stripBase64ForPrompt(understand)
+	raw := marshalJSON(cleaned, "{}")
+	if len(raw) <= maxBytes {
+		return raw
+	}
+	const suffix = "...(truncated)"
+	limit := maxBytes - len(suffix)
+	if limit < 64 {
+		limit = maxBytes
+	}
+	return truncateUTF8Bytes(raw, limit) + suffix
+}
+
 // runDramaDirectorLLMStrict 严格调用大模型生成导演级三模块 JSON；上游失败或分镜为空时明确返错，严禁瞎编万能假模板！
 func runDramaDirectorLLMStrict(
 	ctx context.Context, d *common.Deps, workspaceID, title, srcURL string,
 	durSec float64, targetSegSec int, modelOverride string, understand map[string]any,
 ) (dramaDecomposeJSON, error) {
-	understandJSON := marshalJSON(understand, "{}")
+	understandJSON := serializeUnderstandForPrompt(understand, 16000)
 	sysPrompt := "你是顶级短剧总导演与分镜架构师。请严格基于真实视频多模态理解结果输出纯 JSON 对象，绝不夹杂解释文字。"
 	userPrompt := fmt.Sprintf(
 		"短剧标题：%s\n视频时长：%.1f 秒\n单段目标时长：%d 秒\n视频来源：%s\n多模态抽帧与 ASR 理解结果：\n%s\n\n"+

@@ -131,7 +131,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
             })}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid max-h-[440px] grid-cols-2 gap-2.5 overflow-y-auto pr-1">
             {publicAvatars
               .filter((av) => framingFilter === 'all' || normalizeFraming(av.framing, 'portrait') === framingFilter)
               .map((av) => {
@@ -204,7 +204,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
               暂无自定义角色，点击右上角「新建我的角色」上传本地人像即可自动生成公网直链
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid max-h-[440px] grid-cols-2 gap-2.5 overflow-y-auto pr-1">
               {customRoles.map((role) => {
                 const active = selectedType === 'custom' && selectedId === role.id;
                 const img =

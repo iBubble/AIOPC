@@ -168,7 +168,7 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select value={voiceId} onChange={(e) => onVoiceChange(e.target.value)} className="studio-input min-w-[200px] flex-1 rounded-xl px-3 py-2 text-xs">
+        <select value={voiceId} onChange={(e) => onVoiceChange(e.target.value)} className="studio-input min-w-[150px] flex-1 rounded-xl px-3 py-2 text-xs">
           {voices.length === 0 && <option value="default_zh_female">共享默认主播女声</option>}
           {voices.map((v) => (
             <option key={v.id} value={v.id}>

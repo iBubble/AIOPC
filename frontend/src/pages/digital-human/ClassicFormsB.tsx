@@ -46,7 +46,7 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
   };
 
   return (
-    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+    <form onSubmit={submit} className="studio-card space-y-3.5 rounded-2xl p-4">
       <div className="grid grid-cols-2 gap-2">
         {([['video_motion', '原视频动作参考（配音 ≤5s）'], ['first_frame_segmented', '首帧完整音频分段']] as const).map(([k, lbl]) => (
           <button key={k} type="button" onClick={() => setSubMode(k)} className={`rounded-xl border px-3 py-2 text-xs font-medium ${subMode === k ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'}`}>
@@ -120,7 +120,7 @@ export const FacelessDubbingForm: React.FC<{ voices: VoiceItem[]; onSubmitted: (
   };
 
   return (
-    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+    <form onSubmit={submit} className="studio-card space-y-3.5 rounded-2xl p-4">
       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
         自动对齐策略：画面短于旁白自动无缝循环，画面长于旁白自动智能截短，替换音轨且不重画口型。
       </div>
@@ -184,7 +184,7 @@ export const HdFixedForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted
   };
 
   return (
-    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+    <form onSubmit={submit} className="studio-card space-y-3.5 rounded-2xl p-4">
       <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-primary)]">
         默认采用 <strong className="font-semibold text-[var(--accent)]">Wan2.2-S2V-14B</strong> 固定机位全身/半身活体渲染与高清超分：锁定画面构图、自然头眼呼吸手势、精准口型对齐且严格零乱码字幕。
       </div>

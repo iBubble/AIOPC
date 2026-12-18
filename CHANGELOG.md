@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.5.2] - 2026-12-18
+
+### 数字人创作工坊 12 栅格三栏等分与预览/队列左右分屏改版（Frontend Hotfix）
+- **[UI][Digital Human] 全 6 模式统一升级为「左表单 ｜ 中预览 ｜ 右队列」三栏布局（`index.tsx`, `TaskQueuePanel.tsx`）**：
+  - `DigitalHumanPage` 统一 6 大模式（5 个经典模式 + `full-drive` 全驱向导）为 `xl:grid-cols-12` 响应栅格：左侧参数表单收窄为 `xl:col-span-4`（减少横向挤压、提升同屏可视信息密度），右侧 `xl:col-span-8` 粘性挂载 `TaskQueuePanel`。
+  - `TaskQueuePanel` 新增 `layout?: 'split' | 'stacked'` 开关（数字人台默认 `split`，保留 `stacked` 向后兼容），桌面端（`>=lg`）内部拆分为 `lg:col-span-6 + lg:col-span-6`（等高 `600px`，左侧 **数字人成片实时预览台** 适配竖/横屏完整视口，右侧 **实时分段采样队列** 独立纵向滚动）；零重启热切上线，不中断运行中的任务。
+- **[UI][Polish] 窄栏表单适配优化（`ClassicFormsA.tsx`, `ClassicFormsB.tsx`, `MotionTemplatePicker.tsx`, `FullDriveWizard.tsx`, `FullDriveStep1/2/3.tsx`）**：
+  - 收紧卡片内边距与表单列距，`MotionTemplatePicker` 与 `FullDriveStep1` 调整为 2 列滚动网格（高 `440px`），`FullDriveStep3` 与语音选择器适配 1/3 栏宽，保障 `1440px`/`1728px` 与亮/暗双色均无横向溢出与按钮折行。
+
 ## [1.5.1] - 2026-12-18
 
 ### 活体数字人引擎 4K 姿态提取管道死锁修复与启停僵尸显存治理（Hotfix）

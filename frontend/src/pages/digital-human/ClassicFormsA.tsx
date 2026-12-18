@@ -126,7 +126,7 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
   };
 
   return (
-    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+    <form onSubmit={submit} className="studio-card space-y-3.5 rounded-2xl p-4">
       <MediaUploadField label="主理人正面人像（口部无遮挡）" accept="image/*" kind="image" maxMb={20} value={portrait} onChange={setPortrait} />
 
       <div>
@@ -176,7 +176,7 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5">
         <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input rounded-xl px-3 py-2 text-xs">
           {LANGUAGES_8.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
         </select>
@@ -293,13 +293,13 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
   };
 
   return (
-    <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
+    <form onSubmit={submit} className="studio-card space-y-3.5 rounded-2xl p-4">
       <MediaUploadField label="半身人像图片" accept="image/*" kind="image" maxMb={20} value={portrait} onChange={setPortrait} />
       <MediaUploadField label="完整长音频录音（WAV/MP3/M4A）" hint="≤150MB · 跨窗无缝续接 · 100% 保留原声" accept="audio/*" kind="audio" maxMb={150} value={audio} onChange={setAudio} />
 
       <div>
         <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">活体驱动引擎（支持跨窗无缝续接）</label>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2">
           {LOCAL_LIVING_ENGINES.map((opt) => {
             const active = driverEngine === opt.id;
             return (

@@ -86,7 +86,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
     <div className="space-y-5">
       <div>
         <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">本地活体驱动引擎</label>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2">
           {LOCAL_LIVING_ENGINES.map((eng) => {
             const active = driverEngine === eng.id;
             return (
@@ -110,7 +110,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3">
         <div>
           <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">输出画质规格</label>
           <div className="grid grid-cols-3 gap-2">
@@ -236,7 +236,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
                   value={cue.action}
                   onChange={(e) => updateCue(cue.id, { action: e.target.value })}
                   placeholder="描述该整秒区间的表情与手势动作..."
-                  className="studio-input min-w-[180px] flex-1 rounded-lg px-2.5 py-1 text-xs"
+                  className="studio-input min-w-[140px] flex-1 rounded-lg px-2.5 py-1 text-xs"
                 />
                 <button type="button" onClick={() => removeCue(cue.id)} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]">
                   <Trash2 className="h-3.5 w-3.5" />

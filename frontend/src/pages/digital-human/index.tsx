@@ -206,45 +206,33 @@ const DigitalHumanPage: React.FC = () => {
         })}
       </div>
 
-      {mode === 'full-drive' ? (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <div className="xl:col-span-8">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 xl:items-start">
+        <div className="min-w-0 xl:col-span-4">
+          {mode === 'full-drive' ? (
             <FullDriveWizard voices={voices} onVoicesReload={loadVoices} onSubmitted={loadTasks} />
-          </div>
-          <div className="xl:col-span-4">
-            <TaskQueuePanel
-              tasks={tasks}
-              loading={loadingTasks}
-              onRefresh={loadTasks}
-              onCancel={handleCancel}
-              onRetry={handleRetry}
-              onReuse={handleReuse}
-              onDelete={handleDelete}
-            />
-          </div>
+          ) : (
+            <>
+              {mode === 'text-avatar' && <TextAvatarForm voices={voices} reuseSeed={reuseSeed} onSubmitted={loadTasks} />}
+              {mode === 'long-audio' && <LongAudioForm onSubmitted={loadTasks} />}
+              {mode === 'video-avatar' && <VideoAvatarForm voices={voices} onSubmitted={loadTasks} />}
+              {mode === 'faceless-dubbing' && <FacelessDubbingForm voices={voices} onSubmitted={loadTasks} />}
+              {mode === 'hd-fixed' && <HdFixedForm onSubmitted={loadTasks} />}
+            </>
+          )}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <div className="xl:col-span-5">
-            {mode === 'text-avatar' && <TextAvatarForm voices={voices} reuseSeed={reuseSeed} onSubmitted={loadTasks} />}
-            {mode === 'long-audio' && <LongAudioForm onSubmitted={loadTasks} />}
-            {mode === 'video-avatar' && <VideoAvatarForm voices={voices} onSubmitted={loadTasks} />}
-            {mode === 'faceless-dubbing' && <FacelessDubbingForm voices={voices} onSubmitted={loadTasks} />}
-            {mode === 'hd-fixed' && <HdFixedForm onSubmitted={loadTasks} />}
-          </div>
-          <div className="xl:col-span-7">
-            <TaskQueuePanel
-              tasks={tasks}
-              loading={loadingTasks}
-              onRefresh={loadTasks}
-              onCancel={handleCancel}
-              onRetry={handleRetry}
-              onReuse={handleReuse}
-              onDelete={handleDelete}
-            />
-          </div>
+        <div className="min-w-0 xl:col-span-8 xl:sticky xl:top-2">
+          <TaskQueuePanel
+            layout="split"
+            tasks={tasks}
+            loading={loadingTasks}
+            onRefresh={loadTasks}
+            onCancel={handleCancel}
+            onRetry={handleRetry}
+            onReuse={handleReuse}
+            onDelete={handleDelete}
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 };

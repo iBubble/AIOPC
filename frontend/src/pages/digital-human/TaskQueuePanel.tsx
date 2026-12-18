@@ -53,6 +53,7 @@ async function downloadDigitalHumanVideo(url: string, filename: string): Promise
 }
 
 interface TaskQueuePanelProps {
+  layout?: 'split' | 'stacked';
   tasks: TaskRecord[];
   loading: boolean;
   onRefresh: () => void;
@@ -63,6 +64,7 @@ interface TaskQueuePanelProps {
 }
 
 export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
+  layout = 'stacked',
   tasks,
   loading,
   onRefresh,
@@ -71,6 +73,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   onReuse,
   onDelete,
 }) => {
+  const isSplit = layout === 'split';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
@@ -99,19 +102,19 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="studio-card overflow-hidden rounded-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Film className="h-4 w-4 text-[var(--avatar-accent)]" />
-            <span className="text-xs font-semibold text-[var(--text-primary)]">数字人成片实时预览台</span>
+    <div className={isSplit ? 'grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch' : 'space-y-4'}>
+      <div className={`studio-card flex flex-col overflow-hidden rounded-2xl ${isSplit ? 'lg:col-span-6 lg:h-[600px]' : ''}`}>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Film className="h-4 w-4 shrink-0 text-[var(--avatar-accent)]" />
+            <span className="truncate text-xs font-semibold text-[var(--text-primary)]">数字人成片实时预览台</span>
           </div>
           {videoSrc && activeTask?.status === 'completed' && (
             <button
               type="button"
               disabled={downloading}
               onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-50"
             >
               {downloading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
               <span>{downloading ? '下载中...' : '下载成片'}</span>
@@ -119,9 +122,21 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
           )}
         </div>
 
-        <div className="flex aspect-video w-full items-center justify-center bg-[var(--bg-input)]">
+        <div
+          className={
+            isSplit
+              ? 'flex min-h-[340px] flex-1 items-center justify-center overflow-hidden bg-[var(--bg-input)] p-2'
+              : 'flex aspect-video w-full items-center justify-center bg-[var(--bg-input)]'
+          }
+        >
           {videoSrc && activeTask?.status === 'completed' ? (
-            <video key={videoSrc} src={videoSrc} controls playsInline className="h-full w-full object-contain" />
+            <video
+              key={videoSrc}
+              src={videoSrc}
+              controls
+              playsInline
+              className={isSplit ? 'max-h-full max-w-full rounded-lg object-contain' : 'h-full w-full object-contain'}
+            />
           ) : (
             <div className="px-6 text-center">
               <Film className="mx-auto h-9 w-9 text-[var(--text-muted)] opacity-50" />
@@ -135,17 +150,17 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
         </div>
       </div>
 
-      <div className="studio-card rounded-2xl p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h3 className="text-xs font-semibold text-[var(--text-primary)]">实时分段采样队列 ({tasks.length})</h3>
-            <p className="text-[11px] text-[var(--text-muted)]">SSE 实时推送第 X/Y 段采样状态，刷新页面自动恢复</p>
+      <div className={`studio-card flex flex-col rounded-2xl p-4 ${isSplit ? 'lg:col-span-6 lg:h-[600px]' : ''}`}>
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="truncate text-xs font-semibold text-[var(--text-primary)]">实时分段采样队列 ({tasks.length})</h3>
+            <p className="truncate text-[11px] text-[var(--text-muted)]">SSE 实时推送第 X/Y 段采样状态，刷新页面自动恢复</p>
           </div>
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>刷新</span>
@@ -153,11 +168,11 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
         </div>
 
         {tasks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] py-10 text-center text-xs text-[var(--text-muted)]">
+          <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] py-10 text-center text-xs text-[var(--text-muted)]">
             暂无数字人任务，请在左侧配置参数后点击生成
           </div>
         ) : (
-          <div className="max-h-[460px] space-y-3 overflow-y-auto pr-1">
+          <div className={isSplit ? 'min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 max-lg:max-h-[460px]' : 'max-h-[460px] space-y-3 overflow-y-auto pr-1'}>
             {tasks.map((task) => {
               const tid = task.id || task.task_id || '';
               const active = tid === (activeTask?.id || activeTask?.task_id);

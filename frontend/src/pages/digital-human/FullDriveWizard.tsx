@@ -157,10 +157,10 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   return (
     <div className="overflow-hidden rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
       {/* 紫韵专属顶栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--avatar-accent)] text-[var(--accent-fg)]">
-            <Sparkles className="h-4.5 w-4.5" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--avatar-accent)] text-[var(--accent-fg)]">
+            <Sparkles className="h-4 w-4" />
           </div>
           <div>
             <div className="font-mono text-[10px] font-semibold tracking-[0.14em] uppercase text-[var(--avatar-accent)]">
@@ -170,12 +170,12 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setDrawer('channels')} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--avatar-accent)] hover:opacity-90">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" onClick={() => setDrawer('channels')} className="inline-flex items-center gap-1 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--avatar-accent)] hover:opacity-90">
             <KeyRound className="h-3.5 w-3.5" />
             <span>API 渠道设置</span>
           </button>
-          <button type="button" onClick={() => setDrawer('lookup')} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--avatar-accent)]">
+          <button type="button" onClick={() => setDrawer('lookup')} className="inline-flex items-center gap-1 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--avatar-accent)]">
             <Search className="h-3.5 w-3.5 text-[var(--avatar-accent)]" />
             <span>我的任务反查</span>
           </button>
@@ -183,7 +183,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
       </div>
 
       {/* 三步进度条 */}
-      <div className="grid grid-cols-1 gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
         {STEPS.map((s) => {
           const active = step === s.no;
           const done = step > s.no;
@@ -192,29 +192,29 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
               key={s.no}
               type="button"
               onClick={() => setStep(s.no)}
-              className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+              className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all ${
                 active
                   ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--avatar-border)]'
               }`}
             >
               <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold ${
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
                   active || done ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
                 }`}
               >
                 {s.no}
               </span>
               <div className="min-w-0">
-                <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{s.title}</div>
-                <div className="truncate text-[10px] text-[var(--text-muted)]">{s.sub}</div>
+                <div className="truncate text-[11px] font-semibold text-[var(--text-primary)]">{s.title}</div>
+                <div className="hidden truncate text-[10px] text-[var(--text-muted)] 2xl:block">{s.sub}</div>
               </div>
             </button>
           );
         })}
       </div>
 
-      <div className="p-5">
+      <div className="p-4">
         {step === 1 && (
           <FullDriveStep1
             publicAvatars={publicAvatars}

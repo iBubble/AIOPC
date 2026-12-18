@@ -6,34 +6,16 @@ import { AppShell } from '@/components/layout/AppShell';
 import { AdminGuard } from '@/pages/admin/AdminGuard';
 import { AdminLayout } from '@/pages/admin/AdminLayout';
 
-// 后台 9 大管理板块按需懒加载，后续 Wave 2 可在 pages/admin/index.tsx 无冲突替换
-const AdminOverviewPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminOverviewPlaceholder })),
-);
-const AdminUsersPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminUsersPlaceholder })),
-);
-const AdminRolesPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminRolesPlaceholder })),
-);
-const AdminPointsPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminPointsPlaceholder })),
-);
-const AdminSettingsPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminSettingsPlaceholder })),
-);
-const AdminModelsPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminModelsPlaceholder })),
-);
-const AdminPromptsPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminPromptsPlaceholder })),
-);
-const AdminAssetsPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminAssetsPlaceholder })),
-);
-const AdminSystemCenterPage = lazy(() =>
-  import('@/pages/admin').then((m) => ({ default: m.AdminSystemCenterPlaceholder })),
-);
+// 后台 9 大管理板块按目录独立拆包懒加载
+const AdminOverviewPage = lazy(() => import('@/pages/admin/overview'));
+const AdminUsersPage = lazy(() => import('@/pages/admin/users'));
+const AdminRolesPage = lazy(() => import('@/pages/admin/roles'));
+const AdminPointsPage = lazy(() => import('@/pages/admin/points'));
+const AdminSettingsPage = lazy(() => import('@/pages/admin/settings'));
+const AdminModelsPage = lazy(() => import('@/pages/admin/models'));
+const AdminPromptsPage = lazy(() => import('@/pages/admin/prompts'));
+const AdminAssetsPage = lazy(() => import('@/pages/admin/assets'));
+const AdminSystemCenterPage = lazy(() => import('@/pages/admin/system-center'));
 
 // 按 21 个独立模块拆包懒加载，后续业务工蜂零冲突独立开发
 const AiAssistantPage = lazy(() => import('@/pages/ai-assistant'));

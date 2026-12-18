@@ -28,8 +28,10 @@ type textAvatarReq struct {
 	PerformancePrompt string `json:"performance_prompt"`
 	AspectRatio       string `json:"aspect_ratio"`
 	DurationSec       int    `json:"duration_sec"`  // 0 表示按字数智能推荐
-	DriverEngine      string `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead | h3_ref2va
-	Resolution        string `json:"resolution"`    // 512p (默认) | 720p | 480p
+	DriverEngine      string `json:"driver_engine"` // wan22_s2v (默认) | ditto_fullhead | h3_ref2va
+	Resolution        string `json:"resolution"`    // 480p (默认) | 512p | 720p
+	Framing           string `json:"framing"`       // full_body | half_body | portrait
+	MotionTemplateID  string `json:"motion_template_id"`
 	Seed              *int64 `json:"seed"`
 }
 
@@ -81,6 +83,8 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
 		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
 		req.Resolution = strings.TrimSpace(r.FormValue("resolution"))
+		req.Framing = strings.TrimSpace(r.FormValue("framing"))
+		req.MotionTemplateID = strings.TrimSpace(r.FormValue("motion_template_id"))
 		if v, err := strconv.Atoi(strings.TrimSpace(r.FormValue("duration_sec"))); err == nil && v > 0 {
 			req.DurationSec = v
 		}
@@ -135,11 +139,12 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !isAcceptedTextAvatarEngine(req.DriverEngine) {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "driver_engine 仅支持 echomimic_v3、ditto_fullhead 或 h3_ref2va")
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "driver_engine 仅支持 wan22_s2v、ditto_fullhead 或 h3_ref2va")
 		return
 	}
 	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
-	req.Resolution = normalizeLivingGenRes(req.Resolution, "512p")
+	req.Resolution = normalizeLivingGenRes(req.Resolution, "480p")
+	req.Framing = normalizeLivingFraming(req.Framing, "", h.resolveAvatarFraming(r.Context(), req.AvatarID))
 	if req.AspectRatio == "" {
 		req.AspectRatio = "9:16"
 	}
@@ -155,6 +160,7 @@ func (h *Handler) handleTextAvatar(w http.ResponseWriter, r *http.Request) {
 		"dialect": defaultStr(req.Dialect, "standard"), "language": defaultStr(req.Language, "zh"),
 		"aspect_ratio": req.AspectRatio, "duration_sec": targetDur, "recommended_duration_sec": recSec,
 		"driver_engine": req.DriverEngine, "engine_label": engineLabel, "resolution": req.Resolution,
+		"framing": req.Framing, "motion_template_id": req.MotionTemplateID,
 		"expression_style": req.ExpressionStyle, "performance_prompt": req.PerformancePrompt,
 		"temp_audio_asset_id": req.TempAudioAssetID, "image_asset_id": req.ImageAssetID,
 		"avatar_id": req.AvatarID, "role_id": req.RoleID,

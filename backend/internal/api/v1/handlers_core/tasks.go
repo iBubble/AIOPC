@@ -72,7 +72,7 @@ func handleTasksList(d *common.Deps) http.HandlerFunc {
 					"title": title, "status": st, "progress": prog, "seg_idx": segIdx, "seg_total": segTotal,
 					"stage": stage, "error_message": errMsg,
 					"params_snapshot": sanitizeSnapshot(params),
-					"result_payload":  sanitizeResultPayload(result),
+					"result_payload":  sanitizeResultPayload(result, outID),
 					"output_asset_id": outID, "watermark_confirmed": wm,
 					"created_at": createdAt, "updated_at": updatedAt,
 				}
@@ -143,7 +143,7 @@ func handleTaskDetail(d *common.Deps) http.HandlerFunc {
 			"id": taskID, "task_id": taskID, "module": mod, "sub_mode": sub, "engine": eng,
 			"remote_task_id": remoteID, "title": title, "status": st, "progress": prog,
 			"seg_idx": segIdx, "seg_total": segTotal, "stage": stage, "error_message": errMsg,
-			"params_snapshot": sanitizeSnapshot(params), "result_payload": sanitizeResultPayload(result),
+			"params_snapshot": sanitizeSnapshot(params), "result_payload": sanitizeResultPayload(result, outID),
 			"output_asset_id": outID, "watermark_confirmed": wm, "segments": segments,
 			"created_at": createdAt, "updated_at": updatedAt,
 		}
@@ -398,14 +398,35 @@ func sanitizeSnapshot(in map[string]any) map[string]any {
 	return out
 }
 
-// sanitizeResultPayload 递归清除历史库中可能残留的宿主机物理路径 abs_path 字段。
-func sanitizeResultPayload(in map[string]any) map[string]any {
+// sanitizeResultPayload 递归清除历史库中可能残留的宿主机物理路径 abs_path 字段，并将已过期的 /media/s/ 签名直链重写为永久鉴权下载接口。
+func sanitizeResultPayload(in map[string]any, outputAssetID string) map[string]any {
 	if len(in) == 0 {
 		return map[string]any{}
 	}
 	cleaned, ok := stripAbsPathAny(in).(map[string]any)
 	if !ok {
 		return map[string]any{}
+	}
+	assetID := strings.TrimSpace(outputAssetID)
+	if assetID == "" {
+		if v, exists := cleaned["output_asset_id"].(string); exists && strings.TrimSpace(v) != "" {
+			assetID = strings.TrimSpace(v)
+		} else if v, exists := cleaned["asset_id"].(string); exists && strings.TrimSpace(v) != "" {
+			assetID = strings.TrimSpace(v)
+		}
+	}
+	if assetID != "" {
+		permURL := fmt.Sprintf("/api/v1/assets/%s/download?inline=1", assetID)
+		for _, k := range []string{"video_url", "output_url", "media_url", "image_url", "url"} {
+			if raw, exists := cleaned[k].(string); exists && strings.Contains(raw, "/media/s/") {
+				cleaned[k] = permURL
+			}
+		}
+	}
+	if audID, exists := cleaned["audio_asset_id"].(string); exists && strings.TrimSpace(audID) != "" {
+		if raw, ok := cleaned["audio_url"].(string); ok && strings.Contains(raw, "/media/s/") {
+			cleaned["audio_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", strings.TrimSpace(audID))
+		}
 	}
 	return cleaned
 }

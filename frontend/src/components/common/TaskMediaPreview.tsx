@@ -78,6 +78,11 @@ function inferKind(task: TaskRecord, url: string, sourceKey: string, mimeType: s
 
 export function resolveTaskMedia(task: TaskRecord): ResolvedTaskMedia | null {
   const payload = (task.result_payload ?? {}) as Record<string, unknown>;
+  const assetId =
+    (task.output_asset_id || '').trim() ||
+    (typeof payload.output_asset_id === 'string' ? payload.output_asset_id.trim() : '') ||
+    (typeof payload.asset_id === 'string' ? payload.asset_id.trim() : '');
+  const permUrl = assetId ? `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1` : '';
   const candidates: Array<[string, unknown]> = [
     ['video_url', payload.video_url],
     ['output_url', payload.output_url],
@@ -97,15 +102,13 @@ export function resolveTaskMedia(task: TaskRecord): ResolvedTaskMedia | null {
       break;
     }
   }
-  if (!rawUrl) {
-    const assetId =
-      task.output_asset_id ||
-      (typeof payload.output_asset_id === 'string' ? payload.output_asset_id : '') ||
-      (typeof payload.asset_id === 'string' ? payload.asset_id : '');
-    if (assetId.trim()) {
-      rawUrl = `/api/v1/assets/${encodeURIComponent(assetId.trim())}/download?inline=1`;
-      sourceKey = 'output_asset_id';
-    }
+  const taskOut = task.output_url ? task.output_url.trim() : '';
+  if (taskOut && !taskOut.includes('/media/s/')) {
+    rawUrl = taskOut;
+    if (!sourceKey) sourceKey = 'task_output_url';
+  } else if (permUrl && (!rawUrl || rawUrl.includes('/media/s/'))) {
+    rawUrl = permUrl;
+    if (!sourceKey) sourceKey = 'output_asset_id';
   }
   const normalized = normalizeMediaUrl(rawUrl);
   if (!normalized) return null;

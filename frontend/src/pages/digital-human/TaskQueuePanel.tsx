@@ -8,12 +8,18 @@ import { normalizeMediaUrl } from './types';
 function resolveDigitalHumanUrls(task: TaskRecord | null): { previewUrl: string; downloadUrl: string } | null {
   if (!task) return null;
   const payload = (task.result_payload ?? {}) as Record<string, unknown>;
+  const assetId =
+    (task.output_asset_id || '').trim() ||
+    (typeof payload.output_asset_id === 'string' ? payload.output_asset_id.trim() : '') ||
+    (typeof payload.asset_id === 'string' ? payload.asset_id.trim() : '');
+  const taskOut = task.output_url ? task.output_url.trim() : '';
   const raw =
+    (taskOut && !taskOut.includes('/media/s/') ? taskOut : '') ||
+    (assetId ? `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1` : '') ||
     (typeof payload.video_url === 'string' && payload.video_url.trim()) ||
     (typeof payload.output_url === 'string' && payload.output_url.trim()) ||
     (typeof payload.media_url === 'string' && payload.media_url.trim()) ||
-    (task.output_url ? task.output_url.trim() : '') ||
-    (task.output_asset_id ? `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1` : '');
+    taskOut;
   if (!raw) return null;
   const normalized = normalizeMediaUrl(raw);
   const isAssetDl = /\/api\/v1\/assets\/[^/]+\/download/i.test(normalized);

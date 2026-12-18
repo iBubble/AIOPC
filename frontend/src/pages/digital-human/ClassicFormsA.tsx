@@ -4,16 +4,21 @@ import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { api } from '@/lib/api';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import {
+  FRAMING_OPTIONS,
   inferAvatarGender,
   LANGUAGES_8,
   LOCAL_LIVING_ENGINES,
+  MOTION_PROMPT_PRESETS,
   normalizeDriverEngine,
+  normalizeFraming,
   pickVoiceForGender,
   TEXT_AVATAR_ENGINES,
+  type FramingMode,
   type LivingAvatarEngine,
   type LocalLivingEngine,
   type VoiceItem,
 } from './types';
+import { MotionTemplatePicker } from './MotionTemplatePicker';
 
 interface FormProps {
   voices: VoiceItem[];
@@ -29,7 +34,10 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
   const [voiceManualPicked, setVoiceManualPicked] = useState(false);
   const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
   const [language, setLanguage] = useState('zh');
-  const [engine, setEngine] = useState<LivingAvatarEngine>('echomimic_v3');
+  const [engine, setEngine] = useState<LivingAvatarEngine>('wan22_s2v');
+  const [framing, setFraming] = useState<FramingMode>('half_body');
+  const [performancePrompt, setPerformancePrompt] = useState('');
+  const [motionTemplateId, setMotionTemplateId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,6 +88,9 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
     if (reuseSeed.driver_engine) {
       setEngine(normalizeDriverEngine(reuseSeed.driver_engine));
     }
+    if (reuseSeed.framing) setFraming(normalizeFraming(reuseSeed.framing, 'half_body'));
+    if (typeof reuseSeed.performance_prompt === 'string') setPerformancePrompt(reuseSeed.performance_prompt);
+    if (typeof reuseSeed.motion_template_id === 'string') setMotionTemplateId(reuseSeed.motion_template_id);
   }, [reuseSeed]);
 
   const charCount = scriptText.trim().length;
@@ -101,6 +112,9 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
         temp_audio_asset_id: voiceMode === 'temp' ? tempAudio?.assetId : undefined,
         language,
         driver_engine: engine,
+        framing,
+        performance_prompt: performancePrompt.trim() || undefined,
+        motion_template_id: engine === 'wan22_s2v' && motionTemplateId ? motionTemplateId : undefined,
         duration_sec: recommendedSec,
       });
       onSubmitted();
@@ -177,6 +191,60 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
         </select>
       </div>
 
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">镜头景别与肢体幅度</label>
+        <div className="grid grid-cols-3 gap-2">
+          {FRAMING_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setFraming(opt.id)}
+              title={opt.desc}
+              className={`rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors ${
+                framing === opt.id
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="block text-xs font-medium text-[var(--text-secondary)]">动作手势提示词（可选 · 点击预设快速填充）</label>
+        <div className="flex flex-wrap gap-1.5">
+          {MOTION_PROMPT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => setPerformancePrompt(preset.prompt)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+            >
+              + {preset.label}
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          value={performancePrompt}
+          onChange={(e) => setPerformancePrompt(e.target.value)}
+          placeholder="例如：自然抬手讲解产品亮点，微笑点头..."
+          className="studio-input w-full rounded-xl px-3 py-2 text-xs"
+        />
+      </div>
+
+      {engine === 'wan22_s2v' && (
+        <MotionTemplatePicker
+          value={motionTemplateId}
+          onChange={(id, hint) => {
+            setMotionTemplateId(id);
+            if (id && hint && !performancePrompt.trim()) setPerformancePrompt(hint);
+          }}
+        />
+      )}
+
       {error && <div className="rounded-xl bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{error}</div>}
       <button type="submit" disabled={submitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -189,7 +257,10 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
 export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted }) => {
   const [portrait, setPortrait] = useState<UploadedRef | null>(null);
   const [audio, setAudio] = useState<UploadedRef | null>(null);
-  const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('echomimic_v3');
+  const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('wan22_s2v');
+  const [framing, setFraming] = useState<FramingMode>('half_body');
+  const [performancePrompt, setPerformancePrompt] = useState('');
+  const [motionTemplateId, setMotionTemplateId] = useState('');
   const [style, setStyle] = useState<'calm' | 'passionate'>('calm');
   const [fixedCam, setFixedCam] = useState(true);
   const [quality, setQuality] = useState<'balanced' | 'detail'>('detail');
@@ -198,7 +269,7 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!portrait || !audio) return setError('请同时上传半身人像图与完整口播录音');
+    if (!portrait || !audio) return setError('请同时上传半身/全身人像图与完整口播录音');
     setSubmitting(true);
     setError(null);
     try {
@@ -206,6 +277,9 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
         image_asset_id: portrait.assetId,
         audio_asset_id: audio.assetId,
         driver_engine: driverEngine,
+        framing,
+        performance_prompt: performancePrompt.trim() || undefined,
+        motion_template_id: driverEngine === 'wan22_s2v' && motionTemplateId ? motionTemplateId : undefined,
         performance_style: style,
         fixed_camera: fixedCam,
         quality,
@@ -260,11 +334,63 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
         <div>
           <label className="mb-1 block text-xs text-[var(--text-secondary)]">渲染画质档位</label>
           <select value={quality} onChange={(e) => setQuality(e.target.value as 'balanced' | 'detail')} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
-            <option value="detail">旗舰精绘（EchoMimicV3 活体细节）</option>
+            <option value="detail">旗舰精绘（Wan2.2-S2V 全身活体细节）</option>
             <option value="balanced">极速均衡（低延迟快速出片）</option>
           </select>
         </div>
       </div>
+
+      <div>
+        <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">镜头景别与肢体幅度</label>
+        <div className="grid grid-cols-3 gap-2">
+          {FRAMING_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setFraming(opt.id)}
+              className={`rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors ${
+                framing === opt.id
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap gap-1.5">
+          {MOTION_PROMPT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => setPerformancePrompt(preset.prompt)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)]"
+            >
+              + {preset.label}
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          value={performancePrompt}
+          onChange={(e) => setPerformancePrompt(e.target.value)}
+          placeholder="可选：填写肢体/手势表演指令..."
+          className="studio-input w-full rounded-xl px-3 py-2 text-xs"
+        />
+      </div>
+
+      {driverEngine === 'wan22_s2v' && (
+        <MotionTemplatePicker
+          value={motionTemplateId}
+          onChange={(id, hint) => {
+            setMotionTemplateId(id);
+            if (id && hint && !performancePrompt.trim()) setPerformancePrompt(hint);
+          }}
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs">
         <label className="flex items-center gap-2 text-[var(--text-primary)]">

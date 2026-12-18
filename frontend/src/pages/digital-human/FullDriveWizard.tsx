@@ -4,13 +4,15 @@ import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { FullDriveStep1 } from './FullDriveStep1';
 import { FullDriveStep2 } from './FullDriveStep2';
-import { FullDriveStep3 } from './FullDriveStep3';
+import { FullDriveStep3, type FullDriveVisibleBody } from './FullDriveStep3';
 import { FullDriveDrawer } from './FullDriveDrawer';
 import {
   FALLBACK_PUBLIC_AVATARS,
   inferAvatarGender,
+  normalizeFraming,
   pickVoiceForGender,
   type CustomRole,
+  type FramingMode,
   type LocalLivingEngine,
   type PublicAvatar,
   type TimelineCue,
@@ -24,9 +26,9 @@ interface FullDriveWizardProps {
 }
 
 const STEPS = [
-  { no: 1, title: '选定主播形象', sub: '8 位真实公共主播 / 我的角色' },
+  { no: 1, title: '选定主播形象', sub: '16 位全身/半身公共主播 / 我的角色' },
   { no: 2, title: '8 语种文案与音色', sub: '试听配音与 20s 极速克隆' },
-  { no: 3, title: '画质与动作时间轴', sub: '720P/1080P/2K · 自动/整秒编排' },
+  { no: 3, title: '画质与动作时间轴', sub: '720P/1080P/2K · 姿驱/手势编排' },
 ] as const;
 
 export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
@@ -43,9 +45,12 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   const [script, setScript] = useState('');
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
   const [voiceManualPicked, setVoiceManualPicked] = useState(false);
-  const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('echomimic_v3');
+  const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('wan22_s2v');
   const [resolution, setResolution] = useState<'720p' | '1080p' | '2k'>('1080p');
-  const [visibleBody, setVisibleBody] = useState<'head_shoulders' | 'upper_body' | 'upper_body_hands'>('upper_body_hands');
+  const [framing, setFraming] = useState<FramingMode>('portrait');
+  const [visibleBody, setVisibleBody] = useState<FullDriveVisibleBody>('upper_body_hands');
+  const [motionTemplateId, setMotionTemplateId] = useState('');
+  const [performancePrompt, setPerformancePrompt] = useState('');
   const [motionMode, setMotionMode] = useState<'auto' | 'timeline'>('auto');
   const [timeline, setTimeline] = useState<TimelineCue[]>([
     { id: 'c1', start_sec: 0, end_sec: 4, action: '正面自然微笑开场，轻微点头致意' },
@@ -130,6 +135,9 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         driver_engine: driverEngine,
         resolution,
         visible_body: visibleBody,
+        framing,
+        motion_template_id: motionTemplateId || undefined,
+        performance_prompt: performancePrompt.trim() || undefined,
         motion_mode: motionMode,
         ai_auto_motion: motionMode === 'auto',
         timeline_actions:
@@ -213,7 +221,15 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
             customRoles={customRoles}
             selectedType={roleType}
             selectedId={roleId}
-            onSelect={(t, id) => { setRoleType(t); setRoleId(id); }}
+            onSelect={(t, id, avatarFraming) => {
+              setRoleType(t);
+              setRoleId(id);
+              if (avatarFraming) {
+                const fr = normalizeFraming(avatarFraming, 'portrait');
+                setFraming(fr);
+                setVisibleBody(fr === 'full_body' ? 'full_body' : fr === 'portrait' ? 'head_shoulders' : 'upper_body_hands');
+              }
+            }}
             onRefreshCustom={loadRoles}
           />
         )}
@@ -244,6 +260,17 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
             onResolutionChange={setResolution}
             visibleBody={visibleBody}
             onVisibleBodyChange={setVisibleBody}
+            framing={framing}
+            onFramingChange={setFraming}
+            motionTemplateId={motionTemplateId}
+            onMotionTemplateChange={(id, hint) => {
+              setMotionTemplateId(id);
+              if (id && hint && !performancePrompt.trim()) {
+                setPerformancePrompt(hint);
+              }
+            }}
+            performancePrompt={performancePrompt}
+            onPerformancePromptChange={setPerformancePrompt}
             motionMode={motionMode}
             onMotionModeChange={setMotionMode}
             timeline={timeline}

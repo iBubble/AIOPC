@@ -117,7 +117,7 @@ func (c *Client) HealthSnapshot(ctx context.Context) map[string]any {
 		"avatar_engine": c.avatarEngineBaseURL() + "/healthz",
 	}
 	serviceLabels := map[string]string{
-		"avatar_engine": "EchoMimicV3 活体数字人引擎",
+		"avatar_engine": "Wan2.2-S2V-14B 全身数字人引擎",
 	}
 	result := make(map[string]any, len(targets))
 	probeCli := &http.Client{Timeout: 3 * time.Second}

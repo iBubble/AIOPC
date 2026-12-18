@@ -1,8 +1,8 @@
 {
-  "version": 1,
-  "generated_at": "2026-12-16T16:52:27Z",
-  "generator": "Z-Image-Turbo (NPU 2)",
-  "count": 8,
+  "version": 2,
+  "generated_at": "2026-12-17T21:55:00Z",
+  "generator": "Z-Image-Turbo",
+  "count": 16,
   "items": [
     {
       "id": "beauty_host",
@@ -25,7 +25,8 @@
       "role_tag": "美妆护肤 · 种草直播",
       "scene": "精致明亮书房直播间，柔和自然窗光与书架虚化背景",
       "recommended_voice": "甜美清亮女声",
-      "visible_body": "上半身半身像，头肩与双手自然垂放，口部完全清晰无遮挡"
+      "visible_body": "上半身半身像，头肩与双手自然垂放，口部完全清晰无遮挡",
+      "framing": "portrait"
     },
     {
       "id": "fitness_coach",
@@ -48,7 +49,8 @@
       "role_tag": "运动健康 · 体态指导",
       "scene": "现代明亮轻奢健身书房工作室，柔和自然侧光虚化背景",
       "recommended_voice": "元气干练女声",
-      "visible_body": "上半身半身像，肩背舒展挺拔，正面清晰无遮挡口部"
+      "visible_body": "上半身半身像，肩背舒展挺拔，正面清晰无遮挡口部",
+      "framing": "portrait"
     },
     {
       "id": "finance_blogger",
@@ -71,7 +73,8 @@
       "role_tag": "财经评论 · 商业分析",
       "scene": "质感大理石桌面现代演播室，隐约书架与笔记本虚化背景",
       "recommended_voice": "知性沉稳女声",
-      "visible_body": "上半身坐姿正面像，知性干练，口部清晰无遮挡"
+      "visible_body": "上半身坐姿正面像，知性干练，口部清晰无遮挡",
+      "framing": "portrait"
     },
     {
       "id": "home_blogger",
@@ -94,7 +97,8 @@
       "role_tag": "好物分享 · 生活方式",
       "scene": "温暖奶油风客厅沙发背景，柔和阳光窗帘浅景深虚化",
       "recommended_voice": "温柔亲和女声",
-      "visible_body": "上半身正面半身像，亲切放松，口部完全清晰无遮挡"
+      "visible_body": "上半身正面半身像，亲切放松，口部完全清晰无遮挡",
+      "framing": "portrait"
     },
     {
       "id": "education_blogger",
@@ -117,7 +121,8 @@
       "role_tag": "知识科普 · 课程讲师",
       "scene": "原木书架与绿植窗边书房，明亮清雅学术氛围虚化背景",
       "recommended_voice": "清晰儒雅讲师女声",
-      "visible_body": "上半身正面半身像，温和专注，口部完全清晰无遮挡"
+      "visible_body": "上半身正面半身像，温和专注，口部完全清晰无遮挡",
+      "framing": "portrait"
     },
     {
       "id": "tech_reviewer",
@@ -140,7 +145,8 @@
       "role_tag": "数码评测 · AI科技科普",
       "scene": "质感深灰现代数码测评工作室，柔和青蓝氛围灯虚化背景",
       "recommended_voice": "磁性清晰青年男声",
-      "visible_body": "上半身正面半身像，利落专业，口部完全清晰无遮挡"
+      "visible_body": "上半身正面半身像，利落专业，口部完全清晰无遮挡",
+      "framing": "portrait"
     },
     {
       "id": "tea_master",
@@ -163,7 +169,8 @@
       "role_tag": "国风文化 · 茶道美学",
       "scene": "温润原木禅意茶室，水墨意境屏风与枯枝光影虚化背景",
       "recommended_voice": "温润古韵女声",
-      "visible_body": "上半身正面半身像，端庄恬静，口部完全清晰无遮挡"
+      "visible_body": "上半身正面半身像，端庄恬静，口部完全清晰无遮挡",
+      "framing": "portrait"
     },
     {
       "id": "bilingual_founder",
@@ -186,7 +193,184 @@
       "role_tag": "出海商业 · 双语高管访谈",
       "scene": "明亮通透国际都会高层落地窗办公室浅景深虚化背景",
       "recommended_voice": "沉稳国际化中英双语男声",
-      "visible_body": "上半身正面半身像，国际化职场气场，口部完全清晰无遮挡"
+      "visible_body": "上半身正面半身像，国际化职场气场，口部完全清晰无遮挡",
+      "framing": "portrait"
+    },
+    {
+      "id": "full_ecommerce_female",
+      "code": "AVT-009",
+      "name": "全身时尚带货女主播",
+      "image_path": "output/avatars/avatar_09_full_ecommerce_female.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 3009,
+      "qa_status": "passed_visual_check",
+      "gender": "女",
+      "age_group": "24-30岁",
+      "role_tag": "全身带货 · 穿搭直播",
+      "scene": "明亮现代极简服装品牌展厅，柔和立体棚拍光",
+      "recommended_voice": "甜美清亮女声",
+      "visible_body": "全身从头到脚完整入画，米杏色修身西装套装与双手自然可见，口部清晰无遮挡",
+      "framing": "full_body"
+    },
+    {
+      "id": "full_tech_male",
+      "code": "AVT-010",
+      "name": "全身科技发布会讲师",
+      "image_path": "output/avatars/avatar_10_full_tech_male.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 2010,
+      "qa_status": "passed_visual_check",
+      "gender": "男",
+      "age_group": "27-33岁",
+      "role_tag": "全身演讲 · 产品发布",
+      "scene": "现代极简深空灰科技发布会舞台，电影级通透顶侧光",
+      "recommended_voice": "磁性清晰青年男声",
+      "visible_body": "全身站姿从头到脚完整入画，双手胸前自然演讲手势，口部清晰无遮挡",
+      "framing": "full_body"
+    },
+    {
+      "id": "full_fashion_female",
+      "code": "AVT-011",
+      "name": "全身极简穿搭女博主",
+      "image_path": "output/avatars/avatar_11_full_fashion_female.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 2011,
+      "qa_status": "passed_visual_check",
+      "gender": "女",
+      "age_group": "25-32岁",
+      "role_tag": "全身走秀 · 时尚美学",
+      "scene": "通透极简北欧纯色时尚艺术影棚",
+      "recommended_voice": "知性沉稳女声",
+      "visible_body": "全身站姿从头到高跟鞋完整入画，双手自然垂放比例协调，口部清晰无遮挡",
+      "framing": "full_body"
+    },
+    {
+      "id": "full_business_male",
+      "code": "AVT-012",
+      "name": "全身商业咨询男顾问",
+      "image_path": "output/avatars/avatar_12_full_business_male.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 2012,
+      "qa_status": "passed_visual_check",
+      "gender": "男",
+      "age_group": "32-38岁",
+      "role_tag": "全身迎宾 · 企业顾问",
+      "scene": "高挑明亮现代落地窗办公大厅，柔和侧逆光",
+      "recommended_voice": "沉稳国际化中英双语男声",
+      "visible_body": "全身正装站姿从头到脚完整入画，一手自然抬起挥手致意，口部清晰无遮挡",
+      "framing": "full_body"
+    },
+    {
+      "id": "half_lecturer_female",
+      "code": "AVT-013",
+      "name": "半身知识课程女讲师",
+      "image_path": "output/avatars/avatar_13_half_lecturer_female.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 3013,
+      "qa_status": "passed_visual_check",
+      "gender": "女",
+      "age_group": "27-34岁",
+      "role_tag": "半身讲师 · 知识干货",
+      "scene": "温暖原木书房演播厅，柔和演播室立体光",
+      "recommended_voice": "清晰儒雅讲师女声",
+      "visible_body": "半身腰部以上构图，双臂自然撑桌可见双手，口部清晰无遮挡",
+      "framing": "half_body"
+    },
+    {
+      "id": "half_host_male",
+      "code": "AVT-014",
+      "name": "半身脱口秀播客男主持",
+      "image_path": "output/avatars/avatar_14_half_host_male.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 3014,
+      "qa_status": "passed_visual_check",
+      "gender": "男",
+      "age_group": "28-35岁",
+      "role_tag": "半身口播 · 访谈脱口秀",
+      "scene": "暖光现代极简访谈演播室背景",
+      "recommended_voice": "磁性清晰青年男声",
+      "visible_body": "半身腰部以上构图，双手胸前自然交流手势，口部清晰无遮挡",
+      "framing": "half_body"
+    },
+    {
+      "id": "half_lifestyle_female",
+      "code": "AVT-015",
+      "name": "半身好物测评女达人",
+      "image_path": "output/avatars/avatar_15_half_lifestyle_female.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 3015,
+      "qa_status": "passed_visual_check",
+      "gender": "女",
+      "age_group": "25-31岁",
+      "role_tag": "半身种草 · 居家测评",
+      "scene": "日系通透奶油风客厅浅景深虚化背景",
+      "recommended_voice": "温柔亲和女声",
+      "visible_body": "半身腰部以上构图，双臂自然轻挽可见手部，口部清晰无遮挡",
+      "framing": "half_body"
+    },
+    {
+      "id": "half_creator_male",
+      "code": "AVT-016",
+      "name": "半身数码创意男博主",
+      "image_path": "output/avatars/avatar_16_half_creator_male.png",
+      "width": 768,
+      "height": 1024,
+      "file_size_bytes": 2361160,
+      "model": "Z-Image-Turbo",
+      "lora": "zit-realism (scale=0.75)",
+      "num_inference_steps": 9,
+      "guidance_scale": 0.0,
+      "seed": 3016,
+      "qa_status": "passed_visual_check",
+      "gender": "男",
+      "age_group": "24-30岁",
+      "role_tag": "半身评测 · 创意推荐",
+      "scene": "深灰蓝冷暖渐变质感极简工作室",
+      "recommended_voice": "青年极客科技男声",
+      "visible_body": "半身腰部以上构图，一手垂放一手竖拇指推荐手势，口部清晰无遮挡",
+      "framing": "half_body"
     }
   ]
 }

@@ -17,11 +17,13 @@ import (
 type AvatarGenerateRequest struct {
 	Image      FilePart
 	Audio      FilePart
-	Engine     string // echomimic_v3 (默认) | ditto_fullhead
+	Engine     string // wan22_s2v (默认) | ditto_fullhead
 	Prompt     string
-	FPS        int    // 默认 24
-	Resolution string // 512p (默认) | 720p | 480p
-	NumSteps   int    // 默认 8
+	Framing    string    // full_body | half_body | portrait
+	PoseVideo  *FilePart // 可选姿态/动作参考视频
+	FPS        int       // 默认 16
+	Resolution string    // 480p (默认) | 512p | 720p
+	NumSteps   int       // 默认 6
 	Seed       *int64
 	Emo        int // 默认 4
 }
@@ -35,7 +37,7 @@ func (c *Client) avatarEngineBaseURL() string {
 }
 
 // GenerateLivingAvatar 调用本地常驻活体数字人引擎 (:29132/v1/avatar/generate)，
-// 支持 EchoMimicV3-Flash-Pro（活体半身手势/头部/眨眼/口型）与 Ditto 6DoF Full-Head（极速全头）。
+// 支持 Wan2.2-S2V-14B（全身/半身手势口播与可选姿态驱动）与 Ditto 6DoF Full-Head（极速全头）。
 func (c *Client) GenerateLivingAvatar(ctx context.Context, req AvatarGenerateRequest) (*BinaryOrJSONResult, error) {
 	if len(req.Image.Data) == 0 && req.Image.Reader == nil {
 		return nil, fmt.Errorf("活体数字人生成缺少人像图片 image")
@@ -45,19 +47,19 @@ func (c *Client) GenerateLivingAvatar(ctx context.Context, req AvatarGenerateReq
 	}
 	engine := strings.ToLower(strings.TrimSpace(req.Engine))
 	if engine == "" {
-		engine = "echomimic_v3"
+		engine = "wan22_s2v"
 	}
 	fps := req.FPS
 	if fps <= 0 {
-		fps = 24
+		fps = 16
 	}
 	resolution := strings.ToLower(strings.TrimSpace(req.Resolution))
 	if resolution == "" {
-		resolution = "512p"
+		resolution = "480p"
 	}
 	numSteps := req.NumSteps
 	if numSteps <= 0 {
-		numSteps = 8
+		numSteps = 6
 	}
 	emo := req.Emo
 	if emo <= 0 {
@@ -72,9 +74,17 @@ func (c *Client) GenerateLivingAvatar(ctx context.Context, req AvatarGenerateReq
 	if err := writeFilePart(mw, "audio", req.Audio); err != nil {
 		return nil, err
 	}
+	if req.PoseVideo != nil && (len(req.PoseVideo.Data) > 0 || req.PoseVideo.Reader != nil) {
+		if err := writeFilePart(mw, "pose_video", *req.PoseVideo); err != nil {
+			return nil, err
+		}
+	}
 	_ = mw.WriteField("engine", engine)
 	if strings.TrimSpace(req.Prompt) != "" {
 		_ = mw.WriteField("prompt", strings.TrimSpace(req.Prompt))
+	}
+	if strings.TrimSpace(req.Framing) != "" {
+		_ = mw.WriteField("framing", strings.TrimSpace(req.Framing))
 	}
 	_ = mw.WriteField("fps", strconv.Itoa(fps))
 	_ = mw.WriteField("resolution", resolution)

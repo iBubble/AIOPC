@@ -303,3 +303,22 @@ func TestUploadWhitelistAndSafeInlineXSSDefense(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeResultPayloadRewritesExpiredSignedURL(t *testing.T) {
+	in := map[string]any{
+		"video_url":      "https://opc.liukun.com/media/s/expired_tok/demo.mp4",
+		"audio_url":      "https://opc.liukun.com/media/s/expired_aud/tts.wav",
+		"audio_asset_id": "ast_aud_123",
+		"abs_path":       "/mnt/data/opc/storage/secret.mp4",
+	}
+	got := sanitizeResultPayload(in, "ast_vid_999")
+	if _, hasAbs := got["abs_path"]; hasAbs {
+		t.Fatalf("不应泄露 abs_path")
+	}
+	if got["video_url"] != "/api/v1/assets/ast_vid_999/download?inline=1" {
+		t.Fatalf("过期视频签名链接应重写为永久下载接口，实际: %v", got["video_url"])
+	}
+	if got["audio_url"] != "/api/v1/assets/ast_aud_123/download?inline=1" {
+		t.Fatalf("过期音频签名链接应重写为永久下载接口，实际: %v", got["audio_url"])
+	}
+}

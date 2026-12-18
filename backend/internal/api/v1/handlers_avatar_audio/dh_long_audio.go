@@ -25,8 +25,10 @@ type longAudioReq struct {
 	PerformancePrompt string  `json:"performance_prompt"`
 	SegmentSec        float64 `json:"segment_sec"`
 	AspectRatio       string  `json:"aspect_ratio"`
-	DriverEngine      string  `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead
-	Resolution        string  `json:"resolution"`    // 512p (默认) | 720p | 480p
+	DriverEngine      string  `json:"driver_engine"` // wan22_s2v (默认) | ditto_fullhead
+	Resolution        string  `json:"resolution"`    // 480p (默认) | 512p | 720p
+	Framing           string  `json:"framing"`       // full_body | half_body | portrait
+	MotionTemplateID  string  `json:"motion_template_id"`
 }
 
 // handleLongAudio POST /digital-human/long-audio：模式 2 长音频数字人（切段 -> 逐段动作与口型驱动 + SSE 分段进度 -> 无痕拼接保留原声）。
@@ -79,6 +81,8 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
 		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
 		req.Resolution = strings.TrimSpace(r.FormValue("resolution"))
+		req.Framing = strings.TrimSpace(r.FormValue("framing"))
+		req.MotionTemplateID = strings.TrimSpace(r.FormValue("motion_template_id"))
 		if v, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("segment_sec")), 64); err == nil && v > 0 {
 			req.SegmentSec = v
 		}
@@ -126,9 +130,10 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
 	if req.DriverEngine == livingEngineH3Ref2VA {
-		req.DriverEngine = livingEngineEchoMimicV3
+		req.DriverEngine = livingEngineWan22S2V
 	}
-	req.Resolution = normalizeLivingGenRes(req.Resolution, "512p")
+	req.Resolution = normalizeLivingGenRes(req.Resolution, "480p")
+	req.Framing = normalizeLivingFraming(req.Framing, "", h.resolveAvatarFraming(r.Context(), req.AvatarID))
 	wDim, hDim := 0, 0
 	if req.AspectRatio != "" {
 		wDim, hDim = aspectToDims(req.AspectRatio)
@@ -141,6 +146,7 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 		"performance_prompt": req.PerformancePrompt, "aspect_ratio": req.AspectRatio,
 		"fixed_camera": req.FixedCamera, "quality": defaultStr(req.Quality, "detail"),
 		"lipsync_mode": lipsyncMode, "segment_sec": req.SegmentSec,
+		"framing": req.Framing, "motion_template_id": req.MotionTemplateID,
 		"driver_engine": req.DriverEngine, "engine_label": engLabel, "resolution": req.Resolution,
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
@@ -176,14 +182,16 @@ func (h *Handler) runLongAudioTaskWorker(
 	defer cancel()
 	driverEng := normalizeLivingAvatarEngine(req.DriverEngine)
 	if driverEng == livingEngineH3Ref2VA {
-		driverEng = livingEngineEchoMimicV3
+		driverEng = livingEngineWan22S2V
 	}
+	framing := normalizeLivingFraming(req.Framing, "", h.resolveAvatarFraming(ctx, req.AvatarID))
 	asset, segTotal, effEng, runErr := h.runLivingAvatarLongPipeline(ctx, claims, taskID, longAudioPipelineOpts{
 		ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioAbsPath,
 		SegmentSec: req.SegmentSec, PerformanceStyle: req.PerformanceStyle,
 		PerformancePrompt: req.PerformancePrompt, FixedCamera: req.FixedCamera,
-		LipsyncMode: lipsyncMode, Width: wDim, Height: hDim, FPS: 24.0,
-		DriverEngine: driverEng, Resolution: normalizeLivingGenRes(req.Resolution, "512p"),
+		LipsyncMode: lipsyncMode, Width: wDim, Height: hDim, FPS: 16.0,
+		Framing: framing, MotionTemplateID: req.MotionTemplateID,
+		DriverEngine: driverEng, Resolution: normalizeLivingGenRes(req.Resolution, "480p"),
 		EngineLabel: livingAvatarEngineLabel(driverEng),
 	})
 	if runErr != nil {

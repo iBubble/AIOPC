@@ -1,14 +1,29 @@
 import React from 'react';
 import { Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { LOCAL_LIVING_ENGINES, type LocalLivingEngine, type TimelineCue } from './types';
+import {
+  LOCAL_LIVING_ENGINES,
+  MOTION_PROMPT_PRESETS,
+  type FramingMode,
+  type LocalLivingEngine,
+  type TimelineCue,
+} from './types';
+import { MotionTemplatePicker } from './MotionTemplatePicker';
+
+export type FullDriveVisibleBody = 'full_body' | 'head_shoulders' | 'upper_body' | 'upper_body_hands';
 
 interface FullDriveStep3Props {
   driverEngine: LocalLivingEngine;
   onDriverEngineChange: (e: LocalLivingEngine) => void;
   resolution: '720p' | '1080p' | '2k';
   onResolutionChange: (r: '720p' | '1080p' | '2k') => void;
-  visibleBody: 'head_shoulders' | 'upper_body' | 'upper_body_hands';
-  onVisibleBodyChange: (v: 'head_shoulders' | 'upper_body' | 'upper_body_hands') => void;
+  visibleBody: FullDriveVisibleBody;
+  onVisibleBodyChange: (v: FullDriveVisibleBody) => void;
+  framing: FramingMode;
+  onFramingChange: (f: FramingMode) => void;
+  motionTemplateId: string;
+  onMotionTemplateChange: (id: string, promptHint?: string) => void;
+  performancePrompt: string;
+  onPerformancePromptChange: (p: string) => void;
   motionMode: 'auto' | 'timeline';
   onMotionModeChange: (m: 'auto' | 'timeline') => void;
   timeline: TimelineCue[];
@@ -30,6 +45,12 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
   onResolutionChange,
   visibleBody,
   onVisibleBodyChange,
+  framing,
+  onFramingChange,
+  motionTemplateId,
+  onMotionTemplateChange,
+  performancePrompt,
+  onPerformancePromptChange,
   motionMode,
   onMotionModeChange,
   timeline,
@@ -111,22 +132,32 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         </div>
 
         <div>
-          <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">可见部位构图</label>
+          <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">景别与可见部位构图</label>
           <div className="grid grid-cols-3 gap-2">
-            {([['head_shoulders', '头肩特写'], ['upper_body', '上半身'], ['upper_body_hands', '上半身含双手']] as const).map(([v, lbl]) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => onVisibleBodyChange(v)}
-                className={`rounded-xl border py-2.5 text-xs font-medium transition-colors ${
-                  visibleBody === v
-                    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
+            {([
+              ['full_body', 'full_body', '全身站姿动作'],
+              ['half_body', 'upper_body_hands', '半身含双手'],
+              ['portrait', 'head_shoulders', '头肩特写'],
+            ] as const).map(([fr, vb, lbl]) => {
+              const active = framing === fr || visibleBody === vb;
+              return (
+                <button
+                  key={fr}
+                  type="button"
+                  onClick={() => {
+                    onFramingChange(fr);
+                    onVisibleBodyChange(vb);
+                  }}
+                  className={`rounded-xl border py-2.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -153,8 +184,29 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         </div>
 
         {motionMode === 'auto' ? (
-          <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-            未配置外部云端密钥时，默认自动采用本地 <strong className="font-semibold text-[var(--avatar-accent)]">EchoMimicV3-Flash-Pro</strong> 活体手势引擎（支持自然转头、眨眼、上半身呼吸与手势律动）。
+          <div className="space-y-3 rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <div>
+              未配置外部云端密钥时，默认自动采用本地 <strong className="font-semibold text-[var(--avatar-accent)]">Wan2.2-S2V-14B</strong> 全身活体数字人引擎（支持全身/半身手势、身体重心律动与可选姿态迁移）。
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {MOTION_PROMPT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onPerformancePromptChange(preset.prompt)}
+                  className="rounded-lg border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] text-[var(--text-primary)] hover:border-[var(--avatar-accent)]"
+                >
+                  + {preset.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              value={performancePrompt}
+              onChange={(e) => onPerformancePromptChange(e.target.value)}
+              placeholder="可选：补充肢体手势提示词，或从下方选择动作姿态模板..."
+              className="studio-input w-full rounded-xl px-3 py-1.5 text-xs"
+            />
           </div>
         ) : (
           <div className="space-y-2.5 rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] p-3.5">
@@ -201,6 +253,10 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
           </div>
         )}
       </div>
+
+      {driverEngine === 'wan22_s2v' && (
+        <MotionTemplatePicker value={motionTemplateId} onChange={onMotionTemplateChange} purple />
+      )}
 
       {summary && (
         <div

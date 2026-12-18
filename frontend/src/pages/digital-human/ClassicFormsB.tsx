@@ -170,7 +170,7 @@ export const HdFixedForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted
         main_image_asset_id: mainImg.assetId,
         side_image_asset_id: sideImg?.assetId,
         audio_asset_id: audio.assetId,
-        driver_engine: 'echomimic_v3',
+        driver_engine: 'wan22_s2v',
         resolution: '720p',
         sampling_mode: samplingMode,
         aspect_ratio: '2:3',
@@ -186,7 +186,7 @@ export const HdFixedForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitted
   return (
     <form onSubmit={submit} className="studio-card space-y-4 rounded-2xl p-5">
       <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-primary)]">
-        默认采用 <strong className="font-semibold text-[var(--accent)]">EchoMimicV3 720p</strong> 活体高清固定机位渲染：锁定画面构图、自然头眼呼吸手势、精准口型对齐且严格零乱码字幕。
+        默认采用 <strong className="font-semibold text-[var(--accent)]">Wan2.2-S2V-14B</strong> 固定机位全身/半身活体渲染与高清超分：锁定画面构图、自然头眼呼吸手势、精准口型对齐且严格零乱码字幕。
       </div>
       <MediaUploadField label="高清正面主图" accept="image/*" kind="image" maxMb={20} value={mainImg} onChange={setMainImg} />
       <MediaUploadField label="辅助侧脸人像（可选，提升转头立体一致性）" accept="image/*" kind="image" maxMb={20} value={sideImg} onChange={setSideImg} />

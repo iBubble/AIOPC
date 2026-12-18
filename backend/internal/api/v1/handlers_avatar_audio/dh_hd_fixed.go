@@ -24,8 +24,10 @@ type hdFixedReq struct {
 	ExpressionStyle  string `json:"expression_style"`
 	SamplingMode     string `json:"sampling_mode"` // spatial_tile | full_stream | full_frame | full_offload
 	AspectRatio      string `json:"aspect_ratio"`  // 默认 2:3 (576x864)
-	DriverEngine     string `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead | h3_ref2va
-	Resolution       string `json:"resolution"`    // 默认 720p
+	DriverEngine     string `json:"driver_engine"` // wan22_s2v (默认) | ditto_fullhead | h3_ref2va
+	Resolution       string `json:"resolution"`    // 默认 720p (480p 生成 + 可选超分)
+	Framing          string `json:"framing"`       // full_body | half_body | portrait
+	MotionTemplateID string `json:"motion_template_id"`
 	Seed             *int64 `json:"seed"`
 }
 
@@ -88,6 +90,8 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 		req.AspectRatio = strings.TrimSpace(r.FormValue("aspect_ratio"))
 		req.DriverEngine = strings.TrimSpace(r.FormValue("driver_engine"))
 		req.Resolution = strings.TrimSpace(r.FormValue("resolution"))
+		req.Framing = strings.TrimSpace(r.FormValue("framing"))
+		req.MotionTemplateID = strings.TrimSpace(r.FormValue("motion_template_id"))
 		if v, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("seed")), 10, 64); err == nil {
 			req.Seed = &v
 		}
@@ -156,6 +160,7 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 	}
 	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
 	req.Resolution = normalizeLivingGenRes(req.Resolution, "720p")
+	req.Framing = normalizeLivingFraming(req.Framing, "upper_body", h.resolveAvatarFraming(r.Context(), req.AvatarID))
 	wDim, hDim := aspectToDims(req.AspectRatio)
 
 	snapshot := map[string]any{
@@ -163,6 +168,7 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 		"avatar_id": req.AvatarID, "audio_asset_id": req.AudioAssetID, "script": req.Script,
 		"voice_source": req.VoiceSource, "voice_id": req.VoiceID, "dialect": req.Dialect,
 		"expression_style": req.ExpressionStyle, "sampling_mode": req.SamplingMode,
+		"framing": req.Framing, "motion_template_id": req.MotionTemplateID,
 		"driver_engine": req.DriverEngine, "engine_label": livingAvatarEngineLabel(req.DriverEngine),
 		"resolution": req.Resolution, "aspect_ratio": req.AspectRatio, "width": wDim, "height": hDim,
 		"fps": 24, "aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec,

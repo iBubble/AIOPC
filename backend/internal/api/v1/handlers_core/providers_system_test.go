@@ -98,7 +98,7 @@ func TestSystemTelemetrySSEPluginsAndRBAC(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+creatorTok)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"online_count":12`) || !strings.Contains(rec.Body.String(), `"EchoMimicV3 活体数字人引擎"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"online_count":12`) || !strings.Contains(rec.Body.String(), `"Wan2.2-S2V-14B 全身数字人引擎"`) {
 		t.Fatalf("系统遥测异常: %d %s", rec.Code, rec.Body.String())
 	}
 

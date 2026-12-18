@@ -46,7 +46,7 @@ func TestAvatarAudioFixes_RetryHDFixedTimelineAndSampleRange(t *testing.T) {
 			livingPrompts = append(livingPrompts, r.FormValue("prompt"))
 			mu.Unlock()
 			w.Header().Set("Content-Type", "video/mp4")
-			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			w.Header().Set("X-Avatar-Engine", "wan22_s2v")
 			_, _ = w.Write([]byte("FAKE_LIVING_MP4"))
 		case r.URL.Path == "/v1/videos/sync":
 			_ = r.ParseMultipartForm(16 << 20)

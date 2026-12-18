@@ -2,6 +2,7 @@ package handlers_avatar_audio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -17,29 +18,31 @@ import (
 )
 
 const (
-	livingEngineEchoMimicV3   = "echomimic_v3"
+	livingEngineWan22S2V      = "wan22_s2v"
+	livingEngineEchoMimicV3   = "echomimic_v3" // 历史别名，兼容旧快照与重试任务
 	livingEngineDittoFullHead = "ditto_fullhead"
 	livingEngineH3Ref2VA      = "h3_ref2va"
 )
 
-// normalizeLivingAvatarEngine 统一将前端与历史快照中的引擎名映射至 v1.4.0 活体双引擎体系：
-// 默认主力旗舰 "echomimic_v3"；旧值 "ditto_liveportrait" / "ditto" 自动升级至 "ditto_fullhead"（6DoF 全头驱动）。
+// normalizeLivingAvatarEngine 统一将前端与历史快照中的引擎名映射至 v1.5.0 活体双引擎体系：
+// 默认主力旗舰 "wan22_s2v"（Wan2.2-S2V-14B）；历史 "echomimic_v3" 自动升级至 "wan22_s2v"；
+// 旧值 "ditto_liveportrait" / "ditto" 自动升级至 "ditto_fullhead"（6DoF 全头驱动）。
 func normalizeLivingAvatarEngine(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "echomimic_v3", "echomimic", "living", "auto":
-		return livingEngineEchoMimicV3
+	case "", "wan22_s2v", "wan2.2", "wan22", "s2v", "echomimic_v3", "echomimic", "living", "auto":
+		return livingEngineWan22S2V
 	case "ditto_fullhead", "ditto_liveportrait", "ditto", "fullhead":
 		return livingEngineDittoFullHead
 	case "h3_ref2va", "h3":
 		return livingEngineH3Ref2VA
 	default:
-		return livingEngineEchoMimicV3
+		return livingEngineWan22S2V
 	}
 }
 
 func isAcceptedTextAvatarEngine(raw string) bool {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "echomimic_v3", "echomimic", "ditto_fullhead", "ditto_liveportrait", "ditto", "h3_ref2va":
+	case "", "wan22_s2v", "wan2.2", "wan22", "s2v", "echomimic_v3", "echomimic", "ditto_fullhead", "ditto_liveportrait", "ditto", "h3_ref2va":
 		return true
 	default:
 		return false
@@ -53,11 +56,51 @@ func livingAvatarEngineLabel(engine string) string {
 	case livingEngineH3Ref2VA:
 		return "MiniMax-H3 电影级动态数字人引擎"
 	default:
-		return "EchoMimicV3-Flash-Pro 活体手势数字人引擎"
+		return "Wan2.2-S2V-14B 全身活体数字人引擎"
 	}
 }
 
-// buildLivingAvatarPrompt 构造专为 EchoMimicV3-Flash-Pro 调优的英文表演提示词，突出自然眼神、眨眼、头动、呼吸与手势并强约束零乱码字幕。
+// normalizeLivingFraming 将前端景别或可见部位参数统一规范为 Wan2.2-S2V 支持的 full_body / half_body / portrait。
+func normalizeLivingFraming(framing, visibleBody, fallback string) string {
+	pick := func(v string) string {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "full_body", "full", "全身":
+			return "full_body"
+		case "half_body", "half", "upper_body", "upper_body_hands", "半身":
+			return "half_body"
+		case "portrait", "head_shoulders", "closeup", "特写", "头像":
+			return "portrait"
+		default:
+			return ""
+		}
+	}
+	if s := pick(framing); s != "" {
+		return s
+	}
+	if s := pick(visibleBody); s != "" {
+		return s
+	}
+	if s := pick(fallback); s != "" {
+		return s
+	}
+	return "half_body"
+}
+
+// resolveAvatarFraming 从公开主播清单读取选中形象的默认景别。
+func (h *Handler) resolveAvatarFraming(ctx context.Context, avatarID string) string {
+	id := strings.TrimSpace(avatarID)
+	if id == "" || h == nil {
+		return ""
+	}
+	for _, av := range h.loadPublicAvatarsList(ctx) {
+		if toString(av["id"]) == id {
+			return normalizeLivingFraming(toString(av["framing"]), "", "")
+		}
+	}
+	return ""
+}
+
+// buildLivingAvatarPrompt 构造专为 Wan2.2-S2V-14B 调优的双语表演提示词，突出全身/半身自然肢体动作与零字幕。
 func buildLivingAvatarPrompt(visibleBody, style, customPrompt string, timeline []timelineActionItem) string {
 	parts := []string{
 		"A natural living presenter speaking directly to camera with warm eye contact, realistic eye blinking, subtle natural head tilts and nods, gentle upper-body breathing motion, accurate lip movement",
@@ -69,11 +112,13 @@ func buildLivingAvatarPrompt(visibleBody, style, customPrompt string, timeline [
 		parts = append(parts, "calm composed demeanor, poised steady broadcast presence")
 	}
 	switch strings.ToLower(strings.TrimSpace(visibleBody)) {
-	case "", "upper_body_hands":
+	case "full_body":
+		parts = append(parts, "full-body standing framing from head to toe with natural expressive hand gestures and balanced posture while speaking")
+	case "", "upper_body_hands", "half_body":
 		parts = append(parts, "with natural expressive hand gestures while speaking")
 	case "upper_body":
 		parts = append(parts, "medium upper-body framing with natural shoulder and torso micro-movements")
-	case "head_shoulders":
+	case "head_shoulders", "portrait":
 		parts = append(parts, "close-up head and shoulders portrait framing, focused natural facial expressions")
 	default:
 		parts = append(parts, "with natural expressive hand gestures while speaking")
@@ -93,7 +138,7 @@ func buildLivingAvatarPrompt(visibleBody, style, customPrompt string, timeline [
 	return strings.Join(parts, ", ")
 }
 
-// resolveLivingAvatarResolution 将业务档位映射为 opc-avatar 渲染分辨率与 media-worker 超分目标，兼顾速度与清晰度。
+// resolveLivingAvatarResolution 将业务档位映射为 opc-avatar 渲染分辨率（480p 稳态显存）与 media-worker 超分目标。
 func resolveLivingAvatarResolution(targetRes string) (genRes string, upscaleTarget string) {
 	switch strings.ToLower(strings.TrimSpace(targetRes)) {
 	case "480p":
@@ -101,13 +146,13 @@ func resolveLivingAvatarResolution(targetRes string) (genRes string, upscaleTarg
 	case "512p":
 		return "512p", ""
 	case "720p":
-		return "512p", "720p"
+		return "480p", "720p"
 	case "1080p":
-		return "720p", "1080p"
+		return "480p", "1080p"
 	case "2k":
-		return "720p", "4k"
+		return "480p", "4k"
 	default:
-		return "512p", ""
+		return "480p", ""
 	}
 }
 
@@ -127,33 +172,115 @@ type livingAvatarResult struct {
 	DurationSec     float64
 }
 
-// callLivingAvatarEngine 调用本地常驻活体数字人引擎 (:29132/v1/avatar/generate)；
-// 若首选 echomimic_v3 暂不可用且非用户主动取消，自动优雅回退至 ditto_fullhead 并如实回报实际生效引擎。
-func (h *Handler) callLivingAvatarEngine(
-	ctx context.Context, imagePart, audioPart srvor.FilePart,
-	engine, prompt, resolution string, fps int, seed *int64,
-) (*livingAvatarResult, error) {
+type livingAvatarCallParams struct {
+	ImagePart  srvor.FilePart
+	AudioPart  srvor.FilePart
+	PoseVideo  *srvor.FilePart
+	Engine     string
+	Framing    string
+	Prompt     string
+	Resolution string
+	FPS        int
+	Seed       *int64
+}
+
+// resolveMotionTemplatePoseVideo 根据 motion_template_id 从系统动作模板目录或数据库中读取源动作视频字节，供 Wan2.2-S2V 提取姿态骨架。
+func (h *Handler) resolveMotionTemplatePoseVideo(ctx context.Context, wsID, motionTemplateID string) *srvor.FilePart {
+	id := strings.TrimSpace(motionTemplateID)
+	if id == "" || h == nil {
+		return nil
+	}
+	var catPaths []string
+	if h.d != nil && h.d.Config != nil && h.d.Config.AssetsDir != "" {
+		catPaths = append(catPaths, filepath.Join(h.d.Config.AssetsDir, "catalog", "motion_templates.json"))
+	}
+	catPaths = append(catPaths, "assets/catalog/motion_templates.json", "../assets/catalog/motion_templates.json")
+	for _, p := range catPaths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var doc struct {
+			Templates []map[string]any `json:"templates"`
+		}
+		if json.Unmarshal(raw, &doc) != nil {
+			continue
+		}
+		for _, t := range doc.Templates {
+			if toString(t["id"]) != id {
+				continue
+			}
+			for _, key := range []string{"source_video_path", "video_path"} {
+				rel := toString(t[key])
+				if rel == "" {
+					continue
+				}
+				if abs, ok := h.resolveProjectOrStorePath(rel); ok {
+					if data, rErr := os.ReadFile(abs); rErr == nil && len(data) > 0 {
+						return &srvor.FilePart{Filename: filepath.Base(abs), Data: data}
+					}
+				}
+			}
+		}
+	}
+	if h.hasDB() {
+		var srcAssetID, outAssetID string
+		qErr := h.d.DB.Pool.QueryRow(ctx, `
+			SELECT COALESCE(source_video_asset_id,''), COALESCE(output_asset_id,'')
+			FROM motion_templates WHERE id=$1 AND (workspace_id IS NULL OR workspace_id=$2)
+		`, id, wsID).Scan(&srcAssetID, &outAssetID)
+		if qErr == nil {
+			for _, aid := range []string{srcAssetID, outAssetID} {
+				if aid == "" {
+					continue
+				}
+				if a, lErr := h.loadAsset(ctx, wsID, aid); lErr == nil {
+					if data, rErr := os.ReadFile(a.AbsPath); rErr == nil && len(data) > 0 {
+						return &srvor.FilePart{Filename: filepath.Base(a.AbsPath), Data: data}
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// callLivingAvatar 调用本地常驻活体数字人引擎 (:29132/v1/avatar/generate)，支持 framing 与可选 PoseVideo；
+// 若首选 wan22_s2v 暂不可用且非用户主动取消，自动优雅回退至 ditto_fullhead 并如实回报实际生效引擎。
+func (h *Handler) callLivingAvatar(ctx context.Context, params livingAvatarCallParams) (*livingAvatarResult, error) {
 	if h == nil || h.d == nil || h.d.SRVOR == nil {
 		return nil, errors.New("活体数字人引擎客户端未初始化")
 	}
-	eng := normalizeLivingAvatarEngine(engine)
+	eng := normalizeLivingAvatarEngine(params.Engine)
 	if eng == livingEngineH3Ref2VA {
-		eng = livingEngineEchoMimicV3
+		eng = livingEngineWan22S2V
 	}
-	resMode := normalizeLivingGenRes(resolution, "512p")
+	resMode := normalizeLivingGenRes(params.Resolution, "480p")
+	framing := normalizeLivingFraming(params.Framing, "", "half_body")
+	fps := params.FPS
 	if fps <= 0 {
-		fps = 24
+		fps = 16
 	}
 	invoke := func(targetEng string) (*livingAvatarResult, error) {
+		steps := 6
+		reqFPS := fps
+		if targetEng == livingEngineDittoFullHead {
+			steps = 8
+			if reqFPS < 24 {
+				reqFPS = 24
+			}
+		}
 		out, err := h.d.SRVOR.GenerateLivingAvatar(ctx, srvor.AvatarGenerateRequest{
-			Image:      imagePart,
-			Audio:      audioPart,
+			Image:      params.ImagePart,
+			Audio:      params.AudioPart,
+			PoseVideo:  params.PoseVideo,
 			Engine:     targetEng,
-			Prompt:     prompt,
-			FPS:        fps,
+			Framing:    framing,
+			Prompt:     params.Prompt,
+			FPS:        reqFPS,
 			Resolution: resMode,
-			NumSteps:   8,
-			Seed:       seed,
+			NumSteps:   steps,
+			Seed:       params.Seed,
 			Emo:        4,
 		})
 		if err != nil {
@@ -180,12 +307,28 @@ func (h *Handler) callLivingAvatarEngine(
 	if primaryErr == nil {
 		return primaryRes, nil
 	}
-	if eng == livingEngineEchoMimicV3 && ctx.Err() == nil {
+	if eng == livingEngineWan22S2V && ctx.Err() == nil {
 		if fbRes, fbErr := invoke(livingEngineDittoFullHead); fbErr == nil {
 			return fbRes, nil
 		}
 	}
 	return nil, primaryErr
+}
+
+// callLivingAvatarEngine 兼容保留历史位置参数调用签名并转发至 callLivingAvatar。
+func (h *Handler) callLivingAvatarEngine(
+	ctx context.Context, imagePart, audioPart srvor.FilePart,
+	engine, prompt, resolution string, fps int, seed *int64,
+) (*livingAvatarResult, error) {
+	return h.callLivingAvatar(ctx, livingAvatarCallParams{
+		ImagePart:  imagePart,
+		AudioPart:  audioPart,
+		Engine:     engine,
+		Prompt:     prompt,
+		Resolution: resolution,
+		FPS:        fps,
+		Seed:       seed,
+	})
 }
 
 // resolveLoopbackAudioURL 将指向本服务的公网音频 URL 优先转为宿主机 127.0.0.1 本地回环地址，避免容器访问公网绕行。
@@ -220,18 +363,23 @@ func (h *Handler) resolveLoopbackAudioURL(pubURL string) string {
 	return raw
 }
 
-// runLivingAvatarLongPipeline 使用 opc-avatar (:29132) 活体双引擎（EchoMimicV3-Flash-Pro / Ditto 6DoF Full-Head）执行单图数字人长音频/全驱管线：
-// - <= 45s 音频：依托 EchoMimicV3 内置 chunk=81/overlap=9 跨窗无缝续接直接整段一步渲染，零切段跳变；
+// runLivingAvatarLongPipeline 使用 opc-avatar (:29132) 活体双引擎（Wan2.2-S2V-14B / Ditto 6DoF Full-Head）执行单图数字人长音频/全驱管线：
+// - <= 45s 音频：依托 Wan2.2-S2V 跨窗无缝续接直接整段一步渲染，零切段跳变；
 // - > 45s 超长音频：按 30s 大段切分、末帧无缝续接并经 ConcatVideo 传 trim_durations + replace_audio_path 零漂移合片。
 func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *security.Claims, taskID string, opts longAudioPipelineOpts) (*assetInfo, int, string, error) {
 	if opts.FPS <= 0 {
-		opts.FPS = 24.0
+		opts.FPS = 16.0
 	}
 	engine := normalizeLivingAvatarEngine(opts.DriverEngine)
 	if engine == livingEngineH3Ref2VA {
-		engine = livingEngineEchoMimicV3
+		engine = livingEngineWan22S2V
 	}
-	genRes := normalizeLivingGenRes(opts.Resolution, "512p")
+	genRes := normalizeLivingGenRes(opts.Resolution, "480p")
+	framing := normalizeLivingFraming(opts.Framing, opts.VisibleBody, "half_body")
+	var posePart *srvor.FilePart
+	if opts.MotionTemplateID != "" {
+		posePart = h.resolveMotionTemplatePoseVideo(ctx, claims.WorkspaceID, opts.MotionTemplateID)
+	}
 	workDir, err := h.allocTempWorkDir("dhliving")
 	if err != nil {
 		return nil, 0, engine, err
@@ -256,10 +404,17 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 		}
 		prompt := buildLivingAvatarPrompt(opts.VisibleBody, opts.PerformanceStyle, opts.PerformancePrompt, sortedActions)
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 28, 1, 1, fmt.Sprintf("正在调用 %s 整段无缝渲染活体数字人（%s）", livingAvatarEngineLabel(engine), genRes), "", "", nil)
-		res, callErr := h.callLivingAvatarEngine(ctx,
-			srvor.FilePart{Filename: ensureExt(filepath.Base(opts.ImagePath), ".png"), Data: opts.ImageBytes},
-			srvor.FilePart{Filename: filepath.Base(opts.AudioPath), Data: audioBytes},
-			engine, prompt, genRes, int(opts.FPS), opts.Seed)
+		res, callErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+			ImagePart:  srvor.FilePart{Filename: ensureExt(filepath.Base(opts.ImagePath), ".png"), Data: opts.ImageBytes},
+			AudioPart:  srvor.FilePart{Filename: filepath.Base(opts.AudioPath), Data: audioBytes},
+			PoseVideo:  posePart,
+			Engine:     engine,
+			Framing:    framing,
+			Prompt:     prompt,
+			Resolution: genRes,
+			FPS:        int(opts.FPS),
+			Seed:       opts.Seed,
+		})
 		if callErr != nil {
 			return nil, 1, engine, fmt.Errorf("活体数字人整段渲染失败: %w", callErr)
 		}
@@ -312,10 +467,17 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 			segPrompt := buildLivingAvatarPrompt(opts.VisibleBody, opts.PerformanceStyle, opts.PerformancePrompt, matchedActs)
 			pct := 14 + int(float64(i)/float64(segTotal)*70.0)
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, segTotal, fmt.Sprintf("第 %d/%d 大段 · %s 活体渲染", seg.Index, segTotal, livingAvatarEngineLabel(engine)), "", "", nil)
-			res, callErr := h.callLivingAvatarEngine(ctx,
-				srvor.FilePart{Filename: ensureExt(filepath.Base(curImgPath), ".png"), Data: curImgBytes},
-				srvor.FilePart{Filename: filepath.Base(seg.Path), Data: segAudio},
-				engine, segPrompt, genRes, int(opts.FPS), opts.Seed)
+			res, callErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+				ImagePart:  srvor.FilePart{Filename: ensureExt(filepath.Base(curImgPath), ".png"), Data: curImgBytes},
+				AudioPart:  srvor.FilePart{Filename: filepath.Base(seg.Path), Data: segAudio},
+				PoseVideo:  posePart,
+				Engine:     engine,
+				Framing:    framing,
+				Prompt:     segPrompt,
+				Resolution: genRes,
+				FPS:        int(opts.FPS),
+				Seed:       opts.Seed,
+			})
 			if callErr != nil {
 				return nil, segTotal, effectiveEngine, fmt.Errorf("第 %d/%d 大段活体渲染失败: %w", seg.Index, segTotal, callErr)
 			}
@@ -372,7 +534,8 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 	engLabel := livingAvatarEngineLabel(effectiveEngine)
 	asset, regErr := h.registerExistingFileAsset(context.Background(), claims, "video", "digital_human", finalOut, "digital_human_"+taskID+".mp4", "video/mp4", map[string]any{
 		"segments_total": segTotal, "driver_engine": effectiveEngine, "engine": effectiveEngine,
-		"engine_label": engLabel, "gen_resolution": genRes, "upscale_applied": upscaleApplied,
+		"engine_label": engLabel, "gen_resolution": genRes, "framing": framing,
+		"motion_template_id": opts.MotionTemplateID, "upscale_applied": upscaleApplied,
 		"original_audio_preserved": true, "timeline_applied": len(sortedActions) > 0,
 	})
 	return asset, segTotal, effectiveEngine, regErr

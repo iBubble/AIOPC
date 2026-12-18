@@ -32,11 +32,13 @@ type longAudioPipelineOpts struct {
 	TargetUpscaleRes  string // 可选：720p | 1080p | 4k（全驱本地降级增强）
 	EngineLabel       string
 	TimelineActions   []timelineActionItem // 可选：全驱数字人整秒级动作时间轴
-	VisibleBody       string               // 可选：head_shoulders | upper_body | upper_body_hands
+	VisibleBody       string               // 可选：full_body | head_shoulders | upper_body | upper_body_hands
+	Framing           string               // 可选：full_body | half_body | portrait
+	MotionTemplateID  string               // 可选：动作模板 ID（提取人体骨架驱动）
 	MotionMode        string               // 可选：auto | timeline
 	AIAutoMotion      bool
-	DriverEngine      string // echomimic_v3 (默认) | ditto_fullhead
-	Resolution        string // 512p | 720p | 480p
+	DriverEngine      string // wan22_s2v (默认) | ditto_fullhead
+	Resolution        string // 480p | 512p | 720p
 	Seed              *int64
 	UseLegacyLipsync  bool // 仅模式 3 首帧分段等需传统 :29198 分段路径时置 true
 }

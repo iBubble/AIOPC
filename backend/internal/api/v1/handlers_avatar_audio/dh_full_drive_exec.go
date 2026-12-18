@@ -306,18 +306,20 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		audioPath = synth.Asset.AbsPath
 	}
 
-	// 3. 映射 720p/1080p/2k 活体渲染档位并执行 EchoMimicV3-Flash-Pro（或 Ditto 6DoF）活体半身/全身手势渲染 + Media Worker 分辨率增强
+	// 3. 映射 720p/1080p/2k 活体渲染档位并执行 Wan2.2-S2V-14B（或 Ditto 6DoF）活体半身/全身手势渲染 + Media Worker 分辨率增强
 	genRes, upscaleTarget := resolveLivingAvatarResolution(req.Resolution)
 	driverEng := normalizeLivingAvatarEngine(req.DriverEngine)
 	if driverEng == livingEngineH3Ref2VA {
-		driverEng = livingEngineEchoMimicV3
+		driverEng = livingEngineWan22S2V
 	}
+	framing := normalizeLivingFraming(req.Framing, req.VisibleBody, h.resolveAvatarFraming(ctx, req.AvatarID))
 	sortedTimeline := normalizeTimelineActions(req.TimelineActions)
 	asset, segTotal, effEng, err := h.runLivingAvatarLongPipeline(ctx, claims, taskID, longAudioPipelineOpts{
 		ImagePath: imgAbsPath, ImageBytes: imgBytes, AudioPath: audioPath,
-		SegmentSec: 30.0, FPS: 24.0,
+		SegmentSec: 30.0, FPS: 16.0,
 		DriverEngine: driverEng, Resolution: genRes, TargetUpscaleRes: upscaleTarget,
-		EngineLabel:     livingAvatarEngineLabel(driverEng),
+		Framing: framing, MotionTemplateID: req.MotionTemplateID,
+		PerformancePrompt: req.PerformancePrompt, EngineLabel: livingAvatarEngineLabel(driverEng),
 		TimelineActions: sortedTimeline, VisibleBody: req.VisibleBody,
 		MotionMode: req.MotionMode, AIAutoMotion: req.AIAutoMotion,
 	})
@@ -330,6 +332,7 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		"remote_task_id": remoteID, "asset_id": asset.ID, "video_url": asset.PublicURL,
 		"engine": "local_full_drive", "driver_engine": effEng, "engine_label": finalEngLabel,
 		"resolution": req.Resolution, "gen_resolution": genRes, "upscale_applied": upscaleTarget,
+		"framing": framing, "motion_template_id": req.MotionTemplateID,
 		"seg_total": segTotal, "timeline_actions_applied": len(sortedTimeline),
 		"duration_sec": asset.DurationSec,
 	})

@@ -6,24 +6,53 @@ export type DhMode =
   | 'hd-fixed'
   | 'full-drive';
 
-export type LocalLivingEngine = 'echomimic_v3' | 'ditto_fullhead';
+export type LocalLivingEngine = 'wan22_s2v' | 'ditto_fullhead';
 export type LivingAvatarEngine = LocalLivingEngine | 'h3_ref2va';
+export type FramingMode = 'full_body' | 'half_body' | 'portrait';
+
+export const FRAMING_OPTIONS: Array<{ id: FramingMode; label: string; desc: string }> = [
+  { id: 'full_body', label: '全身', desc: '全身站姿 + 双臂大动作与走动律动' },
+  { id: 'half_body', label: '半身', desc: '腰部以上 + 自然手势交替讲解' },
+  { id: 'portrait', label: '特写', desc: '头肩特写 + 表情眼神高精度口型' },
+];
+
+export const MOTION_PROMPT_PRESETS: Array<{ id: string; label: string; prompt: string }> = [
+  { id: 'gesture', label: '双手讲解手势', prompt: '双手在胸前自然交替比划讲解重点，伴随柔和点头与微笑' },
+  { id: 'welcome', label: '挥手热情开场', prompt: '微笑向镜头自然抬手挥手致意，体态舒展自信' },
+  { id: 'showcase', label: '侧身展示新品', prompt: '伴随轻微重心转移和开放式手势介绍核心卖点' },
+  { id: 'calm', label: '沉稳播报微动', prompt: '站姿从容挺拔，伴随自然呼吸律动与眼神专注交流' },
+];
+
+export function normalizeFraming(raw: unknown, fallback: FramingMode = 'half_body'): FramingMode {
+  const v = String(raw ?? '').trim().toLowerCase();
+  if (v === 'full_body' || v === 'full' || v === '全身') return 'full_body';
+  if (v === 'portrait' || v === 'head_shoulders' || v === 'closeup' || v === '特写') return 'portrait';
+  if (v === 'half_body' || v === 'half' || v === 'upper_body' || v === 'upper_body_hands' || v === '半身') return 'half_body';
+  return fallback;
+}
+
+export function framingBadgeLabel(raw?: unknown): string {
+  const f = normalizeFraming(raw, 'portrait');
+  if (f === 'full_body') return '全身';
+  if (f === 'half_body') return '半身';
+  return '特写';
+}
 
 export const TEXT_AVATAR_ENGINES: Array<{ id: LivingAvatarEngine; label: string }> = [
-  { id: 'echomimic_v3', label: 'EchoMimicV3 活体半身手势（旗舰推荐 · 头动/眨眼/手势/精准口型）' },
+  { id: 'wan22_s2v', label: 'Wan2.2-S2V-14B 全身活体引擎（推荐 · 全身/半身手势/姿驱/精准口型）' },
   { id: 'ditto_fullhead', label: 'Ditto 6DoF 全头驱动（极速 ~27s · 转头点头/眨眼/表情）' },
   { id: 'h3_ref2va', label: 'MiniMax-H3 电影级动态（长时采样 · 大幅肢体动作）' },
 ];
 
 export const LOCAL_LIVING_ENGINES: Array<{ id: LocalLivingEngine; label: string; desc: string }> = [
   {
-    id: 'echomimic_v3',
-    label: 'EchoMimicV3 活体半身手势（旗舰）',
-    desc: '自然转头、眨眼、上半身呼吸与手势律动 · 跨窗无缝续接',
+    id: 'wan22_s2v',
+    label: 'Wan2.2-S2V-14B 全身活体（旗舰）',
+    desc: '支持全身/半身完整构图、双手流畅手势与可选骨架姿态驱动',
   },
   {
     id: 'ditto_fullhead',
-    label: 'Ditto 6DoF 极速全头（~27s）',
+    label: 'Ditto 6DoF 极速头部（~27s）',
     desc: '完整 6DoF 转头点头与自然眨眼表情 · 极速出片',
   },
 ];
@@ -32,7 +61,7 @@ export function normalizeDriverEngine(raw: unknown): LivingAvatarEngine {
   const val = String(raw ?? '').trim().toLowerCase();
   if (val === 'h3_ref2va') return 'h3_ref2va';
   if (val === 'ditto_fullhead' || val === 'ditto_liveportrait' || val === 'ditto') return 'ditto_fullhead';
-  return 'echomimic_v3';
+  return 'wan22_s2v';
 }
 
 export interface VoiceItem {
@@ -91,8 +120,19 @@ const FEMALE_AVATAR_IDS = new Set([
   'home_blogger',
   'education_blogger',
   'tea_master',
+  'full_ecommerce_female',
+  'full_fashion_female',
+  'half_lecturer_female',
+  'half_lifestyle_female',
 ]);
-const MALE_AVATAR_IDS = new Set(['tech_reviewer', 'bilingual_founder']);
+const MALE_AVATAR_IDS = new Set([
+  'tech_reviewer',
+  'bilingual_founder',
+  'full_tech_male',
+  'full_business_male',
+  'half_host_male',
+  'half_creator_male',
+]);
 
 /** 从公共主播/自定义角色/人像文件名推断性别（female | male | null） */
 export function inferAvatarGender(meta?: {
@@ -116,8 +156,8 @@ export function inferAvatarGender(meta?: {
   if (MALE_AVATAR_IDS.has(id)) return 'male';
 
   const hay = `${meta.id ?? ''} ${meta.name ?? ''} ${meta.role_tag ?? ''}`;
-  if (/女|美妆|知识女|带货主播|茶艺师|甜美|知性|温柔|female|avatar_0[1-5]|avatar_07/i.test(hay)) return 'female';
-  if (/男|极客|高管|先生|总裁|male|avatar_06|avatar_08/i.test(hay)) return 'male';
+  if (/女|美妆|知识女|带货主播|带货女|穿搭女|女讲师|女达人|茶艺师|甜美|知性|温柔|female|avatar_0[1-5]|avatar_07|avatar_09|avatar_11|avatar_13|avatar_15/i.test(hay)) return 'female';
+  if (/男|极客|高管|先生|总裁|男顾问|男主持|男博主|发布会讲师|male|avatar_06|avatar_08|avatar_10|avatar_12|avatar_14|avatar_16/i.test(hay)) return 'male';
   return null;
 }
 
@@ -159,6 +199,7 @@ export interface PublicAvatar {
   scene?: string;
   gender?: string;
   recommended_voice?: string;
+  framing?: FramingMode | string;
   image_url?: string;
   image_path?: string;
 }
@@ -197,12 +238,12 @@ export interface TimelineCue {
 }
 
 export const DH_TABS: { id: DhMode; label: string; desc: string; isPurple?: boolean }[] = [
-  { id: 'text-avatar', label: '文字口播', desc: 'EchoMimicV3 活体手势 + ≤200字智能时长' },
-  { id: 'long-audio', label: '长音频分段', desc: 'EchoMimicV3 跨窗无缝续接 + 100% 原声' },
+  { id: 'text-avatar', label: '文字口播', desc: 'Wan2.2-S2V 全身/半身活体手势 + ≤200字智能时长' },
+  { id: 'long-audio', label: '长音频分段', desc: 'Wan2.2-S2V 跨窗无缝续接 + 100% 原声' },
   { id: 'video-avatar', label: '视频人物口播', desc: '原片动作参考 ≤5s / 首帧分段' },
   { id: 'faceless-dubbing', label: '不露脸解说', desc: '画面循环/截短自动对齐解说音轨' },
-  { id: 'hd-fixed', label: '高清固定镜头', desc: 'EchoMimicV3 720p 固定机位 · 零乱码' },
-  { id: 'full-drive', label: '全驱数字人 · API', desc: 'EchoMimicV3 活体手势旗舰 · 三步向导', isPurple: true },
+  { id: 'hd-fixed', label: '高清固定镜头', desc: 'Wan2.2-S2V 固定机位 · 高清超分零乱码' },
+  { id: 'full-drive', label: '全驱数字人 · API', desc: 'Wan2.2-S2V 全身动作旗舰 · 三步向导', isPurple: true },
 ];
 
 export const LANGUAGES_8 = [

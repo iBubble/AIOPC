@@ -54,7 +54,7 @@ func TestDHAutoFullDriveAndLongAudioPureBaseAndExactTrimDurations(t *testing.T) 
 			_, _ = w.Write(buildFakeWAV(6.2))
 		case "/v1/avatar/generate":
 			w.Header().Set("Content-Type", "video/mp4")
-			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			w.Header().Set("X-Avatar-Engine", "wan22_s2v")
 			_, _ = w.Write([]byte("LIVING_AUTO_MP4"))
 		case "/v1/videos/sync":
 			_ = r.ParseMultipartForm(16 << 20)
@@ -132,7 +132,7 @@ func TestDHAutoFullDriveAndLongAudioPureBaseAndExactTrimDurations(t *testing.T) 
 
 	env := newTestEnv(t, mockSRVOR.URL, mockMedia.URL)
 
-	// 1. 全驱 auto 模式：使用 fd_local_ 前缀、0 次 H3、路由至 EchoMimicV3-Flash-Pro 活体引擎
+	// 1. 全驱 auto 模式：使用 fd_local_ 前缀、0 次 H3、路由至 Wan2.2-S2V-14B 活体引擎
 	rec, body := doJSONReq(env.router, http.MethodPost, "/digital-human/full-drive/submit", env.creatorToken, map[string]any{
 		"avatar_id": "beauty_host", "voice_id": "vc_female_01",
 		"script": "你好，这是一条精准口型同步测试台词", "resolution": "1080p", "motion_mode": "auto",

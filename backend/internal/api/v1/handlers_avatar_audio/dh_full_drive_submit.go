@@ -32,11 +32,14 @@ type fullDriveSubmitReq struct {
 	TTSTaskID       string               `json:"tts_task_id"`
 	Resolution      string               `json:"resolution"`   // 720p | 1080p | 2k
 	MotionMode      string               `json:"motion_mode"`  // auto | timeline
-	VisibleBody     string               `json:"visible_body"` // head_shoulders | upper_body | upper_body_hands
-	AIAutoMotion    bool                 `json:"ai_auto_motion"`
-	TimelineActions []timelineActionItem `json:"timeline_actions"`
-	ChannelType     string               `json:"channel_type"`  // auto | main | relay | local
-	DriverEngine    string               `json:"driver_engine"` // echomimic_v3 (默认) | ditto_fullhead
+	VisibleBody       string               `json:"visible_body"` // full_body | head_shoulders | upper_body | upper_body_hands
+	Framing           string               `json:"framing"`      // full_body | half_body | portrait
+	MotionTemplateID  string               `json:"motion_template_id"`
+	PerformancePrompt string               `json:"performance_prompt"`
+	AIAutoMotion     bool                 `json:"ai_auto_motion"`
+	TimelineActions  []timelineActionItem `json:"timeline_actions"`
+	ChannelType      string               `json:"channel_type"`  // auto | main | relay | local
+	DriverEngine     string               `json:"driver_engine"` // wan22_s2v (默认) | ditto_fullhead
 }
 
 var allowedFullDriveLangs = map[string]bool{
@@ -86,10 +89,11 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 	}
 
 	req.VisibleBody = strings.ToLower(defaultStr(req.VisibleBody, "upper_body_hands"))
-	if req.VisibleBody != "head_shoulders" && req.VisibleBody != "upper_body" && req.VisibleBody != "upper_body_hands" {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "visible_body 仅支持 head_shoulders / upper_body / upper_body_hands")
+	if req.VisibleBody != "full_body" && req.VisibleBody != "head_shoulders" && req.VisibleBody != "upper_body" && req.VisibleBody != "upper_body_hands" {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "visible_body 仅支持 full_body / head_shoulders / upper_body / upper_body_hands")
 		return
 	}
+	req.Framing = normalizeLivingFraming(req.Framing, req.VisibleBody, h.resolveAvatarFraming(r.Context(), req.AvatarID))
 
 	// 2. 校验 8 语种混读与泰语 MMS 非商业测试提示
 	hasThai := strings.Contains(strings.ToLower(req.Script), "[th]")
@@ -120,10 +124,10 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则优雅路由至本地 EchoMimicV3-Flash-Pro 活体手势引擎（支持切换 Ditto 6DoF）
+	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则路由至本地 Wan2.2-S2V-14B 全身活体引擎（支持切换 Ditto 6DoF）
 	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
 	if req.DriverEngine == livingEngineH3Ref2VA {
-		req.DriverEngine = livingEngineEchoMimicV3
+		req.DriverEngine = livingEngineWan22S2V
 	}
 	extChan, hasExternal := h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, req.ChannelType)
 	engine := "local_full_drive"
@@ -143,6 +147,7 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		"voice_id": req.VoiceID, "voice_source": req.VoiceSource, "dialect": req.Dialect,
 		"audio_asset_id": req.AudioAssetID, "audio_url": req.AudioURL, "tts_task_id": req.TTSTaskID,
 		"resolution": req.Resolution, "motion_mode": req.MotionMode, "visible_body": req.VisibleBody,
+		"framing": req.Framing, "motion_template_id": req.MotionTemplateID, "performance_prompt": req.PerformancePrompt,
 		"ai_auto_motion": req.AIAutoMotion, "languages": req.Languages,
 		"timeline_actions": req.TimelineActions, "driver_engine": req.DriverEngine,
 		"channel_type": routedChannel, "engine": engine, "engine_label": engineLabel,

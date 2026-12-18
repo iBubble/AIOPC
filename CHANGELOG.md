@@ -2,6 +2,25 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.5.0] - 2026-12-18
+
+### 全身动作数字人引擎 `Wan2.2-S2V-14B + LightX2V` 旗舰升级与 16 形象库上线
+- **[AI Engine] 底座引擎升级为 `Wan2.2-S2V-14B + LightX2V` 6 步蒸馏 + 可选 ONNX 姿态驱动（NPU 3 `:29132`）**：
+  - 针对 Kunpeng CPU BF16 软件模拟耗时瓶颈，新增 `_CachedT5Proxy` + `/tmp/t5_cache/*.pt` 磁盘/内存双层提示词缓存，预设景别提示词启动预热与 `blocks[:24]` 临时换出机制，单条 5s 480p@16fps 全身/半身口播压缩至 ~101s（动态提示词 ~143s、姿态驱动 ~145s），NPU 3 峰值显存稳定 `39.02 GB` 零 OOM，`av_diff = 0.000s`；与 `Ditto 6DoF Full-Head` 实现显存互斥热切换。
+- **[Backend] 全栈路由、景别与骨架动作模板打通（`srvor/avatar_engine.go`, `handlers_avatar_audio/*`, `handlers_core/*`）**：
+  - `AvatarGenerateRequest` 与 `08 数字人` 模式 1/2/5/6 及断点重试全面升级默认引擎 `wan22_s2v`（16fps / 480p 稳态 + 可选 Media-Worker 超分至 720p/1080p/2K），向后兼容历史 `echomimic_v3` 别名；
+  - 全链路透传景别参数 `framing`（`full_body` / `half_body` / `portrait`）与可选 `motion_template_id`（优先读取 `motion_templates.json` `source_video_path` 与数据库源视频作为 `PoseVideo`）；更新系统中心节点与工作流目录名称为 `Wan2.2-S2V-14B 全身数字人引擎`。
+- **[Frontend & Assets] 16 位公共形象库与数字人交互升级（`pages/digital-human/*`）**：
+  - `assets/characters/avatars.json` 扩充至 16 位（`AVT-001`~`AVT-016`，覆盖全身/半身/特写三种景别），新增 `全部/全身/半身/特写` 筛选、卡片景别角标及自动景别同步；
+  - 全驱向导、文字口播与长音频表单切换为 `Wan2.2-S2V-14B` 与 `Ditto 6DoF`，新增动作预设提示词芯片与支持缩略图及视频预览的 `MotionTemplatePicker`。
+
+## [1.4.2] - 2026-12-18
+
+### 历史任务永久媒体签名修复（Digital Human & Preview Hotfix）
+- **[P0] 彻底修复 6 小时 `/media/s/` 临时直链过期导致视频无法加载（`handlers_core/tasks.go`, `TaskQueuePanel.tsx`, `TaskMediaPreview.tsx`）**：
+  - 后端 `sanitizeResultPayload`（列表与详情接口统一调用）自动剥离内部 `abs_path`，并将 `result_payload` 中过期的 `/media/s/` 链接重写为绑定 `output_asset_id` 的永久 `/api/v1/assets/{id}/download?inline=1`；
+  - 前端数字人队列与通用任务预览组件优先解析 `task.output_url` 与永久资产直链，确保既有全量成片永久可播放。
+
 ## [1.4.1] - 2026-12-17
 
 ### 克隆音色试听免鉴权秒播与声纹音域展示修复（UBUG-021 Hotfix）

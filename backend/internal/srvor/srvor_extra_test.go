@@ -102,7 +102,7 @@ func TestHealthSnapshotConcurrentSpeed(t *testing.T) {
 	}
 	if svcs, ok := snap["services"].(map[string]any); !ok {
 		t.Fatalf("缺少 services 字段")
-	} else if ae, ok := svcs["avatar_engine"].(map[string]any); !ok || ae["name"] != "EchoMimicV3 活体数字人引擎" || ae["online"] != true {
+	} else if ae, ok := svcs["avatar_engine"].(map[string]any); !ok || ae["name"] != "Wan2.2-S2V-14B 全身数字人引擎" || ae["online"] != true {
 		t.Fatalf("avatar_engine 探活节点信息异常: %+v", svcs["avatar_engine"])
 	}
 	if elapsed >= 700*time.Millisecond {
@@ -326,12 +326,12 @@ func TestPlanMusicEndpoint(t *testing.T) {
 
 func TestGenerateLivingAvatarAndHealth(t *testing.T) {
 	var gotFields map[string]string
-	var gotImageName, gotAudioName string
+	var gotImageName, gotAudioName, gotPoseName string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/healthz":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"ok":true,"device":"npu:0","engines":{"echomimic_v3":{"ready":true,"loaded":true,"mode":"flash-pro"},"ditto_fullhead":{"ready":true,"loaded":true}},"busy":false}`))
+			_, _ = w.Write([]byte(`{"ok":true,"device":"npu:0","engines":{"wan22_s2v":{"ready":true,"loaded":true,"mode":"wan22_s2v_lightx2v_6step"},"ditto_fullhead":{"ready":true,"loaded":true}},"busy":false}`))
 		case "/v1/avatar/generate":
 			if err := r.ParseMultipartForm(8 << 20); err != nil {
 				t.Errorf("解析 multipart 失败: %v", err)
@@ -339,6 +339,7 @@ func TestGenerateLivingAvatarAndHealth(t *testing.T) {
 			gotFields = map[string]string{
 				"engine":     r.FormValue("engine"),
 				"prompt":     r.FormValue("prompt"),
+				"framing":    r.FormValue("framing"),
 				"fps":        r.FormValue("fps"),
 				"resolution": r.FormValue("resolution"),
 				"num_steps":  r.FormValue("num_steps"),
@@ -351,10 +352,13 @@ func TestGenerateLivingAvatarAndHealth(t *testing.T) {
 			if _, hdr, err := r.FormFile("audio"); err == nil {
 				gotAudioName = hdr.Filename
 			}
+			if _, hdr, err := r.FormFile("pose_video"); err == nil {
+				gotPoseName = hdr.Filename
+			}
 			w.Header().Set("Content-Type", "video/mp4")
 			w.Header().Set("X-Avatar-Engine", gotFields["engine"])
-			w.Header().Set("X-Avatar-Elapsed-Ms", "71500")
-			w.Header().Set("X-Avatar-Duration", "5.04")
+			w.Header().Set("X-Avatar-Elapsed-Ms", "98500")
+			w.Header().Set("X-Avatar-Duration", "5.0")
 			_, _ = w.Write([]byte("ftypisom-living-avatar-mp4"))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -370,11 +374,12 @@ func TestGenerateLivingAvatarAndHealth(t *testing.T) {
 
 	seed := int64(42)
 	res, err := cli.GenerateLivingAvatar(context.Background(), AvatarGenerateRequest{
-		Image:      FilePart{Filename: "host.png", Data: []byte("png-bytes")},
-		Audio:      FilePart{Filename: "speech.wav", Data: []byte("wav-bytes")},
-		Prompt:     "natural hand gestures, clean studio background",
-		Resolution: "720p",
-		Seed:       &seed,
+		Image:     FilePart{Filename: "host.png", Data: []byte("png-bytes")},
+		Audio:     FilePart{Filename: "speech.wav", Data: []byte("wav-bytes")},
+		PoseVideo: &FilePart{Filename: "pose.mp4", Data: []byte("mp4-bytes")},
+		Framing:   "full_body",
+		Prompt:    "natural hand gestures, clean studio background",
+		Seed:      &seed,
 	})
 	if err != nil {
 		t.Fatalf("GenerateLivingAvatar 失败: %v", err)
@@ -382,14 +387,14 @@ func TestGenerateLivingAvatarAndHealth(t *testing.T) {
 	if !res.IsBinary || string(res.BinaryData) != "ftypisom-living-avatar-mp4" {
 		t.Fatalf("期望返回二进制 MP4，实际: isBin=%v len=%d", res.IsBinary, len(res.BinaryData))
 	}
-	if gotImageName != "host.png" || gotAudioName != "speech.wav" {
-		t.Fatalf("multipart 文件名异常: img=%q audio=%q", gotImageName, gotAudioName)
+	if gotImageName != "host.png" || gotAudioName != "speech.wav" || gotPoseName != "pose.mp4" {
+		t.Fatalf("multipart 文件名异常: img=%q audio=%q pose=%q", gotImageName, gotAudioName, gotPoseName)
 	}
-	if gotFields["engine"] != "echomimic_v3" || gotFields["fps"] != "24" || gotFields["resolution"] != "720p" ||
-		gotFields["num_steps"] != "8" || gotFields["seed"] != "42" || gotFields["emo"] != "4" {
+	if gotFields["engine"] != "wan22_s2v" || gotFields["framing"] != "full_body" || gotFields["fps"] != "16" ||
+		gotFields["resolution"] != "480p" || gotFields["num_steps"] != "6" || gotFields["seed"] != "42" || gotFields["emo"] != "4" {
 		t.Fatalf("multipart 表单参数异常: %+v", gotFields)
 	}
-	if res.Headers["X-Avatar-Engine"] != "echomimic_v3" || res.Headers["X-Avatar-Elapsed-Ms"] != "71500" || res.Headers["X-Avatar-Duration"] != "5.04" {
+	if res.Headers["X-Avatar-Engine"] != "wan22_s2v" || res.Headers["X-Avatar-Elapsed-Ms"] != "98500" || res.Headers["X-Avatar-Duration"] != "5.0" {
 		t.Fatalf("响应头未正确解码: %+v", res.Headers)
 	}
 }

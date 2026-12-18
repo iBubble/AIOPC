@@ -25,7 +25,7 @@ func TestDigitalHumanMode6FullDriveStudio(t *testing.T) {
 			_, _ = w.Write(buildFakeWAV(4.0))
 		case "/v1/avatar/generate":
 			w.Header().Set("Content-Type", "video/mp4")
-			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			w.Header().Set("X-Avatar-Engine", "wan22_s2v")
 			_, _ = w.Write([]byte("LIVING_FULLDRIVE_MP4"))
 		case "/v1/videos/sync":
 			w.Header().Set("Content-Type", "video/mp4")
@@ -78,13 +78,13 @@ func TestDigitalHumanMode6FullDriveStudio(t *testing.T) {
 
 	env := newTestEnv(t, mockSRVOR.URL, mockMedia.URL)
 
-	// 1. GET /digital-human/public-avatars：加载 assets/characters/avatars.json 全部 8 位真实主播形象
+	// 1. GET /digital-human/public-avatars：加载 assets/characters/avatars.json 全部 16 位真实主播形象
 	rec, body := doJSONReq(env.router, http.MethodGet, "/digital-human/public-avatars", env.creatorToken, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET public-avatars 失败: %d %s", rec.Code, rec.Body.String())
 	}
-	if toInt(body.Data.(map[string]any)["total"]) != 8 {
-		t.Fatalf("期望加载 8 位公共主播，实际: %+v", body.Data)
+	if toInt(body.Data.(map[string]any)["total"]) != 16 {
+		t.Fatalf("期望加载 16 位公共主播，实际: %+v", body.Data)
 	}
 
 	// 2. POST /digital-human/custom-roles：上传照片自动签发 HMAC 公网直链 /media/s/{token}/{filename}

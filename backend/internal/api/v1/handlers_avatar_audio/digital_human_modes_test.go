@@ -30,7 +30,7 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 		case "/v1/avatar/generate":
 			gotLivingAvatar.Store(true)
 			w.Header().Set("Content-Type", "video/mp4")
-			w.Header().Set("X-Avatar-Engine", "echomimic_v3")
+			w.Header().Set("X-Avatar-Engine", "wan22_s2v")
 			_, _ = w.Write([]byte("FAKE_LIVING_MP4"))
 		case "/v1/videos/sync":
 			gotH3.Store(true)
@@ -161,7 +161,7 @@ func TestDigitalHumanModes1To5(t *testing.T) {
 		t.Fatalf("模式 5 24fps 帧对齐不合规范: frames=%d", frames)
 	}
 
-	// 等待异步管线全部真实触达上游接口（含 EchoMimicV3 活体引擎、H3+Ditto 与 faceless_align）
+	// 等待异步管线全部真实触达上游接口（含 Wan2.2-S2V-14B 活体引擎、H3+Ditto 与 faceless_align）
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) && !(gotTranslate.Load() && gotH3.Load() && gotLivingAvatar.Load() && gotLipsync.Load() && gotReplaceAudio.Load() && gotFaceless.Load()) {
 		time.Sleep(25 * time.Millisecond)

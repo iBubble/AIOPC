@@ -157,7 +157,7 @@ func probeSRVORNodes(ctx context.Context, cfg config.SRVORConfig) map[string]any
 		"avatar_engine": avatarBase + "/healthz",
 	}
 	serviceLabels := map[string]string{
-		"avatar_engine": "EchoMimicV3 活体数字人引擎",
+		"avatar_engine": "Wan2.2-S2V-14B 全身数字人引擎",
 	}
 	services := make(map[string]any, len(targets))
 	var mu sync.Mutex

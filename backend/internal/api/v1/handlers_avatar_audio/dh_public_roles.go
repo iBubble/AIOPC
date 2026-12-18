@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// handlePublicAvatars GET /digital-human/public-avatars：加载 assets/characters/avatars.json 全部 8 位高清主播形象。
+// handlePublicAvatars GET /digital-human/public-avatars：加载 assets/characters/avatars.json 全部 16 位高清主播形象。
 func (h *Handler) handlePublicAvatars(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireClaims(w, r); !ok {
 		return

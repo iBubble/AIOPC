@@ -4,14 +4,14 @@ import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { api } from '@/lib/api';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
-import { normalizeMediaUrl, type CustomRole, type PublicAvatar } from './types';
+import { normalizeMediaUrl, normalizeFraming, framingBadgeLabel, type CustomRole, type FramingMode, type PublicAvatar } from './types';
 
 interface FullDriveStep1Props {
   publicAvatars: PublicAvatar[];
   customRoles: CustomRole[];
   selectedType: 'public' | 'custom';
   selectedId: string;
-  onSelect: (type: 'public' | 'custom', id: string) => void;
+  onSelect: (type: 'public' | 'custom', id: string, framing?: FramingMode) => void;
   onRefreshCustom: () => void;
 }
 
@@ -24,6 +24,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
   onRefreshCustom,
 }) => {
   const [tab, setTab] = useState<'public' | 'custom'>(selectedType);
+  const [framingFilter, setFramingFilter] = useState<'all' | FramingMode>('all');
   const [creating, setCreating] = useState(false);
   const [roleName, setRoleName] = useState('');
   const [sceneDesc, setSceneDesc] = useState('');
@@ -77,7 +78,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
             onClick={() => setTab('public')}
             className={`rounded-lg px-3 py-1.5 text-xs font-medium ${tab === 'public' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
           >
-            8 位真实公共主播 ({publicAvatars.length})
+            公共主播库 ({publicAvatars.length})
           </button>
           <button
             type="button"
@@ -101,50 +102,86 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
       </div>
 
       {tab === 'public' ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {publicAvatars.map((av) => {
-            const active = selectedType === 'public' && selectedId === av.id;
-            const imgSrc = normalizeMediaUrl(av.image_url) || normalizeMediaUrl(av.image_path);
-            return (
-              <button
-                key={av.id}
-                type="button"
-                onClick={() => onSelect('public', av.id)}
-                className={`group overflow-hidden rounded-2xl border text-left transition-all ${
-                  active
-                    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] ring-2 ring-[var(--avatar-border)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--avatar-border)]'
-                }`}
-              >
-                <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-input)]">
-                  {imgSrc ? (
-                    <img src={toThumbnailUrl(imgSrc)} alt={av.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[var(--avatar-accent)] opacity-50">
-                      <UserRound className="h-10 w-10" />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              ['all', '全部'],
+              ['full_body', '全身'],
+              ['half_body', '半身'],
+              ['portrait', '特写'],
+            ] as const).map(([key, lbl]) => {
+              const cnt = key === 'all'
+                ? publicAvatars.length
+                : publicAvatars.filter((a) => normalizeFraming(a.framing, 'portrait') === key).length;
+              const active = framingFilter === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFramingFilter(key)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lbl} ({cnt})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {publicAvatars
+              .filter((av) => framingFilter === 'all' || normalizeFraming(av.framing, 'portrait') === framingFilter)
+              .map((av) => {
+                const active = selectedType === 'public' && selectedId === av.id;
+                const imgSrc = normalizeMediaUrl(av.image_url) || normalizeMediaUrl(av.image_path);
+                const avFraming = normalizeFraming(av.framing, 'portrait');
+                return (
+                  <button
+                    key={av.id}
+                    type="button"
+                    onClick={() => onSelect('public', av.id, avFraming)}
+                    className={`group overflow-hidden rounded-2xl border text-left transition-all ${
+                      active
+                        ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] ring-2 ring-[var(--avatar-border)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--avatar-border)]'
+                    }`}
+                  >
+                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-input)]">
+                      {imgSrc ? (
+                        <img src={toThumbnailUrl(imgSrc)} alt={av.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[var(--avatar-accent)] opacity-50">
+                          <UserRound className="h-10 w-10" />
+                        </div>
+                      )}
+                      {active && (
+                        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--avatar-accent)] text-[var(--accent-fg)]">
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+                      {av.code && (
+                        <span className="absolute left-2 top-2 rounded-md bg-[var(--bg-overlay)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-fg)]">
+                          {av.code}
+                        </span>
+                      )}
+                      <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                        {framingBadgeLabel(avFraming)}
+                      </span>
                     </div>
-                  )}
-                  {active && (
-                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--avatar-accent)] text-[var(--accent-fg)]">
-                      <Check className="h-3.5 w-3.5" />
-                    </span>
-                  )}
-                  {av.code && (
-                    <span className="absolute left-2 top-2 rounded-md bg-[var(--bg-overlay)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-fg)]">
-                      {av.code}
-                    </span>
-                  )}
-                </div>
-                <div className="p-2.5">
-                  <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{av.name}</div>
-                  <div className="mt-0.5 truncate text-[10px] text-[var(--avatar-accent)]">{av.role_tag || av.scene}</div>
-                  {av.recommended_voice && (
-                    <div className="mt-1 truncate text-[10px] text-[var(--text-muted)]">推荐：{av.recommended_voice}</div>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+                    <div className="p-2.5">
+                      <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{av.name}</div>
+                      <div className="mt-0.5 truncate text-[10px] text-[var(--avatar-accent)]">{av.role_tag || av.scene}</div>
+                      {av.recommended_voice && (
+                        <div className="mt-1 truncate text-[10px] text-[var(--text-muted)]">推荐：{av.recommended_voice}</div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
         </div>
       ) : (
         <div className="space-y-4">

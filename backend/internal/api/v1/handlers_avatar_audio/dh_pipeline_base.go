@@ -266,7 +266,7 @@ func (h *Handler) alignAndMuteH3Bytes(ctx context.Context, rawMP4 []byte, durati
 	return os.ReadFile(outPath)
 }
 
-// loadPublicAvatarsList 从 assets/characters/avatars.json 读取 8 位预置高清主播形象清单。
+// loadPublicAvatarsList 从 assets/characters/avatars.json 读取预置高清主播形象清单（16 位含全身/半身/特写）。
 func (h *Handler) loadPublicAvatarsList(ctx context.Context) []map[string]any {
 	var paths []string
 	if h.d != nil && h.d.Config != nil && h.d.Config.AssetsDir != "" {

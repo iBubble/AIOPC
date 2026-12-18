@@ -72,9 +72,10 @@ func (h *Handler) runTextAvatarWorker(
 	var finalMP4 []byte
 	engineUsed := normalizeLivingAvatarEngine(req.DriverEngine)
 	var elapsedMS int64
-	genRes := normalizeLivingGenRes(req.Resolution, "512p")
+	genRes := normalizeLivingGenRes(req.Resolution, "480p")
+	framing := normalizeLivingFraming(req.Framing, "", h.resolveAvatarFraming(ctx, req.AvatarID))
 
-	// 3. 驱动引擎路由：主力默认 EchoMimicV3-Flash-Pro / Ditto 6DoF 全头（直连 :29132 一步直出活体 MP4）；可选 MiniMax-H3 ref2va。
+	// 3. 驱动引擎路由：主力默认 Wan2.2-S2V-14B（全身/半身手势+口型+可选姿态驱动）或 Ditto 6DoF 全头；可选 MiniMax-H3 ref2va。
 	if engineUsed == livingEngineH3Ref2VA {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 42, 0, 0, "正在调用 MiniMax-H3 ref2va 生成数字人动作视频", "", "", nil)
 		genSound := false
@@ -133,13 +134,21 @@ func (h *Handler) runTextAvatarWorker(
 			}
 		}
 	} else {
-		// 主力活体引擎：EchoMimicV3-Flash-Pro（半身手势+头部+眨眼+口型）或 Ditto 6DoF Full-Head（极速全头），一步输出带原声 MP4
-		livingPrompt := buildLivingAvatarPrompt("upper_body_hands", req.ExpressionStyle, req.PerformancePrompt, nil)
+		// 主力活体引擎：Wan2.2-S2V-14B（全身/半身自然动作+手势+可选骨架姿态迁移）或 Ditto 6DoF Full-Head（极速全头）
+		livingPrompt := buildLivingAvatarPrompt(framing, req.ExpressionStyle, req.PerformancePrompt, nil)
+		posePart := h.resolveMotionTemplatePoseVideo(ctx, claims.WorkspaceID, req.MotionTemplateID)
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 45, 0, 0, "正在调用 "+livingAvatarEngineLabel(engineUsed)+" 渲染活体数字人", "", "", nil)
-		livRes, livErr := h.callLivingAvatarEngine(ctx,
-			srvor.FilePart{Filename: ensureExt(imgFilename, ".png"), Data: imgBytes},
-			srvor.FilePart{Filename: synth.Asset.Filename, Data: audioBytes},
-			engineUsed, livingPrompt, genRes, 24, req.Seed)
+		livRes, livErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+			ImagePart:  srvor.FilePart{Filename: ensureExt(imgFilename, ".png"), Data: imgBytes},
+			AudioPart:  srvor.FilePart{Filename: synth.Asset.Filename, Data: audioBytes},
+			PoseVideo:  posePart,
+			Engine:     engineUsed,
+			Framing:    framing,
+			Prompt:     livingPrompt,
+			Resolution: genRes,
+			FPS:        16,
+			Seed:       req.Seed,
+		})
 		if livErr != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 65, 0, 0, "活体数字人渲染失败", livErr.Error(), "", nil)
 			return
@@ -152,7 +161,8 @@ func (h *Handler) runTextAvatarWorker(
 	engLabel := livingAvatarEngineLabel(engineUsed)
 	asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "text_avatar_"+taskID+".mp4", "video/mp4", finalMP4, map[string]any{
 		"mode": "text_avatar", "driver_engine": engineUsed, "engine_label": engLabel,
-		"resolution": genRes, "elapsed_ms": elapsedMS, "translated": synth.Translated, "audio_asset_id": synth.Asset.ID,
+		"resolution": genRes, "framing": framing, "motion_template_id": req.MotionTemplateID,
+		"elapsed_ms": elapsedMS, "translated": synth.Translated, "audio_asset_id": synth.Asset.ID,
 	})
 	if err != nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 95, 0, 0, "归档成片失败", err.Error(), "", nil)
@@ -162,6 +172,7 @@ func (h *Handler) runTextAvatarWorker(
 		"asset_id": asset.ID, "video_url": asset.PublicURL, "audio_asset_id": synth.Asset.ID,
 		"audio_url": synth.Asset.PublicURL, "final_text": synth.FinalText, "translated": synth.Translated,
 		"driver_engine": engineUsed, "engine_label": engLabel, "resolution": genRes,
+		"framing": framing, "motion_template_id": req.MotionTemplateID,
 		"elapsed_ms": elapsedMS, "duration_sec": asset.DurationSec,
 	})
 }

@@ -104,27 +104,56 @@ func (h *Handler) runHDFixedWorker(
 		return
 	}
 
-	// 主力默认模式（v1.4.0）：采用 EchoMimicV3-Flash-Pro 720p（或 Ditto 6DoF Full-Head）高清固定机位活体渲染，彻底消除乱码字幕与静态贴嘴。
+	// 主力默认模式（v1.5.0）：采用 Wan2.2-S2V-14B（或 Ditto 6DoF Full-Head）固定机位活体渲染 + 可选高清超分，彻底消除乱码字幕与静态贴嘴。
 	// 仅当显式指定 driver_engine="h3_ref2va"（如多图侧脸 ref2va 实验路径）时走 MiniMax-H3 + Ditto。
 	reqEngine := normalizeLivingAvatarEngine(req.DriverEngine)
 	if reqEngine != livingEngineH3Ref2VA {
-		hdRes := normalizeLivingGenRes(req.Resolution, "720p")
-		hdPrompt := buildLivingAvatarPrompt("upper_body", req.ExpressionStyle, "locked tripod fixed studio camera framing, zero camera drift, crisp 720p facial clarity", nil)
+		hdRes, upscaleTarget := resolveLivingAvatarResolution(defaultStr(req.Resolution, "720p"))
+		framing := normalizeLivingFraming(req.Framing, "upper_body", h.resolveAvatarFraming(ctx, req.AvatarID))
+		posePart := h.resolveMotionTemplatePoseVideo(ctx, claims.WorkspaceID, req.MotionTemplateID)
+		hdPrompt := buildLivingAvatarPrompt(framing, req.ExpressionStyle, "locked tripod fixed studio camera framing, zero camera drift, crisp 720p facial clarity", nil)
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 40, 0, 0, fmt.Sprintf("正在调用 %s 渲染高清固定镜头活体数字人（%s）", livingAvatarEngineLabel(reqEngine), hdRes), "", "", nil)
-		livRes, livErr := h.callLivingAvatarEngine(ctx,
-			srvor.FilePart{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
-			srvor.FilePart{Filename: audioAsset.Filename, Data: audioBytes},
-			reqEngine, hdPrompt, hdRes, 24, req.Seed)
+		livRes, livErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+			ImagePart:  srvor.FilePart{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
+			AudioPart:  srvor.FilePart{Filename: audioAsset.Filename, Data: audioBytes},
+			PoseVideo:  posePart,
+			Engine:     reqEngine,
+			Framing:    framing,
+			Prompt:     hdPrompt,
+			Resolution: hdRes,
+			FPS:        16,
+			Seed:       req.Seed,
+		})
 		if livErr != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 70, 0, 0, "高清固定镜头活体渲染失败", livErr.Error(), "", nil)
 			return
 		}
+		finalBytes := livRes.MP4Bytes
+		outRes := hdRes
+		if upscaleTarget != "" && h.d != nil && h.d.Media != nil {
+			if dir, dErr := h.allocTempWorkDir("hdfixed_up"); dErr == nil {
+				rawP := filepath.Join(dir, "raw.mp4")
+				upP := filepath.Join(dir, "up.mp4")
+				if os.WriteFile(rawP, finalBytes, 0o600) == nil {
+					if _, uErr := h.d.Media.Upscale(ctx, map[string]any{
+						"input_path": rawP, "output_path": upP, "target_resolution": upscaleTarget,
+					}); uErr == nil {
+						if b, rErr := os.ReadFile(upP); rErr == nil && len(b) > 0 {
+							finalBytes = b
+							outRes = upscaleTarget
+						}
+					}
+				}
+				_ = os.RemoveAll(dir)
+			}
+		}
 		engLabel := livingAvatarEngineLabel(livRes.EffectiveEngine)
-		asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "hd_fixed_"+taskID+".mp4", "video/mp4", livRes.MP4Bytes, map[string]any{
-			"mode": "hd_fixed", "fps": 24, "aligned_frames": alignedFrames,
+		asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "hd_fixed_"+taskID+".mp4", "video/mp4", finalBytes, map[string]any{
+			"mode": "hd_fixed", "fps": 16, "aligned_frames": alignedFrames,
 			"aligned_duration_sec": alignedSec, "sampling_mode": req.SamplingMode,
 			"driver_engine": livRes.EffectiveEngine, "engine": livRes.EffectiveEngine,
-			"engine_label": engLabel, "resolution": hdRes, "elapsed_ms": livRes.ElapsedMS,
+			"engine_label": engLabel, "resolution": outRes, "framing": framing,
+			"motion_template_id": req.MotionTemplateID, "elapsed_ms": livRes.ElapsedMS,
 			"has_side_profile": len(sideBytes) > 0,
 		})
 		if err != nil {
@@ -132,10 +161,11 @@ func (h *Handler) runHDFixedWorker(
 			return
 		}
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "高清固定镜头数字人生成完成", "", asset.ID, map[string]any{
-			"asset_id": asset.ID, "video_url": asset.PublicURL, "fps": 24,
+			"asset_id": asset.ID, "video_url": asset.PublicURL, "fps": 16,
 			"aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec, "duration_sec": asset.DurationSec,
 			"sampling_mode": req.SamplingMode, "driver_engine": livRes.EffectiveEngine,
-			"engine_label": engLabel, "resolution": hdRes, "elapsed_ms": livRes.ElapsedMS,
+			"engine_label": engLabel, "resolution": outRes, "framing": framing,
+			"motion_template_id": req.MotionTemplateID, "elapsed_ms": livRes.ElapsedMS,
 		})
 		return
 	}

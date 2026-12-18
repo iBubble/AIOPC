@@ -44,20 +44,22 @@ func handleMe(d *common.Deps) http.HandlerFunc {
 				}
 			}
 		}
+		roles, perms, canAdmin := resolveUserRBAC(r.Context(), d, claims.UserID, claims.Role)
 		resp := map[string]any{
 			"id": claims.UserID, "username": claims.Username, "nickname": claims.Username,
-			"role": claims.Role, "workspace_id": claims.WorkspaceID,
+			"role": claims.Role, "status": "active", "workspace_id": claims.WorkspaceID,
+			"roles": roles, "permissions": perms, "can_access_admin": canAdmin,
 			"workspace": map[string]any{"id": claims.WorkspaceID, "name": "默认创作空间", "role": claims.Role},
 			"tier":      "free", "plan_name": "free", "points_balance": int64(0), "credits": int64(0),
 			"wechat_bound": false, "session_version": claims.SessionVersion,
 		}
 		if d.DB != nil && d.DB.Pool != nil {
-			var nick, email, phone, avatar, wxOpenID, wxNick, wsName, tier string
+			var nick, email, phone, avatar, wxOpenID, wxNick, userStatus, wsName, tier string
 			var pts, quotaBytes, usedBytes int64
 			var sessVer int
 			var validUntil *time.Time
 			err := d.DB.Pool.QueryRow(r.Context(), `
-				SELECT u.nickname, u.email, u.phone, u.avatar_url, u.wechat_openid, u.wechat_nickname, u.session_version,
+				SELECT u.nickname, u.email, u.phone, u.avatar_url, u.wechat_openid, u.wechat_nickname, u.session_version, u.status,
 				       COALESCE(w.name, '默认创作空间'), COALESCE(w.storage_quota_bytes, 107374182400), COALESCE(w.storage_used_bytes, 0),
 				       COALESCE(m.tier, 'free'), COALESCE(m.points_balance, 0), m.valid_until
 				FROM users u
@@ -65,7 +67,7 @@ func handleMe(d *common.Deps) http.HandlerFunc {
 				LEFT JOIN memberships m ON m.user_id = u.id
 				WHERE u.id = $1
 			`, claims.UserID, claims.WorkspaceID).Scan(
-				&nick, &email, &phone, &avatar, &wxOpenID, &wxNick, &sessVer,
+				&nick, &email, &phone, &avatar, &wxOpenID, &wxNick, &sessVer, &userStatus,
 				&wsName, &quotaBytes, &usedBytes, &tier, &pts, &validUntil,
 			)
 			if err == nil {
@@ -73,6 +75,7 @@ func handleMe(d *common.Deps) http.HandlerFunc {
 				resp["email"] = email
 				resp["phone"] = phone
 				resp["avatar_url"] = avatar
+				resp["status"] = userStatus
 				resp["wechat_bound"] = wxOpenID != ""
 				resp["wechat_nickname"] = wxNick
 				resp["session_version"] = sessVer

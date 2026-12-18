@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/api/v1/handlers_admin"
 	"github.com/ai-opc/opc-server/internal/api/v1/handlers_avatar_audio"
 	"github.com/ai-opc/opc-server/internal/api/v1/handlers_clip_ops"
 	"github.com/ai-opc/opc-server/internal/api/v1/handlers_core"
@@ -82,6 +83,7 @@ func NewRouter(d *common.Deps) http.Handler {
 		handlers_visual.RegisterRoutes(api, d)
 		handlers_avatar_audio.RegisterRoutes(api, d)
 		handlers_clip_ops.RegisterRoutes(api, d)
+		handlers_admin.RegisterRoutes(api, d)
 	})
 
 	// 静态前端资源与 SPA 历史路由回退

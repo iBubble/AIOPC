@@ -315,40 +315,23 @@ func resolveSuperAgentExternal(ctx context.Context, d *common.Deps, workspaceID,
 	if strings.Contains(strings.ToLower(modelID), "deepseek") && view != "openclaw" {
 		return srvor.ExternalProvider{}, false
 	}
-	if d == nil || d.DB == nil || d.DB.Pool == nil {
+	resolved, err := common.ResolveProvider(ctx, d, workspaceID, "super_agent")
+	if err != nil || resolved == nil || !resolved.IsExternal {
 		return srvor.ExternalProvider{}, false
 	}
-	var baseURL, cfgModel, proto, encKey string
-	var enabled bool
-	var extraRaw []byte
-	err := d.DB.Pool.QueryRow(ctx, `
-		SELECT base_url, model_id, protocol, api_key_encrypted, enabled, extra_config
-		FROM provider_configs WHERE workspace_id=$1 AND card_type='super_agent'
-	`, workspaceID).Scan(&baseURL, &cfgModel, &proto, &encKey, &enabled, &extraRaw)
-	if err != nil || !enabled {
-		return srvor.ExternalProvider{}, false
-	}
-	if view == "openclaw" {
-		var extra map[string]any
-		if json.Unmarshal(extraRaw, &extra) == nil {
-			if u, ok := extra["openclaw_url"].(string); ok && strings.TrimSpace(u) != "" {
-				baseURL = strings.TrimSpace(u)
-			}
+	ext := resolved.External
+	if view == "openclaw" && resolved.ExtraConfig != nil {
+		if u, ok := resolved.ExtraConfig["openclaw_url"].(string); ok && strings.TrimSpace(u) != "" {
+			ext.BaseURL = strings.TrimSpace(u)
 		}
 	}
-	if strings.TrimSpace(baseURL) == "" {
+	if strings.TrimSpace(ext.BaseURL) == "" {
 		return srvor.ExternalProvider{}, false
 	}
-	apiKey := ""
-	if encKey != "" && d.Cipher != nil {
-		apiKey, _ = d.Cipher.Decrypt(encKey)
+	if ext.ModelID == "" {
+		ext.ModelID = modelID
 	}
-	if cfgModel == "" {
-		cfgModel = modelID
-	}
-	return srvor.ExternalProvider{
-		CardType: "super_agent", BaseURL: baseURL, APIKey: apiKey, ModelID: cfgModel, Protocol: proto,
-	}, true
+	return ext, true
 }
 
 func writeSSEJSON(w http.ResponseWriter, flusher http.Flusher, event string, payload any) {

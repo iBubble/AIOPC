@@ -167,3 +167,49 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+type mockPointsHook struct {
+	refundCalls []string
+}
+
+func (m *mockPointsHook) ChargeForTask(_ context.Context, _, _, _, _, _ string) (int64, error) {
+	return 0, nil
+}
+
+func (m *mockPointsHook) RefundForTask(_ context.Context, _, workspaceID, taskID, reason string) (int64, error) {
+	m.refundCalls = append(m.refundCalls, workspaceID+":"+taskID+":"+reason)
+	return 10, nil
+}
+
+func TestPointsHookOnFailedAndCancelled(t *testing.T) {
+	mgr := NewManager(nil, nil)
+	hook := &mockPointsHook{}
+	mgr.SetPointsHook(hook)
+	mgr.RegisterWorkspaceCancel("ws_ok", "tsk_p1", func() {})
+
+	// running 与 completed 不触发退款
+	_ = mgr.UpdateProgress(context.Background(), "ws_ok", "tsk_p1", StatusRunning, 50, 0, 0, "运行中", "", "", nil)
+	_ = mgr.UpdateProgress(context.Background(), "ws_ok", "tsk_p1", StatusCompleted, 100, 0, 0, "完成", "", "", nil)
+	if len(hook.refundCalls) != 0 {
+		t.Fatalf("非失败/取消状态不应触发退还积分: %v", hook.refundCalls)
+	}
+
+	// 跨租户取消被拒绝且不触发退款
+	if err := mgr.Cancel(context.Background(), "ws_other", "tsk_p1"); !errors.Is(err, ErrTaskNotFoundOrForbidden) {
+		t.Fatalf("跨租户取消期望被拒，实际: %v", err)
+	}
+	if len(hook.refundCalls) != 0 {
+		t.Fatalf("跨租户取消被拒不应触发退款: %v", hook.refundCalls)
+	}
+
+	// 合法取消与 failed 均触发退款钩子
+	if err := mgr.Cancel(context.Background(), "ws_ok", "tsk_p1"); err != nil {
+		t.Fatalf("合法取消失败: %v", err)
+	}
+	if err := mgr.UpdateProgress(context.Background(), "ws_ok", "tsk_p2", StatusFailed, 0, 0, 0, "失败", "err", "", nil); err != nil {
+		t.Fatalf("标记失败异常: %v", err)
+	}
+	if len(hook.refundCalls) != 2 {
+		t.Fatalf("期望触发 2 次退款钩子，实际 %d: %v", len(hook.refundCalls), hook.refundCalls)
+	}
+}

@@ -100,12 +100,30 @@ func handleProvidersList(d *common.Deps) http.HandlerFunc {
 			}
 			items = append(items, item)
 		}
-		common.OK(w, map[string]any{"items": items, "total": len(items)})
+		allowOverride := common.AllowUserProviderOverride(r.Context(), d)
+		common.OK(w, map[string]any{
+			"items":               items,
+			"total":               len(items),
+			"allow_user_override": allowOverride,
+		})
 	}
 }
 
 func handleProviderUpsert(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := security.ClaimsFromContext(r.Context())
+		if !common.AllowUserProviderOverride(r.Context(), d) {
+			canManage := false
+			if d.RBAC != nil {
+				canManage, _ = d.RBAC.HasPermission(r.Context(), claims.UserID, claims.Role, "admin:models:manage")
+			} else {
+				canManage = strings.EqualFold(claims.Role, "admin")
+			}
+			if !canManage {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "管理员已关闭工作空间自定义大模型覆盖，无权修改该配置")
+				return
+			}
+		}
 		if d.DB == nil || d.DB.Pool == nil {
 			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
 			return
@@ -134,7 +152,6 @@ func handleProviderUpsert(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
 		}
-		claims, _ := security.ClaimsFromContext(r.Context())
 
 		var existingEnc, existingMasked string
 		var existingExtraRaw []byte

@@ -8,17 +8,18 @@ import (
 
 // 统一业务错误码常量（与 docs/API_SPEC.md 严格一致）。
 const (
-	CodeOK            = 0
-	CodeBadRequest    = 40001
-	CodeUnauthorized  = 40101
-	CodeForbidden     = 40301
-	CodeNotFound      = 40401
-	CodeConflict      = 40901
-	CodePayloadTooBig = 41301
-	CodeTooManyReqs   = 42901
-	CodeInternal      = 50001
-	CodeUpstream      = 50201
-	CodeUnavailable   = 50301
+	CodeOK                 = 0
+	CodeBadRequest         = 40001
+	CodeUnauthorized       = 40101
+	CodeInsufficientPoints = 40201
+	CodeForbidden          = 40301
+	CodeNotFound           = 40401
+	CodeConflict           = 40901
+	CodePayloadTooBig      = 41301
+	CodeTooManyReqs        = 42901
+	CodeInternal           = 50001
+	CodeUpstream           = 50201
+	CodeUnavailable        = 50301
 )
 
 // Envelope 为全站统一 JSON 响应体。

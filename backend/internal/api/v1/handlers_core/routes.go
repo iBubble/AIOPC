@@ -93,7 +93,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/system/workflows", handleSystemWorkflows(d))
 		pr.Get("/system/plugins", handleSystemPlugins(d))
 		pr.Get("/system/version", handleSystemVersion(d))
-		pr.With(security.RequireRole("admin")).Put("/system/settings", handleSystemSettingsUpdate(d))
+		pr.With(security.RequirePermission(d.RBAC, "admin:settings:manage")).Put("/system/settings", handleSystemSettingsUpdate(d))
 
 		// AI 智能助手 (模块 01)
 		pr.Get("/chat/sessions", handleChatSessionsList(d))
@@ -119,7 +119,17 @@ func handlePublicBootstrap(d *common.Deps) http.HandlerFunc {
 			"brand_subtitle": d.Config.BrandSubtitle,
 			"copyright_text": d.Config.CopyrightText,
 		}
-		navSwitches := map[string]bool{}
+		navSwitches := map[string]bool{
+			"prompt-library": false,
+			"api-config":     false,
+			"system-center":  false,
+		}
+		allowRegistration := true
+		allowUserProviderOverride := common.AllowUserProviderOverride(r.Context(), d)
+		pointsBillingEnabled := false
+		if d.Points != nil {
+			pointsBillingEnabled = d.Points.IsBillingEnabled(r.Context())
+		}
 		if d.DB != nil && d.DB.Pool != nil {
 			var raw []byte
 			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='branding'`).Scan(&raw); err == nil {
@@ -132,17 +142,40 @@ func handlePublicBootstrap(d *common.Deps) http.HandlerFunc {
 			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='nav_switches'`).Scan(&navRaw); err == nil {
 				_ = json.Unmarshal(navRaw, &navSwitches)
 			}
+			var regRaw []byte
+			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='registration_policy'`).Scan(&regRaw); err == nil {
+				regPolicy := struct {
+					AllowRegistration bool `json:"allow_registration"`
+				}{AllowRegistration: true}
+				if json.Unmarshal(regRaw, &regPolicy) == nil {
+					allowRegistration = regPolicy.AllowRegistration
+				}
+			}
+			if d.Points == nil {
+				var pbRaw []byte
+				if err := d.DB.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='points_billing'`).Scan(&pbRaw); err == nil {
+					var pb struct {
+						Enabled bool `json:"enabled"`
+					}
+					if json.Unmarshal(pbRaw, &pb) == nil {
+						pointsBillingEnabled = pb.Enabled
+					}
+				}
+			}
 		}
 
 		computeStatus := cachedBootstrapComputeStatus(r.Context(), d)
 		common.OK(w, map[string]any{
-			"brand_name":     brand["brand_name"],
-			"brand_subtitle": brand["brand_subtitle"],
-			"copyright_text": brand["copyright_text"],
-			"version":        d.Config.AppVersion,
-			"app_version":    d.Config.AppVersion,
-			"nav_switches":   navSwitches,
-			"compute_status": computeStatus,
+			"brand_name":                   brand["brand_name"],
+			"brand_subtitle":               brand["brand_subtitle"],
+			"copyright_text":               brand["copyright_text"],
+			"version":                      d.Config.AppVersion,
+			"app_version":                  d.Config.AppVersion,
+			"nav_switches":                 navSwitches,
+			"allow_registration":           allowRegistration,
+			"allow_user_provider_override": allowUserProviderOverride,
+			"points_billing_enabled":       pointsBillingEnabled,
+			"compute_status":               computeStatus,
 		})
 	}
 }

@@ -95,32 +95,17 @@ func resolveAssetFilePath(d *common.Deps, relParts ...string) string {
 	return candidates[0]
 }
 
-// loadExternalProvider 从 provider_configs 读取工作空间自定义模型配置并解密 API Key。
+// loadExternalProvider 统一走三级路由解析工作空间或后台全局外部模型配置。
 func loadExternalProvider(ctx context.Context, d *common.Deps, workspaceID, cardType string) (*srvor.ExternalProvider, error) {
-	if d == nil || d.DB == nil || d.DB.Pool == nil || d.Cipher == nil {
-		return nil, nil
-	}
-	var baseURL, modelID, protocol, encKey string
-	var enabled bool
-	err := d.DB.Pool.QueryRow(ctx, `
-		SELECT base_url, model_id, protocol, api_key_encrypted, enabled
-		FROM provider_configs
-		WHERE workspace_id=$1 AND card_type=$2
-	`, workspaceID, cardType).Scan(&baseURL, &modelID, &protocol, &encKey, &enabled)
-	if err != nil || !enabled || strings.TrimSpace(baseURL) == "" {
-		return nil, nil
-	}
-	plainKey, err := d.Cipher.Decrypt(encKey)
+	resolved, err := common.ResolveProvider(ctx, d, workspaceID, cardType)
 	if err != nil {
 		return nil, err
 	}
-	return &srvor.ExternalProvider{
-		CardType: cardType,
-		BaseURL:  baseURL,
-		APIKey:   plainKey,
-		ModelID:  modelID,
-		Protocol: protocol,
-	}, nil
+	if resolved == nil || !resolved.IsExternal || strings.TrimSpace(resolved.External.BaseURL) == "" {
+		return nil, nil
+	}
+	ext := resolved.External
+	return &ext, nil
 }
 
 var clipThinkRe = regexp.MustCompile(`(?s)<think>.*?</think>`)

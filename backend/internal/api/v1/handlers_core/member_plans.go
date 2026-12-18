@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/google/uuid"
 )
@@ -117,10 +118,32 @@ func handleMemberRedeem(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		if _, err := tx.Exec(r.Context(), `
-			UPDATE memberships SET tier=$2, points_balance=$3, valid_until=$4, updated_at=NOW() WHERE user_id=$1
-		`, claims.UserID, finalTier, newPoints, newValid); err != nil {
+			UPDATE memberships SET tier=$2, valid_until=$3, updated_at=NOW() WHERE user_id=$1
+		`, claims.UserID, finalTier, newValid); err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "更新会员权益失败")
 			return
+		}
+		newPoints = curPoints
+		if bonusPoints != 0 {
+			ptsSvc := d.Points
+			if ptsSvc == nil {
+				ptsSvc = points.NewService(d.DB.Pool)
+			}
+			newPoints, err = ptsSvc.AdjustPointsTx(r.Context(), tx, points.AdjustParams{
+				UserID:         claims.UserID,
+				WorkspaceID:    claims.WorkspaceID,
+				ChangeType:     "redeem_code",
+				Delta:          bonusPoints,
+				RefType:        "activation_code",
+				RefID:          actID,
+				Reason:         fmt.Sprintf("核销卡密 %s 获赠 %d 积分", code, bonusPoints),
+				OperatorUserID: claims.UserID,
+				Meta:           map[string]any{"code": code, "tier": actTier, "duration_days": durationDays},
+			})
+			if err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "记录卡密核销积分流水失败")
+				return
+			}
 		}
 		if err := tx.Commit(r.Context()); err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "提交卡密核销失败")

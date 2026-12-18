@@ -153,6 +153,7 @@ func (h *Handler) runHDFixedWorker(
 			"aligned_duration_sec": alignedSec, "sampling_mode": req.SamplingMode,
 			"driver_engine": livRes.EffectiveEngine, "engine": livRes.EffectiveEngine,
 			"engine_label": engLabel, "resolution": outRes, "framing": framing,
+			"detected_framing": livRes.DetectedFraming, "effective_framing": livRes.EffectiveFraming, "framing_action": livRes.FramingAction,
 			"motion_template_id": req.MotionTemplateID, "elapsed_ms": livRes.ElapsedMS,
 			"has_side_profile": len(sideBytes) > 0,
 		})
@@ -165,6 +166,7 @@ func (h *Handler) runHDFixedWorker(
 			"aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec, "duration_sec": asset.DurationSec,
 			"sampling_mode": req.SamplingMode, "driver_engine": livRes.EffectiveEngine,
 			"engine_label": engLabel, "resolution": outRes, "framing": framing,
+			"detected_framing": livRes.DetectedFraming, "effective_framing": livRes.EffectiveFraming, "framing_action": livRes.FramingAction,
 			"motion_template_id": req.MotionTemplateID, "elapsed_ms": livRes.ElapsedMS,
 		})
 		return

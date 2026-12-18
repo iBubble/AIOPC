@@ -114,8 +114,15 @@ func (c *Client) GenerateLivingAvatar(ctx context.Context, req AvatarGenerateReq
 	if res.Headers == nil {
 		res.Headers = map[string]string{}
 	}
-	// 规范回填三项核心响应头键名，方便调用方统一读取
-	for _, k := range []string{"X-Avatar-Engine", "X-Avatar-Elapsed-Ms", "X-Avatar-Duration"} {
+	// 规范回填核心与景别遥测响应头键名，方便调用方统一读取
+	for _, k := range []string{
+		"X-Avatar-Engine",
+		"X-Avatar-Elapsed-Ms",
+		"X-Avatar-Duration",
+		"X-Avatar-Detected-Framing",
+		"X-Avatar-Effective-Framing",
+		"X-Avatar-Framing-Action",
+	} {
 		if v := resp.Header.Get(k); v != "" {
 			res.Headers[k] = v
 		}

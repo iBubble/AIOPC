@@ -2,6 +2,19 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.6.0] - 2026-12-19
+
+### 数字人自动景别重取景与默认全身（推荐）升级（Engine / Backend / Frontend）
+- **[AI Engine] 景别自动识别、关键点智能缩景裁切与 `Qwen-Image-Edit-2511` 身份保持扩绘（`wan22_pose_helper.py`, `wan22_s2v_engine.py`, `server.py`）**：
+  - 根治 `Wan2.2-S2V-14B` `ref_latents` 空间锁定导致「近景原图选半身/全身无区别、全身原图放大特写换脸漂移」问题：提交任务后一步自动执行 `detect_image_framing`（基于 ViTPose 人体关键点检测输入图真实景别 `full_body` / `half_body` / `portrait`）；
+  - 缩景场景调用 `_smart_crop_framing` 在高清原图上执行 3:4 关键点安全构图裁切（实测 ~1.5s）；扩景场景调用本地 `Qwen-Image-Edit-2511`（20 步推理，客户端超时 `180s`）平滑补全腰部以上半身或头到脚全身站姿参考图（实测 37–52s），并持久化 SHA-256 磁盘缓存（二次命中 `7.80ms`）。
+- **[Backend] 景别遥测头全链路透传与 `full_body` 默认兜底（`srvor/avatar_engine.go`, `handlers_avatar_audio/*`）**：
+  - 透传并持久化 `X-Avatar-Detected-Framing`、`X-Avatar-Effective-Framing`、`X-Avatar-Framing-Action` 至资产 metadata 与任务 `result_payload`；修复长音频管线提示词默认沿用 `defaultStr(opts.VisibleBody, framing)`；`normalizeLivingFraming` 缺省兜底调整为 `full_body`，补充竞态单测且全量 `go vet` / `go test -race ./...` 通过。
+- **[Frontend] 全数字人入口默认预选 `全身（推荐）`（`types.ts`, `ClassicFormsA.tsx`, `FullDriveWizard.tsx`, `FullDriveStep3.tsx`）**：
+  - 「文字口播」「长音频分段」与「全驱向导」默认预选 `full_body` 并标注 `全身（推荐）`/`全身站姿（推荐）`。
+- **[QA] 线上三组 `admin` 对比实测验收通过**：
+  - 同近景锁骨原图 `ast_1a5d8c23-001` 下，全身（`tsk_2a8e6823-c0f`，`qwen_outpaint`）与半身（`tsk_abd4fde4-2a0`，`qwen_outpaint`）成片帧间均方差 `cross_MAD` 由改造前 `4.76` 跃升至 `66.92`（提升 14 倍）；全身原图 `ast_fe4e08bd-773` 裁切特写（`tsk_75c945ec-e83`，`cache_hit:smart_crop`）五官清晰零漂移；三片均通过 `verify_avatar_video.py`（`av_diff <= 0.0005s`）、HTTP `206` 及 9 帧逐帧目检。
+
 ## [1.5.2] - 2026-12-18
 
 ### 数字人创作工坊 12 栅格三栏等分与预览/队列左右分屏改版（Frontend Hotfix）

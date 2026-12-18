@@ -135,7 +135,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
           <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">景别与可见部位构图</label>
           <div className="grid grid-cols-3 gap-2">
             {([
-              ['full_body', 'full_body', '全身站姿动作'],
+              ['full_body', 'full_body', '全身站姿（推荐）'],
               ['half_body', 'upper_body_hands', '半身含双手'],
               ['portrait', 'head_shoulders', '头肩特写'],
             ] as const).map(([fr, vb, lbl]) => {

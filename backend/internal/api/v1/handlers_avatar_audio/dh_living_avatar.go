@@ -83,7 +83,7 @@ func normalizeLivingFraming(framing, visibleBody, fallback string) string {
 	if s := pick(fallback); s != "" {
 		return s
 	}
-	return "half_body"
+	return "full_body"
 }
 
 // resolveAvatarFraming 从公开主播清单读取选中形象的默认景别。
@@ -166,10 +166,13 @@ func normalizeLivingGenRes(raw, fallback string) string {
 }
 
 type livingAvatarResult struct {
-	MP4Bytes        []byte
-	EffectiveEngine string
-	ElapsedMS       int64
-	DurationSec     float64
+	MP4Bytes         []byte
+	EffectiveEngine  string
+	ElapsedMS        int64
+	DurationSec      float64
+	DetectedFraming  string
+	EffectiveFraming string
+	FramingAction    string
 }
 
 type livingAvatarCallParams struct {
@@ -256,7 +259,7 @@ func (h *Handler) callLivingAvatar(ctx context.Context, params livingAvatarCallP
 		eng = livingEngineWan22S2V
 	}
 	resMode := normalizeLivingGenRes(params.Resolution, "480p")
-	framing := normalizeLivingFraming(params.Framing, "", "half_body")
+	framing := normalizeLivingFraming(params.Framing, "", "full_body")
 	fps := params.FPS
 	if fps <= 0 {
 		fps = 16
@@ -295,11 +298,20 @@ func (h *Handler) callLivingAvatar(ctx context.Context, params livingAvatarCallP
 		}
 		elapsed, _ := strconv.ParseInt(strings.TrimSpace(out.Headers["X-Avatar-Elapsed-Ms"]), 10, 64)
 		dur, _ := strconv.ParseFloat(strings.TrimSpace(out.Headers["X-Avatar-Duration"]), 64)
+		detFraming := strings.TrimSpace(out.Headers["X-Avatar-Detected-Framing"])
+		effFraming := strings.TrimSpace(out.Headers["X-Avatar-Effective-Framing"])
+		if effFraming == "" {
+			effFraming = framing
+		}
+		framingAct := strings.TrimSpace(out.Headers["X-Avatar-Framing-Action"])
 		return &livingAvatarResult{
-			MP4Bytes:        out.BinaryData,
-			EffectiveEngine: eff,
-			ElapsedMS:       elapsed,
-			DurationSec:     dur,
+			MP4Bytes:         out.BinaryData,
+			EffectiveEngine:  eff,
+			ElapsedMS:        elapsed,
+			DurationSec:      dur,
+			DetectedFraming:  detFraming,
+			EffectiveFraming: effFraming,
+			FramingAction:    framingAct,
 		}, nil
 	}
 
@@ -375,7 +387,7 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 		engine = livingEngineWan22S2V
 	}
 	genRes := normalizeLivingGenRes(opts.Resolution, "480p")
-	framing := normalizeLivingFraming(opts.Framing, opts.VisibleBody, "half_body")
+	framing := normalizeLivingFraming(opts.Framing, opts.VisibleBody, "full_body")
 	var posePart *srvor.FilePart
 	if opts.MotionTemplateID != "" {
 		posePart = h.resolveMotionTemplatePoseVideo(ctx, claims.WorkspaceID, opts.MotionTemplateID)
@@ -395,6 +407,9 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 	var mergedPath string
 	segTotal := 1
 	effectiveEngine := engine
+	detectedFraming := ""
+	effectiveFraming := framing
+	framingAction := ""
 
 	if audioDur <= 45.05 {
 		// <= 45s 直接整段送 opc-avatar :29132，原生跨窗无缝续接一步出片
@@ -402,7 +417,7 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 		if rErr != nil {
 			return nil, 0, engine, fmt.Errorf("读取驱动音频失败: %w", rErr)
 		}
-		prompt := buildLivingAvatarPrompt(opts.VisibleBody, opts.PerformanceStyle, opts.PerformancePrompt, sortedActions)
+		prompt := buildLivingAvatarPrompt(defaultStr(opts.VisibleBody, framing), opts.PerformanceStyle, opts.PerformancePrompt, sortedActions)
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 28, 1, 1, fmt.Sprintf("正在调用 %s 整段无缝渲染活体数字人（%s）", livingAvatarEngineLabel(engine), genRes), "", "", nil)
 		res, callErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
 			ImagePart:  srvor.FilePart{Filename: ensureExt(filepath.Base(opts.ImagePath), ".png"), Data: opts.ImageBytes},
@@ -419,6 +434,11 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 			return nil, 1, engine, fmt.Errorf("活体数字人整段渲染失败: %w", callErr)
 		}
 		effectiveEngine = res.EffectiveEngine
+		detectedFraming = res.DetectedFraming
+		if res.EffectiveFraming != "" {
+			effectiveFraming = res.EffectiveFraming
+		}
+		framingAction = res.FramingAction
 		mergedPath = filepath.Join(workDir, "living_single.mp4")
 		if wErr := os.WriteFile(mergedPath, res.MP4Bytes, 0o600); wErr != nil {
 			return nil, 1, effectiveEngine, wErr
@@ -464,7 +484,7 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 					matchedActs = append(matchedActs, a)
 				}
 			}
-			segPrompt := buildLivingAvatarPrompt(opts.VisibleBody, opts.PerformanceStyle, opts.PerformancePrompt, matchedActs)
+			segPrompt := buildLivingAvatarPrompt(defaultStr(opts.VisibleBody, framing), opts.PerformanceStyle, opts.PerformancePrompt, matchedActs)
 			pct := 14 + int(float64(i)/float64(segTotal)*70.0)
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, segTotal, fmt.Sprintf("第 %d/%d 大段 · %s 活体渲染", seg.Index, segTotal, livingAvatarEngineLabel(engine)), "", "", nil)
 			res, callErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
@@ -482,6 +502,13 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 				return nil, segTotal, effectiveEngine, fmt.Errorf("第 %d/%d 大段活体渲染失败: %w", seg.Index, segTotal, callErr)
 			}
 			effectiveEngine = res.EffectiveEngine
+			if i == 0 || detectedFraming == "" {
+				detectedFraming = res.DetectedFraming
+				if res.EffectiveFraming != "" {
+					effectiveFraming = res.EffectiveFraming
+				}
+				framingAction = res.FramingAction
+			}
 			segMP4 := filepath.Join(workDir, fmt.Sprintf("living_seg_%04d.mp4", seg.Index))
 			if wErr := os.WriteFile(segMP4, res.MP4Bytes, 0o600); wErr != nil {
 				return nil, segTotal, effectiveEngine, wErr
@@ -535,6 +562,7 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 	asset, regErr := h.registerExistingFileAsset(context.Background(), claims, "video", "digital_human", finalOut, "digital_human_"+taskID+".mp4", "video/mp4", map[string]any{
 		"segments_total": segTotal, "driver_engine": effectiveEngine, "engine": effectiveEngine,
 		"engine_label": engLabel, "gen_resolution": genRes, "framing": framing,
+		"detected_framing": detectedFraming, "effective_framing": effectiveFraming, "framing_action": framingAction,
 		"motion_template_id": opts.MotionTemplateID, "upscale_applied": upscaleApplied,
 		"original_audio_preserved": true, "timeline_applied": len(sortedActions) > 0,
 	})

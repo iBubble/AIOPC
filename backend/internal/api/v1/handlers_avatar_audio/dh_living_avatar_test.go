@@ -1,6 +1,7 @@
 package handlers_avatar_audio
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/srvor"
+	"github.com/ai-opc/opc-server/internal/sse"
 )
 
 func TestLivingAvatarNormalizationAndPrompt(t *testing.T) {
@@ -38,6 +40,9 @@ func TestLivingAvatarNormalizationAndPrompt(t *testing.T) {
 	}
 	if got := normalizeLivingFraming("full", "", "half_body"); got != "full_body" {
 		t.Fatalf("normalizeLivingFraming framing=full 映射异常: %q", got)
+	}
+	if got := normalizeLivingFraming("", "", ""); got != "full_body" {
+		t.Fatalf("normalizeLivingFraming 空参数兜底应为 full_body, got=%q", got)
 	}
 
 	pFull := buildLivingAvatarPrompt("full_body", "calm", "warm smile", nil)
@@ -320,6 +325,9 @@ func TestLivingAvatarPoseTemplateAndLegacyAlias(t *testing.T) {
 			gotReq.Store(true)
 			w.Header().Set("Content-Type", "video/mp4")
 			w.Header().Set("X-Avatar-Engine", gotEngine)
+			w.Header().Set("X-Avatar-Detected-Framing", "portrait")
+			w.Header().Set("X-Avatar-Effective-Framing", gotFraming)
+			w.Header().Set("X-Avatar-Framing-Action", "qwen_outpaint")
 			_, _ = w.Write([]byte("OK_MP4"))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -333,6 +341,32 @@ func TestLivingAvatarPoseTemplateAndLegacyAlias(t *testing.T) {
 	defer mockMedia.Close()
 
 	env := newTestEnv(t, mockSRVOR.URL, mockMedia.URL)
+	sseSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		env.deps.SSE.ServeHTTP(w, r, sse.WorkspaceChannel("ws_test"))
+	}))
+	defer sseSrv.Close()
+	sseResp, sseErr := http.Get(sseSrv.URL)
+	if sseErr != nil {
+		t.Fatalf("连接 SSE 失败: %v", sseErr)
+	}
+	defer sseResp.Body.Close()
+	doneCh := make(chan map[string]any, 4)
+	go func() {
+		sc := bufio.NewScanner(sseResp.Body)
+		for sc.Scan() {
+			line := sc.Text()
+			if !strings.HasPrefix(line, "data: ") {
+				continue
+			}
+			var ev map[string]any
+			if json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev) == nil {
+				if st := toString(ev["status"]); st == "completed" || st == "failed" {
+					doneCh <- ev
+				}
+			}
+		}
+	}()
+
 	rec, body := doJSONReq(env.router, http.MethodPost, "/digital-human/text-avatar", env.creatorToken, map[string]any{
 		"avatar_id": "full_tech_male", "script": "历史别名兼容性测试",
 		"driver_engine": "echomimic_v3", "framing": "full_body", "motion_template_id": "mt_biz_walk_wm",
@@ -348,11 +382,20 @@ func TestLivingAvatarPoseTemplateAndLegacyAlias(t *testing.T) {
 	if toString(snap["framing"]) != "full_body" || toString(snap["motion_template_id"]) != "mt_biz_walk_wm" {
 		t.Fatalf("params_snapshot 缺少 framing 或 motion_template_id: %+v", snap)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && !gotReq.Load() {
-		time.Sleep(15 * time.Millisecond)
+	var doneEv map[string]any
+	select {
+	case doneEv = <-doneCh:
+	case <-time.After(4 * time.Second):
+		t.Fatalf("等待 text-avatar 完成事件超时")
 	}
 	if !gotReq.Load() || gotEngine != livingEngineWan22S2V || gotFraming != "full_body" {
 		t.Fatalf("异步生成参数异常: got=%v eng=%q framing=%q", gotReq.Load(), gotEngine, gotFraming)
+	}
+	payload, _ := doneEv["result"].(map[string]any)
+	if payload == nil {
+		payload, _ = doneEv["result_payload"].(map[string]any)
+	}
+	if toString(payload["detected_framing"]) != "portrait" || toString(payload["effective_framing"]) != "full_body" || toString(payload["framing_action"]) != "qwen_outpaint" {
+		t.Fatalf("任务 result 未正确记录景别遥测头: %+v", doneEv)
 	}
 }

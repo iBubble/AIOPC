@@ -74,6 +74,9 @@ func (h *Handler) runTextAvatarWorker(
 	var elapsedMS int64
 	genRes := normalizeLivingGenRes(req.Resolution, "480p")
 	framing := normalizeLivingFraming(req.Framing, "", h.resolveAvatarFraming(ctx, req.AvatarID))
+	detectedFraming := ""
+	effectiveFraming := framing
+	framingAction := ""
 
 	// 3. 驱动引擎路由：主力默认 Wan2.2-S2V-14B（全身/半身手势+口型+可选姿态驱动）或 Ditto 6DoF 全头；可选 MiniMax-H3 ref2va。
 	if engineUsed == livingEngineH3Ref2VA {
@@ -156,12 +159,19 @@ func (h *Handler) runTextAvatarWorker(
 		finalMP4 = livRes.MP4Bytes
 		engineUsed = livRes.EffectiveEngine
 		elapsedMS = livRes.ElapsedMS
+		detectedFraming = livRes.DetectedFraming
+		if livRes.EffectiveFraming != "" {
+			effectiveFraming = livRes.EffectiveFraming
+		}
+		framingAction = livRes.FramingAction
 	}
 
 	engLabel := livingAvatarEngineLabel(engineUsed)
 	asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "text_avatar_"+taskID+".mp4", "video/mp4", finalMP4, map[string]any{
 		"mode": "text_avatar", "driver_engine": engineUsed, "engine_label": engLabel,
-		"resolution": genRes, "framing": framing, "motion_template_id": req.MotionTemplateID,
+		"resolution": genRes, "framing": framing,
+		"detected_framing": detectedFraming, "effective_framing": effectiveFraming, "framing_action": framingAction,
+		"motion_template_id": req.MotionTemplateID,
 		"elapsed_ms": elapsedMS, "translated": synth.Translated, "audio_asset_id": synth.Asset.ID,
 	})
 	if err != nil {
@@ -172,7 +182,8 @@ func (h *Handler) runTextAvatarWorker(
 		"asset_id": asset.ID, "video_url": asset.PublicURL, "audio_asset_id": synth.Asset.ID,
 		"audio_url": synth.Asset.PublicURL, "final_text": synth.FinalText, "translated": synth.Translated,
 		"driver_engine": engineUsed, "engine_label": engLabel, "resolution": genRes,
-		"framing": framing, "motion_template_id": req.MotionTemplateID,
+		"framing": framing, "detected_framing": detectedFraming, "effective_framing": effectiveFraming, "framing_action": framingAction,
+		"motion_template_id": req.MotionTemplateID,
 		"elapsed_ms": elapsedMS, "duration_sec": asset.DurationSec,
 	})
 }

@@ -35,7 +35,7 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
   const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
   const [language, setLanguage] = useState('zh');
   const [engine, setEngine] = useState<LivingAvatarEngine>('wan22_s2v');
-  const [framing, setFraming] = useState<FramingMode>('half_body');
+  const [framing, setFraming] = useState<FramingMode>('full_body');
   const [performancePrompt, setPerformancePrompt] = useState('');
   const [motionTemplateId, setMotionTemplateId] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -88,7 +88,7 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
     if (reuseSeed.driver_engine) {
       setEngine(normalizeDriverEngine(reuseSeed.driver_engine));
     }
-    if (reuseSeed.framing) setFraming(normalizeFraming(reuseSeed.framing, 'half_body'));
+    if (reuseSeed.framing) setFraming(normalizeFraming(reuseSeed.framing, 'full_body'));
     if (typeof reuseSeed.performance_prompt === 'string') setPerformancePrompt(reuseSeed.performance_prompt);
     if (typeof reuseSeed.motion_template_id === 'string') setMotionTemplateId(reuseSeed.motion_template_id);
   }, [reuseSeed]);
@@ -258,7 +258,7 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
   const [portrait, setPortrait] = useState<UploadedRef | null>(null);
   const [audio, setAudio] = useState<UploadedRef | null>(null);
   const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('wan22_s2v');
-  const [framing, setFraming] = useState<FramingMode>('half_body');
+  const [framing, setFraming] = useState<FramingMode>('full_body');
   const [performancePrompt, setPerformancePrompt] = useState('');
   const [motionTemplateId, setMotionTemplateId] = useState('');
   const [style, setStyle] = useState<'calm' | 'passionate'>('calm');

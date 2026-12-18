@@ -11,7 +11,7 @@ export type LivingAvatarEngine = LocalLivingEngine | 'h3_ref2va';
 export type FramingMode = 'full_body' | 'half_body' | 'portrait';
 
 export const FRAMING_OPTIONS: Array<{ id: FramingMode; label: string; desc: string }> = [
-  { id: 'full_body', label: '全身', desc: '全身站姿 + 双臂大动作与走动律动' },
+  { id: 'full_body', label: '全身（推荐）', desc: '全身站姿 + 双臂大动作与走动律动' },
   { id: 'half_body', label: '半身', desc: '腰部以上 + 自然手势交替讲解' },
   { id: 'portrait', label: '特写', desc: '头肩特写 + 表情眼神高精度口型' },
 ];
@@ -23,7 +23,7 @@ export const MOTION_PROMPT_PRESETS: Array<{ id: string; label: string; prompt: s
   { id: 'calm', label: '沉稳播报微动', prompt: '站姿从容挺拔，伴随自然呼吸律动与眼神专注交流' },
 ];
 
-export function normalizeFraming(raw: unknown, fallback: FramingMode = 'half_body'): FramingMode {
+export function normalizeFraming(raw: unknown, fallback: FramingMode = 'full_body'): FramingMode {
   const v = String(raw ?? '').trim().toLowerCase();
   if (v === 'full_body' || v === 'full' || v === '全身') return 'full_body';
   if (v === 'portrait' || v === 'head_shoulders' || v === 'closeup' || v === '特写') return 'portrait';

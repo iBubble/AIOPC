@@ -1,0 +1,180 @@
+package security
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type mockRBACStore struct {
+	calls atomic.Int32
+	fn    func(userID string) (bool, []RoleInfo, []string, error)
+}
+
+func (m *mockRBACStore) LoadUserRBAC(_ context.Context, userID string) (bool, []RoleInfo, []string, error) {
+	m.calls.Add(1)
+	return m.fn(userID)
+}
+
+func TestRBACServiceNilPoolFallback(t *testing.T) {
+	svc := NewRBACService(nil, nil)
+	ctx := context.Background()
+
+	// 1. admin 降级具备全量 20 个权限并可访问后台
+	roles, perms, err := svc.GetUserRolesAndPermissions(ctx, "usr_admin", "admin")
+	if err != nil {
+		t.Fatalf("admin 降级查询权限失败: %v", err)
+	}
+	if len(roles) != 1 || roles[0].Code != "super_admin" {
+		t.Fatalf("admin 降级角色异常: %+v", roles)
+	}
+	if len(perms) != 20 {
+		t.Fatalf("期望 20 个内置权限点，实际 %d", len(perms))
+	}
+	canAdmin, err := svc.CanAccessAdmin(ctx, "usr_admin", "admin")
+	if err != nil || !canAdmin {
+		t.Fatalf("admin 期望允许访问管理后台: ok=%v err=%v", canAdmin, err)
+	}
+	hasManage, err := svc.HasPermission(ctx, "usr_admin", "admin", "admin:models:manage")
+	if err != nil || !hasManage {
+		t.Fatalf("admin 期望拥有 admin:models:manage: ok=%v err=%v", hasManage, err)
+	}
+
+	// 2. creator 降级无任何管理权限
+	cRoles, cPerms, err := svc.GetUserRolesAndPermissions(ctx, "usr_c", "creator")
+	if err != nil {
+		t.Fatalf("creator 降级查询权限失败: %v", err)
+	}
+	if len(cRoles) != 1 || cRoles[0].Code != "creator" || len(cPerms) != 0 {
+		t.Fatalf("creator 降级结果异常: roles=%+v perms=%+v", cRoles, cPerms)
+	}
+	if ok, _ := svc.CanAccessAdmin(ctx, "usr_c", "creator"); ok {
+		t.Fatalf("creator 不应具备管理后台访问权限")
+	}
+}
+
+func TestRBACServiceStoreCacheAndInvalidation(t *testing.T) {
+	store := &mockRBACStore{
+		fn: func(userID string) (bool, []RoleInfo, []string, error) {
+			switch userID {
+			case "u_legacy_admin":
+				return false, nil, nil, nil
+			case "u_ops":
+				return true, []RoleInfo{{ID: "role_ops_admin", Code: "ops_admin", Name: "运营管理员"}},
+					[]string{"admin:access", "admin:overview:view", "admin:users:view"}, nil
+			default:
+				return true, []RoleInfo{{ID: "role_creator", Code: "creator", Name: "创作者"}}, []string{}, nil
+			}
+		},
+	}
+	svc := newRBACServiceWithStore(store, nil)
+	ctx := context.Background()
+
+	// 1. 无 user_roles 记录的旧 admin 向下兼容全部内置权限
+	_, perms, err := svc.GetUserRolesAndPermissions(ctx, "u_legacy_admin", "admin")
+	if err != nil || len(perms) != 20 {
+		t.Fatalf("旧 admin 无 user_roles 时应兼容放行 20 项内置权限: len=%d err=%v", len(perms), err)
+	}
+
+	// 2. 已分配 user_roles 的用户严格遵循角色权限映射，且命中内存缓存
+	if ok, _ := svc.HasPermission(ctx, "u_ops", "admin", "admin:users:view"); !ok {
+		t.Fatalf("ops_admin 应拥有 admin:users:view")
+	}
+	if ok, _ := svc.HasPermission(ctx, "u_ops", "admin", "admin:models:manage"); ok {
+		t.Fatalf("ops_admin 不应越权拥有 admin:models:manage")
+	}
+	if got := store.calls.Load(); got != 2 {
+		t.Fatalf("期望命中缓存仅查询存储 2 次，实际 %d 次", got)
+	}
+
+	// 3. InvalidateUser 与 InvalidateAll 正确驱逐缓存
+	svc.InvalidateUser(ctx, "u_ops")
+	_, _, _ = svc.GetUserRolesAndPermissions(ctx, "u_ops", "admin")
+	if got := store.calls.Load(); got != 3 {
+		t.Fatalf("InvalidateUser 后期望重新查库（共 3 次），实际 %d 次", got)
+	}
+	svc.InvalidateAll(ctx)
+	_, _, _ = svc.GetUserRolesAndPermissions(ctx, "u_legacy_admin", "admin")
+	if got := store.calls.Load(); got != 4 {
+		t.Fatalf("InvalidateAll 后期望重新查库（共 4 次），实际 %d 次", got)
+	}
+}
+
+func TestRequirePermissionMiddleware(t *testing.T) {
+	sm := NewSessionManager("test-secret-32-bytes-minimum-key!", time.Hour, nil)
+	adminTok, _, _, _ := sm.IssueToken("u_admin", "ws_1", "admin", "admin", 1)
+	creatorTok, _, _, _ := sm.IssueToken("u_creator", "ws_1", "creator", "creator", 1)
+	opsTok, _, _, _ := sm.IssueToken("u_ops", "ws_1", "ops", "creator", 1)
+
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"code":0,"message":"ok"}`))
+	})
+
+	// 1. rbac == nil 时仅放行 role == "admin"
+	hNil := AuthMiddleware(sm)(RequirePermission(nil, "admin:settings:manage")(okHandler))
+	recUnauth := httptest.NewRecorder()
+	hNil.ServeHTTP(recUnauth, httptest.NewRequest(http.MethodGet, "/admin/settings", nil))
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("未登录期望 401，实际 %d", recUnauth.Code)
+	}
+	var errResp map[string]any
+	_ = json.Unmarshal(recUnauth.Body.Bytes(), &errResp)
+	if int(errResp["code"].(float64)) != 40101 {
+		t.Fatalf("未登录业务码期望 40101，实际 %v", errResp["code"])
+	}
+
+	reqCreator := httptest.NewRequest(http.MethodGet, "/admin/settings", nil)
+	reqCreator.Header.Set("Authorization", "Bearer "+creatorTok)
+	recCreator := httptest.NewRecorder()
+	hNil.ServeHTTP(recCreator, reqCreator)
+	if recCreator.Code != http.StatusForbidden {
+		t.Fatalf("rbac=nil 时 creator 期望 403，实际 %d", recCreator.Code)
+	}
+
+	reqAdmin := httptest.NewRequest(http.MethodGet, "/admin/settings", nil)
+	reqAdmin.Header.Set("Authorization", "Bearer "+adminTok)
+	recAdmin := httptest.NewRecorder()
+	hNil.ServeHTTP(recAdmin, reqAdmin)
+	if recAdmin.Code != http.StatusOK {
+		t.Fatalf("rbac=nil 时 admin 期望 200，实际 %d", recAdmin.Code)
+	}
+
+	// 2. rbac != nil 时校验全部指定权限码，缺少任一返回 40301
+	store := &mockRBACStore{
+		fn: func(userID string) (bool, []RoleInfo, []string, error) {
+			if userID == "u_ops" {
+				return true, []RoleInfo{{ID: "role_ops", Code: "ops_admin", Name: "运营管理员"}},
+					[]string{"admin:access", "admin:users:view"}, nil
+			}
+			return true, []RoleInfo{{ID: "role_creator", Code: "creator", Name: "创作者"}}, []string{}, nil
+		},
+	}
+	rbacSvc := newRBACServiceWithStore(store, nil)
+	hPerm := AuthMiddleware(sm)(RequirePermission(rbacSvc, "admin:access", "admin:users:manage")(okHandler))
+
+	reqOps := httptest.NewRequest(http.MethodPost, "/admin/users", nil)
+	reqOps.Header.Set("Authorization", "Bearer "+opsTok)
+	recOps := httptest.NewRecorder()
+	hPerm.ServeHTTP(recOps, reqOps)
+	if recOps.Code != http.StatusForbidden {
+		t.Fatalf("缺少 admin:users:manage 时期望 403，实际 %d", recOps.Code)
+	}
+	_ = json.Unmarshal(recOps.Body.Bytes(), &errResp)
+	if int(errResp["code"].(float64)) != 40301 {
+		t.Fatalf("缺少权限业务码期望 40301，实际 %v", errResp["code"])
+	}
+
+	hView := AuthMiddleware(sm)(RequirePermission(rbacSvc, "admin:access", "admin:users:view")(okHandler))
+	reqOpsOK := httptest.NewRequest(http.MethodGet, "/admin/users", nil)
+	reqOpsOK.Header.Set("Authorization", "Bearer "+opsTok)
+	recOpsOK := httptest.NewRecorder()
+	hView.ServeHTTP(recOpsOK, reqOpsOK)
+	if recOpsOK.Code != http.StatusOK {
+		t.Fatalf("具备全部指定权限时期望 200，实际 %d", recOpsOK.Code)
+	}
+}

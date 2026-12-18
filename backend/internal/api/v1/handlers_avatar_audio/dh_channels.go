@@ -198,47 +198,19 @@ func (h *Handler) listMaskedChannels(ctx context.Context, wsID string) []channel
 }
 
 func (h *Handler) resolveActiveExternalChannel(ctx context.Context, wsID, preferred string) (*channelSecret, bool) {
-	pref := strings.ToLower(strings.TrimSpace(preferred))
-	if !h.hasDB() || h.d.Cipher == nil || pref == "local" {
+	if h == nil || h.d == nil {
 		return nil, false
 	}
-	var query string
-	var args []any
-	if pref == "main" || pref == "relay" {
-		query = `
-			SELECT channel_type, base_url, api_key_encrypted, is_default
-			FROM avatar_channel_configs
-			WHERE workspace_id=$1 AND api_key_encrypted <> ''
-			ORDER BY CASE WHEN channel_type=$2 THEN 0 ELSE 1 END, is_default DESC, updated_at DESC
-		`
-		args = []any{wsID, pref}
-	} else {
-		// auto 或留空时严格优先遵循用户设定的 is_default=TRUE 默认渠道
-		query = `
-			SELECT channel_type, base_url, api_key_encrypted, is_default
-			FROM avatar_channel_configs
-			WHERE workspace_id=$1 AND api_key_encrypted <> ''
-			ORDER BY is_default DESC, updated_at DESC, CASE WHEN channel_type='main' THEN 0 ELSE 1 END
-		`
-		args = []any{wsID}
-	}
-	rows, err := h.d.DB.Pool.Query(ctx, query, args...)
-	if err != nil {
+	ch, ok := common.ResolveAvatarChannel(ctx, h.d, wsID, preferred)
+	if !ok || ch == nil {
 		return nil, false
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var ct, base, enc string
-		var isDef bool
-		if scanErr := rows.Scan(&ct, &base, &enc, &isDef); scanErr != nil || enc == "" {
-			continue
-		}
-		plain, decErr := h.d.Cipher.Decrypt(enc)
-		if decErr == nil && strings.TrimSpace(plain) != "" {
-			return &channelSecret{ChannelType: ct, BaseURL: strings.TrimRight(base, "/"), APIKey: strings.TrimSpace(plain), IsDefault: isDef}, true
-		}
-	}
-	return nil, false
+	return &channelSecret{
+		ChannelType: ch.ChannelType,
+		BaseURL:     ch.BaseURL,
+		APIKey:      ch.APIKey,
+		IsDefault:   ch.IsDefault,
+	}, true
 }
 
 func channelDisplayName(ct string) string {

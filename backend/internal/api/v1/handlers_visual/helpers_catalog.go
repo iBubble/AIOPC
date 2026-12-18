@@ -128,39 +128,17 @@ func resolveLoRAConfig(d *common.Deps, idOrName, expectedTarget string, customSc
 	return nil, nil, fmt.Errorf("未在实测 LoRA 目录中找到: %s", key)
 }
 
-// loadExternalProvider 从工作空间 provider_configs 读取并解密指定外部模型卡片配置。
+// loadExternalProvider 统一走三级路由解析工作空间或后台全局外部模型卡片配置。
 func loadExternalProvider(ctx context.Context, d *common.Deps, wsID, cardType string) (*srvor.ExternalProvider, bool, error) {
-	if !hasDB(d) {
-		return nil, false, nil
-	}
-	var baseURL, modelID, protocol, encKey string
-	var enabled bool
-	err := d.DB.Pool.QueryRow(ctx, `
-		SELECT base_url, model_id, protocol, api_key_encrypted, enabled
-		FROM provider_configs
-		WHERE workspace_id=$1 AND card_type=$2
-	`, wsID, cardType).Scan(&baseURL, &modelID, &protocol, &encKey, &enabled)
+	resolved, err := common.ResolveProvider(ctx, d, wsID, cardType)
 	if err != nil {
+		return nil, false, err
+	}
+	if resolved == nil || !resolved.IsExternal || strings.TrimSpace(resolved.External.BaseURL) == "" {
 		return nil, false, nil
 	}
-	if !enabled || strings.TrimSpace(baseURL) == "" {
-		return nil, false, nil
-	}
-	apiKey := ""
-	if encKey != "" && d.Cipher != nil {
-		dec, decErr := d.Cipher.Decrypt(encKey)
-		if decErr != nil {
-			return nil, false, fmt.Errorf("解密外部渠道 %s API Key 失败: %w", cardType, decErr)
-		}
-		apiKey = dec
-	}
-	return &srvor.ExternalProvider{
-		CardType: cardType,
-		BaseURL:  strings.TrimRight(baseURL, "/"),
-		APIKey:   apiKey,
-		ModelID:  modelID,
-		Protocol: protocol,
-	}, true, nil
+	ext := resolved.External
+	return &ext, true, nil
 }
 
 func toInt(v any) int {

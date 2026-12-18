@@ -15,6 +15,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/config"
 	"github.com/ai-opc/opc-server/internal/db"
 	"github.com/ai-opc/opc-server/internal/media"
+	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/ai-opc/opc-server/internal/srvor"
@@ -78,8 +79,11 @@ func main() {
 	}
 
 	sessions := security.NewSessionManager(cfg.JWTSecret, cfg.JWTExpiry, rdb)
+	rbacService := security.NewRBACService(database.Pool, rdb)
+	pointsService := points.NewService(database.Pool)
 	broker := sse.NewBroker(rdb)
 	taskQueue := queue.NewManager(database.Pool, broker)
+	taskQueue.SetPointsHook(pointsService)
 	srvorClient := srvor.NewClient(cfg.SRVOR)
 	mediaClient := media.NewClient(cfg.MediaWorkerURL, cfg.InternalMediaToken)
 
@@ -89,6 +93,8 @@ func main() {
 		Redis:    rdb,
 		Cipher:   cipher,
 		Sessions: sessions,
+		RBAC:     rbacService,
+		Points:   pointsService,
 		SRVOR:    srvorClient,
 		Storage:  store,
 		Media:    mediaClient,

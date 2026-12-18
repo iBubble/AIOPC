@@ -4,6 +4,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/config"
 	"github.com/ai-opc/opc-server/internal/db"
 	"github.com/ai-opc/opc-server/internal/media"
+	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/ai-opc/opc-server/internal/srvor"
@@ -19,6 +20,8 @@ type Deps struct {
 	Redis    *redis.Client
 	Cipher   *security.Cipher
 	Sessions *security.SessionManager
+	RBAC     *security.RBACService
+	Points   *points.Service
 	SRVOR    *srvor.Client
 	Storage  *storage.LocalStore
 	Media    *media.Client

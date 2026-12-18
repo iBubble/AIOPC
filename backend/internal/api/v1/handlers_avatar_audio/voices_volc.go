@@ -40,34 +40,27 @@ func (h *Handler) handleVolcCatalog(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// loadVolcProviderConfig 从 provider_configs 读取并解密当前工作空间的火山豆包 V3 凭据（含 extra_config.app_id）。
+// loadVolcProviderConfig 统一走三级路由解析工作空间或后台全局火山豆包 V3 凭据（含 extra_config.app_id）。
 func (h *Handler) loadVolcProviderConfig(ctx context.Context, wsID string) (apiKey, appID, baseURL string, configured bool, masked string) {
 	baseURL = "https://openspeech.bytedance.com/api/v3/tts/unidirectional"
-	if !h.hasDB() {
+	if h == nil || h.d == nil {
 		return "", "", baseURL, false, ""
 	}
-	var encKey, mask, urlStr string
-	var extraRaw []byte
-	err := h.d.DB.Pool.QueryRow(ctx, `
-		SELECT COALESCE(base_url,''), COALESCE(api_key_encrypted,''), COALESCE(api_key_masked,''), COALESCE(extra_config, '{}'::jsonb)
-		FROM provider_configs WHERE workspace_id=$1 AND card_type='volc_tts_v3' AND enabled=TRUE
-	`, wsID).Scan(&urlStr, &encKey, &mask, &extraRaw)
-	if err != nil {
+	resolved, err := common.ResolveProvider(ctx, h.d, wsID, "volc_tts_v3")
+	if err != nil || resolved == nil || !resolved.IsExternal {
 		return "", "", baseURL, false, ""
 	}
-	if strings.TrimSpace(urlStr) != "" {
-		baseURL = strings.TrimSpace(urlStr)
+	if strings.TrimSpace(resolved.External.BaseURL) != "" {
+		baseURL = strings.TrimSpace(resolved.External.BaseURL)
 	}
-	var extra map[string]any
-	if len(extraRaw) > 0 && json.Unmarshal(extraRaw, &extra) == nil {
-		appID = defaultStr(toString(extra["app_id"]), toString(extra["appid"]))
+	if resolved.ExtraConfig != nil {
+		appID = defaultStr(toString(resolved.ExtraConfig["app_id"]), toString(resolved.ExtraConfig["appid"]))
 	}
-	if encKey != "" && h.d.Cipher != nil {
-		if plain, dErr := h.d.Cipher.Decrypt(encKey); dErr == nil && strings.TrimSpace(plain) != "" {
-			return strings.TrimSpace(plain), appID, baseURL, true, mask
-		}
+	masked = resolved.APIKeyMasked
+	if key := strings.TrimSpace(resolved.External.APIKey); key != "" {
+		return key, appID, baseURL, true, masked
 	}
-	return "", appID, baseURL, false, mask
+	return "", appID, baseURL, false, masked
 }
 
 // handleVolcSynthesize POST /voices/volc-synthesize：若配置了 volc_tts_v3 Key 则真实调豆包 V3 合成入库（支持 NDJSON 分块流）；无 Key 时严格返回 HTTP 400 拒绝假成功。

@@ -22,6 +22,9 @@ func (d *Database) BootstrapAdminAndSeeds(ctx context.Context, cfg *config.Confi
 	if err := d.seedSystemSettings(ctx, cfg); err != nil {
 		return err
 	}
+	if err := d.seedAdminRBACAndPolicies(ctx); err != nil {
+		return err
+	}
 	if err := d.seedBuiltinTalkingTemplates(ctx); err != nil {
 		return err
 	}

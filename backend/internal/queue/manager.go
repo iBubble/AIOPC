@@ -77,6 +77,12 @@ type cancelEntry struct {
 // RetryHandler 定义按模块注册的异步任务断点重试执行器。
 type RetryHandler func(task *Task) error
 
+// PointsHook 定义异步任务创建预扣与失败/取消退还积分的钩子接口。
+type PointsHook interface {
+	ChargeForTask(ctx context.Context, userID, workspaceID, module, taskID, title string) (int64, error)
+	RefundForTask(ctx context.Context, userID, workspaceID, taskID, reason string) (int64, error)
+}
+
 // Manager 维护任务状态持久化、租户隔离取消句柄注册、断点重试分发与 SSE 实时广播。
 type Manager struct {
 	pool          *pgxpool.Pool
@@ -86,6 +92,7 @@ type Manager struct {
 	taskOwners    map[string]string
 	taskModules   map[string]string
 	retryHandlers map[string]RetryHandler
+	pointsHook    PointsHook
 }
 
 // NewManager 初始化异步任务管理器。
@@ -98,6 +105,26 @@ func NewManager(pool *pgxpool.Pool, broker *sse.Broker) *Manager {
 		taskModules:   make(map[string]string),
 		retryHandlers: make(map[string]RetryHandler),
 	}
+}
+
+// SetPointsHook 绑定积分预扣与退还服务钩子。
+func (m *Manager) SetPointsHook(hook PointsHook) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.pointsHook = hook
+	m.mu.Unlock()
+}
+
+func (m *Manager) getPointsHook() PointsHook {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	hook := m.pointsHook
+	m.mu.Unlock()
+	return hook
 }
 
 // RegisterRetryHandler 注册指定业务模块的断点重试执行器。
@@ -168,11 +195,29 @@ func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
 	now := time.Now()
 	t.CreatedAt, t.UpdatedAt = now, now
 
+	var charged int64
+	if hook := m.getPointsHook(); hook != nil {
+		var chargeErr error
+		charged, chargeErr = hook.ChargeForTask(ctx, t.UserID, t.WorkspaceID, t.Module, t.ID, t.Title)
+		if chargeErr != nil {
+			return nil, chargeErr
+		}
+	}
+
 	_, err := m.pool.Exec(ctx, `
 		INSERT INTO generation_tasks(id, workspace_id, user_id, module, sub_mode, engine, title, status, progress, seg_idx, seg_total, stage, params_snapshot, result_payload)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb)
 	`, t.ID, t.WorkspaceID, t.UserID, t.Module, t.SubMode, t.Engine, t.Title, t.Status, t.Progress, t.SegIdx, t.SegTotal, t.Stage, string(paramsBytes), string(resBytes))
 	if err != nil {
+		if charged > 0 {
+			if hook := m.getPointsHook(); hook != nil {
+				refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				if _, rErr := hook.RefundForTask(refundCtx, t.UserID, t.WorkspaceID, t.ID, "任务入库失败自动退还积分"); rErr != nil {
+					slog.Error("任务入库失败退还预扣积分异常", "task_id", t.ID, "user_id", t.UserID, "error", rErr)
+				}
+				cancel()
+			}
+		}
 		return nil, fmt.Errorf("创建任务失败: %w", err)
 	}
 	m.mu.Lock()
@@ -291,6 +336,19 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 		evType = "task.failed"
 	case StatusCancelled:
 		evType = "task.cancelled"
+	}
+	if status == StatusFailed || status == StatusCancelled {
+		if hook := m.getPointsHook(); hook != nil {
+			reason := "任务执行失败自动退还积分"
+			if status == StatusCancelled {
+				reason = "任务已取消自动退还积分"
+			}
+			refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			if _, rErr := hook.RefundForTask(refundCtx, "", workspaceID, taskID, reason); rErr != nil {
+				slog.Warn("任务终态自动退还积分失败", "task_id", taskID, "workspace_id", workspaceID, "status", status, "error", rErr)
+			}
+			cancel()
+		}
 	}
 	mod := m.lookupTaskModule(ctx, workspaceID, taskID)
 	payload := map[string]any{

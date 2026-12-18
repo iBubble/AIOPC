@@ -1,8 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CornerDownLeft, Search, X } from 'lucide-react';
-import { ALL_MODULES, getGroupById, type ModuleMeta } from '@/routes/modules';
+import { useAuth } from '@/contexts/AuthContext';
+import { ALL_MODULES, filterVisibleModules, getGroupById, type ModuleMeta } from '@/routes/modules';
 import { getModuleIcon } from '@/routes/icons';
+
+const ADMIN_CONSOLE_ENTRY: ModuleMeta = {
+  code: 'AD',
+  slug: 'admin-console',
+  path: '/admin/overview',
+  name: '后台管理中心',
+  eyebrow: 'ADMIN CONSOLE & RBAC',
+  description: '进入独立后台管理控制台：总览与审计、用户角色、积分卡密、系统设置、大模型与素材库管理。',
+  icon: 'ShieldCheck',
+  group: 'assets-system',
+  tabs: [
+    { id: 'overview', label: '总览与审计', description: '管理员运行指标与审计日志' },
+    { id: 'users-roles', label: '用户与角色权限', description: 'RBAC 授权与账户治理' },
+    { id: 'points-settings', label: '积分卡密与系统设置', description: '积分计费、卡密、品牌与大模型路由' },
+  ],
+  endpoints: [],
+};
 
 interface CommandPaletteProps {
   open: boolean;
@@ -15,20 +33,29 @@ interface CommandPaletteProps {
  */
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
   const navigate = useNavigate();
+  const { bootstrap, user } = useAuth();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  const availableModules = useMemo<ModuleMeta[]>(() => {
+    const visible = filterVisibleModules(ALL_MODULES, bootstrap, user);
+    const canAccessAdmin = Boolean(user?.can_access_admin || user?.role === 'admin');
+    return canAccessAdmin ? [...visible, ADMIN_CONSOLE_ENTRY] : visible;
+  }, [bootstrap, user]);
+
   const filtered = useMemo<ModuleMeta[]>(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ALL_MODULES;
+    if (!q) return availableModules;
     const scored: { mod: ModuleMeta; score: number }[] = [];
-    for (const mod of ALL_MODULES) {
+    for (const mod of availableModules) {
       const code = mod.code.toLowerCase();
       const name = mod.name.toLowerCase();
       const slug = mod.slug.toLowerCase();
       const eyebrow = mod.eyebrow.toLowerCase();
-      const groupName = (getGroupById(mod.group)?.label ?? '').toLowerCase();
+      const groupName = (
+        mod.slug === 'admin-console' ? '系统管理' : (getGroupById(mod.group)?.label ?? '')
+      ).toLowerCase();
       const desc = mod.description.toLowerCase();
       const tabText = mod.tabs.map((t) => `${t.label} ${t.description}`).join(' ').toLowerCase();
 
@@ -45,7 +72,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
     }
     scored.sort((a, b) => b.score - a.score);
     return scored.map((s) => s.mod);
-  }, [query]);
+  }, [availableModules, query]);
 
   useEffect(() => {
     if (open) {
@@ -102,7 +129,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="搜索全部 21 个模块、编号（如 08）或子功能（如 玻璃星轨 / 剪映）..."
+            placeholder="搜索工作台模块、编号（如 08）或子功能（如 玻璃星轨 / 剪映）..."
             className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
@@ -124,7 +151,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
             <ul className="space-y-1">
               {filtered.map((mod, idx) => {
                 const Icon = getModuleIcon(mod.icon);
-                const group = getGroupById(mod.group);
+                const isAdminEntry = mod.slug === 'admin-console';
+                const groupLabel = isAdminEntry ? '后台控制台' : getGroupById(mod.group)?.label;
                 const isSelected = idx === activeIndex;
                 return (
                   <li key={mod.slug}>
@@ -151,9 +179,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-[11px] text-[var(--text-muted)]">{mod.code}</span>
                           <span className="truncate text-sm font-medium text-[var(--text-primary)]">{mod.name}</span>
-                          {group && (
+                          {groupLabel && (
                             <span className="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
-                              {group.label}
+                              {groupLabel}
                             </span>
                           )}
                         </div>
@@ -171,7 +199,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
         {/* 键盘快捷键指引 */}
         <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-[11px] text-[var(--text-muted)]">
           <span>↑↓ 选择模块 · Enter 跳转 · Esc 关闭</span>
-          <span className="font-mono">{filtered.length} / {ALL_MODULES.length} 模块</span>
+          <span className="font-mono">{filtered.length} / {availableModules.length} 模块</span>
         </div>
       </div>
     </div>

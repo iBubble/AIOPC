@@ -28,6 +28,9 @@ export interface BootstrapData {
   version?: string;
   compute_status?: ComputeStatus;
   nav_switches?: Record<string, boolean>;
+  allow_registration?: boolean;
+  allow_user_provider_override?: boolean;
+  points_billing_enabled?: boolean;
 }
 
 export interface WorkspaceInfo {
@@ -43,6 +46,10 @@ export interface AuthUser {
   email?: string;
   avatar_url?: string;
   role: 'admin' | 'creator' | string;
+  roles?: { id: string; code: string; name: string }[];
+  permissions?: string[];
+  can_access_admin?: boolean;
+  status?: string;
   workspace_id?: string;
   workspace?: WorkspaceInfo;
   plan_name?: string;

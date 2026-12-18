@@ -138,6 +138,8 @@ export const MODULE_CATALOG_PART_B: ModuleMeta[] = [
     description: '8 类外部模型与渠道卡片独立配置（AES-256-GCM 密文托管、留空保原值）、连接探活、动态拉取模型与开放文档。',
     icon: 'KeyRound',
     group: 'assets-system',
+    defaultSidebarVisible: false,
+    managedInAdmin: true,
     tabs: [
       { id: 'provider-cards', label: '模型渠道配置', description: '独立保存与测试 8 类外部模型卡片，密钥严格脱敏' },
       { id: 'local-reference', label: '开放 API 参考', description: '查看服务端带鉴权 OpenAPI 接入指南与示例' },
@@ -153,6 +155,8 @@ export const MODULE_CATALOG_PART_B: ModuleMeta[] = [
     description: '实时监测服务器 CPU/内存/磁盘与 8 张昇腾 NPU / SRVOR 模型在线状态，管理工作流方案、插件目录与品牌设置。',
     icon: 'Activity',
     group: 'assets-system',
+    defaultSidebarVisible: false,
+    managedInAdmin: true,
     tabs: [
       { id: 'telemetry', label: '硬件与算力监测', description: 'SSE 实时遥测宿主机资源与 8×Ascend 910B SRVOR 服务健康' },
       { id: 'workflows-plugins', label: '工作流与插件', description: '查看可用推理工作流方案、LoRA 与服务组件只读状态' },

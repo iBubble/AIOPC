@@ -4,20 +4,31 @@ import {
   BookMarked,
   Bot,
   Clapperboard,
+  Coins,
   CopyCheck,
+  Cpu,
   Crown,
+  Database,
   Film,
   FolderKanban,
   History,
   Image,
   KeyRound,
+  LayoutDashboard,
   MessageSquareText,
   Music2,
   Orbit,
   ScanSearch,
   Scissors,
+  ScrollText,
+  Settings,
+  Shield,
+  ShieldCheck,
+  Sliders,
   Sparkles,
+  Ticket,
   Tv,
+  UserCog,
   UserRound,
   Users,
   Video,
@@ -46,7 +57,18 @@ export type ModuleIconName =
   | 'KeyRound'
   | 'Activity'
   | 'Crown'
-  | 'Film';
+  | 'Film'
+  | 'Shield'
+  | 'ShieldCheck'
+  | 'Coins'
+  | 'Settings'
+  | 'Sliders'
+  | 'Cpu'
+  | 'Database'
+  | 'LayoutDashboard'
+  | 'Ticket'
+  | 'ScrollText'
+  | 'UserCog';
 
 export const MODULE_ICON_MAP: Record<ModuleIconName, LucideIcon> = {
   Bot,
@@ -71,6 +93,17 @@ export const MODULE_ICON_MAP: Record<ModuleIconName, LucideIcon> = {
   Activity,
   Crown,
   Film,
+  Shield,
+  ShieldCheck,
+  Coins,
+  Settings,
+  Sliders,
+  Cpu,
+  Database,
+  LayoutDashboard,
+  Ticket,
+  ScrollText,
+  UserCog,
 };
 
 export function getModuleIcon(name: ModuleIconName): LucideIcon {

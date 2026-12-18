@@ -25,6 +25,8 @@ export interface ModuleMeta {
   icon: ModuleIconName;
   group: ModuleGroupId;
   accentVariant?: 'default' | 'avatar';
+  defaultSidebarVisible?: boolean;
+  managedInAdmin?: boolean;
   tabs: ModuleTabMeta[];
   endpoints: string[];
 }
@@ -79,6 +81,8 @@ export const MODULE_CATALOG_PART_A: ModuleMeta[] = [
     description: '导演包资产管理与多模态大师提示词库，支持搜索、一键复用与 ZIP 跨机迁移导入导出。',
     icon: 'BookMarked',
     group: 'hub',
+    defaultSidebarVisible: false,
+    managedInAdmin: true,
     tabs: [
       { id: 'director-packs', label: '导演包管理', description: '导演包搜索、保存、一键复用与 ZIP 导入导出' },
       { id: 'master-prompts', label: '大师提示词库', description: '覆盖 t2i / i2i / video / digital_human / music 全模态' },

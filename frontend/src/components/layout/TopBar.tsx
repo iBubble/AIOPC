@@ -8,11 +8,12 @@ import {
   Monitor,
   Moon,
   Search,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import { useTheme, type ThemeMode } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { getGroupById, getModuleByPath } from '@/routes/modules';
+import { getGroupById, getModuleByPath, getModuleBySlug, isModuleVisible } from '@/routes/modules';
 import { GlobalTaskCenter } from './GlobalTaskCenter';
 
 interface TopBarProps {
@@ -40,6 +41,19 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
   const currentGroup = currentModule ? getGroupById(currentModule.group) : undefined;
   const computeOnline = bootstrap.compute_status?.online ?? true;
   const computeLabel = bootstrap.compute_status?.label || '本地算力就绪';
+  const canAccessAdmin = Boolean(user?.can_access_admin || user?.role === 'admin');
+  const systemCenterMod = getModuleBySlug('system-center');
+  const canJumpSystemCenter = systemCenterMod ? isModuleVisible(systemCenterMod, bootstrap, user) : false;
+
+  const handleComputeClick = () => {
+    if (canAccessAdmin) {
+      navigate('/admin/system-center');
+      return;
+    }
+    if (canJumpSystemCenter) {
+      navigate('/system-center');
+    }
+  };
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 lg:px-6">
@@ -135,9 +149,20 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
         {/* 本地算力状态徽标 */}
         <button
           type="button"
-          onClick={() => navigate('/system-center')}
-          title="查看系统中心与本地 8×NPU 实时遥测"
-          className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+          onClick={handleComputeClick}
+          disabled={!canAccessAdmin && !canJumpSystemCenter}
+          title={
+            canAccessAdmin
+              ? '前往后台系统中心查看硬件与 8×NPU 实时遥测'
+              : canJumpSystemCenter
+                ? '查看系统中心与本地 8×NPU 实时遥测'
+                : `${computeLabel}（当前节点运行正常）`
+          }
+          className={`hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors ${
+            canAccessAdmin || canJumpSystemCenter
+              ? 'hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+              : 'cursor-default opacity-90'
+          }`}
         >
           <span
             className="h-2 w-2 rounded-full"
@@ -146,6 +171,19 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
           <Cpu className="h-3.5 w-3.5 text-[var(--text-muted)]" />
           <span className="hidden 2xl:inline max-w-[140px] truncate">{computeLabel}</span>
         </button>
+
+        {/* 管理员快捷入口 */}
+        {canAccessAdmin && (
+          <button
+            type="button"
+            onClick={() => navigate('/admin/overview')}
+            title="进入后台管理中心"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">后台管理</span>
+          </button>
+        )}
 
         {/* 全局系统任务中心（活跃任务计数 + 未读完成提醒 + 悬浮面板） */}
         <GlobalTaskCenter />

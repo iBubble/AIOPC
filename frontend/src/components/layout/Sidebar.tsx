@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEscapeKey } from '@/lib/useEscapeKey';
-import { GROUPED_MODULES } from '@/routes/modules';
+import { getVisibleGroupedModules } from '@/routes/modules';
 import { getModuleIcon } from '@/routes/icons';
 import { CreatorSpaceMenu } from './CreatorSpaceMenu';
 
@@ -49,8 +49,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   onCloseMobile,
 }) => {
-  const { bootstrap } = useAuth();
+  const { bootstrap, user } = useAuth();
   useEscapeKey(mobileOpen, onCloseMobile);
+
+  const visibleGroups = useMemo(
+    () => getVisibleGroupedModules(bootstrap, user).filter((g) => g.items.length > 0),
+    [bootstrap, user],
+  );
+  const canAccessAdmin = Boolean(user?.can_access_admin || user?.role === 'admin');
 
   const renderContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
@@ -110,9 +116,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* 中部 5 分组 21 项可滚动导航 */}
+      {/* 中部按可见性配置动态过滤后的业务模块导航 */}
       <nav aria-label="主业务模块导航" className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-        {GROUPED_MODULES.map(({ group, items }) => (
+        {visibleGroups.map(({ group, items }) => (
           <div key={group.id}>
             {!isCompact ? (
               <div className="mb-1.5 flex items-center justify-between px-2.5">
@@ -165,6 +171,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         ))}
       </nav>
+
+      {/* 管理员专属入口：进入后台管理 */}
+      {canAccessAdmin && (
+        <div className="border-t border-[var(--border-subtle)] px-2.5 pt-2.5 pb-1">
+          <NavLink
+            to="/admin/overview"
+            onClick={onCloseMobile}
+            title={isCompact ? '进入后台管理' : undefined}
+            className={`group flex items-center rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[13px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-colors ${
+              isCompact ? 'justify-center p-2' : 'gap-2.5 px-3 py-2'
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            {!isCompact && (
+              <>
+                <span className="flex-1 truncate">进入后台管理</span>
+                <span className="rounded bg-[var(--bg-surface)]/80 px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent)] group-hover:bg-[var(--accent-fg)]/20 group-hover:text-[var(--accent-fg)]">
+                  ADMIN
+                </span>
+              </>
+            )}
+          </NavLink>
+        </div>
+      )}
 
       {/* 底部创作者空间 + 动态版权 */}
       <CreatorSpaceMenu collapsed={isCompact} onNavigate={onCloseMobile} />

@@ -5,6 +5,7 @@ import {
   Crown,
   FolderKanban,
   KeyRound,
+  LayoutDashboard,
   LogIn,
   LogOut,
   ShieldCheck,
@@ -50,6 +51,8 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
   const displayName = user ? user.nickname || user.username : '创作者空间';
   const subLabel = user ? user.plan_name || (user.role === 'admin' ? '管理员空间' : '专业创作者') : '点击登录或管理空间';
   const initial = (user?.nickname || user?.username || 'O').slice(0, 1).toUpperCase();
+  const canAccessAdmin = Boolean(user?.can_access_admin || user?.role === 'admin');
+  const showApiConfig = bootstrap.allow_user_provider_override !== false;
 
   return (
     <div ref={containerRef} className="relative border-t border-[var(--border-subtle)] p-2.5">
@@ -66,6 +69,16 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
             </div>
           </div>
 
+          {canAccessAdmin && (
+            <button
+              type="button"
+              onClick={() => jump('/admin/overview')}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-[var(--accent)] bg-[var(--accent-soft)]/60 hover:bg-[var(--accent-soft)] transition-colors mb-1"
+            >
+              <LayoutDashboard className="h-4 w-4 text-[var(--accent)]" />
+              <span>后台管理中心</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => jump('/asset-lib')}
@@ -90,14 +103,16 @@ export const CreatorSpaceMenu: React.FC<CreatorSpaceMenuProps> = ({ collapsed, o
             <ShieldCheck className="h-4 w-4 text-[var(--status-ok)]" />
             <span>账号安全与改密</span>
           </button>
-          <button
-            type="button"
-            onClick={() => jump('/api-config')}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <KeyRound className="h-4 w-4 text-[var(--text-muted)]" />
-            <span>API 接入</span>
-          </button>
+          {showApiConfig && (
+            <button
+              type="button"
+              onClick={() => jump('/api-config')}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <KeyRound className="h-4 w-4 text-[var(--text-muted)]" />
+              <span>API 接入</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => jump('/member-center?tab=plans')}

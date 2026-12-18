@@ -14,19 +14,24 @@ export const AuthModal: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const allowRegistration = bootstrap.allow_registration !== false;
 
   useEscapeKey(authModalOpen, closeAuthModal);
 
   useEffect(() => {
-    setTab(authModalTab);
+    setTab(allowRegistration ? authModalTab : 'login');
     setError('');
-  }, [authModalTab, authModalOpen]);
+  }, [authModalTab, authModalOpen, allowRegistration]);
 
   if (!authModalOpen) return null;
 
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     setError('');
+    if (tab === 'register' && !allowRegistration) {
+      setError('当前系统已关闭公开注册，请联系管理员分配账号');
+      return;
+    }
     const trimmedUser = username.trim();
     if (trimmedUser.length < 3) {
       setError('账号长度至少为 3 个字符');
@@ -84,27 +89,52 @@ export const AuthModal: React.FC = () => {
           </button>
         </div>
 
-        {/* 双态切换 */}
+        {/* 双态切换（当关闭公开注册时禁用注册并给出中文提示） */}
         <div className="mt-5 grid grid-cols-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-1">
-          {(['login', 'register'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => {
-                setTab(item);
-                setError('');
-              }}
-              className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
-                tab === item
-                  ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {item === 'login' ? '账密登录' : '注册新账号'}
-            </button>
-          ))}
+          {(['login', 'register'] as const).map((item) => {
+            const disabledRegister = item === 'register' && !allowRegistration;
+            return (
+              <button
+                key={item}
+                type="button"
+                disabled={disabledRegister}
+                onClick={() => {
+                  if (disabledRegister) return;
+                  setTab(item);
+                  setError('');
+                }}
+                className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                  disabledRegister
+                    ? 'cursor-not-allowed text-[var(--text-muted)] opacity-50'
+                    : tab === item
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-sm'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {item === 'login' ? '账密登录' : allowRegistration ? '注册新账号' : '注册已关闭'}
+              </button>
+            );
+          })}
         </div>
 
+        {!allowRegistration && (
+          <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+            当前平台已关闭自助注册通道，新账号请联系系统管理员在后台「用户管理」中创建或分配。
+          </div>
+        )}
+
+        {tab === 'register' && !allowRegistration ? (
+          <div className="mt-5 rounded-xl border border-[var(--status-warn)] bg-[var(--status-warn-soft)] p-4 text-center text-xs leading-relaxed text-[var(--status-warn)]">
+            <p className="font-medium">系统暂未开放公开注册，请使用已有账号登录。</p>
+            <button
+              type="button"
+              onClick={() => setTab('login')}
+              className="mt-3 inline-flex items-center justify-center rounded-lg bg-[var(--accent)] px-3.5 py-1.5 font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors"
+            >
+              切换至账密登录
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">登录账号</label>
@@ -172,6 +202,7 @@ export const AuthModal: React.FC = () => {
             <span>{tab === 'login' ? '立即登录工作台' : '创建创作者账号'}</span>
           </button>
         </form>
+        )}
       </div>
     </div>
   );

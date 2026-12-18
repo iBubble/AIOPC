@@ -2,6 +2,16 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.5.1] - 2026-12-18
+
+### 活体数字人引擎 4K 姿态提取管道死锁修复与启停僵尸显存治理（Hotfix）
+- **[P0][AI Engine] 根治 `ffmpeg` 64KB `stderr` 管道缓冲区双向死锁（`wan22_pose_helper.py`, `wan22_s2v_engine.py`）**：
+  - 将 `_write_rgb_mp4` 与 `_mux_video_audio` 的 `ffmpeg` 参数补齐 `-loglevel error -nostats`，并将 `stderr` 由 `subprocess.PIPE` 改为 `tempfile.TemporaryFile()`，彻底消除 4K/长视频裸流写入时与 `ffmpeg` 进度输出相互阻塞导致的 35 分钟 `context deadline exceeded`；同步改为逐帧流式写入、`wait(timeout)` 防挂死与原子临时文件替换（`.tmp.<pid>.mp4 -> os.replace`）。
+- **[P1][AI Engine] 姿态提取 4K 缩放、内容哈希缓存与长音频帧数扩展（`wan22_pose_helper.py`）**：
+  - `prepare_pose_video` 入口将超大图等比缩放至长边 `<= 832px`（偶数对齐，匹配 `Wan2.2-S2V` `480p` 推理画幅，显存与管道流量降低约 10 倍）；缓存键改用文件字节内容 SHA-256（跨随机临时路径二次命中 `0.29s`）；循环帧上限由 `320` 提升至 `1200`（支持至 75s 连续姿态驱动）。
+- **[P0][Ops] 加固 `opc-avatar` 启停生命周期（`opc-avatar.service`, `start_opc_avatar.sh`）**：
+  - 停服与重启前先 `SIGTERM` 等待 2s 后升级 `SIGKILL (-9)` 清理残留 `uvicorn --port 29132` 与 `pose_cache` 子进程（不干扰其余音频侧车），彻底避免异常重启后旧进程霸占 NPU 3 显存触发 OOM。
+
 ## [1.5.0] - 2026-12-18
 
 ### 全身动作数字人引擎 `Wan2.2-S2V-14B + LightX2V` 旗舰升级与 16 形象库上线

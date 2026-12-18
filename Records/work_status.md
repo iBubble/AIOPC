@@ -1,5 +1,15 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2026-12-19 02:25 CST
+- ✅ Done:
+  - 完成企业级后台管理中心 `v1.7.0` 全栈研发与总装：新增 `003_admin_rbac_points.sql` 8 张表（4 内置角色 + 20 权限点）、积分预扣/退还账本与卡密批次、全局大模型渠道池与三级路由、系统设置与前景导航收拢、提示词及五大公共资产库后端接口与 `handlers_admin` 路由鉴权装配。
+  - 完成 `AdminGuard`、`AdminLayout` 及 9 大后台板块前端独立懒加载分包装配与占位清理，全部接口与界面接入 Obsidian/Alabaster 双主题及权限控制。
+  - 独立验收全量通过：`go vet ./...`、全 12 个测试包 `go test -count=1 -race ./...`、ARM64 交叉编译、`tsc --noEmit`、`vite build`（1914 modules）及 Playwright `1440×900` 亮暗双主题 9 板块端到端实测全绿（0 报错/0 溢出），已归档 `CHANGELOG.md`。
+- ⏳ To-Do:
+  - 当前 `v1.7.0` 代码与文档已完成隔离分支本地提交，暂未部署线上生产服务器（待主理人确认后统一合入发布与执行线上数据库迁移 `003_admin_rbac_points.sql`）。
+  - 线上部署前需核对 `.env` 管理员初始密码、确认 `points_billing.enabled`（默认关闭）与 `nav_switches` 默认配置按预期生效。
+  - 若需同步至远端仓库，按主理人指令执行合并与推送。
+
 ## 📅 2026-12-19 00:45 CST
 - ✅ Done:
   - 完成引擎层自动景别重取景升级：ViTPose `detect_image_framing` 自动识别输入景别，缩景执行 `_smart_crop_framing`（~1.5s），扩景调用 `Qwen-Image-Edit-2511`（20 步/`timeout=180s`）一步扩绘半身/全身并落盘 SHA-256 缓存（二次命中 `7.80ms`）。
@@ -16,11 +26,3 @@
 - ⏳ To-Do:
   - 已完成 `v1.5.2` 前端热更新及代码提交，主理人可直接在工作台三栏视图中同屏切任务看片。
   - 若主理人需要同步最新 `v1.5.1`/`v1.5.2` 提交至 GitHub `origin/main`，按指令推送即可。
-
-## 📅 2026-12-18 20:35 CST
-- ✅ Done:
-  - 定位并根治 `tsk_3f061952-4cd`（4K `SR正装.png` + 23s + `mt_fashion_turn_wm`）35 分钟超时根因：修复 `wan22_pose_helper.py` 与 `wan22_s2v_engine.py` 的 `ffmpeg` `stderr=PIPE` 64KB 双向死锁，补齐 4K 参考图 `<= 832px` 入口缩放、原子写入、SHA-256 内容哈希缓存（`0.29s` 命中）与 `1200` 帧循环上限。
-  - 加固服务端 `opc-avatar.service` 与 `start_opc_avatar.sh` 启停逻辑（`SIGTERM -> 2s -> SIGKILL -9`），彻底清除僵尸 `uvicorn` 霸占的 `32.5 GiB` NPU 3 显存（恢复 `44 GiB+` 可用显存，4 路音频侧车零中断）。
-  - 端到端重试 `tsk_3f061952-4cd` 成功完成（`ast_6396efb0-f8d`，引擎耗时 `524.28s`，峰值 `40.46GB`，`832x448@16fps`，`19.75s`，`av_diff=0.0s`，HTTP `206` 与 3 张抽帧核查通过），更新 `CHANGELOG.md`（`v1.5.1`）。
-- ⏳ To-Do:
-  - `tsk_3f061952-4cd` 成品已就绪留在 `admin` 队列，已完成 `v1.5.2` 三栏布局升级。

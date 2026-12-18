@@ -2,6 +2,23 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.7.0] - 2026-12-19
+
+### 企业级后台管理中心（`/admin/*`）全量上线（RBAC / 积分账本 / 全局模型池 / 内容资产治理）
+- **[Architecture & RBAC] 细粒度权限底座与安全守卫（`003_admin_rbac_points.sql`, `internal/security/rbac.go`, `internal/db/seed_admin.go`）**：
+  - 新增 8 张后台核心数据表（`roles`、`permissions`、`role_permissions`、`user_roles`、`points_ledger`、`points_pricing_rules`、`system_model_providers`、`admin_audit_logs`）及任务扣退幂等唯一索引；
+  - 落地 4 个系统内置角色（`super_admin`、`ops_admin`、`asset_admin`、`creator`）与 20 个细粒度权限点（`admin:access` 及各业务域 `:view`/`:manage`），`handlers_admin` 全路由统一由 `AuthMiddleware` + `RequirePermission` 双重拦截并持久化操作审计日志。
+- **[Billing & Ops] 用户管理、积分账本流水、计费开关与卡密批次管理（`internal/points/`, `queue/manager.go`, `handlers_admin/{users,roles,points}.go`）**：
+  - 接入队列任务预扣与失败/取消幂等退还积分钩子、12 个 AI 模块 `points_pricing_rules` 单次消耗定价、`points_billing.enabled` 总开关（默认关闭）、用户调账流水及会员卡密批量生成/作废全闭环。
+- **[Models & Settings] 全局大模型渠道池、三级路由解析与前景导航收拢（`common/provider_resolver.go`, `handlers_admin/{models,settings}.go`）**：
+  - 实现「用户私有配置 > 后台全局默认 `system_model_providers` > 本机 SRVOR 底座」三级优先级路由（受 `llm_policy.allow_user_override` 管控），支持 AES 加密落库与脱敏掩码展示（零明文/密文泄露）、渠道连通性测试、远端模型拉取及 13 个 SRVOR 节点状态监测；
+  - 统一治理品牌白标、开放注册策略、密码/限流安全参数及 21 模块 `nav_switches`（`prompt-library`、`api-config`、`system-center` 默认收归后台）。
+- **[Content & UI] 9 大后台管理独立双主题界面与内容资产治理（`frontend/src/pages/admin/*`, `App.tsx`, `handlers_admin/{prompts,assets_*}.go`）**：
+  - 集中维护大师提示词库、全局导演包、导演分镜模板、全站媒体审查及角色/动作/音色/主播/口播五大公共资产库，并复用实时 SSE 算力遥测与工作流插件目录构建后台系统中心；
+  - 前端完成 `AdminGuard`、`AdminLayout` 与 9 大模块独立按目录懒加载拆包装配（全面支持 Obsidian 暗色 / Alabaster 亮色双主题）。
+- **[QA] 全量编译与自动化端到端验收通过**：
+  - 后端 `go vet ./...` 与全 12 个测试包 `go test -count=1 -race ./...` 全部通过（零竞态），Linux ARM64 交叉编译通过；前端 `npx tsc --noEmit` 与 `npm run build`（`1914 modules` 独立分包）零报错通过；Playwright `1440×900` 亮/暗双主题覆盖普通创作者 403 拦截与管理员 9 大板块全子视图实测通过（0 console error、0 pageerror、0 横向溢出）。
+
 ## [1.6.0] - 2026-12-19
 
 ### 数字人自动景别重取景与默认全身（推荐）升级（Engine / Backend / Frontend）

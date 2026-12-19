@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,7 +75,7 @@ func coreDefaultOverviewData() coreOverviewData {
 	}
 }
 
-var coreNPULineRe = regexp.MustCompile(`^\|\s*\d+\s+[A-Za-z0-9\-]+\s+\|`)
+var coreNPULineRe = regexp.MustCompile(`^\|\s*(\d+)\s+[A-Za-z0-9\-]+\s+\|`)
 
 func coreDetectNPUCount(ctx context.Context) int {
 	npuBin, err := exec.LookPath("npu-smi")
@@ -89,8 +90,10 @@ func coreDetectNPUCount(ctx context.Context) int {
 	}
 	cnt := 0
 	for _, line := range strings.Split(string(raw), "\n") {
-		if coreNPULineRe.MatchString(strings.TrimSpace(line)) {
-			cnt++
+		if m := coreNPULineRe.FindStringSubmatch(strings.TrimSpace(line)); len(m) == 2 {
+			if id, convErr := strconv.Atoi(m[1]); convErr == nil && id >= 2 {
+				cnt++
+			}
 		}
 	}
 	return cnt

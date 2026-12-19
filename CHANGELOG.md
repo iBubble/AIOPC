@@ -2,6 +2,16 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.7.1] - 2026-12-19
+
+### 解耦服务器主业务大模型并收敛算力遥测范围（NPU 2–7 / 11 模型节点）
+- **[Architecture & Isolation] 彻底移除对 `:28564` 与 NPU 0–1 的探测和调用（`config/config.go`, `srvor/llm.go`, `handlers_core/`, `handlers_admin/`）**：
+  - 删除 `SRVORConfig.DeepSeekURL` 及 `SRVOR_DEEPSEEK_URL` 配置，切断 OPC 与服务器主业务 `DeepSeek-R1-70B`（`:28564`）的任何 HTTP 探测或推理连接；
+  - `telemetry_npu.go` 与 `overview.go` 解析 `npu-smi info` 时跳过 NPU 0–1，仅统计并展示归属本系统多模态生态的 `NPU 2–7`（6 张算力卡）；`bootstrap` 与遥测接口统一回报 `11/11` 本地模型与 `npu_count: 6`。
+  - 兼容历史会话与旧请求中的 `deepseek` 本地标识，后端自动平滑回退至本机 `Qwen3.8-27B`（`:29101`），用户自配的外部云端 API 渠道保持不受影响。
+- **[Frontend] 移除本地 70B 选项与遥测卡片（`system-center/`, `ai-assistant/`, `wechat-kf/`, `admin/models/`）**：
+  - 从系统中心算力遥测、AI 智能助手模型下拉及微信客服大脑选项中移除本地 70B 入口，默认 NPU 矩阵更新为 `NPU 2–7`（6 卡）。
+
 ## [1.7.0] - 2026-12-19
 
 ### 企业级后台管理中心（`/admin/*`）全量上线（RBAC / 积分账本 / 全局模型池 / 内容资产治理）

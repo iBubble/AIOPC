@@ -47,7 +47,6 @@ export const AUDIO_MIX_OPTIONS: { value: AudioMixMode; label: string; hint: stri
 
 export const LLM_MODEL_OPTIONS: { value: string; label: string; note: string }[] = [
   { value: 'qwen3.8-27b', label: 'qwen3.8-27b（本地算力默认）', note: '本机 SRVOR 低延迟中文客服主力' },
-  { value: 'deepseek-r1-70b', label: 'deepseek-r1-70b（深度推理）', note: '复杂政策解答与多轮售前顾问' },
   { value: 'kf_llm', label: 'kf_llm（自定义外部渠道）', note: '复用 API 接入模块中配置的客服专用模型' },
 ];
 

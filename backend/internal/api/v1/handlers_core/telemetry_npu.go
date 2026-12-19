@@ -37,7 +37,7 @@ func collectNPUMetrics(ctx context.Context) map[string]any {
 			"available":   false,
 			"mode":        "local_dev_fallback",
 			"environment": runtime.GOOS + "/" + runtime.GOARCH,
-			"message":     "当前为本地非昇腾开发环境（未检测到 npu-smi），部署至昇腾算力节点后自动采集 8×昇腾 910B4-1 NPU 实时指标",
+			"message":     "当前为本地非昇腾开发环境（未检测到 npu-smi），部署至昇腾算力节点后自动采集 6×昇腾 910B4-1 NPU（NPU 2–7）实时指标",
 			"devices":     []NPUDevice{},
 		}
 	}
@@ -65,19 +65,23 @@ func collectNPUMetrics(ctx context.Context) map[string]any {
 
 func parseNPUSMIOutput(output string) []NPUDevice {
 	slotLabels := map[int]string{
-		0: "DeepSeek-R1-70B (0/2)", 1: "DeepSeek-R1-70B (1/2)",
 		2: "Z-Image-Turbo", 3: "Audio/Music/Lipsync",
 		4: "Qwen3.8-27B", 5: "Qwen-Image-Edit-2511",
 		6: "MiniMax-H3 (0/2)", 7: "MiniMax-H3 (1/2)",
 	}
 	lines := strings.Split(output, "\n")
-	devices := make([]NPUDevice, 0, 8)
+	devices := make([]NPUDevice, 0, 6)
 	var current *NPUDevice
 
 	for _, line := range lines {
 		t := strings.TrimSpace(line)
 		if m := reNPULine1.FindStringSubmatch(t); len(m) == 6 {
 			id, _ := strconv.Atoi(m[1])
+			if id < 2 {
+				// 跳过主业务占用的 NPU 0/1，防止其后续行被错误匹配到前序设备
+				current = nil
+				continue
+			}
 			pwr, _ := strconv.ParseFloat(m[4], 64)
 			temp, _ := strconv.Atoi(m[5])
 			devices = append(devices, NPUDevice{

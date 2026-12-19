@@ -207,7 +207,7 @@ func cachedBootstrapComputeStatus(ctx context.Context, d *common.Deps) map[strin
 	val := map[string]any{
 		"online":        onlineModels > 0,
 		"label":         label,
-		"npu_count":     8,
+		"npu_count":     6,
 		"active_models": onlineModels,
 		"total_models":  totalModels,
 		"gateway_ok":    gatewayOK,

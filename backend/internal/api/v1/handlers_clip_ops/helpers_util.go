@@ -121,7 +121,7 @@ func runLLMChat(
 	temp := temperature
 	effMaxTokens := maxTokens
 	if effMaxTokens > 0 && effMaxTokens < 4096 {
-		effMaxTokens = 4096 // 防止 Qwen3.8/DeepSeek 思考链耗尽 token 导致 content 为空
+		effMaxTokens = 4096 // 防止大模型思考链耗尽 token 导致 content 为空
 	}
 	req := srvor.ChatRequest{
 		Model:           overrideModel,
@@ -146,8 +146,11 @@ func runLLMChat(
 			}
 		}
 	}
-	useDeepSeek := strings.Contains(strings.ToLower(overrideModel), "deepseek")
-	resp, err := d.SRVOR.ChatCompletions(ctx, req, useDeepSeek)
+	if req.Model == "" || strings.Contains(strings.ToLower(req.Model), "deepseek") {
+		req.Model = "qwen3.8-27b"
+	}
+	req.DisableThinking = true
+	resp, err := d.SRVOR.ChatCompletions(ctx, req, false)
 	if err != nil {
 		return "", "", err
 	}

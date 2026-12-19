@@ -30,15 +30,11 @@ func applyThinkingPolicy(req *ChatRequest) {
 	}
 }
 
-// ChatCompletions 调用本机 Qwen3.8-27B（默认，支持 VLM 视觉理解）或 DeepSeek-R1-70B 同步推理。
+// ChatCompletions 调用本机 Qwen3.8-27B（默认，支持 VLM 视觉理解）同步推理；保留签名兼容历史调用并忽略 useDeepSeek，统一回退本地 Qwen3.8-27B。
 func (c *Client) ChatCompletions(ctx context.Context, req ChatRequest, useDeepSeek bool) (*ChatResponse, error) {
+	_ = useDeepSeek
 	endpoint := c.cfg.LLMURL + "/v1/chat/completions"
-	if useDeepSeek {
-		endpoint = c.cfg.DeepSeekURL + "/v1/chat/completions"
-		if req.Model == "" || strings.EqualFold(req.Model, "deepseek-r1-70b") {
-			req.Model = "deepseek-r1-distill-llama-70b"
-		}
-	} else if req.Model == "" {
+	if req.Model == "" || strings.Contains(strings.ToLower(req.Model), "deepseek") {
 		req.Model = "qwen3.8-27b"
 	}
 	req.Stream = false
@@ -74,15 +70,11 @@ func (c *Client) ChatCompletions(ctx context.Context, req ChatRequest, useDeepSe
 	return &out, nil
 }
 
-// ChatStream 调用 Qwen3.8-27B 或 DeepSeek-R1-70B 并以 SSE 增量回调每个 Token 片段。
+// ChatStream 调用本机 Qwen3.8-27B 并以 SSE 增量回调每个 Token 片段；保留签名兼容历史调用并忽略 useDeepSeek。
 func (c *Client) ChatStream(ctx context.Context, req ChatRequest, useDeepSeek bool, onDelta func(ChatStreamDelta) error) error {
+	_ = useDeepSeek
 	endpoint := c.cfg.LLMURL + "/v1/chat/completions"
-	if useDeepSeek {
-		endpoint = c.cfg.DeepSeekURL + "/v1/chat/completions"
-		if req.Model == "" || strings.EqualFold(req.Model, "deepseek-r1-70b") {
-			req.Model = "deepseek-r1-distill-llama-70b"
-		}
-	} else if req.Model == "" {
+	if req.Model == "" || strings.Contains(strings.ToLower(req.Model), "deepseek") {
 		req.Model = "qwen3.8-27b"
 	}
 	applyThinkingPolicy(&req)

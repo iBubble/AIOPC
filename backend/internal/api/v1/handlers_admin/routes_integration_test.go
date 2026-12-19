@@ -31,7 +31,6 @@ func buildAdminIntegrationDeps(t *testing.T, srvorURL string) (*common.Deps, *se
 	cfg.OutputDir = "../../../../../output"
 	cfg.SRVOR.GatewayURL = srvorURL
 	cfg.SRVOR.LLMURL = srvorURL
-	cfg.SRVOR.DeepSeekURL = srvorURL
 	cfg.SRVOR.T2IURL = srvorURL
 	cfg.SRVOR.I2IURL = srvorURL
 	cfg.SRVOR.H3ImageURL = srvorURL

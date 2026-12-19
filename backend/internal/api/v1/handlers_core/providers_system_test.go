@@ -15,7 +15,7 @@ func TestProvidersListTestModelsAndReference(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/models":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"data":[{"id":"qwen3.8-27b"},{"id":"deepseek-r1-70b"}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"id":"qwen3.8-27b"},{"id":"gpt-4o"}]}`))
 		case "/healthz", "/health":
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"status":"ok"}`))
@@ -98,7 +98,7 @@ func TestSystemTelemetrySSEPluginsAndRBAC(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+creatorTok)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"online_count":12`) || !strings.Contains(rec.Body.String(), `"Wan2.2-S2V-14B 全身数字人引擎"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"online_count":11`) || !strings.Contains(rec.Body.String(), `"Wan2.2-S2V-14B 全身数字人引擎"`) || strings.Contains(rec.Body.String(), "llm_deepseek") {
 		t.Fatalf("系统遥测异常: %d %s", rec.Code, rec.Body.String())
 	}
 
@@ -139,15 +139,19 @@ func TestSystemTelemetrySSEPluginsAndRBAC(t *testing.T) {
 		t.Fatalf("非管理员更新系统设置期望 403，实际 %d", setRec.Code)
 	}
 
-	// 5. 解析华为昇腾 npu-smi info 样本输出
+	// 5. 解析华为昇腾 npu-smi info 样本输出（跳过主业务占用的 NPU 0/1，仅保留 NPU 2-7）
 	sample := `
 | 0   910B4-1                 | OK            | 186.4       48                0    / 0             |
 | 0                           | 0000:C1:00.0  | 75          2140 / 32768      58210/ 65536         |
+| 1   910B4-1                 | OK            | 180.1       47                0    / 0             |
+| 0                           | 0000:C2:00.0  | 70          2140 / 32768      58100/ 65536         |
+| 2   910B4-1                 | OK            | 92.5        38                0    / 0             |
+| 0                           | 0000:81:00.0  | 15          1500 / 32768      27359/ 65536         |
 | 4   910B4-1                 | OK            | 142.0       44                0    / 0             |
-| 0                           | 0000:81:00.0  | 32          1800 / 32768      49100/ 65536         |
+| 0                           | 0000:01:00.0  | 32          1800 / 32768      49100/ 65536         |
 `
 	devs := parseNPUSMIOutput(sample)
-	if len(devs) != 2 || devs[0].ID != 0 || devs[0].HBMUsedMB != 58210 || devs[1].ID != 4 || devs[1].AICorePct != 32 {
+	if len(devs) != 2 || devs[0].ID != 2 || devs[0].HBMUsedMB != 27359 || devs[1].ID != 4 || devs[1].AICorePct != 32 {
 		t.Fatalf("npu-smi 解析结果异常: %+v", devs)
 	}
 }

@@ -12,7 +12,7 @@ const DEFAULT_BOOTSTRAP: BootstrapData = {
   compute_status: {
     online: true,
     label: '本地算力就绪',
-    npu_count: 8,
+    npu_count: 6,
     gateway_ok: true,
   },
 };

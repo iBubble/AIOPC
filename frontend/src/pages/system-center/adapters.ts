@@ -8,7 +8,6 @@ import type {
 
 const SRVOR_KEY_MAP: Record<string, string> = {
   qwen38: 'llm_qwen',
-  deepseek_r1: 'llm_deepseek',
   z_image: 't2i_zimage',
   qwen_edit: 'i2i_qwen',
   minimax_h3: 'video_h3',

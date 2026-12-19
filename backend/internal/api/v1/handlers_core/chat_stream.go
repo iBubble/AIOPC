@@ -158,12 +158,9 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 	w.WriteHeader(http.StatusOK)
 
 	extProvider, useExternal, routeErr := resolveChatRoute(r.Context(), d, workspaceID, view, modelID)
-	useDeepSeek := !useExternal && strings.Contains(strings.ToLower(modelID), "deepseek")
-	effectiveModel := resolveEffectiveModelID(modelID, useExternal, useDeepSeek, extProvider)
+	effectiveModel := resolveEffectiveModelID(modelID, useExternal, false, extProvider)
 	routeName := "srvor_qwen3.8"
-	if useDeepSeek {
-		routeName = "srvor_deepseek_r1"
-	} else if useExternal {
+	if useExternal {
 		routeName = "external_provider"
 	}
 
@@ -209,7 +206,7 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 	if useExternal {
 		streamErr = d.SRVOR.ExternalChatStream(r.Context(), extProvider, chatReq, onDelta)
 	} else {
-		streamErr = d.SRVOR.ChatStream(r.Context(), chatReq, useDeepSeek, onDelta)
+		streamErr = d.SRVOR.ChatStream(r.Context(), chatReq, false, onDelta)
 	}
 
 	finalStatus := "completed"
@@ -273,6 +270,7 @@ func buildPromptHistory(ctx context.Context, d *common.Deps, sessID, excludeMsgI
 }
 
 func resolveEffectiveModelID(rawModel string, useExternal, useDeepSeek bool, ext srvor.ExternalProvider) string {
+	_ = useDeepSeek
 	m := strings.TrimSpace(rawModel)
 	low := strings.ToLower(m)
 	if useExternal {
@@ -283,13 +281,7 @@ func resolveEffectiveModelID(rawModel string, useExternal, useDeepSeek bool, ext
 		}
 		return m
 	}
-	if useDeepSeek {
-		if m == "" || low == "deepseek-r1-70b" || low == "deepseek-r1" {
-			return "deepseek-r1-distill-llama-70b"
-		}
-		return m
-	}
-	if m == "" || low == "qwen3.8-27b" || low == "local" || low == "srvor_local" {
+	if m == "" || low == "qwen3.8-27b" || low == "local" || low == "srvor_local" || strings.Contains(low, "deepseek") {
 		return "qwen3.8-27b"
 	}
 	return m

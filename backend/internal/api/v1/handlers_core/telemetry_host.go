@@ -145,7 +145,6 @@ func probeSRVORNodes(ctx context.Context, cfg config.SRVORConfig) map[string]any
 	targets := map[string]string{
 		"gateway":       cfg.GatewayURL + "/healthz",
 		"llm_qwen":      cfg.LLMURL + "/v1/models",
-		"llm_deepseek":  cfg.DeepSeekURL + "/v1/models",
 		"t2i_zimage":    cfg.T2IURL + "/v1/models",
 		"i2i_qwen":      cfg.I2IURL + "/v1/models",
 		"video_h3":      cfg.VideoURL + "/v1/models",

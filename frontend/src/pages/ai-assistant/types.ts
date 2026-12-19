@@ -72,7 +72,6 @@ export const PRESET_MODES: PresetModeMeta[] = [
 
 export const MODEL_OPTIONS: { id: string; label: string; tag: string; view: AgentView }[] = [
   { id: 'qwen3.8-27b', label: 'Qwen3.8-27B 多模态', tag: '本地多模态', view: 'super_agent' },
-  { id: 'deepseek-r1-distill-llama-70b', label: 'DeepSeek-R1-70B 深度思考', tag: '本地深度推理', view: 'super_agent' },
   { id: 'custom-super-agent', label: '自定义外部超级智能体', tag: 'API 接入', view: 'super_agent' },
   { id: 'openclaw-gateway', label: 'OpenClaw 远程智能体网关', tag: 'OpenClaw', view: 'openclaw' },
 ];

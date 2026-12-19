@@ -1,5 +1,14 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2026-12-19 12:50 CST
+- ✅ Done:
+  - 完成 `v1.7.1` 解耦改造：从前后端与 `deploy/.env.example` 彻底移除对服务器主业务 `DeepSeek-R1-70B`（`:28564`）与 `NPU 0–1` 的探活、NPU 监控、模型下拉选项及本地调用，历史本地 `deepseek` 标识平滑回退本机 `Qwen3.8-27B`（`:29101`），用户外部云端渠道不受影响。
+  - 全量静态扫描、`go vet ./...`、12 个包 `go test -count=1 -race ./...`、`npx tsc --noEmit`、`vite build`（1914 modules）及 Linux ARM64 交叉编译（15M）全部通过。
+  - 原子发布 `v1.7.1` 并仅重启 `opc-backend.service`；实测 `https://opc.liukun.com/healthz` 与 `/api/v1/public/bootstrap` 返回 `version: "v1.7.1"`、`11/11` 本地模型在线与 `npu_count: 6`，`DeepSeek-R1-70B` 容器全程 `running`（`RestartCount=0`）。
+- ⏳ To-Do:
+  - 主理人可使用线上当前管理员账号登录 `https://opc.liukun.com/admin/overview` 确认后台显示 `6 × NPU` 与 `11/12` 本机非 70B 算力节点全在线。
+  - 若需同步最新提交至 GitHub 远端仓库，按主理人指令执行 `git push` 即可。
+
 ## 📅 2026-12-19 11:45 CST
 - ✅ Done:
   - 完成 `v1.7.0`（企业级后台管理中心）生产发布：ARM64 交叉编译 `opc-server`（15M）与前端 `vite build`（1914 modules）通过，已同步 `migrations`、`CHANGELOG.md` 并原子切换 `/mnt/data/opc/frontend-dist -> v1.7.0`、修复 `bin_t` 上下文并重启 `opc-backend`（`opc-media` / `opc-avatar` 与 8×NPU 零中断）。
@@ -16,12 +25,3 @@
   - 线上 `admin` 完成 3 组对比实测（`tsk_2a8e6823-c0f` 全身扩绘、`tsk_abd4fde4-2a0` 半身扩绘、`tsk_75c945ec-e83` 全身裁特写）：同图 `cross_MAD(A, B)` 由 `4.76` 升至 `66.92`（14 倍），`av_diff <= 0.0005s`、HTTP `206` 与 9 帧逐帧目检全通过，更新 `CHANGELOG.md`。
 - ⏳ To-Do:
   - `v1.6.0` 三组景别对比成片已保留在 `admin` 队列，主理人可直接在工作台三栏视图预览对比效果。
-
-## 📅 2026-12-18 21:05 CST
-- ✅ Done:
-  - 实施数字人全 6 模式 `v1.5.2` 方案 A 三栏布局改造（`index.tsx` 统一 `xl:col-span-4` + `xl:col-span-8`；`TaskQueuePanel.tsx` 新增 `layout="split"`，实现左预览台 `lg:col-span-6` + 右队列 `lg:col-span-6` 等高 `600px` 并排滚动；同步适配窄栏表单与 2 列形象/动作网格）。
-  - `tsc --noEmit`、`vite build`（`1.77s`）及禁忌词扫描通过；零停机原子切换 `/mnt/data/opc/frontend-dist -> v1.5.2`（`opc-backend`/`opc-avatar` 零重启保留线上在跑任务），清理临时发布资产 `ast_734d7ef7-f35`。
-  - 通过 Chrome Playwright 实测全 6 模式在 `1440×900`（`368px × 3` 等分、`top=285`/`height=600`）与 `1728×1000`（`464px × 3` 等分）下几何零错位、零横向溢出、0 控制台/4xx/5xx 报错，亮/暗双色及全驱截图全部复核。
-- ⏳ To-Do:
-  - 已完成 `v1.5.2` 前端热更新及代码提交，主理人可直接在工作台三栏视图中同屏切任务看片。
-  - 若主理人需要同步最新 `v1.5.1`/`v1.5.2` 提交至 GitHub `origin/main`，按指令推送即可。

@@ -9,7 +9,7 @@ interface OverviewKpiGridProps {
 
 /** 总览页核心 KPI 五联卡：用户、任务、素材存储、积分计费与 NPU 算力概览 */
 export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({ data, loading }) => {
-  const npuCount = data?.npu_count ?? 8;
+  const npuCount = data?.npu_count ?? 6;
   const srvorOnline = data?.srvor_online;
   const billingEnabled = Boolean(data?.points_billing_enabled);
 

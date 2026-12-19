@@ -170,16 +170,16 @@ func TestPublicBootstrapLiveComputeStatus(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Code != 0 {
 		t.Fatalf("解析 bootstrap 响应失败: %s", rec.Body.String())
 	}
-	if resp.Data.BrandName == "" || !resp.Data.ComputeStatus.Online || resp.Data.ComputeStatus.ActiveModels != 12 || !resp.Data.ComputeStatus.GatewayOK {
+	if resp.Data.BrandName == "" || !resp.Data.ComputeStatus.Online || resp.Data.ComputeStatus.ActiveModels != 11 || !resp.Data.ComputeStatus.GatewayOK {
 		t.Fatalf("bootstrap 算力探活状态不符合预期: %+v", resp.Data)
 	}
 }
 
 func TestChatRoutingDocExtractAndTaskDeleteRoute(t *testing.T) {
-	// 1. 聊天路由与模型名映射
+	// 1. 聊天路由与模型名映射（历史 deepseek 标识平滑回退本机 qwen3.8-27b）
 	ext := srvor.ExternalProvider{ModelID: "gpt-4.1-mini"}
-	if got := resolveEffectiveModelID("deepseek-r1-70b", false, true, ext); got != "deepseek-r1-distill-llama-70b" {
-		t.Fatalf("DeepSeek 别名映射错误: %q", got)
+	if got := resolveEffectiveModelID("deepseek-r1-70b", false, false, ext); got != "qwen3.8-27b" {
+		t.Fatalf("历史 DeepSeek 标识回退映射错误: %q", got)
 	}
 	if got := resolveEffectiveModelID("custom-super-agent", true, false, ext); got != "gpt-4.1-mini" {
 		t.Fatalf("外部占位名应替换为配置的 ext.ModelID: %q", got)

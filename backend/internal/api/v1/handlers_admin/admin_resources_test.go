@@ -125,7 +125,6 @@ func resBuildTestRouter(t *testing.T, srvorURL string, store resProviderStore) (
 	if srvorURL != "" {
 		cfg.SRVOR.GatewayURL = srvorURL
 		cfg.SRVOR.LLMURL = srvorURL
-		cfg.SRVOR.DeepSeekURL = srvorURL
 		cfg.SRVOR.T2IURL = srvorURL
 		cfg.SRVOR.I2IURL = srvorURL
 		cfg.SRVOR.H3ImageURL = srvorURL
@@ -235,7 +234,7 @@ func TestResModelsPolicyAndDegradation(t *testing.T) {
 
 	r, admTok, _ := resBuildTestRouter(t, mockSRVOR.URL, nil)
 
-	// 1. GET /models/policy 无库返回默认策略 + 13 个 SRVOR 节点探活 + 10 类卡片目录
+	// 1. GET /models/policy 无库返回默认策略 + 12 个 SRVOR 节点探活 + 10 类卡片目录
 	polRec := resDoReq(r, http.MethodGet, "/api/v1/admin/models/policy", admTok, "")
 	if polRec.Code != http.StatusOK {
 		t.Fatalf("GET /models/policy 期望 200，实际 %d: %s", polRec.Code, polRec.Body.String())
@@ -248,9 +247,14 @@ func TestResModelsPolicyAndDegradation(t *testing.T) {
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(polRec.Body.Bytes(), &polBody)
-	if !polBody.Data.AllowUserOverride || len(polBody.Data.CardTypes) != 10 || len(polBody.Data.SrvorNodes) != 13 {
+	if !polBody.Data.AllowUserOverride || len(polBody.Data.CardTypes) != 10 || len(polBody.Data.SrvorNodes) != 12 {
 		t.Fatalf("策略/节点/卡片目录数量异常: override=%v cards=%d nodes=%d",
 			polBody.Data.AllowUserOverride, len(polBody.Data.CardTypes), len(polBody.Data.SrvorNodes))
+	}
+	for _, nd := range polBody.Data.SrvorNodes {
+		if nd.ID == "llm_deepseek" || nd.Port == 28564 {
+			t.Fatalf("不应包含已移除的 70B 节点: %+v", nd)
+		}
 	}
 	if !polBody.Data.SrvorNodes[1].Online || polBody.Data.SrvorNodes[1].ModelName != "qwen3.8-27b" {
 		t.Fatalf("SRVOR 探活结果异常: %+v", polBody.Data.SrvorNodes[1])

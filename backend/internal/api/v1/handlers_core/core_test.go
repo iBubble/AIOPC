@@ -32,7 +32,6 @@ func newTestRouter(t *testing.T, srvorURL string) (*chi.Mux, *common.Deps, *secu
 	if srvorURL != "" {
 		cfg.SRVOR.GatewayURL = srvorURL
 		cfg.SRVOR.LLMURL = srvorURL
-		cfg.SRVOR.DeepSeekURL = srvorURL
 		cfg.SRVOR.T2IURL = srvorURL
 		cfg.SRVOR.I2IURL = srvorURL
 		cfg.SRVOR.VideoURL = srvorURL

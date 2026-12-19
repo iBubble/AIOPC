@@ -8,7 +8,7 @@ import type {
 } from './types';
 
 export const SYSTEM_TABS: { id: SystemTabId; label: string; hint: string }[] = [
-  { id: 'telemetry', label: '实时算力遥测', hint: 'SSE · 8×昇腾 910B4-1' },
+  { id: 'telemetry', label: '实时算力遥测', hint: 'SSE · 6×昇腾 910B4-1 (NPU 2–7)' },
   { id: 'workflows', label: '工作流方案', hint: '全模态推理编排' },
   { id: 'plugins', label: 'LoRA 与组件', hint: '19 实测权重只读' },
   { id: 'brand-version', label: '品牌与版本日志', hint: '动态品牌配置' },
@@ -30,18 +30,15 @@ export const DEFAULT_TELEMETRY: HostTelemetry = {
   media_worker_online: true,
   updated_at: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
   npus: [
-    { index: 0, name: 'Ascend 910B4-1', health: 'OK', power_w: 118, temp_c: 49, hbm_used_gb: 52.4, hbm_total_gb: 64, aicore_pct: 34, workload: 'Qwen3.8-27B' },
-    { index: 1, name: 'Ascend 910B4-1', health: 'OK', power_w: 112, temp_c: 48, hbm_used_gb: 48.0, hbm_total_gb: 64, aicore_pct: 28, workload: 'Qwen3.8-27B' },
-    { index: 2, name: 'Ascend 910B4-1', health: 'OK', power_w: 146, temp_c: 54, hbm_used_gb: 56.8, hbm_total_gb: 64, aicore_pct: 61, workload: 'MiniMax-H3' },
-    { index: 3, name: 'Ascend 910B4-1', health: 'OK', power_w: 142, temp_c: 53, hbm_used_gb: 55.2, hbm_total_gb: 64, aicore_pct: 58, workload: 'MiniMax-H3' },
-    { index: 4, name: 'Ascend 910B4-1', health: 'OK', power_w: 96, temp_c: 45, hbm_used_gb: 38.6, hbm_total_gb: 64, aicore_pct: 22, workload: 'Z-Image / Qwen-Edit' },
-    { index: 5, name: 'Ascend 910B4-1', health: 'OK', power_w: 92, temp_c: 44, hbm_used_gb: 41.2, hbm_total_gb: 64, aicore_pct: 19, workload: 'DeepSeek-R1-70B' },
-    { index: 6, name: 'Ascend 910B4-1', health: 'OK', power_w: 88, temp_c: 43, hbm_used_gb: 40.5, hbm_total_gb: 64, aicore_pct: 16, workload: 'DeepSeek-R1-70B' },
-    { index: 7, name: 'Ascend 910B4-1', health: 'OK', power_w: 79, temp_c: 42, hbm_used_gb: 24.8, hbm_total_gb: 64, aicore_pct: 14, workload: 'VoiceClone / Subtitle' },
+    { index: 2, name: 'Ascend 910B4-1', health: 'OK', power_w: 90, temp_c: 37, hbm_used_gb: 30.0, hbm_total_gb: 64, aicore_pct: 12, workload: 'Z-Image-Turbo' },
+    { index: 3, name: 'Ascend 910B4-1', health: 'OK', power_w: 92, temp_c: 37, hbm_used_gb: 52.5, hbm_total_gb: 64, aicore_pct: 18, workload: 'Audio/Music/Lipsync' },
+    { index: 4, name: 'Ascend 910B4-1', health: 'OK', power_w: 97, temp_c: 42, hbm_used_gb: 56.5, hbm_total_gb: 64, aicore_pct: 25, workload: 'Qwen3.8-27B' },
+    { index: 5, name: 'Ascend 910B4-1', health: 'OK', power_w: 93, temp_c: 41, hbm_used_gb: 24.5, hbm_total_gb: 64, aicore_pct: 14, workload: 'Qwen-Image-Edit-2511' },
+    { index: 6, name: 'Ascend 910B4-1', health: 'OK', power_w: 98, temp_c: 42, hbm_used_gb: 24.1, hbm_total_gb: 64, aicore_pct: 20, workload: 'MiniMax-H3 (0/2)' },
+    { index: 7, name: 'Ascend 910B4-1', health: 'OK', power_w: 98, temp_c: 44, hbm_used_gb: 22.4, hbm_total_gb: 64, aicore_pct: 19, workload: 'MiniMax-H3 (1/2)' },
   ],
   srvor_models: [
     { id: 'qwen38', name: 'Qwen3.8-27B 多模态主脑', port: 29101, role: 'LLM / VLM', online: true, latency_ms: 28 },
-    { id: 'deepseek_r1', name: 'DeepSeek-R1-70B 深度推理', port: 28564, role: 'Reasoning', online: true, latency_ms: 42 },
     { id: 'z_image', name: 'Z-Image-Turbo 极速文生图', port: 29103, role: 'T2I', online: true, latency_ms: 19 },
     { id: 'qwen_edit', name: 'Qwen-Image-Edit-2511 多图编辑', port: 29105, role: 'I2I Edit', online: true, latency_ms: 24 },
     { id: 'minimax_h3', name: 'MiniMax-H3 全模态视频引擎', port: 29102, role: 'T2VA / Ref2VA', online: true, latency_ms: 31 },
@@ -73,7 +70,7 @@ export const DEFAULT_SERVICES: ServiceComponentItem[] = [
   { name: 'OPC Go API Server', endpoint: '127.0.0.1:29130', status: 'online', mode: 'Pure CPU (ARM64)', note: '统一鉴权、SSE 事件总线、AES-256-GCM 与 21 模块编排' },
   { name: 'Python Media Worker', endpoint: '127.0.0.1:29131', status: 'online', mode: 'Pure CPU (PyAV/FFmpeg)', note: '分片探针、多机位 FFT 对齐、口播动效渲染、剪映/OTIO 导出' },
   { name: 'PostgreSQL 16 + Redis 7', endpoint: '127.0.0.1:5432 / 6379', status: 'online', mode: 'Multi-Workspace', note: '33+ 张业务表与全端会话版本控制（改密即踢出）' },
-  { name: 'SRVOR Local Gateway', endpoint: '127.0.0.1:29104', status: 'online', mode: '8×Ascend 910B4-1', note: '全模态推理聚合网关（零容器干扰，只读探活）' },
+  { name: 'SRVOR Local Gateway', endpoint: '127.0.0.1:29104', status: 'online', mode: '6×Ascend 910B4-1 (NPU 2–7)', note: '全模态推理聚合网关（零容器干扰，只读探活）' },
 ];
 
 export const DEFAULT_VERSION: VersionInfo = {

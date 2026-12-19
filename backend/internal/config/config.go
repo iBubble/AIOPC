@@ -18,7 +18,6 @@ type SRVORConfig struct {
 	WebUIKey       string
 	APIKeysFile    string
 	LLMURL         string
-	DeepSeekURL    string
 	T2IURL         string
 	I2IURL         string
 	H3ImageURL     string
@@ -95,7 +94,6 @@ func Load() (*Config, error) {
 			WebUIKey:       os.Getenv("SRVOR_WEBUI_KEY"),
 			APIKeysFile:    envOrDefault("SRVOR_API_KEYS_FILE", "/mnt/data/srvor/webui/data/api_keys.json"),
 			LLMURL:         strings.TrimRight(envOrDefault("SRVOR_LLM_URL", "http://127.0.0.1:29101"), "/"),
-			DeepSeekURL:    strings.TrimRight(envOrDefault("SRVOR_DEEPSEEK_URL", "http://127.0.0.1:28564"), "/"),
 			T2IURL:         strings.TrimRight(envOrDefault("SRVOR_T2I_URL", "http://127.0.0.1:29103"), "/"),
 			I2IURL:         strings.TrimRight(envOrDefault("SRVOR_I2I_URL", "http://127.0.0.1:29105"), "/"),
 			H3ImageURL:     strings.TrimRight(envOrDefault("SRVOR_H3_IMAGE_URL", "http://127.0.0.1:29106"), "/"),

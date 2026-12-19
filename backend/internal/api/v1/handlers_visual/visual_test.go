@@ -195,7 +195,7 @@ func newVisualTestEnv(t *testing.T) *visualTestEnv {
 	cfg := &config.Config{
 		AssetsDir: "/Users/gemini/Projects/Own/OPC/assets",
 		SRVOR: config.SRVORConfig{
-			LLMURL: mockSRVOR.URL, DeepSeekURL: mockSRVOR.URL, T2IURL: mockSRVOR.URL,
+			LLMURL: mockSRVOR.URL, T2IURL: mockSRVOR.URL,
 			I2IURL: mockSRVOR.URL, H3ImageURL: mockSRVOR.URL, VideoURL: mockSRVOR.URL, SubtitleURL: mockSRVOR.URL,
 		},
 	}

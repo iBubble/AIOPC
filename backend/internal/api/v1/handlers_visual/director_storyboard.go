@@ -129,8 +129,9 @@ func handleDirectorScriptGenerate(d *common.Deps) http.HandlerFunc {
 	}
 }
 
-// callDirectorLLM 优先使用用户配置的 director_m4 (MiniMax-M4) 外部密钥，未配置时默认无缝走本地 Qwen3.8-27B / DeepSeek-R1-70B。
+// callDirectorLLM 优先使用用户配置的 director_m4 (MiniMax-M4) 外部密钥，未配置时默认无缝走本地 Qwen3.8-27B。
 func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userPrompt string, useDeepSeek bool) (string, string, error) {
+	_ = useDeepSeek
 	temp := 0.45
 	chatReq := srvor.ChatRequest{
 		Messages: []srvor.ChatMessage{
@@ -139,7 +140,7 @@ func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userP
 		},
 		Temperature:     &temp,
 		MaxTokens:       6144,
-		DisableThinking: !useDeepSeek, // Qwen3.8 结构化分镜默认关闭隐式思考链，耗时由 >80s 降至 4-8s
+		DisableThinking: true, // Qwen3.8 结构化分镜默认关闭隐式思考链，耗时由 >80s 降至 4-8s
 	}
 	if prov, found, err := loadExternalProvider(ctx, d, wsID, "director_m4"); err == nil && found && prov.APIKey != "" {
 		if prov.ModelID == "" {
@@ -155,11 +156,8 @@ func callDirectorLLM(ctx context.Context, d *common.Deps, wsID, sysPrompt, userP
 		}
 	}
 	modelID := "qwen3.8-27b"
-	if useDeepSeek {
-		modelID = "deepseek-r1-distill-llama-70b"
-	}
 	chatReq.Model = modelID
-	resp, err := d.SRVOR.ChatCompletions(ctx, chatReq, useDeepSeek)
+	resp, err := d.SRVOR.ChatCompletions(ctx, chatReq, false)
 	if err != nil {
 		return "", "", err
 	}

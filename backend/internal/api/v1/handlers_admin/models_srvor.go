@@ -58,7 +58,6 @@ func resProbeSRVORNodes(ctx context.Context, cfg *config.SRVORConfig) []resSrvor
 	defs := []resSrvorTargetDef{
 		{"gateway", "本地 SRVOR 统一网关", "全模态推理入口网关", "gateway", "srvor-gateway", cfg.GatewayURL, "/healthz", []int{}},
 		{"llm_qwen", "Qwen3.8-27B 通用大模型", "超级智能体 / 客服 / 导演", "llm", "qwen3.8-27b", cfg.LLMURL, "/v1/models", []int{4}},
-		{"llm_deepseek", "DeepSeek-R1-70B 推理大模型", "深度思考 / 复杂推理", "llm", "deepseek-r1-distill-llama-70b", cfg.DeepSeekURL, "/v1/models", []int{0, 1}},
 		{"t2i_zimage", "Z-Image-Turbo 文生图", "极速文生图引擎", "image", "Z-Image-Turbo", cfg.T2IURL, "/v1/models", []int{2}},
 		{"i2i_qwen", "Qwen-Image-Edit-2511", "多图参考编辑与 2K 超分", "image", "Qwen-Image-Edit-2511", cfg.I2IURL, "/v1/models", []int{5}},
 		{"h3_image", "H3 图像参考加速节点", "视频参考首帧图像节点", "image", "H3-Image", cfg.H3ImageURL, "/healthz", []int{}},

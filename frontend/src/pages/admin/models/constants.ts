@@ -63,7 +63,7 @@ export const ADMIN_CARD_TYPES: AdminCardTypeSpec[] = [
     defaultProtocol: 'chat_completions',
     baseUrlPlaceholder: 'https://api.minimax.chat/v1',
     modelPlaceholder: 'MiniMax-M4 / abab6.5s',
-    localFallback: '本机 SRVOR Qwen3.8 / DeepSeek-R1',
+    localFallback: '本机 SRVOR Qwen3.8-27B (:29101)',
   },
   {
     card_type: 'volc_tts_v3',

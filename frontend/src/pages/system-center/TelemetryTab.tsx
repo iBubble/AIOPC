@@ -23,7 +23,7 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
         <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
           <div className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)]">
             <Radio className="h-4 w-4 animate-pulse text-[var(--accent)]" />
-            <span>正在建立本地实时算力遥测连接，等待首帧主机与 8×NPU 指标到达...</span>
+            <span>正在建立本地实时算力遥测连接，等待首帧主机与 NPU 指标到达...</span>
           </div>
           <button
             type="button"
@@ -44,8 +44,8 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, idx) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
             <div key={idx} className="studio-card space-y-2.5 rounded-2xl p-4">
               <div className="h-4 w-20 animate-pulse rounded bg-[var(--bg-elevated)]" />
               <div className="h-5 w-32 animate-pulse rounded bg-[var(--bg-elevated)]" />
@@ -60,6 +60,7 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
   const memPct = Math.min(100, Math.round((telemetry.mem_used_gb / Math.max(1, telemetry.mem_total_gb)) * 100));
   const diskPct = Math.min(100, Math.round((telemetry.disk_used_tb / Math.max(0.1, telemetry.disk_total_tb)) * 100));
   const onlineCount = telemetry.srvor_models.filter((m) => m.online).length;
+  const totalHbmGb = telemetry.npus.reduce((acc, item) => acc + (item.hbm_total_gb || 0), 0);
 
   return (
     <div className="space-y-5">
@@ -130,9 +131,9 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Activity className="h-4 w-4 text-[var(--accent)]" />
-            <span>8×昇腾 Ascend 910B4-1 NPU 显存 · 温度 · 功耗矩阵</span>
+            <span>{telemetry.npus.length}×昇腾 Ascend 910B4-1 NPU（NPU 2–7）显存 · 温度 · 功耗矩阵</span>
           </div>
-          <span className="font-mono text-xs text-[var(--text-muted)]">只读采集 `npu-smi info` · 总 HBM 512 GB</span>
+          <span className="font-mono text-xs text-[var(--text-muted)]">只读采集 `npu-smi info` · 总 HBM {totalHbmGb} GB</span>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {telemetry.npus.map((npu) => {
@@ -171,7 +172,7 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Server className="h-4 w-4 text-[var(--status-ok)]" />
-            <span>SRVOR 8 大核心大模型在线健康状态</span>
+            <span>SRVOR 核心大模型在线健康状态</span>
           </div>
           <span className="rounded-full bg-[var(--status-ok-soft)] px-2.5 py-0.5 font-mono text-xs font-medium text-[var(--status-ok)]">
             {onlineCount}/{telemetry.srvor_models.length} 在线 · MediaWorker {telemetry.media_worker_online ? '在线' : '离线'}

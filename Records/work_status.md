@@ -1,14 +1,13 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
-## 📅 2026-12-19 02:25 CST
+## 📅 2026-12-19 11:45 CST
 - ✅ Done:
-  - 完成企业级后台管理中心 `v1.7.0` 全栈研发与总装：新增 `003_admin_rbac_points.sql` 8 张表（4 内置角色 + 20 权限点）、积分预扣/退还账本与卡密批次、全局大模型渠道池与三级路由、系统设置与前景导航收拢、提示词及五大公共资产库后端接口与 `handlers_admin` 路由鉴权装配。
-  - 完成 `AdminGuard`、`AdminLayout` 及 9 大后台板块前端独立懒加载分包装配与占位清理，全部接口与界面接入 Obsidian/Alabaster 双主题及权限控制。
-  - 独立验收全量通过：`go vet ./...`、全 12 个测试包 `go test -count=1 -race ./...`、ARM64 交叉编译、`tsc --noEmit`、`vite build`（1914 modules）及 Playwright `1440×900` 亮暗双主题 9 板块端到端实测全绿（0 报错/0 溢出），已归档 `CHANGELOG.md`。
+  - 完成 `v1.7.0`（企业级后台管理中心）生产发布：ARM64 交叉编译 `opc-server`（15M）与前端 `vite build`（1914 modules）通过，已同步 `migrations`、`CHANGELOG.md` 并原子切换 `/mnt/data/opc/frontend-dist -> v1.7.0`、修复 `bin_t` 上下文并重启 `opc-backend`（`opc-media` / `opc-avatar` 与 8×NPU 零中断）。
+  - 发布前全量备份 PostgreSQL（`opc_pre_v1.7.0_20261219_113917.sql.gz`，28M）及旧二进制（`opc-server.pre-v1.7.0`，20M）；自动执行迁移 `003_admin_rbac_points.sql` 并播种 4 角色、20 权限点、39 角色权限映射、7 用户角色绑定与 12 条定价规则（`points_billing.enabled=false`）。
+  - 线上实测验收通过：`opc-backend` / `opc-media` / `opc-avatar` 全 `active`；`https://opc.liukun.com/healthz` 返回 `version: "v1.7.0"`；`/api/v1/public/bootstrap` 含 `11/12` 本地算力在线与默认收拢 `nav_switches`；Chrome Playwright（`1440×900`）访问首页侧栏精简为 18 项且 `/admin/overview` 未登录拦截正常、0 console/HTTP 错误与 0 横向溢出（注：线上 `admin` 初始密码此前已变更，未做改密）。
 - ⏳ To-Do:
-  - 当前 `v1.7.0` 代码与文档已完成隔离分支本地提交，暂未部署线上生产服务器（待主理人确认后统一合入发布与执行线上数据库迁移 `003_admin_rbac_points.sql`）。
-  - 线上部署前需核对 `.env` 管理员初始密码、确认 `points_billing.enabled`（默认关闭）与 `nav_switches` 默认配置按预期生效。
-  - 若需同步至远端仓库，按主理人指令执行合并与推送。
+  - 主理人可使用线上当前管理员账号密码登录 `https://opc.liukun.com/admin/overview` 复核后台 9 大板块并按需启用积分计费或配置全局大模型渠道。
+  - 若需同步最新提交至 GitHub 远端仓库，按主理人指令执行 `git push` 即可。
 
 ## 📅 2026-12-19 00:45 CST
 - ✅ Done:

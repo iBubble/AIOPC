@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/queue"
@@ -69,7 +68,7 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 			return
 		}
 
-		var curStatus, outAssetID, relPath, filename string
+		var curStatus, outAssetID string
 		if hasDB(d) {
 			var outPtr *string
 			err := d.DB.Pool.QueryRow(r.Context(), `
@@ -83,11 +82,6 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 			if outPtr != nil {
 				outAssetID = *outPtr
 			}
-			if outAssetID != "" {
-				_ = d.DB.Pool.QueryRow(r.Context(), `
-					SELECT storage_path, filename FROM media_assets WHERE id=$1 AND workspace_id=$2
-				`, outAssetID, claims.WorkspaceID).Scan(&relPath, &filename)
-			}
 		} else {
 			memHDStore.RLock()
 			rec, found := memHDStore.items[taskID]
@@ -96,7 +90,7 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 				common.Error(w, http.StatusNotFound, common.CodeNotFound, "未找到对应的视频高清处理任务")
 				return
 			}
-			curStatus, outAssetID, relPath, filename = rec.Status, rec.OutputAssetID, rec.OutputRelPath, rec.OutputFilename
+			curStatus, outAssetID = rec.Status, rec.OutputAssetID
 		}
 
 		if curStatus != queue.StatusPendingReview && curStatus != queue.StatusCompleted {
@@ -170,8 +164,8 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 		}
 
 		downloadURL := ""
-		if d.Storage != nil && relPath != "" {
-			downloadURL, _, _, _ = d.Storage.SignPublicURL(relPath, filename, 24*time.Hour)
+		if outAssetID != "" {
+			downloadURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outAssetID)
 		}
 		updateTaskProgress(r.Context(), d, claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 2, 2,
 			"已确认无水印，归类至素材库「视频高清处理」并解锁下载", "", outAssetID, map[string]any{

@@ -1,6 +1,9 @@
 package common
 
 import (
+	"context"
+	"strings"
+
 	"github.com/ai-opc/opc-server/internal/config"
 	"github.com/ai-opc/opc-server/internal/db"
 	"github.com/ai-opc/opc-server/internal/media"
@@ -27,4 +30,16 @@ type Deps struct {
 	Media    *media.Client
 	SSE      *sse.Broker
 	Queue    *queue.Manager
+}
+
+// CanViewCrossWorkspaceAssets 判断当前用户是否具备管理后台跨工作空间素材审查权限（admin:access + admin:assets:view）。
+func CanViewCrossWorkspaceAssets(ctx context.Context, d *Deps, claims *security.Claims) bool {
+	if claims == nil {
+		return false
+	}
+	if d == nil || d.RBAC == nil {
+		return strings.EqualFold(strings.TrimSpace(claims.Role), "admin")
+	}
+	ok, err := d.RBAC.HasAllPermissions(ctx, claims.UserID, claims.Role, "admin:access", "admin:assets:view")
+	return err == nil && ok
 }

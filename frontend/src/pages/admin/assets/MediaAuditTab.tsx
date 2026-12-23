@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Eye, FileVideo, Image as ImageIcon, Music, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import { Eye, FileArchive, FileText, FileVideo, Image as ImageIcon, Music, Search, ShieldAlert, Trash2 } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import type { AdminMediaAssetItem } from '@/types/adminResources';
 import { deleteAdminMediaAsset, listAdminMediaAssets } from '../api/assetsMediaApi';
@@ -25,6 +25,7 @@ export const MediaAuditTab: React.FC<MediaAuditTabProps> = ({ canManage, onFeedb
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<AdminMediaAssetItem | null>(null);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -39,6 +40,7 @@ export const MediaAuditTab: React.FC<MediaAuditTabProps> = ({ canManage, onFeedb
       });
       setItems(res.items);
       setTotal(res.total);
+      setFailedThumbIds({});
     } catch (err) {
       onFeedback({ type: 'err', text: extractErrorMessage(err, '加载全站媒体素材失败') });
     } finally {
@@ -113,7 +115,17 @@ export const MediaAuditTab: React.FC<MediaAuditTabProps> = ({ canManage, onFeedb
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => {
             const thumb = normalizeMediaSrc(item.thumbnail_url || (item.asset_type === 'image' ? item.url : ''));
-            const Icon = item.asset_type === 'video' ? FileVideo : item.asset_type === 'audio' ? Music : ImageIcon;
+            const thumbFailed = Boolean(failedThumbIds[item.id]);
+            const Icon =
+              item.asset_type === 'video'
+                ? FileVideo
+                : item.asset_type === 'audio'
+                  ? Music
+                  : item.asset_type === 'archive'
+                    ? FileArchive
+                    : item.asset_type === 'image'
+                      ? ImageIcon
+                      : FileText;
             return (
               <article key={item.id} className="studio-card flex flex-col justify-between overflow-hidden rounded-2xl">
                 <button
@@ -121,10 +133,19 @@ export const MediaAuditTab: React.FC<MediaAuditTabProps> = ({ canManage, onFeedb
                   onClick={() => setPreviewAsset(item)}
                   className="group relative flex h-40 w-full items-center justify-center overflow-hidden bg-[var(--bg-input)] text-left"
                 >
-                  {thumb ? (
-                    <img src={thumb} alt={item.filename} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  {thumb && !thumbFailed ? (
+                    <img
+                      src={thumb}
+                      alt={item.filename}
+                      loading="lazy"
+                      onError={() => setFailedThumbIds((prev) => ({ ...prev, [item.id]: true }))}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
                   ) : (
-                    <Icon className="h-10 w-10 text-[var(--text-muted)]" />
+                    <div className="flex flex-col items-center gap-1.5 px-3 text-center">
+                      <Icon className="h-9 w-9 text-[var(--text-muted)]" />
+                      {thumbFailed && <span className="text-[11px] text-[var(--text-muted)]">缩略图加载失败，可点击预览</span>}
+                    </div>
                   )}
                   <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-lg bg-[var(--bg-overlay)] px-2 py-1 text-[10px] font-medium text-[var(--accent-fg)]">
                     <Eye className="h-3 w-3" />预览

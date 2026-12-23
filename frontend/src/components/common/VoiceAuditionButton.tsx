@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Loader2, Square, Volume2 } from 'lucide-react';
+import { getAuthToken } from '@/lib/api';
 
 export interface VoiceAuditionTarget {
   id?: string;
@@ -30,6 +31,21 @@ function normalizeUrl(raw?: string): string {
   return `/${s}`;
 }
 
+function withVoiceAuthParams(rawUrl: string): string {
+  if (!rawUrl) return '';
+  let out = rawUrl;
+  if (out.startsWith('/api/v1/assets/') && out.includes('/download') && !out.includes('inline=')) {
+    out = `${out}${out.includes('?') ? '&' : '?'}inline=1`;
+  }
+  if ((out.startsWith('/api/v1/assets/') || out.startsWith('/api/v1/voices/')) && !out.includes('token=')) {
+    const token = getAuthToken();
+    if (token) {
+      out = `${out}${out.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+    }
+  }
+  return out;
+}
+
 export function resolveVoiceSampleUrl(
   voice?: VoiceAuditionTarget | null,
   voiceId?: string,
@@ -38,13 +54,13 @@ export function resolveVoiceSampleUrl(
   const direct = normalizeUrl(
     overrideUrl || voice?.sample_url || voice?.sampleUrl || voice?.preview_url || voice?.previewUrl,
   );
-  if (direct) return direct;
+  if (direct) return withVoiceAuthParams(direct);
   if (voice?.sample_asset_id) {
-    return `/api/v1/assets/${encodeURIComponent(voice.sample_asset_id)}/download`;
+    return withVoiceAuthParams(`/api/v1/assets/${encodeURIComponent(voice.sample_asset_id)}/download?inline=1`);
   }
   const id = (voice?.id || voiceId || '').trim();
   if (id && !id.startsWith('default_')) {
-    return `/api/v1/voices/${encodeURIComponent(id)}/sample`;
+    return withVoiceAuthParams(`/api/v1/voices/${encodeURIComponent(id)}/sample`);
   }
   return '';
 }

@@ -59,19 +59,49 @@ func handleAssetSignedURL(d *common.Deps) http.HandlerFunc {
 	}
 }
 
+// checkAssetWatermarkAccess 校验无水印验收门禁：普通用户严禁访问已驳回素材，管理员可在线预览待审/隔离素材以便核查清理。
+func checkAssetWatermarkAccess(sourceTag string, isInlinePreview, forceDownload, canAdminReview bool) (bool, string) {
+	switch sourceTag {
+	case "upscale_rejected":
+		if canAdminReview && isInlinePreview && !forceDownload {
+			return true, ""
+		}
+		return false, "该视频已被标记存在水印并隔离，禁止访问或下载"
+	case "upscale_pending":
+		if !isInlinePreview || forceDownload {
+			return false, "该高清成片尚未通过无水印人工验收，请先在验收台播放确认无水印后再下载"
+		}
+	}
+	return true, ""
+}
+
 func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d.DB == nil || d.DB.Pool == nil {
 			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
 			return
 		}
-		claims, _ := security.ClaimsFromContext(r.Context())
+		claims, ok := security.ClaimsFromContext(r.Context())
+		if !ok || claims == nil {
+			common.Error(w, http.StatusUnauthorized, common.CodeUnauthorized, "未认证请求")
+			return
+		}
 		assetID := chi.URLParam(r, "id")
-		var filename, mimeType, relPath, thumbPath, sourceTag string
-		err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT filename, mime_type, storage_path, thumbnail_path, source_tag FROM media_assets
-			WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
-		`, assetID, claims.WorkspaceID).Scan(&filename, &mimeType, &relPath, &thumbPath, &sourceTag)
+		canAdminView := common.CanViewCrossWorkspaceAssets(r.Context(), d, claims)
+
+		var assetWorkspaceID, filename, mimeType, relPath, thumbPath, sourceTag string
+		var err error
+		if canAdminView {
+			err = d.DB.Pool.QueryRow(r.Context(), `
+				SELECT workspace_id, filename, mime_type, storage_path, thumbnail_path, source_tag FROM media_assets
+				WHERE id=$1 AND deleted_at IS NULL
+			`, assetID).Scan(&assetWorkspaceID, &filename, &mimeType, &relPath, &thumbPath, &sourceTag)
+		} else {
+			err = d.DB.Pool.QueryRow(r.Context(), `
+				SELECT workspace_id, filename, mime_type, storage_path, thumbnail_path, source_tag FROM media_assets
+				WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
+			`, assetID, claims.WorkspaceID).Scan(&assetWorkspaceID, &filename, &mimeType, &relPath, &thumbPath, &sourceTag)
+		}
 		if errors.Is(err, errNoRows) {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "素材不存在")
 			return
@@ -80,22 +110,18 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询素材失败")
 			return
 		}
-		// 无水印强制验收门禁：upscale_rejected 彻底禁止访问；upscale_pending 仅放行 inline=1 在线验收预览，严禁附件下载
-		if sourceTag == "upscale_rejected" {
-			common.Error(w, http.StatusForbidden, common.CodeForbidden, "该视频已被标记存在水印并隔离，禁止访问或下载")
+
+		wantThumb, maxW := storage.ParseThumbRequest(r.URL.Query().Get("thumb"), r.URL.Query().Get("w"))
+		isInlinePreview := wantThumb || r.URL.Query().Get("inline") == "1" ||
+			r.URL.Query().Get("disposition") == "inline" || r.URL.Query().Get("preview_task") != ""
+		forceDownload := r.URL.Query().Get("download") == "1"
+		if allowed, msg := checkAssetWatermarkAccess(sourceTag, isInlinePreview, forceDownload, canAdminView); !allowed {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, msg)
 			return
-		}
-		if sourceTag == "upscale_pending" {
-			isInlinePreview := r.URL.Query().Get("inline") == "1" || r.URL.Query().Get("preview_task") != ""
-			if !isInlinePreview || r.URL.Query().Get("download") == "1" {
-				common.Error(w, http.StatusForbidden, common.CodeForbidden, "该高清成片尚未通过无水印人工验收，请先在验收台播放确认无水印后再下载")
-				return
-			}
 		}
 
 		targetRel := relPath
 		serveName := filename
-		wantThumb, maxW := storage.ParseThumbRequest(r.URL.Query().Get("thumb"), r.URL.Query().Get("w"))
 		customWidth := strings.TrimSpace(r.URL.Query().Get("w")) != ""
 		usingPrebuiltThumb := false
 		if wantThumb && !customWidth && thumbPath != "" {
@@ -140,7 +166,7 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 						serveName = assetID + "_thumb.jpg"
 						servedThumb = true
 						newThumbRel := filepath.ToSlash(filepath.Join("thumbnails", filepath.Base(thumbAbs)))
-						_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE media_assets SET thumbnail_path=$2 WHERE id=$1 AND workspace_id=$3 AND thumbnail_path=''`, assetID, newThumbRel, claims.WorkspaceID)
+						_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE media_assets SET thumbnail_path=$2 WHERE id=$1 AND workspace_id=$3 AND thumbnail_path=''`, assetID, newThumbRel, assetWorkspaceID)
 					}
 				}
 			}

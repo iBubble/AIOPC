@@ -30,6 +30,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({ canManage, onFeedb
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminCharacterItem | null>(null);
+  const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -37,6 +38,7 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({ canManage, onFeedb
       const res = await listAdminCharacters({ kind, scope, q: keyword, page, page_size: 18 });
       setItems(res.items);
       setTotal(res.total);
+      setFailedIds({});
     } catch (err) {
       onFeedback({ type: 'err', text: extractErrorMessage(err, '加载角色资源库失败') });
     } finally {
@@ -119,7 +121,17 @@ export const CharactersTab: React.FC<CharactersTabProps> = ({ canManage, onFeedb
               <article key={item.id} className="studio-card flex flex-col justify-between overflow-hidden rounded-2xl">
                 <div>
                   <div className="relative flex h-40 items-center justify-center bg-[var(--bg-input)]">
-                    {img ? <img src={img} alt={item.name} className="h-full w-full object-cover" /> : <Users className="h-10 w-10 text-[var(--text-muted)]" />}
+                    {img && !failedIds[item.id] ? (
+                      <img
+                        src={img}
+                        alt={item.name}
+                        loading="lazy"
+                        onError={() => setFailedIds((prev) => ({ ...prev, [item.id]: true }))}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Users className="h-10 w-10 text-[var(--text-muted)]" />
+                    )}
                     <span className="absolute top-2 left-2 rounded-md bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">{item.kind}</span>
                     <span className={`absolute top-2 right-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${item.is_public ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'}`}>
                       {item.is_public ? <Globe className="h-2.5 w-2.5" /> : <User className="h-2.5 w-2.5" />}

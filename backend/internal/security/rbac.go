@@ -207,18 +207,30 @@ func (s *RBACService) storeMemCache(key string, roles []RoleInfo, perms []string
 	s.mu.Unlock()
 }
 
-// HasPermission 判断指定用户是否具备目标权限码。
-func (s *RBACService) HasPermission(ctx context.Context, userID, fallbackRole, permCode string) (bool, error) {
+// HasAllPermissions 判断指定用户是否同时具备全部目标权限码；未传权限码时校验管理后台入口权限。
+func (s *RBACService) HasAllPermissions(ctx context.Context, userID, fallbackRole string, permCodes ...string) (bool, error) {
 	_, perms, err := s.GetUserRolesAndPermissions(ctx, userID, fallbackRole)
 	if err != nil {
 		return false, err
 	}
+	if len(permCodes) == 0 {
+		return HasAdminAccess(perms), nil
+	}
+	permSet := make(map[string]struct{}, len(perms))
 	for _, p := range perms {
-		if p == permCode {
-			return true, nil
+		permSet[p] = struct{}{}
+	}
+	for _, need := range permCodes {
+		if _, ok := permSet[need]; !ok {
+			return false, nil
 		}
 	}
-	return false, nil
+	return true, nil
+}
+
+// HasPermission 判断指定用户是否具备目标权限码。
+func (s *RBACService) HasPermission(ctx context.Context, userID, fallbackRole, permCode string) (bool, error) {
+	return s.HasAllPermissions(ctx, userID, fallbackRole, permCode)
 }
 
 // CanAccessAdmin 判断指定用户是否允许进入管理后台。

@@ -307,8 +307,20 @@ func TestSanitizeResultPayloadRewritesExpiredSignedURL(t *testing.T) {
 	in := map[string]any{
 		"video_url":      "https://opc.liukun.com/media/s/expired_tok/demo.mp4",
 		"audio_url":      "https://opc.liukun.com/media/s/expired_aud/tts.wav",
+		"download_url":   "https://opc.liukun.com/media/s/expired_dl/demo_hd.mp4",
 		"audio_asset_id": "ast_aud_123",
 		"abs_path":       "/mnt/data/opc/storage/secret.mp4",
+		"assets": []any{
+			map[string]any{
+				"id":       "ast_img_01",
+				"url":      "https://opc.liukun.com/media/s/expired_img_01/01.png",
+				"abs_path": "/mnt/data/opc/storage/01.png",
+			},
+			map[string]any{
+				"id":  "ast_img_02",
+				"url": "https://opc.liukun.com/media/s/expired_img_02/02.png",
+			},
+		},
 	}
 	got := sanitizeResultPayload(in, "ast_vid_999")
 	if _, hasAbs := got["abs_path"]; hasAbs {
@@ -317,7 +329,67 @@ func TestSanitizeResultPayloadRewritesExpiredSignedURL(t *testing.T) {
 	if got["video_url"] != "/api/v1/assets/ast_vid_999/download?inline=1" {
 		t.Fatalf("过期视频签名链接应重写为永久下载接口，实际: %v", got["video_url"])
 	}
+	if got["download_url"] != "/api/v1/assets/ast_vid_999/download?inline=1" {
+		t.Fatalf("过期 download_url 签名链接应重写为永久下载接口，实际: %v", got["download_url"])
+	}
 	if got["audio_url"] != "/api/v1/assets/ast_aud_123/download?inline=1" {
 		t.Fatalf("过期音频签名链接应重写为永久下载接口，实际: %v", got["audio_url"])
+	}
+	assets := got["assets"].([]any)
+	if assets[0].(map[string]any)["url"] != "/api/v1/assets/ast_img_01/download?inline=1" {
+		t.Fatalf("assets[0].url 重写失败: %v", assets[0])
+	}
+	if _, hasNestedAbs := assets[0].(map[string]any)["abs_path"]; hasNestedAbs {
+		t.Fatalf("嵌套 assets[0] 不应泄露 abs_path")
+	}
+	if assets[1].(map[string]any)["url"] != "/api/v1/assets/ast_img_02/download?inline=1" {
+		t.Fatalf("assets[1].url 重写失败: %v", assets[1])
+	}
+}
+
+func TestCrossWorkspaceAssetAccessAndWatermarkGate(t *testing.T) {
+	ctx := context.Background()
+	adminClaims := &security.Claims{UserID: "usr_adm", WorkspaceID: "ws_adm", Role: "admin"}
+	creatorClaims := &security.Claims{UserID: "usr_c1", WorkspaceID: "ws_c1", Role: "creator"}
+
+	// 1. 跨工作空间权限判定
+	if common.CanViewCrossWorkspaceAssets(ctx, nil, nil) {
+		t.Fatalf("nil claims 不应具备跨工作空间查看权限")
+	}
+	if !common.CanViewCrossWorkspaceAssets(ctx, nil, adminClaims) {
+		t.Fatalf("无 RBAC 降级模式下 admin 应具备跨工作空间查看权限")
+	}
+	if common.CanViewCrossWorkspaceAssets(ctx, nil, creatorClaims) {
+		t.Fatalf("creator 不应具备跨工作空间查看权限")
+	}
+	depsWithRBAC := &common.Deps{RBAC: security.NewRBACService(nil, nil)}
+	if !common.CanViewCrossWorkspaceAssets(ctx, depsWithRBAC, adminClaims) {
+		t.Fatalf("RBAC 降级模式下 admin 应具备跨工作空间查看权限")
+	}
+	if common.CanViewCrossWorkspaceAssets(ctx, depsWithRBAC, creatorClaims) {
+		t.Fatalf("RBAC 降级模式下 creator 不应具备跨工作空间查看权限")
+	}
+
+	// 2. 无水印门禁校验：普通用户拦截 upscale_rejected 与非预览 upscale_pending；管理员允许在线审查预览
+	if ok, _ := checkAssetWatermarkAccess("upscale_rejected", true, false, false); ok {
+		t.Fatalf("普通用户不应预览已驳回素材")
+	}
+	if ok, _ := checkAssetWatermarkAccess("upscale_rejected", true, true, true); ok {
+		t.Fatalf("管理员带 download=1 时不应跳过隔离附件下载限制")
+	}
+	if ok, _ := checkAssetWatermarkAccess("upscale_rejected", true, false, true); !ok {
+		t.Fatalf("管理员在线审查预览已驳回素材应放行")
+	}
+	if ok, _ := checkAssetWatermarkAccess("upscale_pending", false, false, false); ok {
+		t.Fatalf("非预览模式不应放行待验收高清成片")
+	}
+	if ok, _ := checkAssetWatermarkAccess("upscale_pending", true, true, false); ok {
+		t.Fatalf("待验收高清成片带 download=1 时应拦截")
+	}
+	if ok, _ := checkAssetWatermarkAccess("upscale_pending", true, false, false); !ok {
+		t.Fatalf("待验收高清成片在线预览应放行")
+	}
+	if ok, _ := checkAssetWatermarkAccess("gen_video", false, true, false); !ok {
+		t.Fatalf("常规素材下载应正常放行")
 	}
 }

@@ -63,6 +63,18 @@ export function extractMentions(prompt: string): { type: string; id: string; lab
   return list;
 }
 
+function resolveAssetItemUrl(item: unknown): string {
+  if (typeof item === 'string') return item.trim();
+  if (!item || typeof item !== 'object') return '';
+  const obj = item as Record<string, unknown>;
+  const assetId = String(obj.id ?? obj.asset_id ?? '').trim();
+  const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : '';
+  if (assetId && (!rawUrl || rawUrl.includes('/media/s/'))) {
+    return `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1`;
+  }
+  return rawUrl;
+}
+
 /** 将已完成图片任务转换为作品画廊项（支持多张输出） */
 export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
   const snap = (task.params_snapshot ?? {}) as Record<string, unknown>;
@@ -76,19 +88,26 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
       ? payload.images
       : [];
   assetSources.forEach((it) => {
-    if (typeof it === 'string' && it) urls.push(it);
-    else if (it && typeof it === 'object' && typeof (it as Record<string, unknown>).url === 'string') {
-      urls.push((it as Record<string, unknown>).url as string);
-    }
+    const resolved = resolveAssetItemUrl(it);
+    if (resolved) urls.push(resolved);
   });
-  if (urls.length === 0 && typeof payload.output_url === 'string' && payload.output_url) {
-    urls.push(payload.output_url);
+  const topOutputUrl = typeof payload.output_url === 'string' ? payload.output_url.trim() : '';
+  const taskOutputUrl = typeof task.output_url === 'string' ? task.output_url.trim() : '';
+  if (urls.length === 1 && urls[0].includes('/media/s/') && task.output_asset_id) {
+    urls[0] = `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`;
   }
-  if (urls.length === 0 && task.output_url) {
-    urls.push(task.output_url);
-  }
-  if (urls.length === 0 && task.output_asset_id) {
-    urls.push(`/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`);
+  if (urls.length === 0) {
+    if (topOutputUrl && !topOutputUrl.includes('/media/s/')) {
+      urls.push(topOutputUrl);
+    } else if (taskOutputUrl && !taskOutputUrl.includes('/media/s/')) {
+      urls.push(taskOutputUrl);
+    } else if (task.output_asset_id) {
+      urls.push(`/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`);
+    } else if (topOutputUrl) {
+      urls.push(topOutputUrl);
+    } else if (taskOutputUrl) {
+      urls.push(taskOutputUrl);
+    }
   }
 
   const prompt = String(snap.prompt ?? task.title ?? '');
@@ -117,7 +136,7 @@ export async function downloadWithAuth(url: string, filename: string): Promise<v
   const token = getAuthToken();
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
-  const resp = await fetch(url, { headers });
+  const resp = await fetch(url, { headers, credentials: 'same-origin' });
   if (!resp.ok) {
     throw new Error(`下载失败（HTTP ${resp.status}）`);
   }

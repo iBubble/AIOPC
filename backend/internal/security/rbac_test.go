@@ -178,3 +178,40 @@ func TestRequirePermissionMiddleware(t *testing.T) {
 		t.Fatalf("具备全部指定权限时期望 200，实际 %d", recOpsOK.Code)
 	}
 }
+
+func TestRBACHasAllPermissions(t *testing.T) {
+	store := &mockRBACStore{
+		fn: func(userID string) (bool, []RoleInfo, []string, error) {
+			switch userID {
+			case "u_super":
+				return true, []RoleInfo{{ID: "role_super_admin", Code: "super_admin", Name: "超级管理员"}}, BuiltinPermissionCodes(), nil
+			case "u_ops_only":
+				return true, []RoleInfo{{ID: "role_ops_admin", Code: "ops_admin", Name: "运营管理员"}},
+					[]string{"admin:access", "admin:users:view"}, nil
+			case "u_asset_mgr":
+				return true, []RoleInfo{{ID: "role_asset_admin", Code: "asset_admin", Name: "资产管理员"}},
+					[]string{"admin:access", "admin:assets:view"}, nil
+			default:
+				return true, []RoleInfo{{ID: "role_creator", Code: "creator", Name: "创作者"}}, []string{}, nil
+			}
+		},
+	}
+	svc := newRBACServiceWithStore(store, nil)
+	ctx := context.Background()
+
+	if ok, err := svc.HasAllPermissions(ctx, "u_super", "admin", "admin:access", "admin:assets:view"); err != nil || !ok {
+		t.Fatalf("super_admin 应通过双权限校验: ok=%v err=%v", ok, err)
+	}
+	if ok, err := svc.HasAllPermissions(ctx, "u_asset_mgr", "creator", "admin:access", "admin:assets:view"); err != nil || !ok {
+		t.Fatalf("asset_admin 应通过双权限校验: ok=%v err=%v", ok, err)
+	}
+	if ok, err := svc.HasAllPermissions(ctx, "u_ops_only", "creator", "admin:access", "admin:assets:view"); err != nil || ok {
+		t.Fatalf("仅具 admin:access 缺少 admin:assets:view 应被拒绝: ok=%v err=%v", ok, err)
+	}
+	if ok, err := svc.HasAllPermissions(ctx, "u_creator", "creator", "admin:access", "admin:assets:view"); err != nil || ok {
+		t.Fatalf("普通创作者应被拒绝: ok=%v err=%v", ok, err)
+	}
+	if ok, err := svc.HasAllPermissions(ctx, "u_ops_only", "creator"); err != nil || !ok {
+		t.Fatalf("未传权限码时应按后台入口权限判定放行: ok=%v err=%v", ok, err)
+	}
+}

@@ -29,7 +29,9 @@ export function normalizeMediaSrc(raw?: string | null): string {
   const s = (raw ?? '').trim();
   if (!s) return '';
   const url = /^(https?:\/\/|data:|blob:|\/)/i.test(s) ? s : `/${s}`;
-  if (!url.startsWith('/api/v1/assets/') || url.includes('token=')) return url;
+  if ((!url.startsWith('/api/v1/assets/') && !url.startsWith('/api/v1/voices/')) || url.includes('token=')) {
+    return url;
+  }
   const token = getAuthToken();
   if (!token) return url;
   return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;

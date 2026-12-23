@@ -80,6 +80,17 @@ export function buildAssetDownloadUrl(assetId?: string, inline = false): string 
   return `/api/v1/assets/${encodeURIComponent(assetId)}/download${qs ? `?${qs}` : ''}`;
 }
 
+function firstUsableMediaUrl(candidates: unknown[], fallbackUrl: string): string {
+  let expiredFallback = '';
+  for (const c of candidates) {
+    const val = typeof c === 'string' ? c.trim() : '';
+    if (!val) continue;
+    if (!val.includes('/media/s/')) return val;
+    if (!expiredFallback) expiredFallback = val;
+  }
+  return fallbackUrl || expiredFallback;
+}
+
 /** 从任务记录中安全提取原片地址、预览地址、目标档位与确认状态 */
 export function resolveHdTaskMeta(task: VideoHdTask) {
   const params = (task.params_snapshot ?? {}) as Record<string, unknown>;
@@ -92,12 +103,9 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
   const sourceUrl = String(
     result.source_url ?? params.source_url ?? (sourceAssetId ? buildAssetDownloadUrl(sourceAssetId, true) : ''),
   );
-  const enhancedUrl = String(
-    result.download_url ??
-      task.output_url ??
-      result.preview_url ??
-      result.output_url ??
-      (outputAssetId ? buildAssetDownloadUrl(outputAssetId, true) : ''),
+  const enhancedUrl = firstUsableMediaUrl(
+    [result.download_url, task.output_url, result.preview_url, result.output_url],
+    outputAssetId ? buildAssetDownloadUrl(outputAssetId, true) : '',
   );
   const confirmed = Boolean(
     task.watermark_confirmed ?? result.download_unlocked ?? result.watermark_free ?? task.status === 'completed',
@@ -106,8 +114,9 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
     ? result.keyframe_2k_compare
     : {}) as Record<string, unknown>;
   const kfAssetId = String(result.keyframe_2k_asset_id ?? kfCompare.id ?? kfCompare.asset_id ?? '');
-  const keyframe2kUrl = String(
-    result.keyframe_2k_url ?? kfCompare.url ?? (kfAssetId ? buildAssetDownloadUrl(kfAssetId, true) : ''),
+  const keyframe2kUrl = firstUsableMediaUrl(
+    [result.keyframe_2k_url, kfCompare.url],
+    kfAssetId ? buildAssetDownloadUrl(kfAssetId, true) : '',
   );
   const rawRes = String(params.target_resolution ?? result.target_resolution ?? task.sub_mode ?? '1080p');
   return {

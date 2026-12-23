@@ -120,7 +120,8 @@ func registerExistingFileAsset(
 		}
 		memAssetIndex.Unlock()
 	}
-	signedURL, _, _, _ := d.Storage.SignPublicURL(relPath, filename, 24*time.Hour)
+	// 使用永久稳定的资产鉴权代理 URL 持久化到任务快照，避免 24h 临时签名直链过期导致作品无法加载
+	permURL := fmt.Sprintf("/api/v1/assets/%s/download?inline=1", assetID)
 	return &savedAsset{
 		ID:           assetID,
 		AssetType:    assetType,
@@ -134,7 +135,7 @@ func registerExistingFileAsset(
 		Height:       height,
 		DurationSec:  durationSec,
 		FPS:          fps,
-		SignedURL:    signedURL,
+		SignedURL:    permURL,
 		ProjectID:    projectID,
 		CategorySlot: categorySlot,
 	}, nil

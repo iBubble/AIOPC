@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -292,6 +293,11 @@ func TestSavedAssetNoAbsPathLeakAndLocalImageProbeSkipsMediaWorker(t *testing.T)
 	first := assets[0].(map[string]any)
 	if toInt(first["width"]) != 64 || toInt(first["height"]) != 48 {
 		t.Fatalf("图片应走本地 image.DecodeConfig 极速识别为 64x48 而非调远程 media-worker，实际 %vx%v", first["width"], first["height"])
+	}
+	firstURL, _ := first["url"].(string)
+	expURL := fmt.Sprintf("/api/v1/assets/%v/download?inline=1", first["id"])
+	if firstURL != expURL || strings.Contains(firstURL, "/media/s/") {
+		t.Fatalf("文生图返回资产 URL 必须为永久鉴权直链 %q，实际: %q", expURL, firstURL)
 	}
 
 	// 2. 验证文生视频 t2va 传入 ref2v_turbo8 时自动校准为非 Turbo，不会错挂 Turbo LoRA

@@ -27,14 +27,26 @@ func (h *Handler) handleVoiceSample(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1. 优先检查是否为当前工作空间或全局数据库中的音色档案（直出本地 sample_path）
+	// 1. 优先检查是否为当前工作空间或全局数据库中的音色档案（管理员跨空间可试听全站音色；联表 media_assets 兜底存储路径）
 	if h.hasDB() && h.d.Storage != nil {
+		canAdminView := common.CanViewCrossWorkspaceAssets(r.Context(), h.d, claims)
 		var samplePath, remoteID string
-		err := h.d.DB.Pool.QueryRow(r.Context(), `
-			SELECT COALESCE(sample_path,''), COALESCE(remote_voice_id,'')
-			FROM voice_profiles
-			WHERE id=$1 AND (workspace_id IS NULL OR workspace_id=$2)
-		`, id, claims.WorkspaceID).Scan(&samplePath, &remoteID)
+		var err error
+		if canAdminView {
+			err = h.d.DB.Pool.QueryRow(r.Context(), `
+				SELECT COALESCE(NULLIF(vp.sample_path,''), COALESCE(ma.storage_path,'')), COALESCE(vp.remote_voice_id,'')
+				FROM voice_profiles vp
+				LEFT JOIN media_assets ma ON ma.id = vp.sample_asset_id AND ma.deleted_at IS NULL
+				WHERE vp.id=$1
+			`, id).Scan(&samplePath, &remoteID)
+		} else {
+			err = h.d.DB.Pool.QueryRow(r.Context(), `
+				SELECT COALESCE(NULLIF(vp.sample_path,''), COALESCE(ma.storage_path,'')), COALESCE(vp.remote_voice_id,'')
+				FROM voice_profiles vp
+				LEFT JOIN media_assets ma ON ma.id = vp.sample_asset_id AND ma.deleted_at IS NULL
+				WHERE vp.id=$1 AND (vp.workspace_id IS NULL OR vp.workspace_id=$2)
+			`, id, claims.WorkspaceID).Scan(&samplePath, &remoteID)
+		}
 		if err == nil {
 			if samplePath != "" {
 				if abs, sErr := h.d.Storage.SafePath(samplePath); sErr == nil {

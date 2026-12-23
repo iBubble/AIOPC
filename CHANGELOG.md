@@ -2,6 +2,31 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [1.7.3] - 2026-12-24
+
+### 修复管理后台素材库跨空间预览报错与媒体 URL 治理（Backend & Frontend Hotfix）
+- **[Backend] RBAC 跨空间素材审查放行与防越权隔离（`security/rbac.go`, `common/deps.go`, `handlers_core/assets_io.go`, `handlers_avatar_audio/voices_sample.go`）**：
+  - 新增 `RBACService.HasAllPermissions` 与 `common.CanViewCrossWorkspaceAssets`，仅对同时具备 `admin:access` 与 `admin:assets:view` 权限的管理端用户开放跨工作空间媒体文件读取与缩略图回写；普通创作者越权访问他人素材仍严格返回 `HTTP 404`；
+  - 抽取 `checkAssetWatermarkAccess` 校验无水印门禁，允许管理员在线审查 `upscale_pending`/`upscale_rejected` 素材预览但保持附件下载拦截；同步修复 `handleVoiceSample` 联表 `media_assets` 与跨空间试听。
+- **[Backend] 纠正后台音色与主播预览链接生成（`handlers_admin/assets_catalogs_b.go`）**：
+  - 修复 `resFormatVoiceItem` 将私有存储路径 `assets/...` 误拼为 `/output/assets/...` 的问题，改用 `/api/v1/assets/{sample_asset_id}/download?inline=1` 或 `/api/v1/voices/{id}/sample`；修复 `resFormatAvatarItem` 跳过已过期的 `/media/s/` 临时直链并回退永久资产接口。
+- **[Frontend] 鉴权参数补齐与优雅降级体验（`admin/shared/formatUtils.ts`, `VoiceAuditionButton.tsx`, `admin/assets/{MediaAuditTab,MediaPreviewModal,AvatarsSection,CharactersTab}.tsx`）**：
+  - 扩展 `normalizeMediaSrc` 与 `resolveVoiceSampleUrl` 对 `/api/v1/voices/` 及 `/api/v1/assets/.../download` 自动附加 `inline=1` 与 `token=`；
+  - 为后台素材/角色/主播卡片补充 `onError` 占位降级与 `loading="lazy"`；增强 `MediaPreviewModal` 对非音视频图片资产（`archive`/`subtitle`）展示文件说明与「下载原文件」入口。
+- **[QA & Release] 本地全量校验与线上真机端到端验收通过**：
+  - 后端 `go vet ./...` 与全量 13 个测试包 `go test -count=1 -race ./...` 全通过，前端 `npx tsc --noEmit` 与 `vite build`（1914 modules）通过；原子升级线上至 `v1.7.3` 并仅重启 `opc-backend.service`，实测全站跨空间 31/31 条素材缩略图与原文件、音色样音均返回 `HTTP 200`，创作者越权隔离返回 `HTTP 404`/`403`。
+
+## [1.7.2] - 2026-12-20
+
+### 根治图片生成作品轨道及多模块 24 小时临时直链过期失效问题（Backend & Frontend Hotfix）
+- **[Backend] 统一递归净化 `result_payload` 与写入端永久鉴权直链（`common/result_payload.go`, `handlers_core/tasks.go`, `handlers_visual/*`, `handlers_avatar_audio/dh_full_drive_exec.go`）**：
+  - 抽取 `common.SanitizeResultPayload` 递归剥离任意嵌套层级的 `abs_path`/`AbsPath`，并将遗留的过期 `/media/s/` 临时签名直链（含 `assets[]` 批量生图数组、`video`/`asset`/`back_view_preview`/`preview_asset`/`keyframe_2k_compare` 嵌套对象及顶层 `download_url`/`output_url`/`audio_url` 等字段）精准重写为永久鉴权接口 `/api/v1/assets/{id}/download?inline=1`（或 `?thumb=1&inline=1`），同步覆盖 `handlers_core/tasks.go`、`product_360_ops.go` 与 `dh_full_drive_exec.go`；
+  - 从写入源头调整 `registerExistingFileAsset`（`helpers_media.go`）、`video_hd_confirm.go` 与 `product_360_ops.go`，不再将 24 小时过期的 `/media/s/` 公网直链持久化到任务结果快照（保留 `SignPublicURL` 与 `/media/s/` 路由供外部云端渠道与试听拉取）。
+- **[Frontend] 过期直链防御与缩略图链路对齐（`image-gen/helpers.ts`, `video-hd/types.ts`, `product-360/Product360Queue.tsx`, `video-gen/helpers.ts`）**：
+  - 画廊与任务预览解析器自动跳过含 `/media/s/` 的过期直链并回退至 `/api/v1/assets/{id}/download?inline=1`，同时使作品轨道重新命中 `?inline=1&thumb=1` 缩略图缓存并携带同源凭证下载原图。
+- **[QA & Release] 全量回归与线上无感切换上线**：
+  - 后端 `go vet ./...` 与全量 13 个包 `go test -count=1 -race ./...` 全通过，Linux ARM64 交叉编译通过；前端 `npx tsc --noEmit` 与 `vite build`（1914 modules）通过；原子升级至 `v1.7.2` 并仅重启 `opc-backend.service`，线上 `/healthz`、`/api/v1/public/bootstrap`（`11/11` 模型与 `6` 卡 NPU 在线）及首页探活均正常。
+
 ## [1.7.1] - 2026-12-19
 
 ### 解耦服务器主业务大模型并收敛算力遥测范围（NPU 2–7 / 11 模型节点）

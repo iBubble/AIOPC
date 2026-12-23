@@ -171,10 +171,7 @@ func executeProduct360(
 	if err != nil {
 		return nil, backAsset, err
 	}
-	outURL := videoAsset.SignedURL
-	if outURL == "" {
-		outURL = "/api/v1/assets/" + videoAsset.ID + "/download?inline=1"
-	}
+	outURL := fmt.Sprintf("/api/v1/assets/%s/download?inline=1", videoAsset.ID)
 	rec := map[string]any{
 		"task_id": taskID, "workspace_id": wsID, "product_name": productName,
 		"steps": steps, "output_size": outputSize, "duration_sec": durationSec,
@@ -239,7 +236,7 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 				it := map[string]any{
 					"id": id, "task_id": id, "module": "orbit_360", "title": title, "sub_mode": subMode,
 					"status": status, "progress": progress, "stage": stage, "error_message": errMsg,
-					"output_asset_id": outID, "params_snapshot": params, "result_payload": res,
+					"output_asset_id": outID, "params_snapshot": params, "result_payload": common.SanitizeResultPayload(res, outID),
 					"created_at": createdAt, "updated_at": updatedAt,
 				}
 				if outID != "" {

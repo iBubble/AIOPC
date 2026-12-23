@@ -13,15 +13,20 @@ interface Product360QueueProps {
 }
 
 function resolveOrbitVideoUrl(task: TaskRecord): string | null {
-  if (task.output_url) return task.output_url;
   const raw = task as unknown as Record<string, unknown>;
   const payload = (raw.result_payload ?? {}) as Record<string, unknown>;
   const videoObj = (payload.video ?? payload.asset) as Record<string, unknown> | undefined;
-  if (videoObj && typeof videoObj.url === 'string' && videoObj.url) return videoObj.url;
-  if (typeof payload.output_url === 'string' && payload.output_url) return payload.output_url;
-  if (typeof payload.video_url === 'string' && payload.video_url) return payload.video_url;
-  if (task.output_asset_id) return `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`;
-  return null;
+  const candidates = [task.output_url, videoObj?.url, payload.output_url, payload.video_url];
+  let expiredFallback: string | null = null;
+  for (const c of candidates) {
+    const val = typeof c === 'string' ? c.trim() : '';
+    if (!val) continue;
+    if (!val.includes('/media/s/')) return val;
+    if (!expiredFallback) expiredFallback = val;
+  }
+  const assetId = String(task.output_asset_id || videoObj?.id || videoObj?.asset_id || '').trim();
+  if (assetId) return `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1`;
+  return expiredFallback;
 }
 
 async function downloadOrbitMp4(url: string, filename: string): Promise<void> {

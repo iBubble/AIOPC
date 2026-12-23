@@ -15,17 +15,22 @@ export function unwrapVideoList<T>(res: unknown): T[] {
   return [];
 }
 
-/** 从任务记录提取可播放视频直链 */
+/** 从任务记录提取可播放视频直链（自动忽略已过期 /media/s/ 签名直链并回退永久接口） */
 export function resolveVideoUrl(task: TaskRecord): string | null {
-  if (task.output_url) return task.output_url;
   const raw = task as unknown as Record<string, unknown>;
   const payload = (raw.result_payload ?? {}) as Record<string, unknown>;
   const assetObj = (payload.asset ?? payload.video) as Record<string, unknown> | undefined;
-  if (assetObj && typeof assetObj.url === 'string' && assetObj.url) return assetObj.url;
-  if (typeof payload.output_url === 'string' && payload.output_url) return payload.output_url;
-  if (typeof payload.video_url === 'string' && payload.video_url) return payload.video_url;
-  if (task.output_asset_id) return `/api/v1/assets/${encodeURIComponent(task.output_asset_id)}/download?inline=1`;
-  return null;
+  const candidates = [task.output_url, assetObj?.url, payload.output_url, payload.video_url];
+  let expiredFallback: string | null = null;
+  for (const c of candidates) {
+    const val = typeof c === 'string' ? c.trim() : '';
+    if (!val) continue;
+    if (!val.includes('/media/s/')) return val;
+    if (!expiredFallback) expiredFallback = val;
+  }
+  const assetId = String(task.output_asset_id || assetObj?.id || assetObj?.asset_id || '').trim();
+  if (assetId) return `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1`;
+  return expiredFallback;
 }
 
 /** 将外部导入的分镜脚本转换为导演台分段列表（兼容 07 导演分镜嵌套 payload，保留时长供红框超限提示） */

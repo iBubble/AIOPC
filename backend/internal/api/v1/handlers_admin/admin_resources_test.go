@@ -587,3 +587,46 @@ func TestResProbeOverrideAndUpdateValidations(t *testing.T) {
 		t.Fatalf("更新空名称期望 400，实际 %d", bad.Code)
 	}
 }
+
+func TestResVoiceAndAvatarURLFormatting(t *testing.T) {
+	now := time.Now()
+
+	// 1. 音色私有存储路径不得拼成 /output/assets/...，有 sample_asset_id 时指向鉴权资产下载接口
+	vWithAsset := resFormatVoiceItem(
+		"vp_1", "ws_u1", "测试克隆音色", "srvor_voiceclone", "standard", "zh",
+		"rem_1", "ast_voice_1", "assets/ws_u1/voice/sample.wav", 6.5, true, "ready", nil, now, now,
+	)
+	if got := vWithAsset["sample_url"]; got != "/api/v1/assets/ast_voice_1/download?inline=1" {
+		t.Fatalf("带 sample_asset_id 的私有音色 sample_url 异常: %v", got)
+	}
+
+	// 2. 无 sample_asset_id 且存在过期 /media/s/ 时，回退至 /api/v1/voices/{id}/sample
+	vFallback := resFormatVoiceItem(
+		"vp_2", "ws_u1", "克隆音色2", "srvor_voiceclone", "standard", "zh",
+		"rem_2", "", "assets/ws_u1/voice/legacy.wav", 5.0, true, "ready",
+		map[string]any{"sample_url": "https://opc.liukun.com/media/s/expired_tok/legacy.wav"}, now, now,
+	)
+	if got := vFallback["sample_url"]; got != "/api/v1/voices/vp_2/sample" {
+		t.Fatalf("过期或私有路径无 asset_id 应回退 /api/v1/voices/vp_2/sample，实际: %v", got)
+	}
+
+	// 3. 公开静态音色路径保留 /output/ 前缀
+	vStatic := resFormatVoiceItem(
+		"vp_pub", "", "系统预置音色", "system", "standard", "zh",
+		"rem_pub", "", "output/voices/preset_01.mp3", 4.0, true, "ready", nil, now, now,
+	)
+	if got := vStatic["sample_url"]; got != "/output/voices/preset_01.mp3" {
+		t.Fatalf("公开静态音色路径保留失败: %v", got)
+	}
+
+	// 4. 数字人自定义主播跳过过期 /media/s/ 并优先使用永久鉴权接口
+	avCustom := resFormatAvatarItem(
+		"role_1", "ws_u1", "我的主播", "直播间", "ast_role_1",
+		"assets/ws_u1/digital_human/role.png",
+		"https://opc.liukun.com/media/s/expired_role/role.png",
+		false, nil, now, now,
+	)
+	if got := avCustom["image_url"]; got != "/api/v1/assets/ast_role_1/download?inline=1" {
+		t.Fatalf("自定义主播应忽略过期 /media/s/ 并回退资产下载接口，实际: %v", got)
+	}
+}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit3, Globe, UserCheck } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import type { AdminAvatarRoleItem } from '@/types/adminResources';
@@ -18,6 +18,12 @@ export const AvatarsSection: React.FC<AvatarsSectionProps> = ({
   onEdit,
   onDelete,
 }) => {
+  const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setFailedIds({});
+  }, [avatars]);
+
   if (avatars.length === 0) {
     return (
       <div className="studio-card rounded-2xl p-10 text-center text-xs text-[var(--text-muted)]">
@@ -29,13 +35,19 @@ export const AvatarsSection: React.FC<AvatarsSectionProps> = ({
   return (
     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
       {avatars.map((av) => {
-        const img = normalizeMediaSrc(av.public_image_url || av.image_url || av.image_path);
+        const img = normalizeMediaSrc(av.image_url || av.public_image_url || av.image_path);
         return (
           <article key={av.id} className="studio-card flex flex-col justify-between overflow-hidden rounded-2xl">
             <div>
               <div className="relative flex h-44 items-center justify-center bg-[var(--bg-input)]">
-                {img ? (
-                  <img src={img} alt={av.name} className="h-full w-full object-cover" />
+                {img && !failedIds[av.id] ? (
+                  <img
+                    src={img}
+                    alt={av.name}
+                    loading="lazy"
+                    onError={() => setFailedIds((prev) => ({ ...prev, [av.id]: true }))}
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
                   <UserCheck className="h-10 w-10 text-[var(--text-muted)]" />
                 )}

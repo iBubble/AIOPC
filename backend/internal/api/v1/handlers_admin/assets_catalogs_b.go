@@ -22,16 +22,36 @@ var resValidVoiceSources = map[string]bool{
 	"cloud_clone":      true,
 }
 
+func resIsPublicStaticPath(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	lower := strings.ToLower(s)
+	return strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(s, "/output/") ||
+		strings.HasPrefix(s, "output/") ||
+		strings.HasPrefix(s, "/api/")
+}
+
 func resFormatVoiceItem(id, wsID, name, src, dialect, lang, remoteID, assetID, samplePath string, dur float64, authOK bool, cloneSt string, meta map[string]any, createdAt, updatedAt time.Time) map[string]any {
 	if meta == nil {
 		meta = map[string]any{}
 	}
 	sampleURL := resStr(meta["sample_url"])
-	if sampleURL == "" && samplePath != "" {
-		sampleURL = resNormStaticURL(samplePath)
+	if strings.Contains(sampleURL, "/media/s/") {
+		sampleURL = ""
 	}
 	if sampleURL == "" {
-		sampleURL = fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(id))
+		switch {
+		case samplePath != "" && resIsPublicStaticPath(samplePath):
+			sampleURL = resNormStaticURL(samplePath)
+		case assetID != "":
+			sampleURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", url.PathEscape(assetID))
+		default:
+			sampleURL = fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(id))
+		}
 	}
 	return map[string]any{
 		"id": id, "workspace_id": wsID, "name": name, "source": src, "dialect": dialect,
@@ -382,7 +402,9 @@ func resFormatAvatarItem(id, wsID, name, sceneDesc, assetID, imgPath, pubURL str
 		meta = map[string]any{}
 	}
 	imgURL := strings.TrimSpace(pubURL)
-	if imgURL == "" && imgPath != "" {
+	if assetID != "" && (imgURL == "" || strings.Contains(imgURL, "/media/s/")) {
+		imgURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", url.PathEscape(assetID))
+	} else if imgURL == "" && imgPath != "" && resIsPublicStaticPath(imgPath) {
 		imgURL = resNormStaticURL(imgPath)
 	}
 	scene := sceneDesc

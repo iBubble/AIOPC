@@ -416,11 +416,11 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	res = common.SanitizeResultPayload(res, outAssetID)
+
 	videoURL := toString(res["video_url"])
-	if videoURL == "" && outAssetID != "" {
-		if a, err := h.loadAsset(ctx, claims.WorkspaceID, outAssetID); err == nil {
-			videoURL = a.PublicURL
-		}
+	if (videoURL == "" || strings.Contains(videoURL, "/media/s/")) && outAssetID != "" {
+		videoURL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outAssetID)
 	}
 	common.OK(w, map[string]any{
 		"task_id": taskID, "remote_task_id": remoteID, "engine": engine,

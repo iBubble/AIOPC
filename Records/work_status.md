@@ -1,27 +1,28 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
-## 📅 2026-12-19 12:50 CST
+## 📅 2026-12-24 00:26 CST
 - ✅ Done:
-  - 完成 `v1.7.1` 解耦改造：从前后端与 `deploy/.env.example` 彻底移除对服务器主业务 `DeepSeek-R1-70B`（`:28564`）与 `NPU 0–1` 的探活、NPU 监控、模型下拉选项及本地调用，历史本地 `deepseek` 标识平滑回退本机 `Qwen3.8-27B`（`:29101`），用户外部云端渠道不受影响。
-  - 全量静态扫描、`go vet ./...`、12 个包 `go test -count=1 -race ./...`、`npx tsc --noEmit`、`vite build`（1914 modules）及 Linux ARM64 交叉编译（15M）全部通过。
-  - 原子发布 `v1.7.1` 并仅重启 `opc-backend.service`；实测 `https://opc.liukun.com/healthz` 与 `/api/v1/public/bootstrap` 返回 `version: "v1.7.1"`、`11/11` 本地模型在线与 `npu_count: 6`，`DeepSeek-R1-70B` 容器全程 `running`（`RestartCount=0`）。
+  - 排查线上 583 条未删除 `media_assets` 物理文件与缩略图均 100% 完好，定位后台素材库大量报错根因：`/api/v1/assets/{id}/download` 强制限定 `workspace_id=$2` 导致管理员跨空间加载 `ZoL`/`lifeng`/`haidashu` 等 29 条非管理员素材返回 `404`，并一并修复 `resFormatVoiceItem` 误拼 `/output/assets/...`、音色/主播 `/media/s/` 过期及前端非媒体预览破图问题。
+  - 新增 `RBACService.HasAllPermissions`、`common.CanViewCrossWorkspaceAssets` 与 `checkAssetWatermarkAccess`，打通管理员（`admin:access` + `admin:assets:view`）跨空间素材/音色试听预览并保持普通用户 `404` 租户隔离；优化 `MediaAuditTab`、`MediaPreviewModal`、`AvatarsSection`、`CharactersTab`、`VoiceAuditionButton` 及 `formatUtils` 的鉴权拼接与 `onError` 降级。
+  - 后端 `go vet` + 13 个包 `go test -count=1 -race ./...` 与前端 `tsc`/`vite build` 全通过；原子部署 `v1.7.3` 仅重启 `opc-backend.service`，公网 `/healthz`、`/api/v1/public/bootstrap`（`11/11` 模型与 `npu_count: 6`）及线上 31/31 条跨空间/特殊素材缩略图与 `vp_55d03656-d67` 样音实测全 `HTTP 200`，创作者越权仍严格 `404`/`403`。
 - ⏳ To-Do:
-  - 主理人可使用线上当前管理员账号登录 `https://opc.liukun.com/admin/overview` 确认后台显示 `6 × NPU` 与 `11/12` 本机非 70B 算力节点全在线。
-  - 若需同步最新提交至 GitHub 远端仓库，按主理人指令执行 `git push` 即可。
+  - 已同步更新 `README.md` 至 `v1.7.3` 并整理提交 `v1.7.2`–`v1.7.3` 全部代码及文档变更，推送至 GitHub `origin/main`。
+  - 请在浏览器强刷 `https://opc.liukun.com/admin/assets` 确认全站媒体素材卡片缩略图、预览弹窗与「共享音色与公共主播」页面恢复正常。
 
-## 📅 2026-12-19 11:45 CST
+## 📅 2026-12-23 00:05 CST
 - ✅ Done:
-  - 完成 `v1.7.0`（企业级后台管理中心）生产发布：ARM64 交叉编译 `opc-server`（15M）与前端 `vite build`（1914 modules）通过，已同步 `migrations`、`CHANGELOG.md` 并原子切换 `/mnt/data/opc/frontend-dist -> v1.7.0`、修复 `bin_t` 上下文并重启 `opc-backend`（`opc-media` / `opc-avatar` 与 8×NPU 零中断）。
-  - 发布前全量备份 PostgreSQL（`opc_pre_v1.7.0_20261219_113917.sql.gz`，28M）及旧二进制（`opc-server.pre-v1.7.0`，20M）；自动执行迁移 `003_admin_rbac_points.sql` 并播种 4 角色、20 权限点、39 角色权限映射、7 用户角色绑定与 12 条定价规则（`points_billing.enabled=false`）。
-  - 线上实测验收通过：`opc-backend` / `opc-media` / `opc-avatar` 全 `active`；`https://opc.liukun.com/healthz` 返回 `version: "v1.7.0"`；`/api/v1/public/bootstrap` 含 `11/12` 本地算力在线与默认收拢 `nav_switches`；Chrome Playwright（`1440×900`）访问首页侧栏精简为 18 项且 `/admin/overview` 未登录拦截正常、0 console/HTTP 错误与 0 横向溢出（注：线上 `admin` 初始密码此前已变更，未做改密）。
+  - 定位多图参考任务 `tsk_f1571f06-13b` 500 报错根因：非 OPC 入参问题，系共享容器 `srvor-h3-video`（`:29102`）在 Cache-DiT 策略热切换时未清理类属性 `FakeDiffusionPipeline._is_cached`，导致重装跳过 `_context_manager` 创建并触发 `AssertionError`，外层执行器将其包装为 `Unexpected response type: AsyncDiffusionOutput`。
+  - 备份原补丁至 `/mnt/data/srvor/backups/h3_cachedit_fix_20261222_232911/` 后，修复远端 `vllm-omni-h3-anti-liquify-v0.28.0.patch`（并在 `23:50:47` 重建后一并生效 `vllm-omni-h3-cachedit-reenable-v0.28.0.patch`），通过容器内 5 步热切换单测与 `git apply` 干跑验证；仅重建 `srvor-h3-video`（NPU 6+7，`23:55:51` 就绪）。
+  - 真实 NPU 6+7 三轮 `ref2va` 热切换实测全通：`A_default_ref2va`（`179.13s`，`6827891` B）→ `B_high_ref2va`（`131.44s`，`6927916` B）→ `C_restore_default_ref2va`（`105.11s`，`6827891` B）全部 `HTTP 200` 且零错误；`https://opc.liukun.com/healthz` 与 `/api/v1/public/bootstrap` 核验 `11/11` 模型与 `npu_count: 6` 在线，其余容器及 `opc-backend`/`opc-media` 零中断。
 - ⏳ To-Do:
-  - 主理人可使用线上当前管理员账号密码登录 `https://opc.liukun.com/admin/overview` 复核后台 9 大板块并按需启用积分计费或配置全局大模型渠道。
-  - 若需同步最新提交至 GitHub 远端仓库，按主理人指令执行 `git push` 即可。
+  - 主理人可在「视频生成」任务队列中直接对 `tsk_f1571f06-13b` 点击「断点重试」重新生成目标视频。
+  - 若需将 `Records/work_status.md` 更新提交至 Git 仓库，按主理人指令执行 `git commit` / `git push`。
 
-## 📅 2026-12-19 00:45 CST
+## 📅 2026-12-20 23:05 CST
 - ✅ Done:
-  - 完成引擎层自动景别重取景升级：ViTPose `detect_image_framing` 自动识别输入景别，缩景执行 `_smart_crop_framing`（~1.5s），扩景调用 `Qwen-Image-Edit-2511`（20 步/`timeout=180s`）一步扩绘半身/全身并落盘 SHA-256 缓存（二次命中 `7.80ms`）。
-  - 改造 Go 后端透传 `detected_framing`/`effective_framing`/`framing_action` 并默认 `full_body` 兜底（全包 `go test -race` 通过、ARM64 编译通过），前端数字人表单与向导默认预选 `全身（推荐）`（`tsc`/`vite build` 通过）并原子发布 `v1.6.0`。
-  - 线上 `admin` 完成 3 组对比实测（`tsk_2a8e6823-c0f` 全身扩绘、`tsk_abd4fde4-2a0` 半身扩绘、`tsk_75c945ec-e83` 全身裁特写）：同图 `cross_MAD(A, B)` 由 `4.76` 升至 `66.92`（14 倍），`av_diff <= 0.0005s`、HTTP `206` 与 9 帧逐帧目检全通过，更新 `CHANGELOG.md`。
+  - 线上核实全部 220 张 `gen_image` 物理图片文件与 146 条已完成生图任务引用的 `media_assets` 均 100% 完好；实锤根因为 `result_payload.assets[]` 中存储的 24h `/media/s/` 临时直链过期返回 `403` 且读取净化未覆盖嵌套数组。
+  - 抽取 `common.SanitizeResultPayload` 递归重写全部嵌套过期直链并接入 `tasks.go`/`product_360_ops.go`/`dh_full_drive_exec.go`，修改 `helpers_media.go`、`video_hd_confirm.go`、`product_360_ops.go` 与前端 `image-gen`/`video-hd`/`product-360`/`video-gen` 解析防御逻辑，全部改用 `/api/v1/assets/{id}/download?inline=1`。
+  - 后端 `go vet` + 13 个包 `go test -count=1 -race` + ARM64 编译与前端 `tsc`/`vite build` 全通过；原子发布 `v1.7.2` 并仅重启 `opc-backend.service`，`https://opc.liukun.com/healthz` 与 `/api/v1/public/bootstrap` 核验正常（`11/11` 模型与 `npu_count: 6` 在线）。
 - ⏳ To-Do:
-  - `v1.6.0` 三组景别对比成片已保留在 `admin` 队列，主理人可直接在工作台三栏视图预览对比效果。
+  - 主理人刷新「图片生成」页面即可确认作品轨道 142 张历史图片恢复显示与缩略图极速加载。
+  - 若需将最新代码提交并推送至远端 Git 仓库，按主理人指令执行 `git commit` / `git push`。

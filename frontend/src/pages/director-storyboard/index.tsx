@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, BookMarked, BookOpen, Clapperboard } from 'lucide-react';
+import type { UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -34,7 +35,13 @@ const DirectorStoryboardPage: React.FC = () => {
   const [selectedScript, setSelectedScript] = useState<DirectorScript | null>(null);
   const [catalog, setCatalog] = useState<DirectorCatalogData>(() => normalizeDirectorCatalog(null, null));
   const [catalogLoading, setCatalogLoading] = useState(true);
-  const [deskPreset, setDeskPreset] = useState<{ title?: string; templateId?: string; briefDraft?: string; nonce?: number } | null>(null);
+  const [deskPreset, setDeskPreset] = useState<{
+    title?: string;
+    templateId?: string;
+    briefDraft?: string;
+    attachedMedia?: UploadedMediaSlotItem[];
+    nonce?: number;
+  } | null>(null);
 
   useEffect(() => {
     setActiveTab(normalizeDirectorTab(searchParams.get('tab')));
@@ -63,8 +70,19 @@ const DirectorStoryboardPage: React.FC = () => {
     setSearchParams({ tab }, { replace: true });
   };
 
-  const handleUseForNewPlan = (preset: { title?: string; brief?: string; templateId?: string }) => {
-    setDeskPreset({ title: preset.title, templateId: preset.templateId, briefDraft: preset.brief, nonce: Date.now() });
+  const handleUseForNewPlan = (preset: {
+    title?: string;
+    brief?: string;
+    templateId?: string;
+    attachedMedia?: UploadedMediaSlotItem[];
+  }) => {
+    setDeskPreset({
+      title: preset.title,
+      templateId: preset.templateId,
+      briefDraft: preset.brief,
+      attachedMedia: preset.attachedMedia,
+      nonce: Date.now(),
+    });
     switchTab('director-desk');
   };
 

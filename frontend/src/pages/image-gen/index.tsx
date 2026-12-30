@@ -12,6 +12,9 @@ import { unwrapList } from './helpers';
 import { SmartImageTab } from './SmartImageTab';
 import type { CharacterBrief, ImageGenTab, IncomingRefAsset, LoraItem, SmartImageParams } from './types';
 
+const filterValidImageLoras = (list: LoraItem[]): LoraItem[] =>
+  list.filter((l) => l.engine !== 'MiniMax-H3-Image' && (l.target === 't2i' || l.target === 'i2i'));
+
 /** 03 图片生成与电商制图主工作台 */
 const ImageGenPage: React.FC = () => {
   const location = useLocation();
@@ -23,7 +26,7 @@ const ImageGenPage: React.FC = () => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
-  const [loras, setLoras] = useState<LoraItem[]>(FALLBACK_LORAS);
+  const [loras, setLoras] = useState<LoraItem[]>(() => filterValidImageLoras(FALLBACK_LORAS));
   const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [ecomRefresh, setEcomRefresh] = useState(0);
@@ -123,7 +126,7 @@ const ImageGenPage: React.FC = () => {
     api
       .get<unknown>('/api/v1/images/loras')
       .then((res) => {
-        const list = unwrapList<LoraItem>(res);
+        const list = filterValidImageLoras(unwrapList<LoraItem>(res));
         if (list.length > 0) setLoras(list);
       })
       .catch(() => undefined);

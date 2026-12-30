@@ -1,4 +1,5 @@
 import React from 'react';
+import type { UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { MethodResearchView } from './MethodResearchView';
 import { WorksTabView } from './WorksTabView';
 import type { DirectorCatalogData, DirectorTeachingWork, SegmentKeyframeState } from './types';
@@ -6,7 +7,7 @@ import type { DirectorCatalogData, DirectorTeachingWork, SegmentKeyframeState } 
 interface WorksMethodTabProps {
   catalog: DirectorCatalogData;
   view?: 'works' | 'method' | 'all';
-  onUseForNewPlan: (preset: { title?: string; brief?: string; templateId?: string }) => void;
+  onUseForNewPlan: (preset: { title?: string; brief?: string; templateId?: string; attachedMedia?: UploadedMediaSlotItem[] }) => void;
   onSendWorkToConsole: (work: DirectorTeachingWork, keyframes?: Record<string, SegmentKeyframeState>) => void;
 }
 

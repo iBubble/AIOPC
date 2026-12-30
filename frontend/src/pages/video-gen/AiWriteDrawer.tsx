@@ -28,8 +28,8 @@ interface AiWriteDrawerProps {
   refSlots?: UploadedMediaSlot[];
   mentionOptions?: MentionOption[];
   onClose: () => void;
-  onApplySingle: (prompt: string) => void;
-  onSendLongToDirector: (segments: LongWriteSegment[], title: string, extra?: { aspectRatio?: string; h3Mode?: H3WriteMode }) => void;
+  onApplySingle: (prompt: string, meta?: { h3Mode: H3WriteMode; refs: UploadedMediaSlot[] }) => void;
+  onSendLongToDirector: (segments: LongWriteSegment[], title: string, extra?: { aspectRatio?: string; h3Mode?: H3WriteMode; refs?: UploadedMediaSlot[] }) => void;
 }
 
 /** 快捷抽屉：H3 五模式(含 l2va) + 7 套官方广告创意策略 + 结构化输出与自修提示 */
@@ -279,8 +279,8 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
             uploadedMedia={uploadedMedia}
             onSingleChange={setSingleResult}
             onLongSegmentChange={(i, p) => setLongSegments((prev) => prev.map((s, idx) => (idx === i ? { ...s, prompt: p } : s)))}
-            onApplySingle={() => { onApplySingle(singleResult); onClose(); }}
-            onSendLong={() => { onSendLongToDirector(longSegments, idea.slice(0, 32), { aspectRatio, h3Mode }); onClose(); }}
+            onApplySingle={() => { onApplySingle(singleResult, { h3Mode, refs: drawerRefs }); onClose(); }}
+            onSendLong={() => { onSendLongToDirector(longSegments, idea.slice(0, 32), { aspectRatio, h3Mode, refs: drawerRefs }); onClose(); }}
           />
         </div>
       </div>

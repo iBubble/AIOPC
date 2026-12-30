@@ -197,6 +197,20 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
       const rawEdge = Number(snap.short_edge ?? prev.shortEdge);
       const nextEdge: SmartVideoFormState['shortEdge'] =
         rawEdge === 512 || rawEdge === 544 || rawEdge === 768 ? rawEdge : prev.shortEdge;
+      const rawIds = Array.isArray(snap.reference_asset_ids)
+        ? snap.reference_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
+        : [];
+      const toSlot = (aid: string, idx: number): UploadedMediaSlot => ({
+        id: `reuse_${aid}_${idx}`,
+        assetId: aid,
+        name: `参考图${idx + 1}`,
+        url: appendAssetAuthToken(`/api/v1/assets/${encodeURIComponent(aid)}/download?inline=1&thumb=1`),
+        kind: 'image',
+        uploading: false,
+      });
+      const restoredSlots = rawIds.map(toSlot);
+      const ffId = typeof snap.first_frame_asset_id === 'string' ? snap.first_frame_asset_id.trim() : '';
+      const lfId = typeof snap.last_frame_asset_id === 'string' ? snap.last_frame_asset_id.trim() : '';
       return {
         ...prev,
         prompt: String(snap.prompt ?? prev.prompt),
@@ -209,6 +223,15 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         generateSound: typeof snap.generate_sound === 'boolean' ? snap.generate_sound : prev.generateSound,
         loraId: typeof snap.lora_id === 'string' ? snap.lora_id : prev.loraId,
         loraScale: typeof snap.lora_scale === 'number' ? snap.lora_scale : prev.loraScale,
+        refImages: restoredSlots.length > 0 ? restoredSlots.slice(0, 9) : prev.refImages,
+        firstFrame:
+          nextMode === 'fl2va'
+            ? (ffId ? toSlot(ffId, 0) : restoredSlots[0] ?? prev.firstFrame)
+            : prev.firstFrame,
+        lastFrame:
+          nextMode === 'fl2va'
+            ? (lfId ? toSlot(lfId, 1) : restoredSlots[1] ?? prev.lastFrame)
+            : prev.lastFrame,
       };
     });
   };
@@ -264,7 +287,19 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
             submitting={submitting}
             errorMsg={errorMsg}
             onAttachMedia={handleAttachLibraryAsset}
-            onChange={(patch) => setForm((p) => ({ ...p, ...patch }))}
+            onChange={(patch) =>
+              setForm((p) => {
+                const next = { ...p, ...patch };
+                if (patch.mode === 'ref2va' && next.refImages.length === 0) {
+                  const carried = [p.firstFrame, p.lastFrame].filter((x): x is UploadedMediaSlot => Boolean(x));
+                  if (carried.length > 0) next.refImages = carried;
+                } else if (patch.mode === 'fl2va' && !next.firstFrame && !next.lastFrame && p.refImages.length > 0) {
+                  next.firstFrame = p.refImages[0] ?? null;
+                  next.lastFrame = p.refImages[1] ?? null;
+                }
+                return next;
+              })
+            }
             onSubmit={() => void handleSubmit()}
           />
         </div>
@@ -282,9 +317,48 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         refSlots={currentRefSlots}
         mentionOptions={mergedMentions}
         onClose={() => setAiDrawer(null)}
-        onApplySingle={(prompt) => setForm((p) => ({ ...p, prompt }))}
+        onApplySingle={(prompt, meta) =>
+          setForm((p) => {
+            const refs = meta?.refs ?? [];
+            const hm = meta?.h3Mode;
+            const next: SmartVideoFormState = { ...p, prompt };
+            if (hm === 'ref2va' || (refs.length >= 2 && hm !== 'fl2va')) {
+              next.mode = 'ref2va';
+              next.stepPreset = 'turbo_8';
+              if (refs.length > 0) next.refImages = refs.slice(0, 9);
+            } else if (hm === 'fl2va') {
+              next.mode = 'fl2va';
+              next.stepPreset = 'turbo_4';
+              if (refs.length > 0) {
+                next.firstFrame = refs[0] ?? null;
+                next.lastFrame = refs[1] ?? null;
+                next.refImages = refs.slice(0, 9);
+              }
+            } else if (hm === 'i2va') {
+              next.mode = 'fl2va';
+              next.stepPreset = 'turbo_4';
+              if (refs.length > 0) {
+                next.firstFrame = refs[0] ?? null;
+                next.lastFrame = null;
+                next.refImages = refs.slice(0, 9);
+              }
+            } else if (hm === 'l2va') {
+              next.mode = 'fl2va';
+              next.stepPreset = 'turbo_4';
+              if (refs.length > 0) {
+                next.firstFrame = null;
+                next.lastFrame = refs[0] ?? null;
+                next.refImages = refs.slice(0, 9);
+              }
+            }
+            return next;
+          })
+        }
         onSendLongToDirector={(segs, title, extra) =>
-          onSendLongToDirector(segs, title, { ...extra, refs: currentRefSlots })
+          onSendLongToDirector(segs, title, {
+            ...extra,
+            refs: extra?.refs && extra.refs.length > 0 ? extra.refs : currentRefSlots,
+          })
         }
       />
       <GridStoryboardDrawer open={gridOpen} onClose={() => setGridOpen(false)} onTaskCreated={onTaskCreated} />

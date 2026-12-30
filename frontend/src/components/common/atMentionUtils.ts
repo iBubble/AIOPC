@@ -23,6 +23,7 @@ export interface ResolvedMentionRef {
   label: string;
   kind?: 'image' | 'video' | 'audio';
   missing?: boolean;
+  unbound?: boolean;
   rawToken: string;
 }
 
@@ -156,11 +157,18 @@ export interface ParsedMentionToken {
   thumbnailUrl: string;
   slotBadge?: string;
   missing: boolean;
+  unbound?: boolean;
 }
 
 export type ValueSegment =
   | { kind: 'text'; text: string }
   | { kind: 'chip'; token: ParsedMentionToken };
+
+const PERSISTENT_ASSET_ID_RE = /^(?:ast|pose|outfit|portrait|chr|mot|voc|rg|gallery|seed|pub|ref_face|ref_pose|ref_costume)_/i;
+
+function isPersistentAssetId(id: string): boolean {
+  return PERSISTENT_ASSET_ID_RE.test(id.trim());
+}
 
 function kindFromRawType(rawType: string): 'image' | 'video' | 'audio' {
   const lower = rawType.toLowerCase();
@@ -181,19 +189,34 @@ export function resolveTokenMetadata(
   const typeLower = rawType.toLowerCase() as ParsedMentionToken['type'];
   const kind = kindFromRawType(typeLower);
 
-  // 1. 先检查 <Picture N> / <Video N> / <Audio N> 槽位协议
+  // 1. 先检查 <Picture N> / <Video N> / <Audio N> 槽位协议（未上传到第 N 个槽位时呈温和待绑定态，绝不误报已失效）
   if (rawToken.startsWith('<')) {
     const idx = Math.max(0, Number(id) - 1);
     const hit = uploadedMedia.find((m) => m.kind === kind && m.index === idx);
+    if (hit) {
+      return {
+        type: kind,
+        id: hit.assetId || hit.id || id,
+        label: hit.label || formatSlotCode(kind, idx),
+        kind,
+        rawToken,
+        thumbnailUrl: hit.resolvedThumb || '',
+        slotBadge: formatSlotCode(kind, idx),
+        missing: false,
+        unbound: false,
+      };
+    }
+    const code = formatSlotCode(kind, idx);
     return {
       type: kind,
-      id: hit?.assetId || hit?.id || id,
-      label: hit?.label || formatSlotCode(kind, idx),
+      id,
+      label: hasUploadedContext ? '待绑定' : code,
       kind,
       rawToken,
-      thumbnailUrl: hit?.resolvedThumb || '',
-      slotBadge: hit ? formatSlotCode(kind, idx) : undefined,
-      missing: !hit,
+      thumbnailUrl: '',
+      slotBadge: hasUploadedContext ? code : undefined,
+      missing: false,
+      unbound: true,
     };
   }
 
@@ -211,15 +234,22 @@ export function resolveTokenMetadata(
       thumbnailUrl: uploadedHit.resolvedThumb,
       slotBadge: uploadedHit.slotCode,
       missing: false,
+      unbound: false,
     };
   }
 
-  // 3. 匹配常用选项（仅当 type 为槽位绑定型 image/video/audio 且未命中 uploadedMedia 时才标为失效；
-  // 工作空间资产/角色/白模/音色等跨库引用即使未进入本页上传列表或前 N 条推荐，也不误判失效）
-  void hasUploadedContext;
+  // 3. 匹配常用选项；跨库持久语义类型（character/asset/motion/voice）不误标红，持久化 ID 的未挂载槽位呈温和待挂载态
   const optHit = options.find((o) => o.id === id);
   const isSlotBoundType = typeLower === 'image' || typeLower === 'video' || typeLower === 'audio';
-  const missing = isSlotBoundType;
+  let missing = false;
+  let unbound = false;
+  if (hasUploadedContext && isSlotBoundType && !optHit) {
+    if (isPersistentAssetId(id)) {
+      unbound = true;
+    } else {
+      missing = true;
+    }
+  }
 
   return {
     type: typeLower,
@@ -229,6 +259,7 @@ export function resolveTokenMetadata(
     rawToken,
     thumbnailUrl: resolveMediaThumbUrl(optHit?.thumbnail_url),
     missing,
+    unbound,
   };
 }
 
@@ -278,6 +309,7 @@ export function extractStructuredMentions(
       label: token.label,
       kind: token.kind,
       missing: token.missing,
+      unbound: token.unbound,
       rawToken: token.rawToken,
     }));
 }

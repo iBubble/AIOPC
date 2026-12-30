@@ -82,13 +82,19 @@ function buildMentionChipElement(token: ParsedMentionToken): HTMLSpanElement {
     'prompt-mention-chip mx-0.5 inline-flex max-w-[210px] select-none items-center gap-1 rounded-full border px-2 py-0.5 align-baseline text-xs font-medium leading-tight whitespace-nowrap';
   const toneCls = token.missing
     ? 'missing border-dashed border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
-    : token.kind === 'video'
-      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-      : token.kind === 'audio'
-        ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok-soft)] text-[var(--text-primary)]'
-        : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]';
+    : token.unbound
+      ? 'unbound border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+      : token.kind === 'video'
+        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+        : token.kind === 'audio'
+          ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok-soft)] text-[var(--text-primary)]'
+          : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]';
   chip.className = `${baseCls} ${toneCls}`;
-  chip.title = token.missing ? `引用素材已移除：${token.label}` : token.label;
+  chip.title = token.missing
+    ? `引用素材已从参考槽位移除：${token.label}（可退格删除或重新上传）`
+    : token.unbound
+      ? `协议占位 ${token.rawToken} 尚未挂载到本页对应参考槽位，上传或引入参考素材后将自动关联`
+      : token.label;
 
   if (token.thumbnailUrl && token.kind !== 'audio') {
     const img = document.createElement('img');
@@ -100,7 +106,8 @@ function buildMentionChipElement(token: ParsedMentionToken): HTMLSpanElement {
     };
     chip.appendChild(img);
   }
-  const badgeText = token.missing ? '已失效' : token.slotBadge || MENTION_TYPE_LABEL[token.type] || '引用';
+  const fallbackBadge = token.slotBadge || MENTION_TYPE_LABEL[token.type] || '引用';
+  const badgeText = token.missing ? '已移除' : fallbackBadge;
   const badge = document.createElement('span');
   badge.className = token.missing
     ? 'font-mono text-[10px] font-semibold text-[var(--status-err)]'
@@ -108,10 +115,12 @@ function buildMentionChipElement(token: ParsedMentionToken): HTMLSpanElement {
   badge.textContent = `@${badgeText}`;
   chip.appendChild(badge);
 
-  const labelEl = document.createElement('span');
-  labelEl.className = 'truncate';
-  labelEl.textContent = token.label;
-  chip.appendChild(labelEl);
+  if (!token.unbound || (token.label && token.label !== badgeText)) {
+    const labelEl = document.createElement('span');
+    labelEl.className = 'truncate';
+    labelEl.textContent = token.label;
+    chip.appendChild(labelEl);
+  }
   return chip;
 }
 
@@ -342,12 +351,13 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
           sanitizeMentionLabel(attached.label || `图${idx + 1}·${safePickedLabel}`) || safePickedLabel;
         const attachedThumb = resolveMediaThumbUrl(attached.thumbnailUrl || attached.url || thumb);
         if (attachedThumb && refId) pickedThumbMapRef.current.set(refId, attachedThumb);
+        const tokenType = picked.type || kind;
         pendingSlots = normalizeUploadedMediaList([
           { ...attached, kind, index: idx, assetId: refId || attached.assetId, label: safeLabel },
         ]);
         token = preferAngleTags
           ? formatAngleTag(kind, idx)
-          : attached.tag || (refId ? `@[${kind}:${refId}|${safeLabel}]` : formatAngleTag(kind, idx));
+          : attached.tag || (refId ? `@[${tokenType}:${refId}|${safeLabel}]` : formatAngleTag(kind, idx));
       }
     }
     insertTokenAt(token, saved, pendingSlots);
@@ -537,10 +547,12 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                 tok.missing
                   ? 'border-dashed border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
-                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : tok.unbound
+                    ? 'border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                    : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
               }`}
             >
-              <span>@{tok.missing ? '已失效' : MENTION_TYPE_LABEL[tok.type] ?? tok.type}</span>
+              <span>@{tok.missing ? '已移除' : MENTION_TYPE_LABEL[tok.type] ?? tok.type}</span>
               <span className="text-[var(--text-primary)]">{tok.label}</span>
             </span>
           ))}

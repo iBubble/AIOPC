@@ -19,7 +19,13 @@ interface DirectorDeskTabProps {
   selectedScript: DirectorScript | null;
   onSelectScript: (script: DirectorScript | null) => void;
   onSendToConsole: (script: DirectorScript, keyframes?: Record<string, SegmentKeyframeState>) => void;
-  deskPreset?: { title?: string; templateId?: string; briefDraft?: string; nonce?: number } | null;
+  deskPreset?: {
+    title?: string;
+    templateId?: string;
+    briefDraft?: string;
+    attachedMedia?: UploadedMediaSlotItem[];
+    nonce?: number;
+  } | null;
 }
 
 export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
@@ -103,6 +109,9 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
         title: deskPreset.title ?? prev.title,
         brief: deskPreset.briefDraft ?? prev.brief,
       }));
+    }
+    if (deskPreset.attachedMedia && deskPreset.attachedMedia.length > 0) {
+      setAttachedMedia(deskPreset.attachedMedia);
     }
     onSelectScript(null);
   }, [deskPreset, onSelectScript, selectTemplatePreset]);

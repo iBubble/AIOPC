@@ -1,5 +1,5 @@
 import React from 'react';
-import { H3_STEP_PRESETS, H3_VIDEO_LORAS } from './constants';
+import { H3_STEP_PRESETS } from './constants';
 import type { SmartVideoFormState } from './types';
 
 interface SmartVideoEnginePanelProps {
@@ -7,9 +7,8 @@ interface SmartVideoEnginePanelProps {
   onChange: (patch: Partial<SmartVideoFormState>) => void;
 }
 
-/** 推理引擎、Turbo 步数档位、预览短边与 4 款 LoRA 控制面板 */
+/** 推理引擎、Turbo 步数档位与预览短边控制面板 */
 export const SmartVideoEnginePanel: React.FC<SmartVideoEnginePanelProps> = ({ form, onChange }) => {
-  const activeLora = H3_VIDEO_LORAS.find((l) => l.id === form.loraId) ?? null;
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
@@ -85,44 +84,6 @@ export const SmartVideoEnginePanel: React.FC<SmartVideoEnginePanelProps> = ({ fo
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-[var(--text-secondary)]">运镜与写实 LoRA（4 款实测）</span>
-              {activeLora && <span className="font-mono text-[var(--accent)]">权重 {form.loraScale.toFixed(2)}</span>}
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {H3_VIDEO_LORAS.map((lora) => {
-                const active = form.loraId === lora.id;
-                return (
-                  <button
-                    key={lora.id}
-                    type="button"
-                    onClick={() =>
-                      onChange(active ? { loraId: '', loraScale: 1.0 } : { loraId: lora.id, loraScale: lora.defaultScale })
-                    }
-                    className={`rounded-lg border px-2.5 py-1.5 text-left ${
-                      active ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-                    }`}
-                  >
-                    <div className="text-[11px] font-semibold text-[var(--text-primary)]">{lora.label}</div>
-                    <div className="truncate text-[10px] text-[var(--text-muted)]">{lora.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-            {activeLora && (
-              <input
-                type="range"
-                min={activeLora.min}
-                max={activeLora.max}
-                step={0.05}
-                value={form.loraScale}
-                onChange={(e) => onChange({ loraScale: Number(e.target.value) })}
-                className="h-1.5 w-full cursor-pointer accent-[var(--accent)]"
-              />
-            )}
           </div>
         </>
       ) : (

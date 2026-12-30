@@ -10,7 +10,7 @@ import type { DirectorCatalogData } from './types';
 
 interface MethodResearchViewProps {
   catalog: DirectorCatalogData;
-  onUseForNewPlan: (preset: { title?: string; brief?: string; templateId?: string }) => void;
+  onUseForNewPlan: (preset: { title?: string; brief?: string; templateId?: string; attachedMedia?: UploadedMediaSlotItem[] }) => void;
 }
 
 export const MethodResearchView: React.FC<MethodResearchViewProps> = ({ catalog, onUseForNewPlan }) => {
@@ -181,7 +181,7 @@ export const MethodResearchView: React.FC<MethodResearchViewProps> = ({ catalog,
           <button
             type="button"
             disabled={!sandboxPrompt.trim()}
-            onClick={() => onUseForNewPlan({ brief: sandboxPrompt.trim() })}
+            onClick={() => onUseForNewPlan({ brief: sandboxPrompt.trim(), attachedMedia: sandboxMedia })}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />

@@ -9,7 +9,7 @@ import { DEFAULT_DIRECTOR_ADVANCED, DEFAULT_DIRECTOR_ENHANCEMENTS, SEMANTIC_BRID
 import { DirectorQueueSection } from './DirectorQueueSection';
 import { DirectorSegmentCard } from './DirectorSegmentCard';
 import { DirectorToolbarCard } from './DirectorToolbarCard';
-import { normalizeImportedSegments, toUploadedMediaItems } from './helpers';
+import { normalizeImportedSegments, toUploadedMediaItems, appendAssetAuthToken } from './helpers';
 import { SaveDirectorPackModal } from './SaveDirectorPackModal';
 import type { CommonAssetsState, DirectorAdvancedParams, DirectorEnhancements, DirectorMode, DirectorSegment, DirectorWorkflowId, IncomingSegmentLike } from './types';
 
@@ -186,7 +186,35 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
       <DirectorQueueSection tasks={directorTasks} activeReuseTaskId={reuseTaskId} onRefresh={onRefreshTasks} onDeleteTask={onDeleteTask} onSelectReuseTask={(task) => {
         setReuseTaskId(task.id || task.task_id || '');
         setEnhancements((p) => ({ ...p, runSelectEnabled: true }));
-        const snapSegs = (task.params_snapshot as { segments?: IncomingSegmentLike[] } | undefined)?.segments;
+        const snap = task.params_snapshot as { segments?: IncomingSegmentLike[]; common_params?: Record<string, unknown> } | undefined;
+        const cp = snap?.common_params;
+        if (cp && typeof cp === 'object') {
+          const imgIds = Array.isArray(cp.image_asset_ids)
+            ? cp.image_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
+            : [];
+          const cpPrompt = typeof cp.common_prompt === 'string' ? cp.common_prompt : '';
+          const cpNeg = typeof cp.negative_prompt === 'string' ? cp.negative_prompt : '';
+          if (imgIds.length > 0 || cpPrompt || cpNeg) {
+            setAssets((prev) => ({
+              ...prev,
+              enabled: true,
+              commonPrompt: cpPrompt || prev.commonPrompt,
+              negativePrompt: cpNeg || prev.negativePrompt,
+              images:
+                imgIds.length > 0
+                  ? imgIds.slice(0, 9).map((aid, idx) => ({
+                      id: `reuse_cm_${aid}_${idx}`,
+                      assetId: aid,
+                      name: `公共图${idx + 1}`,
+                      url: appendAssetAuthToken(`/api/v1/assets/${encodeURIComponent(aid)}/download?inline=1&thumb=1`),
+                      kind: 'image' as const,
+                      uploading: false,
+                    }))
+                  : prev.images,
+            }));
+          }
+        }
+        const snapSegs = snap?.segments;
         if (segments.length === 1 && !segments[0].prompt.trim() && Array.isArray(snapSegs) && snapSegs.length > 0) {
           onSegmentsChange(normalizeImportedSegments({ segments: snapSegs }));
         }

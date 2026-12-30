@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Brush, Loader2, Sparkles } from 'lucide-react';
 import {
   AtMentionComposer,
@@ -51,6 +51,42 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
       })),
     [params.refImages],
   );
+
+  // 同槽位因上传完成或局部遮罩重绘替换 assetId 时，同步重写 prompt 中旧引用 ID 防止芯片瞬间失效
+  const prevSlotKeyMapRef = useRef<Map<string, string>>(new Map());
+  const latestPromptRef = useRef(params.prompt);
+  const latestOnChangeRef = useRef(onChange);
+  latestPromptRef.current = params.prompt;
+  latestOnChangeRef.current = onChange;
+
+  useEffect(() => {
+    const prevMap = prevSlotKeyMapRef.current;
+    const nextMap = new Map<string, string>();
+    const replacements: Array<[string, string]> = [];
+    for (const slot of params.refImages) {
+      const activeKey = (slot.assetId || slot.id || '').trim();
+      if (!activeKey) continue;
+      nextMap.set(slot.id, activeKey);
+      const prevKey = prevMap.get(slot.id);
+      if (prevKey && prevKey !== activeKey && slot.assetId) {
+        replacements.push([prevKey, slot.assetId]);
+      }
+    }
+    prevSlotKeyMapRef.current = nextMap;
+    if (replacements.length === 0) return;
+    let nextPrompt = latestPromptRef.current;
+    let changed = false;
+    for (const [oldId, newId] of replacements) {
+      for (const prefix of ['@[image:', '@[asset:', '@[character:']) {
+        const from = `${prefix}${oldId}|`;
+        if (nextPrompt.includes(from)) {
+          nextPrompt = nextPrompt.split(from).join(`${prefix}${newId}|`);
+          changed = true;
+        }
+      }
+    }
+    if (changed) latestOnChangeRef.current({ prompt: nextPrompt });
+  }, [params.refImages]);
 
   const handleAttachLibraryAsset = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
     if (picked.kind !== 'image') return undefined;

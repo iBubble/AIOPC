@@ -8,7 +8,7 @@ import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { MentionOption, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { createDefaultSegment } from './constants';
 import { DirectorConsoleTab } from './DirectorConsoleTab';
-import { normalizeImportedSegments, unwrapVideoList } from './helpers';
+import { appendAssetAuthToken, normalizeImportedSegments, unwrapVideoList } from './helpers';
 import { SmartVideoTab } from './SmartVideoTab';
 import type {
   DirectorMode,
@@ -58,6 +58,24 @@ const VideoGenPage: React.FC = () => {
     if (pack.common_params?.mode) setDirectorMode(pack.common_params.mode);
     if (pack.workflow_id) setDirectorWorkflow(pack.workflow_id);
     if (pack.common_params?.aspect_ratio) setDirectorRatio(pack.common_params.aspect_ratio);
+    const commonIds = Array.isArray((pack.common_params as Record<string, unknown> | undefined)?.image_asset_ids)
+      ? ((pack.common_params as Record<string, unknown>).image_asset_ids as unknown[])
+          .map((x) => String(x ?? '').trim())
+          .filter(Boolean)
+      : [];
+    if (commonIds.length > 0) {
+      setIncomingCommonImages(
+        commonIds.slice(0, 9).map((aid, idx) => ({
+          id: `pack_img_${aid}_${idx}`,
+          assetId: aid,
+          name: `公共图${idx + 1}`,
+          url: appendAssetAuthToken(`/api/v1/assets/${encodeURIComponent(aid)}/download?inline=1&thumb=1`),
+          kind: 'image',
+          uploading: false,
+        })),
+      );
+      setIncomingCommonSeq(Date.now());
+    }
     if (Array.isArray(pack.segments) && pack.segments.length > 0) {
       setDirectorSegments(normalizeImportedSegments({ segments: pack.segments }));
     }

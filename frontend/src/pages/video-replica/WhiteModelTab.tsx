@@ -186,6 +186,9 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
 
   const handleReuse = (task: TaskRecord) => {
     const snap = task.params_snapshot || {};
+    if (typeof snap.character_id === 'string' && snap.character_id) setSelectedCharId(snap.character_id);
+    if (typeof snap.motion_template_id === 'string' && snap.motion_template_id) setSelectedMotionId(snap.motion_template_id);
+    if (typeof snap.white_model_asset_id === 'string' && snap.white_model_asset_id) setWhiteModelAssetId(snap.white_model_asset_id);
     if (typeof snap.prompt === 'string') setPrompt(snap.prompt);
     if (typeof snap.keep_motion_audio === 'boolean') setKeepMotionAudio(snap.keep_motion_audio);
     if (typeof snap.consistency_strength === 'number') setConsistency(snap.consistency_strength);

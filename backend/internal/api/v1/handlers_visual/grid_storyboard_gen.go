@@ -2,7 +2,6 @@ package handlers_visual
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -35,6 +34,7 @@ type gridStoryboardShotMeta struct {
 	AssetID        string `json:"asset_id,omitempty"`
 	URL            string `json:"url,omitempty"`
 	Title          string `json:"title"`
+	StoryBeat      string `json:"story_beat,omitempty"`
 	ShotSize       string `json:"shot_size"`
 	CameraMovement string `json:"camera_movement"`
 	DurationSec    int    `json:"duration_sec"`
@@ -112,6 +112,24 @@ func normalizeGridShotDurationMap(gridCount int) map[int]int {
 	return m
 }
 
+func storyBeatForShotIndex(index, gridCount int) string {
+	narrativeBeats := []string{
+		"起·环境建置", "起·触发事件", "承·行动展开", "承·空间推进",
+		"转·发现线索", "转·视角切换", "高潮·情绪核心", "高潮·动作高点", "合·余韵收尾",
+	}
+	if gridCount <= 1 || index >= gridCount {
+		return narrativeBeats[len(narrativeBeats)-1]
+	}
+	if index <= 1 {
+		return narrativeBeats[0]
+	}
+	pos := ((index - 1) * (len(narrativeBeats) - 1)) / (gridCount - 1)
+	if pos >= len(narrativeBeats) {
+		pos = len(narrativeBeats) - 1
+	}
+	return narrativeBeats[pos]
+}
+
 func fallbackPlanGridShots(storyPrompt, styleNotes string, gridCount int, seeds []gridStoryboardShotMeta) (string, []gridStoryboardShotMeta) {
 	durMap := normalizeGridShotDurationMap(gridCount)
 	baseStory := strings.TrimSpace(storyPrompt)
@@ -130,27 +148,35 @@ func fallbackPlanGridShots(storyPrompt, styleNotes string, gridCount int, seeds 
 	if len(cleanClauses) == 0 {
 		cleanClauses = []string{baseStory}
 	}
-	shotSizes := []string{"远景", "全景", "中景", "近景", "特写"}
-	camMoves := []string{"缓慢推进", "平滑横摇", "跟拍移动", "轻微升镜", "定机稳拍"}
+	shotSizes := []string{"大远景", "特写", "近景微距", "全景", "低角特写", "侧面中景", "过肩视角", "近景情绪", "远景收束"}
+	camMoves := []string{"缓慢推进", "定机捕捉", "跟拍转场", "低位横摇", "焦点切换", "俯拍跟拍", "后拉揭示", "微微上仰", "缓慢拉远"}
 	motionTemplates := []string{
-		"Slow smooth camera push in as the subject performs a clear natural movement.",
-		"Gentle tracking pan following the main subject across the illuminated scene.",
-		"Steady medium close-up capturing subtle expressive gesture and ambient motion.",
-		"Subtle upward tilt revealing environmental depth while maintaining subject focus.",
-		"Controlled pull-back framing the culminating posture and atmospheric lighting.",
+		"Slow steady push-in establishing the opening scene as the protagonist pauses before the story begins.",
+		"Intimate close-up tracking an unexpected trigger shifting the character's attention forward.",
+		"Smooth forward tracking glide following the character turning and stepping out into new space.",
+		"Wide lateral dolly crossing wet pavement reflections as the journey accelerates cleanly.",
+		"Sharp macro focus rack revealing a crucial visual clue as ambient light changes tone.",
+		"Controlled over-the-shoulder push entering a contrasting threshold with shifting atmosphere.",
+		"Expressive medium hold capturing rising emotional tension and decisive gesture.",
+		"Dynamic reaction movement as key props or glances exchange at the narrative climax.",
+		"Gradual receding pull-back letting the resolved silhouette blend calmly into the closing horizon.",
 	}
 	styleBible := strings.TrimSpace(styleNotes)
 	if styleBible == "" {
-		styleBible = "统一主角外貌特征、服装材质、场景陈设与自然电影光影色调，确保跨镜头视觉连续。"
+		styleBible = "统一主角外貌特征、服装质感、场景陈设与自然电影光影色调，确保跨镜头剧情与视觉连续。"
 	}
 	shots := make([]gridStoryboardShotMeta, 0, gridCount)
 	for i := 1; i <= gridCount; i++ {
+		beat := storyBeatForShotIndex(i, gridCount)
 		if i-1 < len(seeds) && strings.TrimSpace(seeds[i-1].VisualPrompt) != "" {
 			s := seeds[i-1]
 			s.Index = i
 			s.DurationSec = durMap[i]
 			if strings.TrimSpace(s.Title) == "" {
 				s.Title = fmt.Sprintf("第 %02d 镜", i)
+			}
+			if strings.TrimSpace(s.StoryBeat) == "" {
+				s.StoryBeat = beat
 			}
 			if strings.TrimSpace(s.ShotSize) == "" {
 				s.ShotSize = shotSizes[(i-1)%len(shotSizes)]
@@ -165,14 +191,16 @@ func fallbackPlanGridShots(storyPrompt, styleNotes string, gridCount int, seeds 
 			shots = append(shots, s)
 			continue
 		}
-		clause := cleanClauses[(i-1)%len(cleanClauses)]
+		clauseIdx := ((i - 1) * len(cleanClauses)) / gridCount
+		clause := cleanClauses[clauseIdx%len(cleanClauses)]
 		sz := shotSizes[(i-1)%len(shotSizes)]
 		cm := camMoves[(i-1)%len(camMoves)]
-		vis := fmt.Sprintf("第%02d/%d镜（%s · %s）：%s。%s", i, gridCount, sz, cm, clause, styleBible)
+		vis := fmt.Sprintf("【%s·%s·%s】紧承前一拍剧情推进，聚焦此刻新动作与场景变化：%s。", beat, sz, cm, clause)
 		mot := motionTemplates[(i-1)%len(motionTemplates)]
 		shots = append(shots, gridStoryboardShotMeta{
 			Index:          i,
-			Title:          fmt.Sprintf("镜%02d · %s", i, truncateRunes(clause, 14)),
+			Title:          fmt.Sprintf("镜%02d · %s", i, truncateRunes(clause, 12)),
+			StoryBeat:      beat,
 			ShotSize:       sz,
 			CameraMovement: cm,
 			DurationSec:    durMap[i],
@@ -181,98 +209,6 @@ func fallbackPlanGridShots(storyPrompt, styleNotes string, gridCount int, seeds 
 		})
 	}
 	return styleBible, shots
-}
-
-func planGridShotsInternal(ctx context.Context, d *common.Deps, wsID string, req gridPlanRequest) (string, string, []gridStoryboardShotMeta, bool) {
-	gridCount := req.GridCount
-	if _, _, _, _, ok := gridLayoutSpec(gridCount); !ok {
-		gridCount = 9
-	}
-	cleanStory, _, _ := resolvePromptMentions(ctx, d, wsID, req.StoryPrompt)
-	fallbackBible, fallbackShots := fallbackPlanGridShots(cleanStory, req.StyleNotes, gridCount, req.SeedShots)
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		title = truncateRunes(cleanStory, 24)
-		if title == "" {
-			title = fmt.Sprintf("%d宫格分镜方案", gridCount)
-		}
-	}
-	if d == nil || d.SRVOR == nil || strings.TrimSpace(cleanStory) == "" {
-		return title, fallbackBible, fallbackShots, true
-	}
-
-	cols, rows, totalSec, longShots, _ := gridLayoutSpec(gridCount)
-	seedJSON, _ := json.Marshal(req.SeedShots)
-	userMsg := strings.Join([]string{
-		fmt.Sprintf("请把用户的剧情/整体分镜需求精准拆分为严格 %d 个分镜镜头（%d×%d 宫格，建议视频总时长 %d 秒，2秒重点镜头编号：%v，其余为1秒单动作镜头）。", gridCount, cols, rows, totalSec, longShots),
-		`严格输出单一合法 JSON 对象：{"title":"方案标题","style_bible":"全片人物服装与光线色调锚定描述","shots":[{"index":1,"title":"镜01简题","shot_size":"远景|全景|中景|近景|特写","camera_movement":"推镜|拉镜|摇镜|跟拍|定机","duration_sec":2,"visual_prompt":"高清静帧出图画面提示词","motion_prompt":"Single-line English video motion prompt for this shot without brackets or timecodes"}]}` + "\n规则：",
-		fmt.Sprintf("1. shots 数组长度必须严格等于 %d，index 从 1 连续到 %d；", gridCount, gridCount),
-		"2. visual_prompt 必须包含统一人物外貌/服装/环境/光影锚定，适合单张静态图像生成；",
-		"3. motion_prompt 必须是清晰的单行英文视频运镜与人物动作词，严禁包含 [Shot]、00:00 时间码或换行，用于控制视频生成及首尾帧动作；",
-		"剧情需求：" + cleanStory,
-		"补充风格要求：" + strings.TrimSpace(req.StyleNotes),
-		fmt.Sprintf("画面比例：%s；已有参考种子镜头：%s", fallbackStr(req.AspectRatio, "16:9"), string(seedJSON)),
-	}, "\n")
-	temp := 0.35
-	resp, err := d.SRVOR.ChatCompletions(ctx, srvor.ChatRequest{
-		Messages: []srvor.ChatMessage{
-			{Role: "system", Content: "你是专业影视分镜导演与提示词架构师，只输出严格符合 schema 的合法 JSON，绝不输出解释文字或思考过程。"},
-			{Role: "user", Content: userMsg},
-		},
-		Temperature:     &temp,
-		MaxTokens:       8192,
-		DisableThinking: true,
-	}, false)
-	if err != nil {
-		return title, fallbackBible, fallbackShots, true
-	}
-	raw := extractChatReplyText(resp)
-	var parsed struct {
-		Title      string                   `json:"title"`
-		StyleBible string                   `json:"style_bible"`
-		Shots      []gridStoryboardShotMeta `json:"shots"`
-	}
-	if json.Unmarshal([]byte(extractJSONObject(raw)), &parsed) != nil || len(parsed.Shots) == 0 {
-		return title, fallbackBible, fallbackShots, true
-	}
-	if strings.TrimSpace(parsed.Title) != "" {
-		title = strings.TrimSpace(parsed.Title)
-	}
-	bible := fallbackStr(parsed.StyleBible, fallbackBible)
-	durMap := normalizeGridShotDurationMap(gridCount)
-	out := make([]gridStoryboardShotMeta, gridCount)
-	copy(out, fallbackShots)
-	for i := 0; i < len(parsed.Shots) && i < gridCount; i++ {
-		ps := parsed.Shots[i]
-		idx := i + 1
-		if ps.Index >= 1 && ps.Index <= gridCount && strings.TrimSpace(ps.VisualPrompt) != "" {
-			idx = ps.Index
-		}
-		target := out[idx-1]
-		target.Index = idx
-		if d := ps.DurationSec; d == 1 || d == 2 {
-			target.DurationSec = d
-		} else {
-			target.DurationSec = durMap[idx]
-		}
-		if t := strings.TrimSpace(ps.Title); t != "" {
-			target.Title = t
-		}
-		if sz := strings.TrimSpace(ps.ShotSize); sz != "" {
-			target.ShotSize = sz
-		}
-		if cm := strings.TrimSpace(ps.CameraMovement); cm != "" {
-			target.CameraMovement = cm
-		}
-		if vp := strings.TrimSpace(ps.VisualPrompt); vp != "" {
-			target.VisualPrompt = vp
-		}
-		if mp := sanitizeGridMotionPrompt(ps.MotionPrompt); mp != "" {
-			target.MotionPrompt = mp
-		}
-		out[idx-1] = target
-	}
-	return title, bible, out, false
 }
 
 func handleGridStoryboardPlan(d *common.Deps) http.HandlerFunc {
@@ -294,7 +230,7 @@ func handleGridStoryboardPlan(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入剧情描述或整体分镜提示词")
 			return
 		}
-		title, bible, shots, usedFallback := planGridShotsInternal(r.Context(), d, claims.WorkspaceID, req)
+		title, bible, shots, usedFallback, repaired := planGridShotsInternal(r.Context(), d, claims.WorkspaceID, req)
 		cols, rows, recDur, _, _ := gridLayoutSpec(req.GridCount)
 		common.OK(w, map[string]any{
 			"title":                    title,
@@ -304,13 +240,14 @@ func handleGridStoryboardPlan(d *common.Deps) http.HandlerFunc {
 			"rows":                     rows,
 			"recommended_duration_sec": recDur,
 			"used_fallback":            usedFallback,
+			"repaired":                 repaired,
 			"shots":                    shots,
 		})
 	}
 }
 
 func generateSingleGridCellImage(
-	ctx context.Context, d *common.Deps, prompt, size string,
+	ctx context.Context, d *common.Deps, prompt, styleTail, size string, seedPtr *int64,
 	userRefs []srvor.FilePart, anchorPart *srvor.FilePart,
 	t2iLora *srvor.LoRAConfig, i2iLora *srvor.LoRAConfig,
 ) ([]byte, error) {
@@ -326,13 +263,14 @@ func generateSingleGridCellImage(
 	if len(refs) > 0 {
 		editPrompt := prompt
 		if anchorPart != nil && len(anchorPart.Data) > 0 {
-			editPrompt = "保持与参考图一致的主角外貌特征、服装质感、环境与光影基调，切换构图与动作呈现当前镜头：" + prompt
+			editPrompt = "【全新分镜机位重拍：必须彻底改变参考图的镜头景别、机位角度、背景布局与人物站姿，禁止复用原图构图】仅继承参考图人物的面部五官与主要穿搭特征，严格按以下新景别与新视角重新拍摄：" + prompt
 		}
 		resp, err := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
 			Prompt: editPrompt,
 			Images: refs,
 			Size:   size,
 			N:      1,
+			Seed:   seedPtr,
 			LoRA:   i2iLora,
 		})
 		if err != nil {
@@ -340,7 +278,11 @@ func generateSingleGridCellImage(
 		}
 		return extractFirstImageBytes(ctx, resp)
 	}
-	return generateSingleImage(ctx, d, prompt, size, "srvor_local", nil, t2iLora, nil)
+	t2iPrompt := strings.TrimSpace(prompt)
+	if tail := strings.TrimSpace(styleTail); tail != "" && !strings.Contains(t2iPrompt, tail) {
+		t2iPrompt = fmt.Sprintf("%s（全片统一氛围与色调：%s）", t2iPrompt, tail)
+	}
+	return generateSingleImage(ctx, d, t2iPrompt, size, "srvor_local", seedPtr, t2iLora, nil)
 }
 
 func executeGridStoryboardGenerate(
@@ -357,6 +299,11 @@ func executeGridStoryboardGenerate(
 	cellBytes := make([][]byte, 0, gridCount)
 	savedShots := make([]gridStoryboardShotMeta, 0, gridCount)
 	var anchorPart *srvor.FilePart
+	baseSeed := time.Now().UnixNano() % 1000000
+	if baseSeed < 0 {
+		baseSeed = -baseSeed
+	}
+	styleTail := truncateRunes(styleBible, 38)
 
 	for i := 0; i < gridCount; i++ {
 		shot := shots[i]
@@ -368,7 +315,12 @@ func executeGridStoryboardGenerate(
 			"shots":      savedShots,
 		})
 
-		raw, err := generateSingleGridCellImage(ctx, d, shot.VisualPrompt, cellSize, userRefs, anchorPart, t2iLora, i2iLora)
+		shotSeed := baseSeed + int64(i)*7919 + 101
+		var shotAnchor *srvor.FilePart
+		if anchorMode && i > 0 && anchorPart != nil && !shotIsNonFaceScene(shot) {
+			shotAnchor = anchorPart
+		}
+		raw, err := generateSingleGridCellImage(ctx, d, shot.VisualPrompt, styleTail, cellSize, &shotSeed, userRefs, shotAnchor, t2iLora, i2iLora)
 		if err != nil {
 			return nil, fmt.Errorf("第 %d/%d 格图像生成失败: %w", i+1, gridCount, err)
 		}
@@ -377,7 +329,7 @@ func executeGridStoryboardGenerate(
 		}
 		cellMeta := map[string]any{
 			"kind": "grid_storyboard_cell", "grid_project_id": gridProjectID, "shot_index": shot.Index,
-			"grid_count": gridCount, "visual_prompt": shot.VisualPrompt, "motion_prompt": shot.MotionPrompt,
+			"story_beat": shot.StoryBeat, "grid_count": gridCount, "visual_prompt": shot.VisualPrompt, "motion_prompt": shot.MotionPrompt,
 		}
 		cellAsset, sErr := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "grid_storyboard_cell",
 			fmt.Sprintf("%s_shot_%02d.png", gridProjectID, shot.Index), "image/png",
@@ -478,13 +430,19 @@ func handleGridStoryboardGenerate(d *common.Deps) http.HandlerFunc {
 		}
 		ratio := fallbackStr(req.AspectRatio, "16:9")
 		layoutMode := fallbackStr(req.LayoutMode, "seamless")
-		anchorMode := req.ConsistencyAnchor == nil || *req.ConsistencyAnchor
+		anchorMode := req.ConsistencyAnchor != nil && *req.ConsistencyAnchor
 
 		shots := req.Shots
 		title := strings.TrimSpace(req.Title)
 		bible := strings.TrimSpace(req.StyleBible)
-		if len(shots) != req.GridCount {
-			pTitle, pBible, pShots, _ := planGridShotsInternal(r.Context(), d, claims.WorkspaceID, gridPlanRequest{
+		needsPlan := len(shots) != req.GridCount
+		if !needsPlan && strings.TrimSpace(req.StoryPrompt) != "" {
+			if divOK, _ := validateGridPlanDiversity(shots); !divOK {
+				needsPlan = true
+			}
+		}
+		if needsPlan {
+			pTitle, pBible, pShots, _, _ := planGridShotsInternal(r.Context(), d, claims.WorkspaceID, gridPlanRequest{
 				Title: title, StoryPrompt: req.StoryPrompt, GridCount: req.GridCount, AspectRatio: ratio, StyleNotes: bible, SeedShots: shots,
 			})
 			if title == "" {

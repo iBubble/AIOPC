@@ -197,13 +197,13 @@ export const GridStoryboardPlannerForm: React.FC<GridStoryboardPlannerFormProps>
         ))}
       </div>
 
-      <AtMentionComposer rows={3} value={storyPrompt} disabled={busy} options={mergedMentions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachMedia} onChange={(v) => onStoryPromptChange(v)} placeholder="输入完整剧情或分镜创意（支持 @ 引用角色库/资产库/上传参考图），系统将拆分为带画面词与视频动作词的连续分镜…" />
+      <AtMentionComposer rows={3} value={storyPrompt} disabled={busy} options={mergedMentions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachMedia} onChange={(v) => onStoryPromptChange(v)} placeholder="输入完整剧情或人物/场景设定（支持 @ 引用角色库/资产库/上传参考图），系统将按时间线剧情发展（起承转合）拆分为逐拍推进的分镜画面词与首尾帧动作提示词…" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label className="flex cursor-pointer items-center gap-1.5 text-[var(--text-primary)]">
             <input type="checkbox" disabled={busy} checked={consistencyAnchor} onChange={(e) => onConsistencyAnchorChange(e.target.checked)} className="accent-[var(--accent)]" />
-            <span>首帧视觉锚定接力（推荐 · 强人物/服装一致）</span>
+            <span>首帧脸部锚定接力（可选 · 默认多机位极速切换最丰富，勾选后含人脸镜头绑定首镜五官）</span>
           </label>
           <select value={loraId} disabled={busy} onChange={(e) => onLoraIdChange(e.target.value)} className="studio-input max-w-[200px] rounded-lg px-2 py-1 text-xs">
             <option value="">不叠加风格 LoRA</option>

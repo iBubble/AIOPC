@@ -20,6 +20,7 @@ export interface GridStoryboardShot {
   asset_id?: string;
   url?: string;
   title: string;
+  story_beat?: string;
   shot_size: string;
   camera_movement: string;
   duration_sec: number;

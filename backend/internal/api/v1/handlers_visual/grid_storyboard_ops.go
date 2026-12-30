@@ -390,8 +390,13 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		cellSize := resolveCellSizeForGrid(gridCount, ratio)
 
 		var anchorPart *srvor.FilePart
-		useAnchor := req.UseAnchor == nil || *req.UseAnchor
-		if useAnchor && len(shots) > 0 && shots[0].AssetID != "" && req.ShotIndex > 1 {
+		useAnchor := false
+		if req.UseAnchor != nil {
+			useAnchor = *req.UseAnchor
+		} else if b, ok := rec.Meta["consistency_anchor"].(bool); ok {
+			useAnchor = b
+		}
+		if useAnchor && len(shots) > 0 && shots[0].AssetID != "" && req.ShotIndex > 1 && !shotIsNonFaceScene(targetShot) {
 			if fp, _, aErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, shots[0].AssetID); aErr == nil && len(fp.Data) > 0 {
 				anchorPart = &fp
 			}
@@ -402,7 +407,12 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 			i2iLora, _, _ = resolveLoRAConfig(d, lk, "i2i", nil)
 		}
 
-		raw, genErr := generateSingleGridCellImage(r.Context(), d, targetShot.VisualPrompt, cellSize, nil, anchorPart, t2iLora, i2iLora)
+		regenSeed := time.Now().UnixNano() % 1000000
+		if regenSeed < 0 {
+			regenSeed = -regenSeed
+		}
+		styleTail := truncateRunes(firstNonEmptyStr(rec.Meta, "style_bible"), 38)
+		raw, genErr := generateSingleGridCellImage(r.Context(), d, targetShot.VisualPrompt, styleTail, cellSize, &regenSeed, nil, anchorPart, t2iLora, i2iLora)
 		if genErr != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "单格分镜重绘失败: "+genErr.Error())
 			return
@@ -410,7 +420,7 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		gridProjectID := fallbackStr(firstNonEmptyStr(rec.Meta, "grid_project_id"), "gs_"+assetID)
 		cellMeta := map[string]any{
 			"kind": "grid_storyboard_cell", "grid_project_id": gridProjectID, "shot_index": req.ShotIndex,
-			"grid_count": gridCount, "visual_prompt": targetShot.VisualPrompt, "motion_prompt": targetShot.MotionPrompt,
+			"story_beat": targetShot.StoryBeat, "grid_count": gridCount, "visual_prompt": targetShot.VisualPrompt, "motion_prompt": targetShot.MotionPrompt,
 		}
 		newCell, sErr := saveAndRegisterAsset(r.Context(), d, claims.WorkspaceID, claims.UserID, "image", "grid_storyboard_cell",
 			fmt.Sprintf("%s_shot_%02d_v2.png", gridProjectID, req.ShotIndex), "image/png",
@@ -490,6 +500,9 @@ func handleGridStoryboardUpdateShots(d *common.Deps) http.HandlerFunc {
 			cur.Index = idx
 			if strings.TrimSpace(incoming.Title) != "" {
 				cur.Title = strings.TrimSpace(incoming.Title)
+			}
+			if strings.TrimSpace(incoming.StoryBeat) != "" {
+				cur.StoryBeat = strings.TrimSpace(incoming.StoryBeat)
 			}
 			if strings.TrimSpace(incoming.ShotSize) != "" {
 				cur.ShotSize = strings.TrimSpace(incoming.ShotSize)

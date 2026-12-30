@@ -48,7 +48,7 @@ export const GridStoryboardShotEditor: React.FC<GridStoryboardShotEditorProps> =
             逐镜画面词与视频/首尾帧动作提示词（共 {shots.length} 镜）
           </h3>
           <p className="text-[11px] text-[var(--text-muted)]">
-            每格同时保存「静帧画面词」与从剧情拆解的「视频动作/运镜词」，可用于整套转视频或精准指定首尾帧控制。
+            按剧情时间线逐拍推进（起承转合），每格同时保存「静帧画面词」与「首尾帧动作/运镜词」，直接赋能视频过渡控制。
           </p>
         </div>
         {sheetAssetId && (
@@ -96,6 +96,17 @@ export const GridStoryboardShotEditor: React.FC<GridStoryboardShotEditorProps> =
                 </select>
               </div>
 
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px]">
+                <span className="shrink-0 font-semibold text-[var(--accent)]">剧情节拍</span>
+                <input
+                  value={shot.story_beat || ''}
+                  disabled={busy}
+                  placeholder="如：起·驻足 / 承·启程 / 转·推门 / 合·收尾"
+                  onChange={(e) => onPatchShot(shot.index, { story_beat: e.target.value })}
+                  className="min-w-0 flex-1 bg-transparent text-[11px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+                />
+              </div>
+
               {previewUrl && (
                 <button
                   type="button"
@@ -113,7 +124,7 @@ export const GridStoryboardShotEditor: React.FC<GridStoryboardShotEditorProps> =
                 <label className="block space-y-0.5">
                   <span className="text-[10px] font-medium text-[var(--text-secondary)]">静帧出图词（{shot.shot_size} · {shot.camera_movement}）</span>
                   <textarea
-                    rows={2}
+                    rows={3}
                     disabled={busy}
                     value={shot.visual_prompt}
                     onChange={(e) => onPatchShot(shot.index, { visual_prompt: e.target.value })}
@@ -123,7 +134,7 @@ export const GridStoryboardShotEditor: React.FC<GridStoryboardShotEditorProps> =
                 <label className="block space-y-0.5">
                   <span className="text-[10px] font-medium text-[var(--accent)]">视频/首尾帧动作提示词</span>
                   <textarea
-                    rows={2}
+                    rows={3}
                     disabled={busy}
                     value={shot.motion_prompt}
                     onChange={(e) => onPatchShot(shot.index, { motion_prompt: e.target.value })}

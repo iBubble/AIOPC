@@ -29,7 +29,7 @@ export const GridStoryboardTab: React.FC<GridStoryboardTabProps> = ({ loras, men
   const [gridCount, setGridCount] = useState<GridStoryboardCount>(9);
   const [aspectRatio, setAspectRatio] = useState('16:9');
   const [layoutMode, setLayoutMode] = useState<'seamless' | 'annotated'>('seamless');
-  const [consistencyAnchor, setConsistencyAnchor] = useState(true);
+  const [consistencyAnchor, setConsistencyAnchor] = useState(false);
   const [loraId, setLoraId] = useState('');
   const [refImages, setRefImages] = useState<GridRefSlot[]>([]);
   const [shots, setShots] = useState<GridStoryboardShot[]>([]);
@@ -70,7 +70,7 @@ export const GridStoryboardTab: React.FC<GridStoryboardTabProps> = ({ loras, men
       const g: GridStoryboardCount = len <= 6 ? 6 : len <= 9 ? 9 : len <= 18 ? 18 : 25;
       setGridCount(g);
       setShots(incomingSeed.shots.map((s, i) => ({
-        index: i + 1, title: s.title || `第 ${i + 1} 镜`, shot_size: s.shot_size || '中景',
+        index: i + 1, title: s.title || `第 ${i + 1} 镜`, story_beat: s.story_beat || '', shot_size: s.shot_size || '中景',
         camera_movement: s.camera_movement || '推镜', duration_sec: s.duration_sec === 1 ? 1 : 2,
         visual_prompt: s.visual_prompt || '', motion_prompt: s.motion_prompt || '',
       })));
@@ -106,15 +106,21 @@ export const GridStoryboardTab: React.FC<GridStoryboardTabProps> = ({ loras, men
   const handlePlan = async () => {
     setPlanning(true);
     setErrorMsg(null);
-    setStatusMsg('正在拆分分镜结构并生成每镜画面词与动作提示词...');
+    setStatusMsg('正在按时间线剧情发展编排分镜节拍，并生成每镜画面词与首尾帧动作提示词...');
     try {
-      const res = await api.post<{ title?: string; style_bible?: string; used_fallback?: boolean; shots?: GridStoryboardShot[] }>('/api/v1/images/grid-storyboard/plan', {
-        title: title.trim(), story_prompt: storyPrompt.trim(), grid_count: gridCount, aspect_ratio: aspectRatio, style_notes: styleBible.trim(), seed_shots: shots.length === gridCount ? shots : undefined,
+      const res = await api.post<{ title?: string; style_bible?: string; used_fallback?: boolean; repaired?: boolean; shots?: GridStoryboardShot[] }>('/api/v1/images/grid-storyboard/plan', {
+        title: title.trim(), story_prompt: storyPrompt.trim(), grid_count: gridCount, aspect_ratio: aspectRatio, style_notes: styleBible.trim(),
       });
       if (res.title && !title.trim()) setTitle(res.title);
       if (res.style_bible) setStyleBible(res.style_bible);
       if (Array.isArray(res.shots)) setShots(res.shots);
-      setStatusMsg(res.used_fallback ? '已完成智能规则拆镜，可点击上方②一键生图。' : '已完成 AI 拆镜预览，可微调单镜词后一键生成宫格整图！');
+      setStatusMsg(
+        res.used_fallback
+          ? '已完成时间线规则拆镜，可点击上方②一键生图。'
+          : res.repaired
+            ? '已完成 AI 剧情时间线拆镜（起承转合）并通过防重复自修校验！'
+            : '已完成 AI 剧情时间线拆镜（起承转合）与防重复校验，可微调后一键生图！',
+      );
     } catch (e) { setErrorMsg(e instanceof Error ? e.message : '拆镜规划失败'); } finally { setPlanning(false); }
   };
 

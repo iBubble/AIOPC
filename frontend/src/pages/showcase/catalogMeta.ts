@@ -8,19 +8,23 @@ export interface ShowcaseItemMeta {
 }
 
 export const WAVE_BADGE_MAP: Record<string, { label: string; version: string }> = {
+  engine_compare: { label: '三档引擎 5s 对比', version: 'v2.0.1' },
   wave_a: { label: 'Wave A · M1', version: 'v1.9.0' },
   wave_b: { label: 'Wave B · M2-M3', version: 'v1.9.2' },
   wave_c: { label: 'Wave C · M4-M5', version: 'v2.0.0' },
 };
 
 export const SHOWCASE_META_MAP: Record<string, ShowcaseItemMeta> = {
+  compare_01_ditto_fullhead_5s: { title: '对比① Ditto 6DoF 全头驱动（47s · 768×1024）', moduleLabel: '08+06 · 口播对比', highlight: 'NPU 3 实测 47.27s 出裸片（含切卡）+ 51.48s 模板封装，面部保真度最高、24fps' },
+  compare_02_wan22_s2v_5s: { title: '对比② Wan2.2-S2V-14B 全身/手势（213s · 512×704）', moduleLabel: '08+06 · 口播对比', highlight: 'NPU 3 实测 212.95s 出裸片 + 40.13s 模板封装，含自然手势动作、16fps' },
+  compare_03_h3_ref2va_5s: { title: '对比③ MiniMax-H3 ref2va+Lipsync（260s · 720×1280）', moduleLabel: '08+06 · 口播对比', highlight: 'NPU 6-7 实测 260.37s 出裸片 + 56.72s 模板封装，肢体表演丰富、24fps' },
   wave_a_01_h3_rewrite: { title: 'MiniMax-H3 五模式提示词重写', moduleLabel: '03 · 提示词引擎', highlight: 'Qwen3.8-27B 确定性重写 t2va 双镜规范通过' },
   wave_a_02_director_storyboard: { title: 'AI 影视导演分镜剧本 + 首帧关键图', moduleLabel: '07 · 导演分镜', highlight: '双分镜故事节拍校验 + Z-Image 1344×768 关键帧' },
   wave_a_03_fast_t2v: { title: '极速文生视频 fast_t2v', moduleLabel: '04 · 视频生成', highlight: 'Z-Image + H3 turbo4 实测 960×544 / 24fps / 5.175s' },
   wave_a_04_mask_inpaint: { title: '局部涂抹重绘 Mask Inpaint', moduleLabel: '03 · 图片生成', highlight: '掩码外像素最大差 0，掩码内重绘 MAD 38.846' },
   wave_a_05_grid_storyboard: { title: '多宫格故事板智能裁边', moduleLabel: '04 · 视频生成', highlight: '1344×768 / 10.0s 自动剥离 6 圆角标并串联出片' },
   wave_a_06_director_console: { title: '导演台局部重跑与分段秒播', moduleLabel: '07 · 导演分镜', highlight: '10.392s 成品实测第一段原样复用、第二段重跑合成' },
-  wave_b_01_talking_glass_orbit: { title: '口播模板 · 玻璃星轨特效', moduleLabel: '06 · 智能剪辑', highlight: '15.652s 本地动效合成含人声对口型字幕' },
+  wave_b_01_talking_glass_orbit: { title: '口播模板 · 玻璃星轨特效（静态图基线）', moduleLabel: '06 · 智能剪辑', highlight: '15.652s 静态人像铺底动效对照样本（原 Wave B 基线）' },
   wave_b_02_talking_infographic: { title: '口播模板 · 动态信息图频谱', moduleLabel: '06 · 智能剪辑', highlight: '适配 FFmpeg 4.2.4 showfreqs 动态音频可视化' },
   wave_b_03_talking_translate_zh: { title: '口播模板 · 中文字幕/配音翻译', moduleLabel: '06 · 智能剪辑', highlight: '9.142s 自动译制并挂载中文双行字幕' },
   wave_b_04_talking_adu_vector: { title: '口播模板 · A-DU 矢量舞台', moduleLabel: '06 · 智能剪辑', highlight: '矢量图标与分栏卡片动效舞台本地渲染' },

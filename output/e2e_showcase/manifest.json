@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "system": "AI-OPC Studio (https://opc.liukun.com)",
-  "generated_at": "2026-12-30T02:19:14+08:00",
+  "generated_at": "2026-12-30T09:05:00+08:00",
   "waves": {
     "wave_a": {
       "version": "v1.9.0",
@@ -30,9 +30,125 @@
         "m4_clip_agent_analysis": "m4_clip_drama_agent (#177)",
         "m5_depth_hd": "m5_depth_clay_hd (#177)"
       }
+    },
+    "engine_compare": {
+      "version": "v2.0.1",
+      "milestone": "三档引擎5s对比",
+      "status": "completed",
+      "compute_mode": "local_first",
+      "artifacts_count": 3,
+      "files_count": 6
     }
   },
   "artifacts": [
+    {
+      "id": "compare_01_ditto_fullhead_5s",
+      "wave": "engine_compare",
+      "module": "m2_talking_ecom_ops",
+      "endpoint": "POST /api/v1/digital-human/text-avatar (ditto_fullhead) -> POST /api/v1/clips/talking-render (glass-orbit-presenter)",
+      "file": "engine_compare/ditto_fullhead_glass_orbit.mp4",
+      "related_files": [
+        "engine_compare/ditto_fullhead_raw.mp4"
+      ],
+      "engine": "ditto_fullhead",
+      "avatar_elapsed_s": 47.27,
+      "template_elapsed_s": 51.48,
+      "size_bytes": 463716,
+      "models": [
+        "ditto_fullhead",
+        "NPU 3 (:29132)",
+        "glass-orbit-presenter"
+      ],
+      "ffprobe": {
+        "resolution": "1280x720",
+        "fps": "24.0",
+        "duration_sec": 4.292,
+        "size_bytes": 463716,
+        "has_audio": true,
+        "frame_diff_mad": 3.357
+      },
+      "verified": {
+        "raw_resolution": "768x1024",
+        "raw_fps": 24.0,
+        "raw_duration_sec": 4.292,
+        "raw_size_bytes": 490045,
+        "raw_frame_diff_mad": 1.466,
+        "avatar_elapsed_s": 47.27,
+        "template_elapsed_s": 51.48
+      }
+    },
+    {
+      "id": "compare_02_wan22_s2v_5s",
+      "wave": "engine_compare",
+      "module": "m2_talking_ecom_ops",
+      "endpoint": "POST /api/v1/digital-human/text-avatar (wan22_s2v) -> POST /api/v1/clips/talking-render (glass-orbit-presenter)",
+      "file": "engine_compare/wan22_s2v_glass_orbit.mp4",
+      "related_files": [
+        "engine_compare/wan22_s2v_raw.mp4"
+      ],
+      "engine": "wan22_s2v",
+      "avatar_elapsed_s": 212.95,
+      "template_elapsed_s": 40.13,
+      "size_bytes": 738467,
+      "models": [
+        "wan22_s2v",
+        "NPU 3 (:29132)",
+        "glass-orbit-presenter"
+      ],
+      "ffprobe": {
+        "resolution": "1280x720",
+        "fps": "24.0",
+        "duration_sec": 4.458,
+        "size_bytes": 738467,
+        "has_audio": true,
+        "frame_diff_mad": 29.641
+      },
+      "verified": {
+        "raw_resolution": "512x704",
+        "raw_fps": 16.0,
+        "raw_duration_sec": 4.438,
+        "raw_size_bytes": 496236,
+        "raw_frame_diff_mad": 6.265,
+        "avatar_elapsed_s": 212.95,
+        "template_elapsed_s": 40.13
+      }
+    },
+    {
+      "id": "compare_03_h3_ref2va_5s",
+      "wave": "engine_compare",
+      "module": "m2_talking_ecom_ops",
+      "endpoint": "POST /api/v1/digital-human/text-avatar (h3_ref2va) -> POST /api/v1/clips/talking-render (glass-orbit-presenter)",
+      "file": "engine_compare/h3_ref2va_glass_orbit.mp4",
+      "related_files": [
+        "engine_compare/h3_ref2va_raw.mp4"
+      ],
+      "engine": "h3_ref2va",
+      "avatar_elapsed_s": 260.37,
+      "template_elapsed_s": 56.72,
+      "size_bytes": 936022,
+      "models": [
+        "h3_ref2va",
+        "NPU 6-7 (:29102) + :29198",
+        "glass-orbit-presenter"
+      ],
+      "ffprobe": {
+        "resolution": "1280x720",
+        "fps": "24.0",
+        "duration_sec": 4.917,
+        "size_bytes": 936022,
+        "has_audio": true,
+        "frame_diff_mad": 41.575
+      },
+      "verified": {
+        "raw_resolution": "720x1280",
+        "raw_fps": 24.0,
+        "raw_duration_sec": 4.917,
+        "raw_size_bytes": 1456816,
+        "raw_frame_diff_mad": 34.146,
+        "avatar_elapsed_s": 260.37,
+        "template_elapsed_s": 56.72
+      }
+    },
     {
       "id": "wave_a_01_h3_rewrite",
       "wave": "wave_a",

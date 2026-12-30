@@ -398,3 +398,37 @@ func TestGenerateLivingAvatarAndHealth(t *testing.T) {
 		t.Fatalf("响应头未正确解码: %+v", res.Headers)
 	}
 }
+
+func TestExtractSubtitlesNormalizesAutoLangs(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/subtitles/extract" {
+			http.NotFound(w, r)
+			return
+		}
+		if err := r.ParseMultipartForm(4 << 20); err != nil {
+			t.Fatalf("解析 multipart 失败: %v", err)
+		}
+		seen = append(seen, r.FormValue("langs"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"language":"en","segments":[]}`))
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{SubtitleURL: srv.URL})
+	media := FilePart{Filename: "speech.wav", Data: []byte("wav")}
+	for _, in := range []string{"auto", "", "en,fr"} {
+		if _, err := cli.ExtractSubtitles(context.Background(), media, in, "", true); err != nil {
+			t.Fatalf("ExtractSubtitles(%q) 失败: %v", in, err)
+		}
+	}
+	want := []string{"zh,en", "zh", "en"}
+	if len(seen) != len(want) {
+		t.Fatalf("收到请求数异常: got=%v want=%v", seen, want)
+	}
+	for i := range want {
+		if seen[i] != want[i] {
+			t.Fatalf("第 %d 次 langs=%q, 期望 %q (all=%v)", i, seen[i], want[i], seen)
+		}
+	}
+}

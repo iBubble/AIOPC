@@ -31,6 +31,9 @@ type talkingRenderPayload struct {
 	TranslateZH         *bool             `json:"translate_zh"`
 	IsPureMusic         bool              `json:"is_pure_music"`
 	RequireTitleOnMusic bool              `json:"require_title_on_music"`
+	AvatarDriver        string            `json:"avatar_driver"`
+	AvatarFraming       string            `json:"avatar_framing"`
+	AvatarResolution    string            `json:"avatar_resolution"`
 	ReuseTaskID         string            `json:"reuse_task_id"`
 	ReuseLast           bool              `json:"reuse_last"`
 	VideoAssetID        string            `json:"video_asset_id"`
@@ -251,6 +254,9 @@ func handleTalkingRender(d *common.Deps) http.HandlerFunc {
 func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.Deps, workspaceID, userID string, req talkingRenderPayload) {
 	tpl := resolveTalkingTemplateSpec(r.Context(), d, req.TemplateID)
 	req.TemplateID = tpl.TemplateID
+	req.AvatarDriver = normalizeTalkingAvatarDriver(req.AvatarDriver)
+	req.AvatarFraming = normalizeTalkingAvatarFraming(req.AvatarFraming)
+	req.AvatarResolution = normalizeTalkingAvatarResolution(req.AvatarResolution)
 	if req.FPS <= 0 {
 		req.FPS = 24
 	}
@@ -286,6 +292,7 @@ func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.D
 			"aspect_ratio": req.AspectRatio, "resolution": req.Resolution, "fps": req.FPS,
 			"duration_sec": req.DurationSec, "enable_rmbg": req.EnableRMBG,
 			"source_lang": req.SourceLang, "translate_zh": req.TranslateZH, "is_pure_music": req.IsPureMusic,
+			"avatar_driver": req.AvatarDriver, "avatar_framing": req.AvatarFraming, "avatar_resolution": req.AvatarResolution,
 			"stages": req.Stages, "orbit_tags": req.OrbitTags, "points": req.Points,
 			"cards": req.Cards, "subtitles": req.Subtitles, "palette": req.Palette,
 			"render_spec": req.RenderSpec, "config": req.Config,
@@ -384,14 +391,7 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		if asrSrcPath != "" {
 			if st, sErr := os.Stat(asrSrcPath); sErr == nil && st.Size() > 0 && st.Size() <= 200<<20 {
 				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 12, 1, 4, "Faster-Whisper 自动识别口播字幕", "", "", nil)
-				asrLangs := detectedLang
-				if asrLangs == "" {
-					if isTranslateZH {
-						asrLangs = "auto"
-					} else {
-						asrLangs = "zh"
-					}
-				}
+				asrLangs := normalizeTalkingASRLangs(detectedLang, isTranslateZH)
 				if raw, rErr := os.ReadFile(asrSrcPath); rErr == nil {
 					if extracted, extErr := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(asrSrcPath), Data: raw}, asrLangs, req.Title, true); extErr == nil {
 						if l := strFromAny(extracted["language"]); l != "" {
@@ -423,6 +423,24 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 
 	// 3. 零手填自动提炼：若片名/眉标/阶段/要点为空，调本机 Qwen3.8-27B（含规则兜底）提炼
 	autoAIEnriched, pureMusicWarning := enrichTalkingElements(ctx, d, workspaceID, taskID, tpl, &req, fallbackName)
+
+	// 4. 人物图配音自动活体驱动（默认 Wan2.2-S2V-14B）：将静态人像+音频先驱动为真实开口视频后再套用动效模板
+	avatarDriverUsed, drivenAssetID, avatarDriverFallback := normalizeTalkingAvatarDriver(req.AvatarDriver), "", ""
+	var avatarDriverElapsedMS int64
+	if videoPath == "" && imagePath != "" && audioPath != "" && !req.IsPureMusic {
+		drivenPath, dAssetID, usedEng, fbReason, dElapsed := driveTalkingPortraitIfNeeded(
+			ctx, d, workspaceID, userID, taskID, &req, imagePath, audioPath,
+		)
+		avatarDriverUsed = usedEng
+		drivenAssetID = dAssetID
+		avatarDriverFallback = fbReason
+		avatarDriverElapsedMS = dElapsed
+		if drivenPath != "" {
+			videoPath = drivenPath
+			imagePath = ""
+			audioPath = ""
+		}
+	}
 
 	var wDim, hDim int
 	ar := strings.ToLower(strings.TrimSpace(req.AspectRatio))
@@ -548,6 +566,14 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		"resolved_title": req.Title, "resolved_eyebrow": cfg["hero_eyebrow"],
 		"resolved_stages": req.Stages, "resolved_points": req.Points,
 		"rmbg": renderRes["rmbg"], "render_engine": renderRes["render_engine"],
+		"avatar_driver_used": avatarDriverUsed, "avatar_driver_elapsed_ms": avatarDriverElapsedMS,
+	}
+	if drivenAssetID != "" {
+		payload["driven_video_asset_id"] = drivenAssetID
+		payload["driven_video_url"] = assetDownloadURL(drivenAssetID)
+	}
+	if avatarDriverFallback != "" {
+		payload["avatar_driver_fallback_reason"] = avatarDriverFallback
 	}
 	if len(originalSubtitles) > 0 {
 		payload["original_subtitles"] = originalSubtitles
@@ -916,6 +942,15 @@ func mergeReqFromTalkingSnapshot(req *talkingRenderPayload, snap *talkingTaskSna
 	if req.Resolution == "" {
 		req.Resolution = prev.Resolution
 	}
+	if req.AvatarDriver == "" {
+		req.AvatarDriver = prev.AvatarDriver
+	}
+	if req.AvatarFraming == "" {
+		req.AvatarFraming = prev.AvatarFraming
+	}
+	if req.AvatarResolution == "" {
+		req.AvatarResolution = prev.AvatarResolution
+	}
 	if req.Title == "" {
 		if rt := strFromAny(snap.Result["resolved_title"]); rt != "" {
 			req.Title = rt
@@ -1028,4 +1063,28 @@ func HandleReuseTalkingRender(d *common.Deps) http.HandlerFunc {
 		}
 		submitTalkingRenderTask(w, r, d, claims.WorkspaceID, claims.UserID, req.talkingRenderPayload)
 	}
+}
+
+// normalizeTalkingASRLangs 将口播 ASR（自动语音识别）语言参数收口至 :29196 白名单（zh/en），防止传入 auto 返回 400。
+func normalizeTalkingASRLangs(raw string, isTranslateZH bool) string {
+	seen := make(map[string]struct{}, 2)
+	allowed := make([]string, 0, 2)
+	for _, part := range strings.Split(strings.ToLower(raw), ",") {
+		lang := strings.TrimSpace(part)
+		if lang != "zh" && lang != "en" {
+			continue
+		}
+		if _, exists := seen[lang]; exists {
+			continue
+		}
+		seen[lang] = struct{}{}
+		allowed = append(allowed, lang)
+	}
+	if len(allowed) > 0 {
+		return strings.Join(allowed, ",")
+	}
+	if isTranslateZH {
+		return "zh,en"
+	}
+	return "zh"
 }

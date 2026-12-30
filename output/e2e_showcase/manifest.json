@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "system": "AI-OPC Studio (https://opc.liukun.com)",
-  "generated_at": "2026-12-30T12:02:00+08:00",
+  "generated_at": "2026-12-30T16:08:00+08:00",
   "waves": {
     "wave_a": {
       "version": "v1.9.0",
@@ -316,17 +316,21 @@
       "wave": "wave_b",
       "module": "m2_talking_ecom_ops",
       "file": "m2_talking_ecom_ops/talking_glass_orbit.mp4",
-      "elapsed_s": 69.07,
+      "elapsed_s": 424.99,
       "renderer": "glass-orbit",
+      "avatar_driver": "wan22_s2v",
       "ffprobe": {
         "width": 1280,
         "height": 720,
         "video_codec": "h264",
         "avg_frame_rate": "24/1",
-        "duration_sec": 15.652,
-        "size_bytes": 1263378,
+        "duration_sec": 11.375,
+        "size_bytes": 1824104,
         "has_audio": true,
-        "audio_codec": "aac"
+        "audio_codec": "aac",
+        "frame_diff_mad": 13.164,
+        "mean_adj_diff": 1.304,
+        "max_adj_diff": 4.008
       }
     },
     {
@@ -334,17 +338,21 @@
       "wave": "wave_b",
       "module": "m2_talking_ecom_ops",
       "file": "m2_talking_ecom_ops/talking_infographic_spectrum.mp4",
-      "elapsed_s": 45.1,
+      "elapsed_s": 36.97,
       "renderer": "source-scene",
+      "avatar_driver": "wan22_s2v",
       "ffprobe": {
         "width": 1280,
         "height": 720,
         "video_codec": "h264",
         "avg_frame_rate": "24/1",
-        "duration_sec": 15.652,
-        "size_bytes": 901644,
+        "duration_sec": 11.375,
+        "size_bytes": 1196351,
         "has_audio": true,
-        "audio_codec": "aac"
+        "audio_codec": "aac",
+        "frame_diff_mad": 4.842,
+        "mean_adj_diff": 0.939,
+        "max_adj_diff": 2.628
       }
     },
     {
@@ -352,18 +360,22 @@
       "wave": "wave_b",
       "module": "m2_talking_ecom_ops",
       "file": "m2_talking_ecom_ops/talking_translate_zh.mp4",
-      "elapsed_s": 29.39,
+      "elapsed_s": 243.66,
       "renderer": "translate-zh",
+      "avatar_driver": "wan22_s2v",
       "translated_to_zh": true,
       "ffprobe": {
         "width": 1280,
         "height": 720,
         "video_codec": "h264",
         "avg_frame_rate": "24/1",
-        "duration_sec": 9.142,
-        "size_bytes": 371374,
+        "duration_sec": 7.75,
+        "size_bytes": 704032,
         "has_audio": true,
-        "audio_codec": "aac"
+        "audio_codec": "aac",
+        "frame_diff_mad": 4.128,
+        "mean_adj_diff": 0.642,
+        "max_adj_diff": 2.348
       }
     },
     {
@@ -371,17 +383,21 @@
       "wave": "wave_b",
       "module": "m2_talking_ecom_ops",
       "file": "m2_talking_ecom_ops/talking_adu_stage.mp4",
-      "elapsed_s": 47.1,
+      "elapsed_s": 37.45,
       "renderer": "adu-scene",
+      "avatar_driver": "wan22_s2v",
       "ffprobe": {
         "width": 1280,
         "height": 720,
         "video_codec": "h264",
         "avg_frame_rate": "24/1",
-        "duration_sec": 15.652,
-        "size_bytes": 568975,
+        "duration_sec": 11.375,
+        "size_bytes": 748236,
         "has_audio": true,
-        "audio_codec": "aac"
+        "audio_codec": "aac",
+        "frame_diff_mad": 28.707,
+        "mean_adj_diff": 0.962,
+        "max_adj_diff": 11.938
       }
     },
     {

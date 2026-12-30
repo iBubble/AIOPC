@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // ==================== Lipsync NPU (:29198) 双引擎口型驱动 ====================
@@ -90,11 +91,34 @@ func (c *Client) ProcessLipsync(ctx context.Context, video FilePart, vocals *Fil
 
 // ==================== srvor-subtitle (:29196) CPU 多模态侧车 ====================
 
+// normalizeSubtitleLangs 确保传给 :29196 字幕侧车的 langs 严格落在 {zh, en} 白名单内，避免 "auto" 触发 400。
+func normalizeSubtitleLangs(langs string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(langs))
+	if trimmed == "auto" {
+		return "zh,en"
+	}
+	seen := make(map[string]struct{}, 2)
+	allowed := make([]string, 0, 2)
+	for _, part := range strings.Split(trimmed, ",") {
+		lang := strings.TrimSpace(part)
+		if lang != "zh" && lang != "en" {
+			continue
+		}
+		if _, exists := seen[lang]; exists {
+			continue
+		}
+		seen[lang] = struct{}{}
+		allowed = append(allowed, lang)
+	}
+	if len(allowed) > 0 {
+		return strings.Join(allowed, ",")
+	}
+	return "zh"
+}
+
 // ExtractSubtitles 调用 Faster-Whisper-Small 提取带时间戳字幕与转写文本（同时服务于 F1 中文 STT）。
 func (c *Client) ExtractSubtitles(ctx context.Context, media FilePart, langs, prompt string, refine bool) (map[string]any, error) {
-	if langs == "" {
-		langs = "zh"
-	}
+	langs = normalizeSubtitleLangs(langs)
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	if err := writeFilePart(mw, "video", media); err != nil {
@@ -121,10 +145,7 @@ func (c *Client) BurnSubtitles(ctx context.Context, video FilePart, cuesJSON, su
 		endpoint = c.cfg.SubtitleURL + "/v1/subtitles/burn-cues"
 		_ = mw.WriteField("cues_json", cuesJSON)
 	} else {
-		if langs == "" {
-			langs = "zh"
-		}
-		_ = mw.WriteField("langs", langs)
+		_ = mw.WriteField("langs", normalizeSubtitleLangs(langs))
 	}
 	if subtitleConfig != "" {
 		_ = mw.WriteField("subtitle_config", subtitleConfig)

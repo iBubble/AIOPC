@@ -104,6 +104,14 @@ function extractReuseSnapshot(task: TaskRecord): TalkingRenderFormSnapshot {
     '';
   return {
     source_kind: imageId && !videoId ? 'image_audio' : 'video',
+    avatar_driver:
+      snap.avatar_driver === 'ditto_fullhead' || snap.avatar_driver === 'static' || snap.avatar_driver === 'wan22_s2v'
+        ? snap.avatar_driver
+        : undefined,
+    avatar_framing:
+      snap.avatar_framing === 'full_body' || snap.avatar_framing === 'portrait' || snap.avatar_framing === 'half_body'
+        ? snap.avatar_framing
+        : undefined,
     video_asset_id: videoId || undefined,
     image_asset_id: imageId || undefined,
     audio_asset_id: audioId || undefined,
@@ -147,6 +155,8 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
 
   const [variant, setVariant] = useState<TalkingPreviewVariant>(() => readStoredPreviewVariant());
   const [sourceKind, setSourceKind] = useState<'video' | 'image_audio'>('video');
+  const [avatarDriver, setAvatarDriver] = useState<'wan22_s2v' | 'ditto_fullhead' | 'static'>('wan22_s2v');
+  const [avatarFraming, setAvatarFraming] = useState<'half_body' | 'full_body' | 'portrait'>('half_body');
   const [inputChannel, setInputChannel] = useState<'upload' | 'library'>('upload');
   const [videoAsset, setVideoAsset] = useState<SelectedMediaAsset | null>(null);
   const [avatarAsset, setAvatarAsset] = useState<SelectedMediaAsset | null>(null);
@@ -295,6 +305,8 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
     if (snap.template_id) onSelectTemplate(normalizeTalkingTemplateId(snap.template_id));
     if (snap.source_kind === 'image_audio') {
       setSourceKind('image_audio');
+      setAvatarDriver(snap.avatar_driver ?? 'wan22_s2v');
+      setAvatarFraming(snap.avatar_framing ?? 'half_body');
       setAvatarAsset(snap.image_asset_id ? { id: snap.image_asset_id, name: `已复用人像 (${snap.image_asset_id})`, previewUrl: resolveAssetMediaUrl(undefined, snap.image_asset_id) } : null);
       setAudioAsset(snap.audio_asset_id ? { id: snap.audio_asset_id, name: `已复用音频 (${snap.audio_asset_id})`, previewUrl: resolveAssetMediaUrl(undefined, snap.audio_asset_id) } : null);
     } else {
@@ -368,6 +380,8 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
     } else if (sourceKind === 'image_audio') {
       if (avatarAsset) payload.image_asset_id = avatarAsset.id;
       if (audioAsset) payload.audio_asset_id = audioAsset.id;
+      payload.avatar_driver = avatarDriver;
+      payload.avatar_framing = avatarFraming;
     }
     if (title.trim()) payload.title = title.trim();
     if (aspectRatio) payload.aspect_ratio = aspectRatio;
@@ -419,7 +433,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">口播模板剪辑 · 极简制作</h2>
-              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">传视频或人物图+音频，选好模板直接出片；标题与阶段要点默认 AI 自动提炼。</p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">传视频直接渲染；选「人物图配音」默认调用 Wan2.2-S2V-14B 先驱动开口说话与手势后再套用动效模板。</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label="素材类型" className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
@@ -499,6 +513,60 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
           <input ref={videoRef} type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,video/*" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0], 'video')} />
           <input ref={avatarRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/*" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0], 'avatar')} />
           <input ref={audioRef} type="file" accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,audio/*" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0], 'audio')} />
+
+          {sourceKind === 'image_audio' && (
+            <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[var(--text-primary)]">人物动态驱动引擎</span>
+                <span className="text-[11px] text-[var(--text-muted)]">纯音乐素材自动保留静态图快速合成</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  { id: 'wan22_s2v' as const, title: 'Wan2.2-S2V-14B（推荐）', desc: '半身/全身自然手势+口型，约 3.5 分/5s' },
+                  { id: 'ditto_fullhead' as const, title: 'Ditto 6DoF 极速', desc: '高保真面部+头部摆动，约 47 秒/5s' },
+                  { id: 'static' as const, title: '静态图快速铺底', desc: '跳过数字人驱动，几十秒极速出动效' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={avatarDriver === opt.id}
+                    onClick={() => setAvatarDriver(opt.id)}
+                    className={`rounded-lg border p-2 text-left transition-colors ${
+                      avatarDriver === opt.id
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold">{opt.title}</div>
+                    <div className="mt-0.5 text-[10px] opacity-80">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+              {avatarDriver === 'wan22_s2v' && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <span className="text-[11px] text-[var(--text-muted)]">驱动景别：</span>
+                  {[
+                    { id: 'half_body' as const, label: '半身手势（推荐）' },
+                    { id: 'full_body' as const, label: '全身姿态' },
+                    { id: 'portrait' as const, label: '特写' },
+                  ].map((fr) => (
+                    <button
+                      key={fr.id}
+                      type="button"
+                      onClick={() => setAvatarFraming(fr.id)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        avatarFraming === fr.id
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {fr.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <label className="block space-y-1 text-xs">
             <span className="flex items-center justify-between font-medium text-[var(--text-secondary)]">

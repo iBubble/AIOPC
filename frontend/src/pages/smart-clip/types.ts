@@ -160,6 +160,8 @@ export interface TalkingTemplate {
 
 export interface TalkingRenderFormSnapshot {
   source_kind?: 'video' | 'image_audio';
+  avatar_driver?: 'wan22_s2v' | 'ditto_fullhead' | 'static';
+  avatar_framing?: 'half_body' | 'full_body' | 'portrait';
   video_asset_id?: string;
   image_asset_id?: string;
   audio_asset_id?: string;

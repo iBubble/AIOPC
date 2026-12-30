@@ -99,6 +99,11 @@ func resRegisterRoutesWithStore(r chi.Router, d *common.Deps, modelStore resProv
 	r.With(perm("admin:prompts:manage")).Post("/prompts/director-scripts", resHandleCreateDirectorScript(d))
 	r.With(perm("admin:prompts:manage")).Put("/prompts/director-scripts/{id}", resHandleUpdateDirectorScript(d))
 	r.With(perm("admin:prompts:manage")).Delete("/prompts/director-scripts/{id}", resHandleDeleteDirectorScript(d))
+	r.With(perm("admin:prompts:view")).Get("/prompts/craft", resListPromptCraft(d))
+	r.With(perm("admin:prompts:manage")).Post("/prompts/craft", resCreatePromptCraft(d))
+	r.With(perm("admin:prompts:manage")).Put("/prompts/craft/{id}", resUpdatePromptCraft(d))
+	r.With(perm("admin:prompts:manage")).Delete("/prompts/craft/{id}", resDeletePromptCraft(d))
+	r.With(perm("admin:prompts:manage")).Post("/prompts/craft/batch", resBatchPromptCraft(d))
 
 	// 3. 全站媒体素材与五大资产库管理
 	r.With(perm("admin:assets:view")).Get("/assets/media", resHandleListMediaAssets(d))

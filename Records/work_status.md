@@ -1,24 +1,25 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
-## 📅 2026-12-30 12:02 CST
+## 📅 2026-12-30 23:53 CST
 - ✅ Done:
-  - 定位并根治 `glass-orbit` 等口播模板处理动态人物视频时出现的高频闪烁、块状撕裂及第 1/53 帧突跳：`media_helpers.py` 补充 `contain_blur`/`contain_pad` 对齐舞台坐标；重构 `glass_orbit_sdf.py` `HeadFlowTracker` 为纯 Alpha 遮罩传播器并做 `0.75/0.25` 时序融合；`cards_subtitles.py` 改为仅用前景 Alpha 对文字层做 `(1 - fg_alpha)` 镂空，彻底禁止静态大头照 RGB 覆写。
-  - 新增 `test_glass_orbit_portrait_to_landscape_no_flicker_or_crop_mismatch` 回归测试；`ruff` 与 `mypy` 0 错，本地（`12.57s`）与生产机（`50.35s`）全套 `pytest` **35/35 PASS**（仅热重启 `opc-media.service`）。
-  - 重制三档「玻璃星轨」5s 对比成片：最大相邻帧差分别从 `26.62/28.20/32.19` 降至 **`2.558 / 4.100 / 3.329`**，抽帧复验丝滑无重影，已同步线上 `/showcase` 并推送仓库。
+  - 新增零外部依赖纯 Go 4 位去混淆 PNG 图形验证码引擎（[captcha_font.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/captcha_font.go)、[captcha.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/captcha.go)、[service.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/service.go)）：Redis/内存降级存储、3 分钟有效期、单次验证无论对错即销毁、单 IP 每分钟 30 次获取限流。
+  - 在 `/api/v1/auth/sms/captcha` 与 `/api/v1/auth/sms/send` 强制串联防人机验证（先核销 `captcha_id`/`captcha_code` 再查重发信），新增前端弹窗 [SmsCaptchaModal.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/SmsCaptchaModal.tsx) 并接入 [AuthContext.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/contexts/AuthContext.tsx)、[useAuthForm.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/useAuthForm.ts)、[AuthFormPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AuthFormPanel.tsx)。
+  - 完成 `go vet`/`go test -race`、ARM64 编译与前端 `tsc --noEmit && npm run build`（2010 modules），原子发布生产 `v2.0.15_20261230_235313`；实测公网 `/healthz` HTTP 200、首页加载 `assets/index-dnOHvgh5.js`、`/auth/sms/captcha` 返回 PNG Base64、无图形验证码 POST `/auth/sms/send` 返回 HTTP 400（`40001`）。
 - ⏳ To-Do:
-  - 请主理人打开 `https://opc.liukun.com/showcase`（强制刷新后播放首排 3 个重制视频）对比画质/口型/动作，拍板「人物图配音」默认引擎方案后落地改造。
+  - 请在 `https://opc.liukun.com/login` 注册页强制刷新后点击「获取验证码」，验收防人机弹窗交互与正常接收短信。
 
-## 📅 2026-12-30 09:05 CST
+## 📅 2026-12-30 23:46 CST
 - ✅ Done:
-  - 同条件控制变量（`avatar_01_beauty_host.png` + `preset_02` + 24 字台词 + `glass-orbit-presenter`）完成三档引擎 5 秒口播对比实测与抽帧校验：`ditto_fullhead`（`47.27s` + `51.48s`, `768×1024@24fps`, 裸片 `MAD=1.466`）、`wan22_s2v`（`212.95s` + `40.13s`, `512×704@16fps`, `MAD=6.265`）、`h3_ref2va`（`260.37s` + `56.72s`, `720×1280@24fps`, `MAD=34.146`），全部 6 个带声 MP4 已存盘。
-  - 更新 `output/e2e_showcase/manifest.json`（总计 **35 项 / 54 成品文件**）及 `frontend/src/pages/showcase/catalogMeta.ts`，并在公网 `/showcase` 首排置顶展示，零重启任何服务与 NPU 容器完成同步上线与 `main` 仓库推送。
+  - 移除前端「v2.0 成品展厅」侧边栏入口、命令面板条目、历史项目页跳转按钮、`/showcase` 路由与 `frontend/src/pages/showcase/` 页面目录，并更新后台角色权限界面为 21 个前台菜单 / 41 项权限（[Sidebar.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/layout/Sidebar.tsx)、[App.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/App.tsx)、[modules.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/modules.ts)）。
+  - 移除后端 `menu:showcase` RBAC 权限点、`/showcase/*` 只读接口与对应处理器文件，在 [seed_admin.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/db/seed_admin.go) 增加幂等 `DELETE FROM permissions WHERE code = 'menu:showcase'` 级联清理存量数据，保留 `output/e2e_showcase/` 磁盘目录不动。
+  - 验证全仓残留引用仅余存量权限清理 SQL；前端 `npm run typecheck && npm run build`（2009 modules）与后端 `go vet ./... && go test -race -count=1 ./...`（全 14 含测试包 PASS）全部通过，并更新 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md)。
 - ⏳ To-Do:
-  - 请主理人打开 `https://opc.liukun.com/showcase` 并排对比首排 3 个 5s 动态口播视频后，确认是否按“默认 `Ditto 6DoF` + 可选 `Wan2.2`/`H3`/静态图”方案落地「人物图配音」管线及优化竖屏叠加遮罩。
+  - 如需同步上线生产环境，可将最新前端 `dist` 与 ARM64 后端二进制发布至服务器（启动后将自动级联清理库内旧 `menu:showcase` 权限点）。
 
-## 📅 2026-12-30 08:45 CST
+## 📅 2026-12-30 23:47 CST
 - ✅ Done:
-  - 修复 SPA `index.html` 与历史路由回退 `Cache-Control: no-cache, no-store, must-revalidate`（哈希分包 `/assets/*` 保留 `immutable`），并上线受鉴权「v2.0 成品验收展厅」（`/showcase` + `/api/v1/showcase/manifest` 与 `/files/*`），在侧栏全员入口与 `/history-projects` 提供一键直达。
-  - 本地三端回归全部通过（`backend` 15/15 包 `-race`、`frontend` `tsc` + `vite build` 1992 modules、`media-worker` `pytest` 34/34），仅原子切换线上 `opc-server` 与 `frontend-dist`（`v2.0.1`），公网实测 `Cache-Control` 与 `32 项 / 48 文件`、`206 Range`、`?thumb=1` 全通并清理临时测试账号。
-  - 整理 `.gitignore`（保留 `output/e2e_showcase/manifest.json` 并忽略大容量二进制与外部 `.pptx`）、更新 `CHANGELOG.md` `[2.0.1]` 并同步远端文档，完成全仓库 `git commit && git push`。
+  - 排查 `136****2015` 未收到验证码问题：核实后端日志已成功受理并返回 `BizId=37409649`，蓝队云 `QuerySendDetails` 显示运营商于 `23:37:07` 返回 `SendStatus=2`、`ErrCode=GB:0007`（`云南力诺` 签名运营商侧无通道路由/未报备）。
+  - 按主理人指令临时将默认短信签名与模板切回 `安宁尽览人力资源` / `7281`（[landui.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/landui.go)、[sms_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/sms_test.go)、[.env.example](file:///Users/gemini/Projects/Own/OPC/deploy/.env.example)）。
+  - 完成 `go vet ./...`、`go test -race -count=1 ./internal/sms/... ./internal/api/v1/handlers_core/...` 全 PASS 与 ARM64 交叉编译；原子替换生产 `/mnt/data/opc/bin/opc-server` 并重启 `opc-backend.service`，`opc-backend` 与 `opc-media` 均 `active`，公网 `/healthz` 返回 HTTP 200。
 - ⏳ To-Do:
-  - 请主理人打开 `https://opc.liukun.com/showcase`（或侧栏「v2.0 成品展厅」），登录账号后在线浏览/播放全部 32 项 M1–M5 真实成品并抽查各功能模块。
+  - 请在 `https://opc.liukun.com/login` 注册页再次测试 `136****2015` 接收验证码；待蓝队云侧完成 `云南力诺` 运营商三网报备后，再行切回使用。

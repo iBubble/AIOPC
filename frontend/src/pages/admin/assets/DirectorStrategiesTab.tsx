@@ -13,7 +13,7 @@ type PrincipleItem = string | { id?: string; title?: string; detail?: string; su
 
 interface Props { canManage?: boolean; onFeedback: (fb: FeedbackState | null) => void; }
 
-/** 后台资产治理 Tab：7 套导演创意策略 + 9 套生产母版 + 5 条导演原则 + 作品检索与审计 */
+/** 后台资产治理 Tab：9 套导演与广告创意策略 + 9 套生产母版 + 5 条导演原则 + 作品检索与审计 */
 export const DirectorStrategiesTab: React.FC<Props> = ({ canManage = false, onFeedback }) => {
   const [sub, setSub] = useState<'strategies' | 'templates' | 'works' | 'principles'>('strategies');
   const [adProfiles, setAdProfiles] = useState<AdProfileItem[]>([]);

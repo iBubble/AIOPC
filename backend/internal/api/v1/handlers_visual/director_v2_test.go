@@ -57,7 +57,7 @@ func TestDirectorTimelineNormalizationAndCatalogV2(t *testing.T) {
 		t.Fatalf("study-only 来源必须触发警告隔离: %+v", rep.Warnings)
 	}
 
-	// 5. 验证目录接口下发 5 原则 / 7 策略 / 9 母版 / 8 标杆作品(5教学区) / 15 模板 / 49 来源
+	// 5. 验证目录接口下发 5 原则 / 9 策略（7套商业+2套微表情与运镜） / 9 母版 / 8 标杆作品(5教学区) / 15 模板 / 49 来源
 	env := newV2TestEnv(t, "ws_v2_dir_cat")
 	defer env.closeFn()
 	recT, envT := env.doJSON(t, http.MethodGet, "/api/v1/director/templates", nil)
@@ -65,7 +65,7 @@ func TestDirectorTimelineNormalizationAndCatalogV2(t *testing.T) {
 		t.Fatalf("GET /director/templates 失败: %d %s", recT.Code, recT.Body.String())
 	}
 	tData := envT.Data.(map[string]any)
-	if len(tData["principles"].([]any)) != 5 || len(tData["ad_profiles"].([]any)) != 7 ||
+	if len(tData["principles"].([]any)) != 5 || len(tData["ad_profiles"].([]any)) < 9 ||
 		len(tData["production_templates"].([]any)) != 9 || len(tData["reference_templates"].([]any)) < 15 ||
 		len(tData["research_sources"].([]any)) < 49 {
 		t.Fatalf("目录数量未达标: principles=%d profiles=%d templates=%d refs=%d sources=%d",

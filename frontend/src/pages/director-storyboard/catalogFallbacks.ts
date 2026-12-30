@@ -111,6 +111,28 @@ export const FALLBACK_AD_PROFILES_7: DirectorAdProfile[] = [
     soundEdit: '高频喧嚣骤降为纯净声场等强听觉对比，严守 H3 音画字段规范。',
     claimPolicy: '明确标注感官视觉隐喻边界，不冒充实验室显微实拍。',
   },
+  {
+    id: 'micro-expression-drama',
+    title: '真人感微表情表演（FACS 三轴控制）',
+    category: '表演驱动',
+    summary: '以人物内在压力、外在幅度与自我控制三轴驱动，通过肌肉微动作与呼吸节拍呈现克制而真实的戏剧张力。',
+    beatStrategy: '触发事件 -> 掩饰保护策略 -> 身体先行反应 -> 微表情泄漏 -> 情绪顶点与克制余韵。',
+    shotLanguage: '优先正面或 3/4 超近景特写，每阶段保留 1-2 个具体眼/眉/唇/手部微信号。',
+    cameraLanguage: '克制机位，在呼吸停顿或喉结吞咽节点缓慢推近；麻木抽离时使用固定长停留。',
+    soundEdit: '具体化环境声并叠加呼吸/吞咽/衣料摩擦音，关键转折前留白静音。',
+    claimPolicy: '严禁夸张卡通式五官变形与空洞旁白说教，用可见动作证明情绪因果。',
+  },
+  {
+    id: 'cinema-camera-choreography',
+    title: '电影级运镜与漫剧叙事调度',
+    category: '镜头驱动',
+    summary: '按景别递进、轴线连续与情绪驱动运镜法则编排镜头序列，适配真人电影感与漫剧高燃分镜。',
+    beatStrategy: '建立空间关系 -> 中景冲突升级 -> 推/拉/环绕/POV 揭示动机 -> 稳定英雄帧收尾。',
+    shotLanguage: '区分全景定镜、中景半身、道具特写与过肩对话，确保方向轴线可读。',
+    cameraLanguage: '写明景别、焦距感、运动方向与速度，单镜只执行单一清晰运镜。',
+    soundEdit: '以落杯、脚步停顿等关键动作声做声画同步与跨镜声桥。',
+    claimPolicy: '保持人物身份、服饰、手部结构与空间轴线稳定。',
+  },
 ];
 
 export const FALLBACK_PROD_TEMPLATES_9: DirectorProductionTemplate[] = [

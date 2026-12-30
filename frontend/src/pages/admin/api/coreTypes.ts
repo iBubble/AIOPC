@@ -39,6 +39,7 @@ export interface CreateAdminUserPayload {
   password: string;
   nickname?: string;
   email?: string;
+  phone?: string;
   status?: string;
   role_ids?: string[];
   tier?: string;
@@ -50,6 +51,7 @@ export interface CreateAdminUserPayload {
 export interface UpdateAdminUserPayload {
   nickname?: string;
   email?: string;
+  phone?: string;
   status?: string;
   role_ids?: string[];
   tier?: string;

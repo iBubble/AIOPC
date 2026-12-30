@@ -22,31 +22,65 @@ export const GROUPED_MODULES: GroupedModules[] = MODULE_GROUPS.map((group) => ({
   items: ALL_MODULES.filter((item) => item.group === group.id),
 }));
 
+/** 将前台菜单 slug 转换为对应的 RBAC 权限码 */
+export function getFrontMenuPermissionCode(slug: string): string {
+  return `menu:${slug}`;
+}
+
 /**
- * 判定单个功能模块在当前导航中是否可见
- * 1. 优先读取 bootstrap.nav_switches?.[mod.slug] 显式布尔开关
- * 2. 当 mod.slug === 'api-config' 且关闭用户覆盖策略且未显式开启时默认隐藏
- * 3. 其余按 mod.defaultSidebarVisible !== false 判定
+ * 判定指定前台菜单（21 个业务模块）对当前用户是否可见/可访问
+ * 1. 已登录用户严格以角色权限 permissions 为准（支持 '*' / 'menu:*' / 'menu:<slug>'）
+ * 2. 若后端未返回 permissions 数组（兼容旧快照），admin 全放行，其余走默认策略
+ * 3. 未登录时按 bootstrap.nav_switches 与默认显隐判定
  */
+export function hasFrontMenuPermission(
+  slug: string,
+  bootstrap?: Partial<BootstrapData> | null,
+  user?: AuthUser | null,
+): boolean {
+  if (user) {
+    if (Array.isArray(user.permissions)) {
+      const code = getFrontMenuPermissionCode(slug);
+      return (
+        user.permissions.includes(code) ||
+        user.permissions.includes('menu:*') ||
+        user.permissions.includes('*')
+      );
+    }
+    if (user.role === 'admin') {
+      return true;
+    }
+  }
+
+  const navSwitches = bootstrap?.nav_switches;
+  const hasExplicit = Boolean(navSwitches) && Object.prototype.hasOwnProperty.call(navSwitches, slug);
+  if (hasExplicit) {
+    return Boolean(navSwitches?.[slug]);
+  }
+  if (slug === 'api-config' && bootstrap?.allow_user_provider_override === false) {
+    return false;
+  }
+  const mod = getModuleBySlug(slug);
+  return mod ? mod.defaultSidebarVisible !== false : false;
+}
+
+/** 判定单个功能模块在当前导航中是否可见 */
 export function isModuleVisible(
   mod: ModuleMeta,
   bootstrap?: Partial<BootstrapData> | null,
-  _user?: AuthUser | null,
+  user?: AuthUser | null,
 ): boolean {
-  const navSwitches = bootstrap?.nav_switches;
-  const hasExplicit =
-    Boolean(navSwitches) && Object.prototype.hasOwnProperty.call(navSwitches, mod.slug);
-  const explicitValue = hasExplicit ? navSwitches?.[mod.slug] : undefined;
+  return hasFrontMenuPermission(mod.slug, bootstrap, user);
+}
 
-  if (typeof explicitValue === 'boolean') {
-    return explicitValue;
-  }
-
-  if (mod.slug === 'api-config' && bootstrap?.allow_user_provider_override === false) {
-    return false;
-  }
-
-  return mod.defaultSidebarVisible !== false;
+/** 获取当前用户首个有权访问的前台路由路径 */
+export function getFirstAccessibleFrontPath(
+  bootstrap?: Partial<BootstrapData> | null,
+  user?: AuthUser | null,
+): string {
+  const firstVisible = ALL_MODULES.find((mod) => hasFrontMenuPermission(mod.slug, bootstrap, user));
+  if (firstVisible) return firstVisible.path;
+  return '/ai-assistant';
 }
 
 /** 按引导配置与用户权限过滤可见模块列表 */

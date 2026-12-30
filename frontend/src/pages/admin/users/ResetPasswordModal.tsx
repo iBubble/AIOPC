@@ -8,7 +8,7 @@ interface ResetPasswordModalProps {
   onSuccess: (msg: string) => void;
 }
 
-/** 重置用户密码弹窗（12-128 位强校验并强制全端踢下线） */
+/** 重置用户密码弹窗（8+ 位大小写字母与数字校验并强制全端踢下线） */
 export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ user, onClose, onSuccess }) => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -28,8 +28,14 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ user, on
     ev.preventDefault();
     if (!user) return;
     setError('');
-    if (newPassword.length < 12 || newPassword.length > 128) {
-      setError('依据安全策略，新密码长度必须严格介于 12 至 128 位之间');
+    const pwdOk =
+      newPassword.length >= 8 &&
+      newPassword.length <= 128 &&
+      /[A-Z]/.test(newPassword) &&
+      /[a-z]/.test(newPassword) &&
+      /\d/.test(newPassword);
+    if (!pwdOk) {
+      setError('新密码须为 8–128 位，且包含大小写字母和数字');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -65,20 +71,20 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({ user, on
 
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <span className="font-medium text-[var(--text-secondary)]">新安全密码 *</span>
-            <span className={`font-mono text-[11px] ${newPassword.length >= 12 && newPassword.length <= 128 ? 'text-[var(--status-ok)]' : 'text-[var(--text-muted)]'}`}>
-              {newPassword.length} / 12–128 位
+            <span className="font-medium text-[var(--text-secondary)]">新密码 *</span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              8 位以上，含大小写字母与数字
             </span>
           </div>
           <div className="relative">
             <input
               type={showPwd ? 'text' : 'password'}
               required
-              minLength={12}
+              minLength={8}
               maxLength={128}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="请输入 12 至 128 位新密码"
+              placeholder="请输入 8 位以上密码（含大小写字母和数字）"
               className="studio-input w-full rounded-xl py-2 pl-3 pr-9"
             />
             <button type="button" onClick={() => setShowPwd((v) => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">

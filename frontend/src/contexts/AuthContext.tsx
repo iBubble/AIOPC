@@ -20,7 +20,22 @@ const DEFAULT_BOOTSTRAP: BootstrapData = {
 export interface RegisterPayload {
   username: string;
   password: string;
+  confirm_password?: string;
   nickname?: string;
+  phone: string;
+  sms_code: string;
+}
+
+export interface CaptchaVerifyPayload {
+  captcha_id: string;
+  captcha_code: string;
+}
+
+export interface SendSmsResult {
+  sent: boolean;
+  phone_masked?: string;
+  cooldown_seconds?: number;
+  expires_in?: number;
 }
 
 interface AuthContextValue {
@@ -34,6 +49,7 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   login: (username: string, password: string) => Promise<AuthUser>;
   register: (payload: RegisterPayload) => Promise<AuthUser>;
+  sendRegisterSmsCode: (phone: string, captcha: CaptchaVerifyPayload) => Promise<SendSmsResult>;
   logout: () => Promise<void>;
   refreshBootstrap: () => Promise<void>;
   refreshMe: () => Promise<void>;
@@ -160,6 +176,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res.user;
   }, []);
 
+  const sendRegisterSmsCode = useCallback(async (phone: string, captcha: CaptchaVerifyPayload): Promise<SendSmsResult> => {
+    return api.post<SendSmsResult>(
+      '/api/v1/auth/sms/send',
+      {
+        phone: phone.trim(),
+        scene: 'register',
+        captcha_id: captcha.captcha_id,
+        captcha_code: captcha.captcha_code,
+      },
+      { skipAuth: true },
+    );
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.post('/api/v1/auth/logout');
@@ -190,6 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       closeAuthModal,
       login,
       register,
+      sendRegisterSmsCode,
       logout,
       refreshBootstrap,
       refreshMe,
@@ -205,6 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       closeAuthModal,
       login,
       register,
+      sendRegisterSmsCode,
       logout,
       refreshBootstrap,
       refreshMe,

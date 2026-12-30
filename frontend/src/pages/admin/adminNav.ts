@@ -52,7 +52,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     path: '/admin/roles',
     title: '角色权限',
     eyebrow: 'ADMIN · RBAC MATRIX',
-    description: '维护内置与自定义角色，分配 20+ 细粒度后台功能与资源权限码。',
+    description: '维护内置与自定义角色，分配 41 项细粒度前台菜单与后台管理权限码。',
     icon: 'ShieldCheck',
     group: 'ops',
     permission: 'admin:roles:view',
@@ -129,16 +129,18 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   },
 ];
 
-/** 校验用户是否具备指定后台权限（无 permissions 数组时向下兼容 role === 'admin'） */
+/** 校验用户是否具备指定后台权限（仅以 admin:* 或通配符判定，不与前台 menu:* 混淆） */
 export function hasAdminPermission(user: AuthUser | null | undefined, perm?: string): boolean {
   if (!user) return false;
-  const perms = user.permissions;
-  const hasPermArray = Array.isArray(perms) && perms.length > 0;
   if (!perm) {
-    return Boolean(user.can_access_admin || user.role === 'admin' || hasPermArray);
+    return canAccessAdminConsole(user);
   }
-  if (hasPermArray) {
-    return perms.includes(perm) || perms.includes('*') || perms.includes('admin:*');
+  if (Array.isArray(user.permissions)) {
+    return (
+      user.permissions.includes(perm) ||
+      user.permissions.includes('*') ||
+      user.permissions.includes('admin:*')
+    );
   }
   return user.role === 'admin';
 }

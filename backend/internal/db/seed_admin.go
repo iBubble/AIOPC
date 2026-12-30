@@ -63,6 +63,11 @@ func (d *Database) seedRolesAndPermissions(ctx context.Context) error {
 		}
 	}
 
+	// 清理已下线的前台菜单权限点（利用外键 ON DELETE CASCADE 自动清理角色残留授权）
+	if _, err := d.Pool.Exec(ctx, `DELETE FROM permissions WHERE code = 'menu:showcase'`); err != nil {
+		return err
+	}
+
 	// super_admin 始终确保具备全部内置权限点
 	for _, p := range perms {
 		if _, err := d.Pool.Exec(ctx, `
@@ -106,6 +111,41 @@ func (d *Database) seedRolesAndPermissions(ctx context.Context) error {
 			`, roleCode, permCode); err != nil {
 				return err
 			}
+		}
+	}
+
+	// 一次性初始化默认前台菜单权限：仅当角色尚未配置任何 menu:% 权限且未播种过时执行，避免覆写管理员手工配置
+	var frontMenuSeeded bool
+	if err := d.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM system_settings WHERE key='rbac_front_menu_seeded_v1')`).Scan(&frontMenuSeeded); err != nil {
+		return err
+	}
+	if !frontMenuSeeded {
+		defaultFrontMenus := security.DefaultCreatorFrontMenuPermissions()
+		for _, roleCode := range []string{"creator", "ops_admin", "asset_admin"} {
+			var menuCnt int
+			if err := d.Pool.QueryRow(ctx, `
+				SELECT COUNT(*) FROM role_permissions rp
+				JOIN roles r ON r.id = rp.role_id
+				WHERE r.code = $1 AND rp.permission_code LIKE 'menu:%'
+			`, roleCode).Scan(&menuCnt); err == nil && menuCnt > 0 {
+				continue
+			}
+			for _, permCode := range defaultFrontMenus {
+				if _, err := d.Pool.Exec(ctx, `
+					INSERT INTO role_permissions(role_id, permission_code)
+					SELECT r.id, $2 FROM roles r WHERE r.code=$1
+					ON CONFLICT DO NOTHING
+				`, roleCode, permCode); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := d.Pool.Exec(ctx, `
+			INSERT INTO system_settings(key, value, description)
+			VALUES('rbac_front_menu_seeded_v1', '{"seeded":true}'::jsonb, '前台菜单默认权限一次性初始化标记')
+			ON CONFLICT (key) DO NOTHING
+		`); err != nil {
+			return err
 		}
 	}
 	return nil

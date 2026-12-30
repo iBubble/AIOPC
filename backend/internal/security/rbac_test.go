@@ -24,7 +24,7 @@ func TestRBACServiceNilPoolFallback(t *testing.T) {
 	svc := NewRBACService(nil, nil)
 	ctx := context.Background()
 
-	// 1. admin 降级具备全量 20 个权限并可访问后台
+	// 1. admin 降级具备全量 41 个权限并可访问后台
 	roles, perms, err := svc.GetUserRolesAndPermissions(ctx, "usr_admin", "admin")
 	if err != nil {
 		t.Fatalf("admin 降级查询权限失败: %v", err)
@@ -32,8 +32,8 @@ func TestRBACServiceNilPoolFallback(t *testing.T) {
 	if len(roles) != 1 || roles[0].Code != "super_admin" {
 		t.Fatalf("admin 降级角色异常: %+v", roles)
 	}
-	if len(perms) != 20 {
-		t.Fatalf("期望 20 个内置权限点，实际 %d", len(perms))
+	if len(perms) != 41 {
+		t.Fatalf("期望 41 个内置权限点，实际 %d", len(perms))
 	}
 	canAdmin, err := svc.CanAccessAdmin(ctx, "usr_admin", "admin")
 	if err != nil || !canAdmin {
@@ -44,13 +44,19 @@ func TestRBACServiceNilPoolFallback(t *testing.T) {
 		t.Fatalf("admin 期望拥有 admin:models:manage: ok=%v err=%v", hasManage, err)
 	}
 
-	// 2. creator 降级无任何管理权限
+	// 2. creator 降级具备 18 项默认前台菜单权限且无任何管理权限
 	cRoles, cPerms, err := svc.GetUserRolesAndPermissions(ctx, "usr_c", "creator")
 	if err != nil {
 		t.Fatalf("creator 降级查询权限失败: %v", err)
 	}
-	if len(cRoles) != 1 || cRoles[0].Code != "creator" || len(cPerms) != 0 {
-		t.Fatalf("creator 降级结果异常: roles=%+v perms=%+v", cRoles, cPerms)
+	if len(cRoles) != 1 || cRoles[0].Code != "creator" || len(cPerms) != 18 {
+		t.Fatalf("creator 降级结果异常: roles=%+v len(perms)=%d", cRoles, len(cPerms))
+	}
+	if ok, _ := svc.HasPermission(ctx, "usr_c", "creator", "menu:ai-assistant"); !ok {
+		t.Fatalf("creator 期望默认拥有 menu:ai-assistant")
+	}
+	if ok, _ := svc.HasPermission(ctx, "usr_c", "creator", "menu:api-config"); ok {
+		t.Fatalf("creator 不应默认拥有 menu:api-config")
 	}
 	if ok, _ := svc.CanAccessAdmin(ctx, "usr_c", "creator"); ok {
 		t.Fatalf("creator 不应具备管理后台访问权限")
@@ -76,8 +82,8 @@ func TestRBACServiceStoreCacheAndInvalidation(t *testing.T) {
 
 	// 1. 无 user_roles 记录的旧 admin 向下兼容全部内置权限
 	_, perms, err := svc.GetUserRolesAndPermissions(ctx, "u_legacy_admin", "admin")
-	if err != nil || len(perms) != 20 {
-		t.Fatalf("旧 admin 无 user_roles 时应兼容放行 20 项内置权限: len=%d err=%v", len(perms), err)
+	if err != nil || len(perms) != 41 {
+		t.Fatalf("旧 admin 无 user_roles 时应兼容放行 41 项内置权限: len=%d err=%v", len(perms), err)
 	}
 
 	// 2. 已分配 user_roles 的用户严格遵循角色权限映射，且命中内存缓存
@@ -213,5 +219,41 @@ func TestRBACHasAllPermissions(t *testing.T) {
 	}
 	if ok, err := svc.HasAllPermissions(ctx, "u_ops_only", "creator"); err != nil || !ok {
 		t.Fatalf("未传权限码时应按后台入口权限判定放行: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestRequireAnyPermissionMiddleware(t *testing.T) {
+	sm := NewSessionManager("test-secret-32-bytes-minimum-key!", time.Hour, nil)
+	creatorTok, _, _, _ := sm.IssueToken("u_creator", "ws_1", "creator", "creator", 1)
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	svc := NewRBACService(nil, nil)
+
+	// 具备默认前台权限放行，未授权限拦截
+	hAllowed := AuthMiddleware(sm)(RequireAnyPermission(svc, "menu:ai-assistant")(okHandler))
+	reqOK := httptest.NewRequest(http.MethodGet, "/chat", nil)
+	reqOK.Header.Set("Authorization", "Bearer "+creatorTok)
+	recOK := httptest.NewRecorder()
+	hAllowed.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("具备 menu:ai-assistant 期望 200，实际 %d", recOK.Code)
+	}
+
+	hBlocked := AuthMiddleware(sm)(RequireAnyPermission(svc, "menu:api-config", "admin:models:view")(okHandler))
+	reqDeny := httptest.NewRequest(http.MethodGet, "/providers/ref", nil)
+	reqDeny.Header.Set("Authorization", "Bearer "+creatorTok)
+	recDeny := httptest.NewRecorder()
+	hBlocked.ServeHTTP(recDeny, reqDeny)
+	if recDeny.Code != http.StatusForbidden {
+		t.Fatalf("缺少 menu:api-config 期望 403，实际 %d", recDeny.Code)
+	}
+
+	// rbac=nil 降级时仅纯 admin:* 拒绝 creator，含 menu:* 的路由兼容放行
+	hNilMenu := AuthMiddleware(sm)(RequireAnyPermission(nil, "menu:api-config")(okHandler))
+	recNilMenu := httptest.NewRecorder()
+	hNilMenu.ServeHTTP(recNilMenu, reqDeny)
+	if recNilMenu.Code != http.StatusOK {
+		t.Fatalf("rbac=nil 降级含 menu:* 路由期望 200，实际 %d", recNilMenu.Code)
 	}
 }

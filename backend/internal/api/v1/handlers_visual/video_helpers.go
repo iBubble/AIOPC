@@ -204,6 +204,10 @@ func handleH3PromptRewrite(d *common.Deps) http.HandlerFunc {
 			AspectRatioSnake  string             `json:"aspect_ratio"`
 			CreativeProfileID string             `json:"creativeProfileId"`
 			ProfileIDSnake    string             `json:"creative_profile_id"`
+			EmotionArcID      string             `json:"emotion_arc_id"`
+			CameraCraftID     string             `json:"camera_craft_id"`
+			CraftIDs          []string           `json:"craft_ids"`
+			ThreeAxis         map[string]int     `json:"three_axis"`
 			References        []H3ReferenceInput `json:"references"`
 			ReferenceAssetIDs []string           `json:"reference_asset_ids"`
 		}
@@ -229,6 +233,10 @@ func handleH3PromptRewrite(d *common.Deps) http.HandlerFunc {
 			Duration:          dur,
 			AspectRatio:       fallbackStr(req.AspectRatio, req.AspectRatioSnake),
 			CreativeProfileID: fallbackStr(req.CreativeProfileID, req.ProfileIDSnake),
+			EmotionArcID:      req.EmotionArcID,
+			CameraCraftID:     req.CameraCraftID,
+			CraftIDs:          req.CraftIDs,
+			ThreeAxis:         req.ThreeAxis,
 			References:        req.References,
 			ReferenceAssetIDs: req.ReferenceAssetIDs,
 		})
@@ -263,6 +271,10 @@ func handleVideoAIWrite(d *common.Deps) http.HandlerFunc {
 			Mode              string             `json:"mode"`
 			CreativeProfileID string             `json:"creative_profile_id"`
 			CreativeProfCamel string             `json:"creativeProfileId"`
+			EmotionArcID      string             `json:"emotion_arc_id"`
+			CameraCraftID     string             `json:"camera_craft_id"`
+			CraftIDs          []string           `json:"craft_ids"`
+			ThreeAxis         map[string]int     `json:"three_axis"`
 			DurationSec       float64            `json:"duration_sec"`
 			Duration          float64            `json:"duration"`
 			AspectRatio       string             `json:"aspect_ratio"`
@@ -297,6 +309,10 @@ func handleVideoAIWrite(d *common.Deps) http.HandlerFunc {
 			AspectRatio:       req.AspectRatio,
 			CreativeProfileID: profileID,
 			ExtraGuidance:     extraGuidance,
+			EmotionArcID:      req.EmotionArcID,
+			CameraCraftID:     req.CameraCraftID,
+			CraftIDs:          req.CraftIDs,
+			ThreeAxis:         req.ThreeAxis,
 			References:        req.References,
 			ReferenceAssetIDs: req.ReferenceAssetIDs,
 		})
@@ -349,6 +365,10 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 			H3Mode            string             `json:"h3_mode"`
 			CreativeProfileID string             `json:"creative_profile_id"`
 			CreativeProfCamel string             `json:"creativeProfileId"`
+			EmotionArcID      string             `json:"emotion_arc_id"`
+			CameraCraftID     string             `json:"camera_craft_id"`
+			CraftIDs          []string           `json:"craft_ids"`
+			ThreeAxis         map[string]int     `json:"three_axis"`
 			ReferenceAssetIDs []string           `json:"reference_asset_ids"`
 			References        []H3ReferenceInput `json:"references"`
 		}
@@ -413,6 +433,9 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 		sysPrompt := fmt.Sprintf("你是影视连续分镜导演。请将故事拆分为连续衔接的多段 MiniMax-H3 (%s) 视频脚本，仅输出 JSON：{title, continuity_notes, segments:[{index, duration_sec, start_state, end_state, camera_movement, sound_design, prompt_zh, prompt_en}]}。每段 duration_sec 严格 <=10，prompt_en 必须按官方 H3 语法（含 %s、[Shot 1] 无时间戳、后续 [Shot N] At MM:SS.mmm,、原语言对白 <d>[Language] ...</d>、overall_soundscape、non_diegetic_music）。", H3ModeLabel(mode), strings.Join(ExpectedH3Fields(mode), " -> "))
 		if adInst != "" {
 			sysPrompt += "\n" + adInst
+		}
+		if craftGuide := common.BuildPromptCraftGuidanceBlock(r.Context(), d, req.EmotionArcID, req.CameraCraftID, req.CraftIDs, req.ThreeAxis); craftGuide != "" {
+			sysPrompt += "\nPerformance & Camera Craft Specification:\n" + craftGuide
 		}
 		labelText := "None"
 		if len(labels) > 0 {

@@ -1,4 +1,4 @@
-# AI-OPC 创业谷 Web 平台全量 API 接口契约规范（v1）
+# OPC工作站 Web 平台全量 API 接口契约规范（v1）
 
 > **适用范围**：本契约作为前后端、Python 媒体侧车与 4 大后端业务子包并行开发的唯一真相源（Single Source of Truth）。  
 > **基础路径**：`/api/v1`（公开健康探活 `/healthz` 与 `/api/v1/healthz` 免鉴权；公网签名媒体直链 `/media/s/{token}/{filename}` 按 HMAC 签名放行）。

@@ -3,21 +3,36 @@ package security
 import (
 	"errors"
 	"fmt"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 const (
-	MinPasswordLen = 12
+	MinPasswordLen = 8
 	MaxPasswordLen = 128
 )
 
-// ValidatePasswordPolicy 严格校验密码长度在 12-128 字符范围内。
+// ValidatePasswordPolicy 校验密码长度在 8-128 字符范围内，且包含大小写字母和数字（不要求特殊符号）。
 func ValidatePasswordPolicy(password string) error {
 	n := utf8.RuneCountInString(password)
 	if n < MinPasswordLen || n > MaxPasswordLen {
-		return fmt.Errorf("登录密码长度必须在 %d 到 %d 个字符之间", MinPasswordLen, MaxPasswordLen)
+		return fmt.Errorf("密码长度必须在 %d 到 %d 个字符之间，且包含大小写字母和数字", MinPasswordLen, MaxPasswordLen)
+	}
+	var hasUpper, hasLower, hasDigit bool
+	for _, r := range password {
+		switch {
+		case unicode.IsUpper(r):
+			hasUpper = true
+		case unicode.IsLower(r):
+			hasLower = true
+		case unicode.IsDigit(r):
+			hasDigit = true
+		}
+	}
+	if !hasUpper || !hasLower || !hasDigit {
+		return fmt.Errorf("密码须为 %d-%d 位，且必须包含大写字母、小写字母和数字", MinPasswordLen, MaxPasswordLen)
 	}
 	return nil
 }

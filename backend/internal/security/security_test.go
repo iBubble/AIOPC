@@ -48,13 +48,19 @@ func TestAES256GCMAndMasking(t *testing.T) {
 }
 
 func TestPasswordPolicyAndBcrypt(t *testing.T) {
-	if _, err := HashPassword("short12345"); err == nil {
-		t.Fatalf("短于 12 位的密码应被拒绝")
+	for _, bad := range []string{
+		"Abc1234",                  // 不足 8 位
+		"abcdef12",                 // 缺少大写字母
+		"ABCDEF12",                 // 缺少小写字母
+		"Abcdefgh",                 // 缺少数字
+		strings.Repeat("aA1", 43), // 超过 128 位
+	} {
+		if _, err := HashPassword(bad); err == nil {
+			t.Fatalf("不合规密码 %q 应被拒绝", bad)
+		}
 	}
-	if _, err := HashPassword(strings.Repeat("a", 129)); err == nil {
-		t.Fatalf("超过 128 位的密码应被拒绝")
-	}
-	okPwd := "OpcSecurePass#2026"
+	// 8 位含大小写字母与数字（无特殊字符）应合法通过
+	okPwd := "Abcdef12"
 	h, err := HashPassword(okPwd)
 	if err != nil {
 		t.Fatalf("合法密码哈希失败: %v", err)

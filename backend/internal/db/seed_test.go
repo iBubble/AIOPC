@@ -160,4 +160,24 @@ func TestParseRealDiskSeedAssets(t *testing.T) {
 			t.Fatalf("标杆作品 %v 缺少 cover_image 或 linked_script_id", dw["id"])
 		}
 	}
+
+	// 7. 验证真实盘上 prompt_craft_library.json >= 500 条且覆盖全部 7 大技能域
+	craftFile := filepath.Join(assetsRoot, "catalog", "prompt_craft_library.json")
+	craftItems, err := ParsePromptCraftFile(craftFile)
+	if err != nil || len(craftItems) < 500 {
+		t.Fatalf("解析 prompt_craft_library.json 失败: count=%d err=%v", len(craftItems), err)
+	}
+	seenDomains := map[string]int{}
+	for _, ci := range craftItems {
+		dom := strField(ci, "domain", "")
+		if dom == "" || strField(ci, "title", "") == "" {
+			t.Fatalf("技法条目缺少 domain 或 title: %+v", ci["id"])
+		}
+		seenDomains[dom]++
+	}
+	for _, reqDom := range []string{"emotion_arc", "expression", "action_closeup", "camera_movement", "cinema_style", "performance_rule", "new_media_skill"} {
+		if seenDomains[reqDom] == 0 {
+			t.Fatalf("prompt_craft_library.json 缺少技能域 %s", reqDom)
+		}
+	}
 }

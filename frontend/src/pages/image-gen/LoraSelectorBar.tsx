@@ -13,10 +13,9 @@ interface LoraSelectorBarProps {
   onInsertTrigger?: (trigger: string) => void;
 }
 
-const CHANNEL_ENGINE_MAP: Partial<Record<ImageChannelId, string>> = {
+const CHANNEL_ENGINE_MAP: Record<ImageChannelId, string> = {
   z_image_turbo: 'Z-Image-Turbo',
   qwen_image_edit: 'Qwen-Image-Edit-2511',
-  h3_image_4k: 'MiniMax-H3-Image',
 };
 
 /** 19 个 PEFT LoRA 选择器与权重滑块：支持按当前通道推荐筛选或展开全量 19 项 */

@@ -79,6 +79,10 @@ type directorGenerateReq struct {
 	Dialogue           string                     `json:"dialogue"`
 	SourceLedger       []DirectorSourceLedgerItem `json:"source_ledger"`
 	SourceLedgerCamel  []DirectorSourceLedgerItem `json:"sourceLedger"`
+	EmotionArcID       string                     `json:"emotion_arc_id"`
+	CameraCraftID      string                     `json:"camera_craft_id"`
+	CraftIDs           []string                   `json:"craft_ids"`
+	ThreeAxis          map[string]int             `json:"three_axis"`
 	UseDeepSeek        bool                       `json:"use_deepseek"`
 	StrictValidation   bool                       `json:"strict_validation"`
 }
@@ -202,7 +206,8 @@ func buildDirectorPrompts(req directorGenerateReq, lib *directorLibraryV2File, t
 1. story_beats 与 segments 必须严格等于 %d 项，第 N 项对应 SEG-0N。
 2. story_beats 的 start_s/end_s 用整片累计秒数；每个 segment.shots[] 必须从段内 0.000 秒重新计时至 %.3f 秒，连续覆盖无重叠无留空。
 3. 每段 duration_s 严格 <= 10 秒；video_prompt 必须符合 MiniMax-H3 %s 格式：%s [Shot 1] 不带时间，后续 [Shot N] At MM:SS.mmm,，对白用 <d>[Language] 原文</d>，禁止在 overall_soundscape/non_diegetic_music 之后追加 [Shot N]。
-4. study-only / unknown / blocked 来源不得进入生成资产，标题/Logo/法规文字默认留待后期。严禁输出 JSON 之外的任何额外文字。`,
+4. 表演与镜头约束：用具体可观察的眼/眉/唇/呼吸/手势微表情驱动情绪因果链（触发→掩饰→微表情泄漏→余韵），明确双人关系轴线与手部不穿模/五官稳定负面约束。
+5. study-only / unknown / blocked 来源不得进入生成资产，标题/Logo/法规文字默认留待后期。严禁输出 JSON 之外的任何额外文字。`,
 		req.SegmentDurationSec, req.SegmentDurationSec, req.SegmentDurationSec/60, req.SegmentDurationSec%60, req.SegmentDurationSec,
 		strings.Join(principles, "；"), tplBlock, profBlock, segCount, float64(req.SegmentDurationSec), H3ModeLabel(req.H3Mode), h3ModeInstructionText(req.H3Mode, float64(req.SegmentDurationSec)))
 
@@ -257,6 +262,9 @@ func handleDirectorScriptGenerate(d *common.Deps) http.HandlerFunc {
 			tplChecks = tpl.QualityChecks
 		}
 		sysPrompt, userPrompt := buildDirectorPrompts(req, lib, tpl, prof, segCount)
+		if craftGuide := common.BuildPromptCraftGuidanceBlock(r.Context(), d, req.EmotionArcID, req.CameraCraftID, req.CraftIDs, req.ThreeAxis); craftGuide != "" {
+			userPrompt += "\n\n【附加表演与运镜技法约束】\n" + craftGuide
+		}
 		rec, err := runDirectorGenerateAndRepair(r.Context(), d, claims.WorkspaceID, req, sysPrompt, userPrompt, segCount, tplChecks)
 		if err != nil {
 			status := http.StatusUnprocessableEntity

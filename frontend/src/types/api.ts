@@ -39,6 +39,7 @@ export interface BootstrapData {
   compute_status?: ComputeStatus;
   nav_switches?: Record<string, boolean>;
   allow_registration?: boolean;
+  require_sms_verify?: boolean;
   allow_user_provider_override?: boolean;
   points_billing_enabled?: boolean;
   points_pricing?: Record<string, PointsPricingItem>;
@@ -55,6 +56,7 @@ export interface AuthUser {
   username: string;
   nickname: string;
   email?: string;
+  phone?: string;
   avatar_url?: string;
   role: 'admin' | 'creator' | string;
   roles?: { id: string; code: string; name: string }[];

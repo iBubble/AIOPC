@@ -31,6 +31,7 @@ func TestBootstrapRBACMeAndProvidersPolicy(t *testing.T) {
 		Code int `json:"code"`
 		Data struct {
 			AllowRegistration         bool            `json:"allow_registration"`
+			RequireSMSVerify          bool            `json:"require_sms_verify"`
 			AllowUserProviderOverride bool            `json:"allow_user_provider_override"`
 			PointsBillingEnabled      bool            `json:"points_billing_enabled"`
 			NavSwitches               map[string]bool `json:"nav_switches"`
@@ -43,7 +44,7 @@ func TestBootstrapRBACMeAndProvidersPolicy(t *testing.T) {
 	if err := json.Unmarshal(bRec.Body.Bytes(), &bootEnv); err != nil || bootEnv.Code != 0 {
 		t.Fatalf("解析 bootstrap 失败: %s", bRec.Body.String())
 	}
-	if !bootEnv.Data.AllowRegistration || !bootEnv.Data.AllowUserProviderOverride || bootEnv.Data.PointsBillingEnabled {
+	if !bootEnv.Data.AllowRegistration || !bootEnv.Data.RequireSMSVerify || !bootEnv.Data.AllowUserProviderOverride || bootEnv.Data.PointsBillingEnabled {
 		t.Fatalf("bootstrap 策略默认值不符合预期: %+v", bootEnv.Data)
 	}
 	if len(bootEnv.Data.PointsPricing) < 35 || bootEnv.Data.PointsPricing["image"].CostPoints != 5 {
@@ -76,7 +77,7 @@ func TestBootstrapRBACMeAndProvidersPolicy(t *testing.T) {
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(admRec.Body.Bytes(), &meAdm)
-	if !meAdm.Data.CanAccessAdmin || len(meAdm.Data.Permissions) != 20 || len(meAdm.Data.Roles) == 0 || meAdm.Data.Roles[0].Code != "super_admin" {
+	if !meAdm.Data.CanAccessAdmin || len(meAdm.Data.Permissions) != 41 || len(meAdm.Data.Roles) == 0 || meAdm.Data.Roles[0].Code != "super_admin" {
 		t.Fatalf("admin /auth/me RBAC 字段异常: %+v", meAdm.Data)
 	}
 
@@ -92,8 +93,24 @@ func TestBootstrapRBACMeAndProvidersPolicy(t *testing.T) {
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(crtRec.Body.Bytes(), &meCrt)
-	if meCrt.Data.CanAccessAdmin || len(meCrt.Data.Permissions) != 0 || len(meCrt.Data.Roles) == 0 || meCrt.Data.Roles[0].Code != "creator" {
+	if meCrt.Data.CanAccessAdmin || len(meCrt.Data.Permissions) != 18 || len(meCrt.Data.Roles) == 0 || meCrt.Data.Roles[0].Code != "creator" {
 		t.Fatalf("creator /auth/me RBAC 字段异常: %+v", meCrt.Data)
+	}
+
+	// 2.1 前台菜单纵深防御：creator 访问未授权的 /system/telemetry 返回 40301，访问默认授权的 /chat/presets 返回 200
+	sysCrtReq := httptest.NewRequest(http.MethodGet, "/api/v1/system/telemetry", nil)
+	sysCrtReq.Header.Set("Authorization", "Bearer "+creatorTok)
+	sysCrtRec := httptest.NewRecorder()
+	r.ServeHTTP(sysCrtRec, sysCrtReq)
+	if sysCrtRec.Code != http.StatusForbidden || !strings.Contains(sysCrtRec.Body.String(), "40301") {
+		t.Fatalf("creator 访问受限前台路由 /system/telemetry 期望 40301，实际 %d %s", sysCrtRec.Code, sysCrtRec.Body.String())
+	}
+	chatCrtReq := httptest.NewRequest(http.MethodGet, "/api/v1/chat/presets", nil)
+	chatCrtReq.Header.Set("Authorization", "Bearer "+creatorTok)
+	chatCrtRec := httptest.NewRecorder()
+	r.ServeHTTP(chatCrtRec, chatCrtReq)
+	if chatCrtRec.Code != http.StatusOK {
+		t.Fatalf("creator 访问已授权前台路由 /chat/presets 期望 200，实际 %d %s", chatCrtRec.Code, chatCrtRec.Body.String())
 	}
 
 	// 3. GET /providers 返回 allow_user_override

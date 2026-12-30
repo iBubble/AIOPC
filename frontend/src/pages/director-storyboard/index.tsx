@@ -144,7 +144,7 @@ const DirectorStoryboardPage: React.FC = () => {
       <PageHeader
         eyebrow="07 · DIRECTOR STORYBOARD"
         title="AI 影视导演分镜系统"
-        subtitle="对接 7 套广告创意策略、9 套生产母版、15 套毫秒逐镜模板、8 部标杆案例与 49 条合规研究索引；默认本机 Qwen3.8-27B 编排并执行 H3 与段内 0.000 校验。"
+        subtitle="对接 9 套导演与广告创意策略、9 套生产母版、15 套毫秒逐镜模板、8 部标杆案例与 49 条合规研究索引；默认本机 Qwen3.8-27B 编排并执行 H3 与段内 0.000 校验。"
       />
 
       <div className="mb-5 flex flex-wrap gap-2">

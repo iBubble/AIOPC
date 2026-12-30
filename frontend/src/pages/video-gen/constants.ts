@@ -44,6 +44,8 @@ export const CREATIVE_STRATEGIES_FALLBACK: CreativeStrategyOption[] = [
   { id: 'brand-human-mechanism', category: '品牌宣传', title: '全球品牌价值片', summary: '把品牌能力接到人物目标与场景机制，用结果证明承诺' },
   { id: 'kinetic-match-cut', category: '全球广告', title: '动作匹配与节奏剪辑', summary: '用动作方向、构图尺度与声音重拍连接不同场景' },
   { id: 'sensory-feature-metaphor', category: '全球广告', title: '功能感官可视化', summary: '把可核验功能转为空间、光线或声音变化，保留使用证据' },
+  { id: 'micro-expression-drama', category: '表演驱动', title: '真人感微表情表演（FACS 三轴控制）', summary: '用内在压力/外在幅度/自我控制三轴与肌肉微动作呈现真实戏剧张力' },
+  { id: 'cinema-camera-choreography', category: '镜头驱动', title: '电影级运镜与漫剧叙事调度', summary: '按景别递进、轴线连续与情绪驱动运镜法则编排镜头序列' },
 ];
 
 export const GRID_PRESET_MAP: Record<6 | 9 | 18 | 25, { count: 6 | 9 | 18 | 25; rows: number; cols: number; seconds: number; longShots: number[] }> = {

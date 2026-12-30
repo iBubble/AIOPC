@@ -28,6 +28,7 @@ export interface AdminUserItem {
   username: string;
   nickname: string;
   email?: string;
+  phone?: string;
   avatar_url?: string;
   role: string;
   roles?: { id: string; code: string; name: string }[];

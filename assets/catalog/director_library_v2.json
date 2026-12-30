@@ -5,7 +5,7 @@
   "title": "AI影视导演分镜系统资料库",
   "counts": {
     "principles": 5,
-    "adProfiles": 7,
+    "adProfiles": 9,
     "templates": 9,
     "works": 8,
     "referenceTemplates": 15,
@@ -137,6 +137,35 @@
         "cannes-apple-quiet-the-noise",
         "runway-gen4-video-prompting",
         "google-veo-prompt-guide"
+      ]
+    },
+    {
+      "id": "micro-expression-drama",
+      "title": "真人感微表情表演（FACS 三轴控制）",
+      "category": "表演驱动",
+      "summary": "以人物内在压力、外在幅度与自我控制三轴驱动，通过肌肉微动作与呼吸节拍呈现克制而真实的戏剧张力。",
+      "beatStrategy": "明确触发事件 → 建立掩饰/保护策略 → 身体先行反应 → 1-2 个 FACS 微表情泄漏 → 情绪顶点与克制余韵。",
+      "shotLanguage": "优先正面或 3/4 超近景与特写，禁止用抽象形容词堆砌，每阶段仅保留 1-2 个眼、眉、唇、吞咽或手部微信号。",
+      "cameraLanguage": "极度克制机位，在呼吸停顿或喉结吞咽节点缓慢推近；情绪确认或麻木抽离时使用固定长停留。",
+      "soundEdit": "环境音具体化（如雨点敲伞而非泛泛雨声），叠加呼吸、吞咽、布料摩擦等微观表演音，关键转折前留白静音。",
+      "claimPolicy": "严禁夸张卡通式五官变形与空洞旁白说教，情绪必须通过可见动作与微表情因果证明。",
+      "sourceIds": [
+        "minimax-h3-skill-official"
+      ]
+    },
+    {
+      "id": "cinema-camera-choreography",
+      "title": "电影级运镜与漫剧叙事调度",
+      "category": "镜头驱动",
+      "summary": "按景别递进、轴线连续与情绪驱动运镜法则编排镜头序列，适配真人电影感与漫剧高燃分镜。",
+      "beatStrategy": "远景/全景建立空间关系 → 中景追踪冲突升级 → 推/拉/环绕/荷兰角或主观 POV 揭示关键动机 → 稳定英雄帧收尾。",
+      "shotLanguage": "严格区分全景定镜、中景半身、道具特写、过肩对话与高空俯瞰；相邻镜头确保视点与方向轴线可读。",
+      "cameraLanguage": "写明景别、焦距感、推拉摇移方向与速度，单镜只执行单一清晰运镜，杜绝不相容运镜叠加与无动机抖动。",
+      "soundEdit": "以关键动作声（落杯、拔剑、脚步停顿、转场音效）做声画同步与跨镜声桥。",
+      "claimPolicy": "禁止复刻未授权影视原片独有桥段，保持角色发型、服饰、手部结构与空间逻辑稳定。",
+      "sourceIds": [
+        "minimax-h3-skill-official",
+        "runway-gen4-video-prompting"
       ]
     }
   ],
@@ -460,7 +489,7 @@
   "works": [
     {
       "id": "ai-opc-brand-origin",
-      "title": "AI-OPC 创业谷｜从一个问题到协同生态",
+      "title": "OPC工作站｜从一个问题到协同生态",
       "category": "企业宣传片",
       "summary": "40 秒横屏概念宣传片，把“平台能力”拆成问题、机制、协作和品牌承诺四个可见段落。",
       "status": "完整方法示例",

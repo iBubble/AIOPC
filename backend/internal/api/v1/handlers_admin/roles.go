@@ -24,6 +24,7 @@ var (
 	errCoreInvalidPermCode     = errors.New("包含未定义的权限编码")
 	errCoreSystemRoleImmutable = errors.New("系统内置角色禁止删除")
 	errCoreSuperAdminProtected = errors.New("内置超级管理员禁止停用且不可移除 admin:access 或 admin:roles:manage 权限")
+	errCoreCreatorProtected    = errors.New("内置创作者角色为新用户默认角色，禁止停用")
 	errCoreRoleHasUsers        = errors.New("该角色仍有关联用户，请先解绑用户后再删除")
 )
 
@@ -230,6 +231,12 @@ func (s *corePgRoleStore) CreateRole(ctx context.Context, in coreCreateRoleInput
 }
 
 func coreCheckSuperAdminGuard(code string, nextStatus string, perms *[]string) error {
+	if code == "creator" {
+		if nextStatus != "active" {
+			return errCoreCreatorProtected
+		}
+		return nil
+	}
 	if code != "super_admin" {
 		return nil
 	}
@@ -498,7 +505,7 @@ func coreHandleAdminRoleUpdate(d *common.Deps, store coreRoleStore, audit coreAu
 			switch {
 			case errors.Is(err, errCoreRoleNotFound):
 				common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
-			case errors.Is(err, errCoreSuperAdminProtected), errors.Is(err, errCoreInvalidPermCode):
+			case errors.Is(err, errCoreSuperAdminProtected), errors.Is(err, errCoreCreatorProtected), errors.Is(err, errCoreInvalidPermCode):
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			default:
 				common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())

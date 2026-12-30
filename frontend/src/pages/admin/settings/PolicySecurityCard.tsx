@@ -41,7 +41,7 @@ export const PolicySecurityCard: React.FC<PolicySecurityCardProps> = ({
           <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5">
             <div>
               <div className="font-medium text-[var(--text-primary)]">允许开放自主注册</div>
-              <div className="text-[11px] text-[var(--text-muted)]">关闭后前台登录弹窗将隐藏注册表单</div>
+              <div className="text-[11px] text-[var(--text-muted)]">关闭后登录页与认证弹窗将禁止自助注册</div>
             </div>
             <input type="checkbox" disabled={!canManage} checked={registration.allow_registration} onChange={(e) => onChangeRegistration({ ...registration, allow_registration: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
           </label>

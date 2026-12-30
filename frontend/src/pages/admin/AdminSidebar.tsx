@@ -90,11 +90,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {visibleGroups.map(({ group, items }) => (
           <div key={group.id}>
             {!isCompact ? (
-              <div className="mb-1.5 flex items-center justify-between px-2.5">
+              <div className="mb-1.5 flex items-center px-2.5">
                 <span className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                   {group.label}
                 </span>
-                <span className="font-mono text-[10px] text-[var(--text-muted)] opacity-70">{items.length}</span>
               </div>
             ) : (
               <div className="mx-auto mb-1.5 h-px w-6 bg-[var(--border-subtle)]" />

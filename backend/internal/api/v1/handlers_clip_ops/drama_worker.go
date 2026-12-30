@@ -349,6 +349,7 @@ func runDramaDirectorLLMStrictV2(
 	sysPrompt := "你是顶级短剧总导演与分镜架构师。请严格基于真实视频多模态理解结果输出纯 JSON 对象，绝不夹杂解释文字。"
 	userPrompt := fmt.Sprintf(
 		"短剧标题：%s\n视频时长：%.1f 秒\n单段目标时长：%d 秒\n视频来源：%s\n多模态抽帧与 ASR 理解结果：\n%s\n\n"+
+			"导演专业要求：action 须细化眼/眉/唇/呼吸/手势微表情与情绪转折节拍；camera_move 使用标准电影运镜术语（推/拉/摇/移/跟/俯仰/环绕/主观POV）；h3_prompt 遵循真人感动作因果与人物五官/手部防失真约束。\n\n"+
 			"请严格输出以下 JSON 结构：\n"+
 			"{\"summary\":\"一句话剧情与复刻价值概述\","+
 			"\"director_thinking\":{\"core_conflict\":\"核心冲突\",\"golden_hook\":\"前3秒黄金钩子\",\"narrative_rhythm\":\"叙事节奏\",\"visual_tone\":\"视觉色调\",\"emotion_curve\":[{\"time_sec\":0,\"label\":\"起势\",\"intensity\":50,\"beat\":\"开场\"}],\"pacing_notes\":\"剪辑与节奏要点\"},"+

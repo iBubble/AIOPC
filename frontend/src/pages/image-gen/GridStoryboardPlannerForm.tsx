@@ -7,6 +7,7 @@ import {
   type UploadedMediaSlotItem,
 } from '@/components/common/AtMentionComposer';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import { uploadFileDirect } from '@/lib/uploader';
 import type { MentionOption } from '@/types/api';
 import {
@@ -195,6 +196,13 @@ export const GridStoryboardPlannerForm: React.FC<GridStoryboardPlannerFormProps>
             <button type="button" onClick={() => onRefImagesChange(refImages.filter((r) => r.id !== slot.id))} className="absolute right-0.5 top-0.5 hidden h-3.5 w-3.5 items-center justify-center rounded-full bg-black/75 text-white group-hover:flex"><X className="h-2.5 w-2.5" /></button>
           </div>
         ))}
+        <PromptCraftTriggerButton
+          label="嵌入情绪弧线/运镜/风格"
+          defaultDomain="camera_movement"
+          moduleFilter="grid-storyboard"
+          className="ml-auto"
+          onInsert={(txt) => onStoryPromptChange(storyPrompt.trim() ? `${storyPrompt.trim()}\n${txt}` : txt)}
+        />
       </div>
 
       <AtMentionComposer rows={3} value={storyPrompt} disabled={busy} options={mergedMentions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachMedia} onChange={(v) => onStoryPromptChange(v)} placeholder="输入完整剧情或人物/场景设定（支持 @ 引用角色库/资产库/上传参考图），系统将按时间线剧情发展（起承转合）拆分为逐拍推进的分镜画面词与首尾帧动作提示词…" />

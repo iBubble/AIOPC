@@ -12,6 +12,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/sms"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -21,6 +22,7 @@ import (
 var (
 	errCoreUserNotFound   = errors.New("目标用户不存在")
 	errCoreUserConflict   = errors.New("该用户名已存在")
+	errCorePhoneConflict  = errors.New("该手机号已被其他账号使用")
 	errCoreLastSuperAdmin = errors.New("禁止禁用或剥夺最后一个启用状态的超级管理员")
 	errCoreInvalidRoleRef = errors.New("包含不存在的角色标识")
 )
@@ -30,6 +32,7 @@ type coreAdminUserItem struct {
 	Username          string              `json:"username"`
 	Nickname          string              `json:"nickname"`
 	Email             string              `json:"email"`
+	Phone             string              `json:"phone"`
 	AvatarURL         string              `json:"avatar_url"`
 	Role              string              `json:"role"`
 	Roles             []security.RoleInfo `json:"roles"`
@@ -60,6 +63,7 @@ type coreCreateUserInput struct {
 	PasswordHash      string
 	Nickname          string
 	Email             string
+	Phone             string
 	Status            string
 	RoleIDs           []string
 	RoleCodes         []string
@@ -72,6 +76,7 @@ type coreCreateUserInput struct {
 type coreUpdateUserInput struct {
 	Nickname          *string
 	Email             *string
+	Phone             *string
 	Status            *string
 	RoleIDs           *[]string
 	Tier              *string
@@ -146,7 +151,7 @@ func (s *corePgUserStore) ListUsers(ctx context.Context, q coreUserListQuery) ([
 	if q.Keyword != "" {
 		args = append(args, "%"+q.Keyword+"%")
 		idx := len(args)
-		whereParts = append(whereParts, fmt.Sprintf("(u.username ILIKE $%d OR u.nickname ILIKE $%d OR u.email ILIKE $%d)", idx, idx, idx))
+		whereParts = append(whereParts, fmt.Sprintf("(u.username ILIKE $%d OR u.nickname ILIKE $%d OR u.email ILIKE $%d OR u.phone ILIKE $%d)", idx, idx, idx, idx))
 	}
 	if q.RoleCode != "" {
 		args = append(args, q.RoleCode)
@@ -169,7 +174,7 @@ func (s *corePgUserStore) ListUsers(ctx context.Context, q coreUserListQuery) ([
 	offsetIdx := len(args) + 2
 	listArgs := append(append([]any{}, args...), q.PageSize, q.Offset)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-		SELECT u.id, u.username, u.nickname, u.email, u.avatar_url, u.role, u.status,
+		SELECT u.id, u.username, u.nickname, u.email, u.phone, u.avatar_url, u.role, u.status,
 		       COALESCE(w.id, ''), COALESCE(m.tier, 'free'), COALESCE(m.points_balance, 0),
 		       COALESCE((SELECT SUM(ma.file_size) FROM media_assets ma WHERE ma.workspace_id = w.id AND ma.deleted_at IS NULL), w.storage_used_bytes, 0),
 		       COALESCE(w.storage_quota_bytes, 107374182400),
@@ -194,7 +199,7 @@ func (s *corePgUserStore) ListUsers(ctx context.Context, q coreUserListQuery) ([
 	for rows.Next() {
 		var it coreAdminUserItem
 		if err := rows.Scan(
-			&it.ID, &it.Username, &it.Nickname, &it.Email, &it.AvatarURL, &it.Role, &it.Status,
+			&it.ID, &it.Username, &it.Nickname, &it.Email, &it.Phone, &it.AvatarURL, &it.Role, &it.Status,
 			&it.WorkspaceID, &it.Tier, &it.PointsBalance,
 			&it.StorageUsedBytes, &it.StorageQuotaBytes,
 			&it.LastLoginAt, &it.CreatedAt, &it.UpdatedAt,
@@ -251,7 +256,7 @@ func (s *corePgUserStore) loadUsersRolesMap(ctx context.Context, userIDs []strin
 func (s *corePgUserStore) getUserByID(ctx context.Context, userID string) (*coreAdminUserItem, error) {
 	var it coreAdminUserItem
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.username, u.nickname, u.email, u.avatar_url, u.role, u.status,
+		SELECT u.id, u.username, u.nickname, u.email, u.phone, u.avatar_url, u.role, u.status,
 		       COALESCE(w.id, ''), COALESCE(m.tier, 'free'), COALESCE(m.points_balance, 0),
 		       COALESCE((SELECT SUM(ma.file_size) FROM media_assets ma WHERE ma.workspace_id = w.id AND ma.deleted_at IS NULL), w.storage_used_bytes, 0),
 		       COALESCE(w.storage_quota_bytes, 107374182400),
@@ -265,7 +270,7 @@ func (s *corePgUserStore) getUserByID(ctx context.Context, userID string) (*core
 		LEFT JOIN memberships m ON m.user_id = u.id
 		WHERE u.id = $1
 	`, userID).Scan(
-		&it.ID, &it.Username, &it.Nickname, &it.Email, &it.AvatarURL, &it.Role, &it.Status,
+		&it.ID, &it.Username, &it.Nickname, &it.Email, &it.Phone, &it.AvatarURL, &it.Role, &it.Status,
 		&it.WorkspaceID, &it.Tier, &it.PointsBalance,
 		&it.StorageUsedBytes, &it.StorageQuotaBytes,
 		&it.LastLoginAt, &it.CreatedAt, &it.UpdatedAt,
@@ -382,10 +387,18 @@ func (s *corePgUserStore) CreateUser(ctx context.Context, in coreCreateUserInput
 	mid := coreNewID("mem")
 	wsName := in.Nickname + "的创作空间"
 
+	if in.Phone != "" {
+		_, _ = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('opc_phone:' || $1))`, in.Phone)
+		var phoneDup bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1)`, in.Phone).Scan(&phoneDup); err == nil && phoneDup {
+			return nil, errCorePhoneConflict
+		}
+	}
+
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO users(id, username, nickname, email, password_hash, role, status)
-		VALUES($1, $2, $3, $4, $5, $6, $7)
-	`, uid, in.Username, in.Nickname, in.Email, in.PasswordHash, fallbackRole, in.Status); err != nil {
+		INSERT INTO users(id, username, nickname, email, phone, password_hash, role, status)
+		VALUES($1, $2, $3, $4, $5, $6, $7, $8)
+	`, uid, in.Username, in.Nickname, in.Email, in.Phone, in.PasswordHash, fallbackRole, in.Status); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, errCoreUserConflict
@@ -430,9 +443,9 @@ func (s *corePgUserStore) UpdateUser(ctx context.Context, userID string, in core
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var curStatus, curNick, curEmail, curRole string
-	if err := tx.QueryRow(ctx, `SELECT status, nickname, email, role FROM users WHERE id=$1 FOR UPDATE`, userID).
-		Scan(&curStatus, &curNick, &curEmail, &curRole); err != nil {
+	var curStatus, curNick, curEmail, curPhone, curRole string
+	if err := tx.QueryRow(ctx, `SELECT status, nickname, email, COALESCE(phone, ''), role FROM users WHERE id=$1 FOR UPDATE`, userID).
+		Scan(&curStatus, &curNick, &curEmail, &curPhone, &curRole); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, 0, false, errCoreUserNotFound
 		}
@@ -490,6 +503,16 @@ func (s *corePgUserStore) UpdateUser(ctx context.Context, userID string, in core
 	if in.Email != nil {
 		curEmail = coreStr(*in.Email)
 	}
+	if in.Phone != nil {
+		curPhone = coreStr(*in.Phone)
+		if curPhone != "" {
+			_, _ = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('opc_phone:' || $1))`, curPhone)
+			var phoneDup bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1 AND id<>$2)`, curPhone, userID).Scan(&phoneDup); err == nil && phoneDup {
+				return nil, 0, false, errCorePhoneConflict
+			}
+		}
+	}
 	if in.RoleIDs != nil {
 		if nextHasAdmin {
 			curRole = "admin"
@@ -511,9 +534,9 @@ func (s *corePgUserStore) UpdateUser(ctx context.Context, userID string, in core
 	if nextStatus == "disabled" && curStatus != "disabled" {
 		if err := tx.QueryRow(ctx, `
 			UPDATE users
-			SET nickname=$2, email=$3, status=$4, role=$5, session_version=session_version+1, updated_at=NOW()
+			SET nickname=$2, email=$3, phone=$4, status=$5, role=$6, session_version=session_version+1, updated_at=NOW()
 			WHERE id=$1 RETURNING session_version
-		`, userID, curNick, curEmail, nextStatus, curRole).Scan(&newVer); err != nil {
+		`, userID, curNick, curEmail, curPhone, nextStatus, curRole).Scan(&newVer); err != nil {
 			return nil, 0, false, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked=TRUE WHERE user_id=$1 AND revoked=FALSE`, userID); err != nil {
@@ -522,8 +545,8 @@ func (s *corePgUserStore) UpdateUser(ctx context.Context, userID string, in core
 		bumped = true
 	} else {
 		if _, err := tx.Exec(ctx, `
-			UPDATE users SET nickname=$2, email=$3, status=$4, role=$5, updated_at=NOW() WHERE id=$1
-		`, userID, curNick, curEmail, nextStatus, curRole); err != nil {
+			UPDATE users SET nickname=$2, email=$3, phone=$4, status=$5, role=$6, updated_at=NOW() WHERE id=$1
+		`, userID, curNick, curEmail, curPhone, nextStatus, curRole); err != nil {
 			return nil, 0, false, err
 		}
 	}
@@ -644,6 +667,7 @@ func coreHandleAdminUserCreate(_ *common.Deps, store coreUserStore, audit coreAu
 			Password       string   `json:"password"`
 			Nickname       string   `json:"nickname"`
 			Email          string   `json:"email"`
+			Phone          string   `json:"phone"`
 			Status         string   `json:"status"`
 			RoleIDs        []string `json:"role_ids"`
 			RoleCodes      []string `json:"role_codes"`
@@ -708,6 +732,11 @@ func coreHandleAdminUserCreate(_ *common.Deps, store coreUserStore, audit coreAu
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "存储配额不能为负数")
 			return
 		}
+		req.Phone = coreStr(req.Phone)
+		if req.Phone != "" && !sms.IsValidPhone(req.Phone) {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入正确的 11 位手机号码")
+			return
+		}
 		if store == nil {
 			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
 			return
@@ -718,6 +747,7 @@ func coreHandleAdminUserCreate(_ *common.Deps, store coreUserStore, audit coreAu
 			PasswordHash:      hash,
 			Nickname:          req.Nickname,
 			Email:             coreStr(req.Email),
+			Phone:             req.Phone,
 			Status:            status,
 			RoleIDs:           req.RoleIDs,
 			RoleCodes:         req.RoleCodes,
@@ -728,7 +758,7 @@ func coreHandleAdminUserCreate(_ *common.Deps, store coreUserStore, audit coreAu
 		})
 		if err != nil {
 			switch {
-			case errors.Is(err, errCoreUserConflict):
+			case errors.Is(err, errCoreUserConflict), errors.Is(err, errCorePhoneConflict):
 				common.Error(w, http.StatusConflict, common.CodeConflict, err.Error())
 			case errors.Is(err, errCoreInvalidRoleRef):
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
@@ -759,6 +789,7 @@ func coreHandleAdminUserUpdate(d *common.Deps, store coreUserStore, audit coreAu
 		var req struct {
 			Nickname       *string   `json:"nickname"`
 			Email          *string   `json:"email"`
+			Phone          *string   `json:"phone"`
 			Status         *string   `json:"status"`
 			RoleIDs        *[]string `json:"role_ids"`
 			Tier           *string   `json:"tier"`
@@ -792,6 +823,14 @@ func coreHandleAdminUserUpdate(d *common.Deps, store coreUserStore, audit coreAu
 			v := *req.StorageQuotaGB * 1024 * 1024 * 1024
 			quotaBytes = &v
 		}
+		if req.Phone != nil {
+			p := coreStr(*req.Phone)
+			if p != "" && !sms.IsValidPhone(p) {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入正确的 11 位手机号码")
+				return
+			}
+			req.Phone = &p
+		}
 		if store == nil {
 			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
 			return
@@ -800,6 +839,7 @@ func coreHandleAdminUserUpdate(d *common.Deps, store coreUserStore, audit coreAu
 		updated, newVer, bumped, err := store.UpdateUser(r.Context(), userID, coreUpdateUserInput{
 			Nickname:          req.Nickname,
 			Email:             req.Email,
+			Phone:             req.Phone,
 			Status:            req.Status,
 			RoleIDs:           req.RoleIDs,
 			Tier:              req.Tier,
@@ -809,6 +849,8 @@ func coreHandleAdminUserUpdate(d *common.Deps, store coreUserStore, audit coreAu
 			switch {
 			case errors.Is(err, errCoreUserNotFound):
 				common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
+			case errors.Is(err, errCorePhoneConflict):
+				common.Error(w, http.StatusConflict, common.CodeConflict, err.Error())
 			case errors.Is(err, errCoreLastSuperAdmin):
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			case errors.Is(err, errCoreInvalidRoleRef):

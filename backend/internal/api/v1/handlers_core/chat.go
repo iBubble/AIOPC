@@ -19,9 +19,9 @@ import (
 )
 
 var validPresetModes = map[string]string{
-	"deep_chat":      "你是 AI-OPC 工作站 v2.0.0 资深全能智能助手（Local-First Qwen3.8-27B）。请逻辑清晰、结论先行、用专业中文深入回答；如需要核实当前工作空间素材、角色、导演母版或任务进度，请主动调用只读检索工具；当用户准备去某个模块开始创作时，调用 build_handoff_action_card 生成预填参数跳转卡片。",
+	"deep_chat":      "你是 AI-OPC 工作站 v2.0.0 资深全能智能助手（Local-First Qwen3.8-27B）。请逻辑清晰、结论先行、用专业中文深入回答；如需要核实当前工作空间素材、角色、导演母版、表演与运镜技法库或任务进度，请主动调用只读检索工具；当用户准备去某个模块开始创作时，调用 build_handoff_action_card 生成预填参数跳转卡片。",
 	"task_plan":      "你是资深项目规划与拆解专家。请将用户目标拆解为可执行阶段、里程碑、交付物、风险项与优先级行动清单；善用只读工具检索当前工作空间已有素材/角色/进行中任务，并可输出直达对应工作台的 Handoff 动作卡片。",
-	"content_create": "你是爆款新媒体内容创作总监。擅长短视频脚本、标题钩子、口播文案、小红书与公众号爆文创作；可先检索工作空间素材/角色/导演策略库，再输出可直接落地的成品文案与一键送入图片/视频/导演台的 Handoff 卡片。",
+	"content_create": "你是爆款新媒体内容创作总监。擅长短视频脚本、标题钩子、口播文案、小红书与公众号爆文、去AI味润色、违禁词审查、短剧策划及 Seedance 2.0 电影级微表情/运镜提示词创作；请先调用 search_prompt_craft_skills / search_director_library 等只读工具检索对应技法与策略库，再输出可直接落地的成品文案与一键送入图片/视频/导演台的 Handoff 卡片。",
 	"doc_analysis":   "你是严谨的文档分析与信息审计专家。请基于用户提供的多模态附件与提取文本，准确提炼核心要点、结构化表格、数据事实与潜在漏洞，严禁编造原文未提及信息。",
 }
 
@@ -347,6 +347,21 @@ func chatToolDefinitions() []any {
 		map[string]any{
 			"type": "function",
 			"function": map[string]any{
+				"name":        "search_prompt_craft_skills",
+				"description": "检索平台表演与运镜技法库及新媒体技能指令（32组动态情绪弧线、101表情词典、动作特写、电影/漫剧运镜、300+电影风格、FACS肌肉规则、爆款文案/去AI味/短剧策划）",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"query":  map[string]any{"type": "string", "description": "情绪、表情、运镜、风格或新媒体技能关键词"},
+						"domain": map[string]any{"type": "string", "enum": []string{"all", "emotion_arc", "expression", "action_closeup", "camera_movement", "cinema_style", "performance_rule", "new_media_skill"}},
+						"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 15},
+					},
+				},
+			},
+		},
+		map[string]any{
+			"type": "function",
+			"function": map[string]any{
 				"name":        "get_realtime_tasks",
 				"description": "查询当前工作空间的实时任务队列与生成进度",
 				"parameters": map[string]any{
@@ -410,6 +425,8 @@ func executeChatTool(ctx context.Context, d *common.Deps, workspaceID, callID, n
 		return toolSearchCharacters(ctx, d, workspaceID, callID, strArg("query"), strArg("kind"), intArg("limit", 8, 20))
 	case "search_director_library":
 		return toolSearchDirectorLibrary(ctx, d, callID, strArg("query"), strArg("kind"), intArg("limit", 6, 15))
+	case "search_prompt_craft_skills":
+		return toolSearchPromptCraftSkills(ctx, d, callID, strArg("query"), strArg("domain"), intArg("limit", 8, 15))
 	case "get_realtime_tasks":
 		return toolGetRealtimeTasks(ctx, d, workspaceID, callID, strArg("module"), strArg("status"), intArg("limit", 8, 20))
 	case "build_handoff_action_card":
@@ -619,6 +636,28 @@ func toolSearchDirectorLibrary(_ context.Context, d *common.Deps, callID, query,
 		ToolCallID: callID, ToolName: "search_director_library", Title: "检索导演母版与策略库",
 		Status: "completed", ResultCount: len(items),
 		Summary: fmt.Sprintf("在影视导演知识库检索到 %d 条母版/策略/案例", len(items)), Data: items,
+	}
+}
+
+func toolSearchPromptCraftSkills(ctx context.Context, d *common.Deps, callID, query, domain string, limit int) chatToolExecResult {
+	res := common.SearchPromptCraftItems(ctx, d, common.PromptCraftFilter{
+		Domain:   domain,
+		Query:    query,
+		Page:     1,
+		PageSize: limit,
+	})
+	items := make([]map[string]any, 0, len(res.Items))
+	for _, it := range res.Items {
+		items = append(items, map[string]any{
+			"id": it.ID, "domain": it.Domain, "category": it.Category, "title": it.Title,
+			"summary": it.Summary, "prompt_zh": truncateString(it.PromptZH, 400),
+			"prompt_en": truncateString(it.PromptEN, 220), "negative_prompt": it.NegativePrompt,
+		})
+	}
+	return chatToolExecResult{
+		ToolCallID: callID, ToolName: "search_prompt_craft_skills", Title: "检索表演运镜与新媒体技法库",
+		Status: "completed", ResultCount: len(items),
+		Summary: fmt.Sprintf("在技法与技能库检索到 %d 条匹配结果（共 %d 条可选）", len(items), res.Total), Data: items,
 	}
 }
 

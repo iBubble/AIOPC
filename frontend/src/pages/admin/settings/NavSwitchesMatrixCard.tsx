@@ -33,9 +33,9 @@ export const NavSwitchesMatrixCard: React.FC<NavSwitchesMatrixCardProps> = ({
         <div className="flex items-center gap-2">
           <LayoutGrid className="h-4 w-4 text-[var(--accent)]" />
           <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">前台创作者导航模块显隐矩阵</h2>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">前台工作台默认导航显隐矩阵</h2>
             <p className="text-[11px] text-[var(--text-muted)]">
-              实时控制创作者工作台侧栏各模块的显示状态（当前已显示 {visibleCount} / {ALL_MODULES.length} 项）
+              配置默认全局兜底显隐状态（当前显示 {visibleCount} / {ALL_MODULES.length} 项）；已登录用户的菜单访问权限由「角色权限」精细控制
             </p>
           </div>
         </div>

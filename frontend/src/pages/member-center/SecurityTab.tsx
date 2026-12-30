@@ -3,8 +3,18 @@ import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, ShieldAlert } from 
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 
-const MIN_PWD_LEN = 12;
+const MIN_PWD_LEN = 8;
 const MAX_PWD_LEN = 128;
+
+function meetsBaseRule(pwd: string): boolean {
+  return (
+    pwd.length >= MIN_PWD_LEN &&
+    pwd.length <= MAX_PWD_LEN &&
+    /[A-Z]/.test(pwd) &&
+    /[a-z]/.test(pwd) &&
+    /\d/.test(pwd)
+  );
+}
 
 function evaluateStrength(pwd: string): { score: number; label: string; colorVar: string } {
   if (!pwd) return { score: 0, label: '待输入', colorVar: 'var(--border-strong)' };
@@ -12,11 +22,10 @@ function evaluateStrength(pwd: string): { score: number; label: string; colorVar
   if (pwd.length >= MIN_PWD_LEN) score += 1;
   if (/[a-z]/.test(pwd) && /[A-Z]/.test(pwd)) score += 1;
   if (/\d/.test(pwd)) score += 1;
-  if (/[^A-Za-z0-9]/.test(pwd) || pwd.length >= 20) score += 1;
+  if (/[^A-Za-z0-9]/.test(pwd) || pwd.length >= 12) score += 1;
 
-  if (pwd.length < MIN_PWD_LEN || score <= 1) return { score: 1, label: '弱（不符合 12 位底线）', colorVar: 'var(--status-err)' };
-  if (score === 2) return { score: 2, label: '中等', colorVar: 'var(--status-warn)' };
-  if (score === 3) return { score: 3, label: '强', colorVar: 'var(--accent)' };
+  if (!meetsBaseRule(pwd)) return { score: Math.min(1, score), label: '需 8 位以上含大小写字母和数字', colorVar: 'var(--status-err)' };
+  if (score <= 3) return { score: 3, label: '符合标准', colorVar: 'var(--accent)' };
   return { score: 4, label: '极强', colorVar: 'var(--status-ok)' };
 }
 
@@ -30,7 +39,7 @@ export const SecurityTab: React.FC = () => {
   const [status, setStatus] = useState<{ ok: boolean; text: string; relogin?: boolean } | null>(null);
 
   const strength = useMemo(() => evaluateStrength(newPassword), [newPassword]);
-  const lengthValid = newPassword.length >= MIN_PWD_LEN && newPassword.length <= MAX_PWD_LEN;
+  const lengthValid = meetsBaseRule(newPassword);
   const matchValid = newPassword.length > 0 && newPassword === confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -38,7 +47,7 @@ export const SecurityTab: React.FC = () => {
     if (!user) return openAuthModal('login');
     if (!currentPassword) return setStatus({ ok: false, text: '请输入当前密码。' });
     if (!lengthValid) {
-      return setStatus({ ok: false, text: `新密码长度必须严格在 ${MIN_PWD_LEN}–${MAX_PWD_LEN} 位之间。` });
+      return setStatus({ ok: false, text: `新密码须为 ${MIN_PWD_LEN}–${MAX_PWD_LEN} 位，且包含大小写字母和数字。` });
     }
     if (!matchValid) return setStatus({ ok: false, text: '两次输入的新密码不一致。' });
 
@@ -133,7 +142,7 @@ export const SecurityTab: React.FC = () => {
 
         <div>
           <div className="mb-1 flex items-center justify-between text-xs">
-            <label className="font-medium text-[var(--text-secondary)]">新密码（12–128 位）</label>
+            <label className="font-medium text-[var(--text-secondary)]">新密码（8 位以上含大小写字母与数字）</label>
             <span className="font-mono text-[11px] text-[var(--text-muted)]">
               当前长度：{newPassword.length} 位
             </span>
@@ -143,7 +152,7 @@ export const SecurityTab: React.FC = () => {
             autoComplete="new-password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="建议包含大小写字母、数字与特殊符号"
+            placeholder="请输入 8 位以上密码（含大小写字母和数字）"
             className="studio-input w-full rounded-lg px-3 py-2 text-xs"
           />
 
@@ -168,7 +177,7 @@ export const SecurityTab: React.FC = () => {
                   className="h-3 w-3"
                   style={{ color: lengthValid ? 'var(--status-ok)' : 'var(--text-muted)' }}
                 />
-                12–128 字符校验
+                8+ 位大小写与数字校验
               </span>
             </div>
           </div>

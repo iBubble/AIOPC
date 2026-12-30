@@ -2,6 +2,165 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.17] - 2026-12-31
+
+### 独立登录鉴权体系、RBAC 前台 21 菜单权限、短信与 PNG 防人机验证及工作台收敛
+- **[Auth & RBAC] 独立认证页与全站权限细化（`login/`, `rbac_front_menus.go`, `007_rbac_front_menus_and_phone.sql`）**：
+  - 新增独立浅紫蓝科技登录/注册页面（`/login`）与全站未登录拦截守卫，新注册用户默认绑定内置 `creator`（创作者）角色且支持用户名或已绑定手机号登录；后台「用户管理」表格及新建/编辑弹窗完整展示与保存手机号并支持唯一性校验。
+  - 将前台 21 个一级业务菜单全面纳入 RBAC 细粒度权限（总计 41 项权限点：20 项 `admin:*` + 21 项 `menu:*`，`creator` 默认授予 18 项，禁止停用或删除 `creator` 角色）；前后端接口路由统一按对应菜单权限码实施纵深鉴权。
+- **[SMS & Anti-Bot] 蓝队云短信注册验证与纯 Go PNG 防人机弹窗（`sms/`, `auth_sms.go`, `SmsCaptchaModal.tsx`）**：
+  - 基于纯 Go 标准库实现蓝队云短信发送与 Redis/内存双写限流（60s 冷却、5 次错码销毁、单 IP 每小时 20 次），并将短信 AK/SK 全面环境变量化；
+  - 新增零外部依赖纯 Go 4 位去混淆 PNG 图形验证码引擎与前端防人机弹窗：点击「获取验证码」需先完成图形人机校验，`/api/v1/auth/sms/send` 在手机号查重与发信之前强制单次核销 `captcha_id`/`captcha_code`。
+- **[Studio & Docs] 工作台收敛、侧边栏精简与文档同步**：
+  - 「图片生成」通道选择器聚焦本土双主力引擎（`Z-Image-Turbo` / `Qwen-Edit-2511`）并兼容历史任务回退；移除前后台侧边栏菜单后的模块数量与编号展示；放宽全站密码规则为 8–128 位含大小写字母与数字；
+  - 全面更新 `README.md` 至 `v2.0.17`，同步补齐 [deploy/.env.example](deploy/.env.example) 与 `.gitignore` 仓库安全边界。
+
+## [2.0.16] - 2026-12-30
+
+### 去除「v2.0 成品展厅」菜单、路由、RBAC 权限点与对应接口
+- **[Frontend · 菜单与页面清理]**：
+  - 移除 [Sidebar.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/layout/Sidebar.tsx) 底部「v2.0 成品展厅」常驻入口、[CommandPalette.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/layout/CommandPalette.tsx) 全局命令面板条目、[history-projects/index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/history-projects/index.tsx) 顶部快捷跳转按钮，以及 [TopBar.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/layout/TopBar.tsx)、[FrontModuleGuard.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/FrontModuleGuard.tsx)、[login/index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/login/index.tsx) 与 [modules.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/modules.ts) 中的 `/showcase` 分支和 `SHOWCASE_MENU_SLUG`；
+  - 移除 [App.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/App.tsx) `/showcase` 路由，删除 `frontend/src/pages/showcase/` 页面目录；同步将后台角色权限文案与常量（[adminNav.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/admin/adminNav.ts)、[roles/index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/admin/roles/index.tsx)、[roleConstants.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/admin/roles/roleConstants.ts)）更新为 21 个前台菜单 / 41 项总权限。
+- **[Backend · RBAC 与只读展厅接口清理]**：
+  - 从 [rbac_front_menus.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_front_menus.go) 与 [rbac_permissions.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_permissions.go) 移除 `menu:showcase` 权限点（总内置权限由 42 项更新为 41 项）；在 [seed_admin.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/db/seed_admin.go) 新增 `DELETE FROM permissions WHERE code = 'menu:showcase'` 幂等清理存量权限与角色关联；
+  - 移除 [handlers_core/routes.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/routes.go) `/showcase/manifest` 与 `/showcase/files/*` 路由，删除 `showcase.go`、`showcase_files.go`、`showcase_test.go`，并同步更新 [rbac_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_test.go)、[admin_foundation_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/admin_foundation_test.go)、[admin_core_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_admin/admin_core_test.go) 与 [router_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/router_test.go)；保留磁盘目录 `output/e2e_showcase/` 不变。
+- **[验证]**：全仓残留引用核验通过；前端 `npm run typecheck && npm run build`（2009 modules）零错误通过；后端 `go vet ./... && go test -race -count=1 ./...` 全包 PASS。
+
+## [2.0.15] - 2026-12-30
+
+### 表演、运镜与新媒体技能资产体系化整合（845 条技法库 + 143 条大师词 + 全模块显式/隐式融合）
+- **[ETL & 资产库] 从 `docs/SKILL` 清洗构建分层结构化技能资产（保留源档案完整）**：
+  - 新增 `scripts/` 清洗构建流水线（[build_prompt_craft_catalog.py](file:///Users/gemini/Projects/Own/OPC/scripts/build_prompt_craft_catalog.py)、[etl_handbook.py](file:///Users/gemini/Projects/Own/OPC/scripts/etl_handbook.py)、[etl_media_packs.py](file:///Users/gemini/Projects/Own/OPC/scripts/etl_media_packs.py)），生成 7 大技能域共 **845 条**结构化技法库 [prompt_craft_library.json](file:///Users/gemini/Projects/Own/OPC/assets/catalog/prompt_craft_library.json)（32 组动态情绪弧线、101 条中英喜怒哀乐表情词典、25 条动作特写与手部/姿态原子库、215 条电影与漫剧运镜模板、401 条电影风格与分镜构图词、39 条 FACS 肌肉规则与负面约束包、32 项新媒体爆款/去 AI 味/短剧智能体技能）；
+  - 将 [prompt_library.json](file:///Users/gemini/Projects/Own/OPC/assets/catalog/prompt_library.json) 从 88 条扩充至 **143 条**（新增东方美学电影 9 套、漫剧人设 15 套、微表情表演 15 套、电影级组合运镜 12 套、特效运镜 4 套）；
+  - 将 [director_library_v2.json](file:///Users/gemini/Projects/Own/OPC/assets/catalog/director_library_v2.json) 扩充至 **9 套**导演创意策略（追加 `micro-expression-drama` 真人感微表情表演与 `cinema-camera-choreography` 电影级运镜调度）。
+- **[Backend · 数据库、检索接口、后台 CRUD 与 AI 引擎注入]**：
+  - 新增迁移 [008_prompt_craft_skills.sql](file:///Users/gemini/Projects/Own/OPC/backend/migrations/008_prompt_craft_skills.sql) 与种子自动导入（`prompt_craft_items`），新增公共缓存检索器 [prompt_craft_loader.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/common/prompt_craft_loader.go) 与 [prompt_craft_query.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/common/prompt_craft_query.go)；
+  - 新增前台接口 `GET /api/v1/prompt-library/craft` 与 `GET /api/v1/prompt-library/craft/{id}`，升级 `GET /api/v1/prompt-library/prompts` 返回 `categories_by_modality`；新增管理员后台 5 接口 CRUD + 批量启停/删除与审计日志（[prompts_craft.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_admin/prompts_craft.go)、[prompts_craft_ops.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_admin/prompts_craft_ops.go)）；
+  - 为 `H3` 单段/长段 AI 写作（[h3_prompt_engine.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/h3_prompt_engine.go)、[video_helpers.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_helpers.go)）、AI 导演分镜（[director_storyboard.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/director_storyboard.go)）、宫格拆镜（[grid_storyboard_plan.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/grid_storyboard_plan.go)）与短剧拆解（[drama_worker.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_clip_ops/drama_worker.go)）注入 FACS 微表情/运镜规则与 `emotion_arc_id`/`camera_craft_id`/`three_axis` 参数支持，并在 AI 智能助手（[chat.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/chat.go)）注册 `search_prompt_craft_skills` 工具。
+- **[Frontend · 统一技法插片器、全工作台显式接入与管理后台]**：
+  - 新建通用技法库模态选择器 [PromptCraftPickerModal.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/PromptCraftPickerModal.tsx) 与紧凑触发按钮 [PromptCraftTriggerButton.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/PromptCraftTriggerButton.tsx)，无缝接入提示词库（第 3 锚点 `CraftLibrarySection` + `MasterPromptsSection` 二级分类与分页）、视频智能生成/导演分段/AI 写作三轴滑块抽屉（`AiWriteCraftPanel.tsx`）、图片生成与宫格分镜、AI 影视导演台、全驱数字人、AI 智能助手技能指令库，以及管理后台「提示词与导演资产管理」第 4 Tab `PromptCraftTab` CRUD。
+- **[验证]**：后端全包 `go vet ./... && go test -race ./...`（含新增技法库检索、后台 RBAC/校验、H3 三轴注入、AI 助手工具调用测试）与 ARM64 交叉编译全通过；前端 `npx tsc --noEmit && npm run build` 零错误构建。
+
+## [2.0.14] - 2026-12-30
+
+### 启动僵尸任务自愈（Startup Recovery）
+- **[Backend · Queue] 新增服务启动滞留任务自愈机制（`recovery.go`, `recovery_test.go`, `main.go`）**：
+  - 在 [recovery.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/queue/recovery.go) 实现 `Manager.RecoverStaleTasks`：在 `opc-server` 启动并挂载积分服务后、HTTP 对外监听前，将旧进程重启/强杀遗留的 `queued`/`running`/`segmented` 主任务与 `queued`/`running` 分段（及 `clip_projects`/`drama_projects`/`ecommerce_projects`/`publish_tasks` 运行中中间态）原子收口为 `failed`，保留中断瞬间进度与已完成分段产物（绝不触碰 `pending_review` 与 `completed` 分段）；
+  - 按 `params_snapshot._billing.charge_ref_id` 幂等触发预扣积分自动退还，单条退款失败仅告警不阻断其余任务与 SSE `task.failed` 广播；
+  - 新增 [recovery_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/queue/recovery_test.go) 验证 SQL 契约、空连接池、退款隔离、SSE 载荷及二次执行幂等性；全包 `go vet ./... && go test -race -count=1 ./...` 全 PASS，热更生产 Go 二进制并恢复 SELinux `bin_t` 重启后，实测自动收口卡死任务 `tsk_a249bc59-e0f`（保留第 1 段 `ast_4dbf7697-5eb`）、4 条残留运行中分段并幂等退还 `60` 积分，公网 `/healthz` 返回 HTTP 200。
+
+## [2.0.13] - 2026-12-30
+
+### 宫格分镜按剧情发展时间线（起承转合）拆镜、根治提示词雷同与画面趋同
+- **[Backend · 剧情时间线与防复读引擎]（`grid_storyboard_plan.go`, `grid_storyboard_gen.go`, `grid_storyboard_ops.go`, `grid_storyboard_gen_test.go`）**：
+  - 在 `gridStoryboardShotMeta` 及 `PATCH /shots`、`regenerate-cell` 中新增 `story_beat` 剧情节拍字段，内置 `buildNarrativeArcGuide`（按 6/9/18/25 宫格分配起→承→转→高潮→合叙事弧线）；即使仅输入人物外观+环境设定，AI 导演也会自动编排带因果递进与空间转移的完整微电影故事，严禁原地静态摆拍；
+  - 落地 `validateGridPlanDiversity`（硬检中文完全同句、超长共享前缀、字面 2-gram Jaccard，以及英文纯动作词 2-gram 与静态人设短语复读）与 `validateGridNarrativeProgression`（核验 `story_beat` 覆盖度与原地站立停滞比例），不达标时自动不带脏种子二次重写，仍不足则由 `enforceShotVisualDifferentiation` 终态兜底；
+  - 修复前端 `handlePlan` 与后端重试轮的旧 `seed_shots` 惯性污染 Bug；默认关闭 `consistency_anchor`（回归多机位互异 `Seed` 方案 A），并在开启方案 C 锚定时通过 `shotIsNonFaceScene` 对手部/水洼/微距/背影等非正脸镜头跳过人脸锚定，结合 `styleTail` 保持色调统一。
+- **[Frontend · 节拍可视化与表单引导]（`gridStoryboardTypes.ts`, `GridStoryboardTab.tsx`, `GridStoryboardPlannerForm.tsx`, `GridStoryboardShotEditor.tsx`）**：
+  - 新增 `story_beat` 类型与单镜顶部可微调「剧情节拍」输入框，移除 `handlePlan` 的 `seed_shots` 回传污染，并更新多机位锚定与时间线拆镜引导文案。
+- **[验证与生产实测]**：`go vet ./...` 与 6 项宫格核心 `-race` 单测全 PASS；前端 `npx tsc --noEmit && npm run build` 零错误产出 `assets/index-DeJnHGo6.js`；交叉编译 ARM64 发布至 `/mnt/data/opc/releases/v2.0.14_*`，恢复 SELinux `bin_t` 并重启 `opc-backend.service` 后，生产真实 `Qwen3.8-27B` 对 9 宫格人设推理与 6 宫格侦探剧情两轮 `/plan` 均首轮无回退生成清晰起承转合分镜（`used_fallback=false, repaired=false`），公网 `/healthz` 与 `assets/index-DeJnHGo6.js` 均返回 HTTP 200。
+
+## [2.0.12] - 2026-12-30
+
+### 锁定全站所有富文本及多行输入框固定原始高度
+- **[Frontend] 禁用输入区域随文本自动撑高（`AtMentionComposer.tsx`, `theme.css`）**：
+  - [AtMentionComposer.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AtMentionComposer.tsx) 将 `contentEditable` 编辑区由仅设 `minHeight` 调整为固定 `height` / `minHeight` / `maxHeight`（`Math.max(2, rows) * 22 + 18`），超出部分固定高度内部平滑滚动；
+  - [theme.css](file:///Users/gemini/Projects/Own/OPC/frontend/src/styles/theme.css) 增加全局规则 `textarea.studio-input { resize: none; overflow-y: auto; }`，保持全站所有多行文本域的原始 `rows` 高度；
+  - 通过 `npx tsc --noEmit && npm run build`（2006 modules），发布至 `/mnt/data/opc/releases/v2.0.12_20261230_223500/frontend-dist` 并重启 `opc-backend.service`，公网 `/` 命中 `assets/index-BzMqwG5d.js` 与 `assets/index-DPkalDn1.css`。
+
+## [2.0.11] - 2026-12-30
+
+### 6/9/18/25 宫格分镜整图制作工作台、工作台素材库自动识格调词、局部重绘失真根治与高清放大灯箱
+- **[Backend & Visual] 根治局部遮罩重绘灰糊失真（`image_mask.go`, `image_edit.go`, `video_grid_ai.go`, `grid_mask_v2_test.go`）**：
+  - 针对自然语言编辑模型 `Qwen-Image-Edit-2511` 去除涂灰预擦除预处理，改为直接向模型提交完整无损原图 + `computeMaskBoundingBox` 精准局部坐标指令，并忽略外层默认画幅锁死第一张参考图精确比例（32 像素对齐）；同时保留 `/internal/v1/media/inpaint-composite` 遮罩外 100% 原图像素保护、`10px` 羽化与 `MAD` 低变化拦截。
+- **[Backend & Media] 落地 6/9/18/25 宫格分镜整图制作与素材库自动识格接口（`grid_storyboard_stitch.go`, `grid_storyboard_gen.go`, `grid_storyboard_ops.go`, `router.go`, `grid_storyboard_gen_test.go`）**：
+  - 新增 `POST /images/grid-storyboard/plan`（剧情拆镜并输出每镜静帧词与视频动作提示词）、`POST /images/grid-storyboard/generate`（方案 A + 可选首帧视觉锚定方案 C，纯 Go 无缝/细分隔线整图拼接并持久化保存整图 `grid_storyboard` 与单格元数据）、`POST /regenerate-cell` 单格重绘、`PATCH /shots` 提示词保存、`GET /library` 及 `POST /videos/grid-storyboard/inspect-asset`（结合元数据、文件名正则与纯 Go 像素网格边缘能量自动判断 6/9/18/25 宫格并秒调对应提示词）。
+- **[Frontend] 宫格分镜图主 Tab、工作台素材库导入与高清对比灯箱**：
+  - 新建全屏缩放与修复前后对比灯箱 `ImageCompareLightboxModal.tsx` 升级 `ImageMaskCanvasModal.tsx` 原比例对比点击放大；
+  - 新增 `03 · 图片生成 → 宫格分镜图` 主工作台（含拆镜/生图/单格重绘/保存词/首尾帧与导演台直通）及 `04 · 视频生成 → 宫格分镜工作台`「导入素材库分镜」弹窗、自动识格拆格、单镜放大预览，并在 `ScriptViewer.tsx` 与 `asset-lib/types.ts` 补齐直通与筛选入口。
+- **[验证与发布]**：全量 Go `go vet ./... && go test -race -count=1 ./...` 全包 PASS；前端 `npx tsc --noEmit && npm run build` 零错误构建（`assets/index-Bndjf_90.js`）；ARM64 交叉编译上传至 `/mnt/data/opc/releases/v2.0.11_20261230_222700`，恢复 SELinux `bin_t` 并仅重启 `opc-backend.service`（未触碰 `opc-media.service`），公网 `/healthz`、`assets/index-Bndjf_90.js` 及新 API 路由均核验通过。
+
+## [2.0.10] - 2026-12-30
+
+### 彻底清除全站源码、资产目录、文档与生产服务描述中的旧品牌字样
+- **[Brand & Frontend]（`FullDriveStep2.tsx`, `director_library_v2.json`）**：将全驱数字人台词占位示例文案与导演分镜作品库 `ai-opc-brand-origin` 标题统一规范为 `OPC工作站`。
+- **[Docs & Production]（`docs/API_SPEC.md`, `需求文档.md`, `架构设计.md`, `技术决策记录.md`, `output/harvested/*`, `CHANGELOG.md`）**：同步清理全部项目规范与公开资产文档中的旧品牌字样；原子更新生产机前端发布包、资产目录、遗留测试字幕及 OPC systemd 服务描述。
+
+## [2.0.9] - 2026-12-30
+
+### 精简隐藏无意义/未实测 LoRA 并彻底根治全站 `@` 与 `<Picture N>` 引用「`@已失效`」
+- **[Frontend · 选项 A LoRA 精简]（`SmartVideoEnginePanel.tsx`, `image-gen/index.tsx`）**：
+  - 从「视频生成」主表单隐藏会关闭 Turbo 加速的 4 款「运镜与写实 LoRA」面板及滑块（保留 `form.loraId` 后端字段兼容）；
+  - 在「图片生成」新增 `filterValidImageLoras` 过滤 `MiniMax-H3-Image` 及非 `t2i`/`i2i` 条目，仅展示 11 款实测图片 LoRA。
+- **[Frontend · 全站 `@` 引用根治]（`atMentionUtils.ts`, `AtMentionComposer.tsx` 及 10 个流转页面）**：
+  - 区分 `missing`（仅临时 `ref_`/`f_` 被删槽位红框 `@已移除`）与 `unbound`（未绑槽位 `<Picture/Video/Audio N>` 及未挂载持久化 ID 显示中性虚线 `待绑定` 而非误报 `@已失效`），`applyPickedAsset` 保留六大资产库原始持久化类型；
+  - 打通 6 条跨模块流转回填：单段 AI 写作模式与参考图回填及 `fl2va`/`ref2va` 切模式保留（`AiWriteDrawer.tsx`, `SmartVideoTab.tsx`）、导演台打包/复用还原公共区（`video-gen/index.tsx`, `DirectorConsoleTab.tsx`）、方法演练草稿带图入导演台（`director-storyboard/{MethodResearchView,WorksMethodTab,index,DirectorDeskTab}.tsx`）、图片局部重绘/上传替换 `assetId` 自动重写提示词（`SmartImageComposer.tsx`）、视频复刻复用还原三类绑定 ID（`WhiteModelTab.tsx`）。
+- **[验证与发布]**：`esbuild` + `node` 7 项 `@` 引用断言全 PASS，`npx tsc --noEmit && npm run build` 零错误构建（1998 modules），发布至 `/mnt/data/opc/releases/v2.0.9_20261230_215905/frontend-dist` 并重启 `opc-backend.service` 后，公网 `/` 命中 `assets/index-B3Zd4UN9.js`、`/healthz` 与 `/video-gen` 均返回 HTTP 200。
+
+## [2.0.8] - 2026-12-30
+
+### 修复全仓 `character_catalog` 遗留 `asset_id` SQL 隐患与视频复刻姿态结构回退
+- **[Backend & DB] 修复 `character_catalog` 查询不存在 `asset_id` 列的遗留隐患（`video_replica_white.go`, `assets_io.go`, `assets_media.go`, `replica_char_sql_test.go`）**：
+  - 将 `resolveReplicaCharDetail`（`video_replica_white.go:517`）与 `checkAssetReferences`（`assets_io.go:389`）中误查 `asset_id` 的 SQL 修正为 `COALESCE(meta->>'asset_id','')` 与 `meta->>'asset_id'=$1 OR image_path LIKE '%/api/v1/assets/' || $1 || '/%'`，并在后台 `resCheckMediaReferences`（`assets_media.go`）补齐同口径引用拦截；
+  - 扩展 `findLocalCatalogCharacter` 补充检索 `catalog/pose_structures.json`，新增 `TestFindLocalCatalogCharacterIncludesPoseStructures` 回归验证 `pose_042` 加载；全仓审计已无任何 `character_catalog` 裸查 `asset_id` 列；
+  - 生产库 `opc-postgres`（PostgreSQL 16）只读 `EXPLAIN` 验证两类查询计划通过，`go vet` 与 16 包 `go test -race` 全 PASS，交叉编译 ARM64 原子热更 `opc-backend.service`，公网 `/healthz` 返回 HTTP 200。
+
+## [2.0.7] - 2026-12-30
+
+### 修复 MiniMax-H3 导演台带图 AI 写作报 400 `image_url.detail` 校验失败
+- **[Backend] 修正多模态 VLM `image_url.detail` 参数（`h3_prompt_engine.go`, `h3_v2_test.go`）**：
+  - 修复 `callH3ChatPrompt` 构造 `image_url` 内容块时误传 `"detail": "default"` 导致本机 `:29101` `qwen3.8-27b` 触发 Pydantic `literal_error`（HTTP 400）的缺陷，统一改为 OpenAI 协议标准值 `"auto"`，覆盖单段/长视频所有带图模式（`i2va`、`fl2va`、`l2va`、`ref2va`）；
+  - 在 `TestH3PromptRewriteEndpointSelfRepairAndAdProfile` 补充 `l2va` 单图与 `ref2va` 多图 `image_url.detail == "auto"` 断言，`go vet ./...` 与全量 16 包 `go test -race -count=1 ./...` 全部 PASS；交叉编译 ARM64 并原子热更生产 `opc-backend.service`（SHA-256 `8cceb6dcfa3081d600d5ab0f9e23bccd75e105a76670e67f66b503ff0bc23b4b`），本地及公网 `/healthz` 均返回 HTTP 200。
+
+## [2.0.6] - 2026-12-30
+
+### 方案 3 恢复 `Z-Image-Turbo`、后端 NPU 2 自动切卡容错与全站 `@` 选择姿势失效彻底修复
+- **[SRVOR & Recovery] 恢复生产机 `Z-Image-Turbo` (:29103) 并落地 `npu5_switchd` 自动切卡重试与中文容错（`srvor/client.go`, `srvor/npu_switch.go`, `srvor/image.go`, `srvor/npu_switch_test.go`）**：
+  - 核查并确认生产机 NPU 2 已切回 `dual-resident`（`srvor-z-image :29103` 与 `srvor-qwen-edit :29105` 均健康在线），实测 `POST http://127.0.0.1:29103/v1/images/generations` 返回 HTTP 200 及有效 PNG（`787,271 B`）；
+  - 在 `srvor.Client` 新增 `switchMu` 并发互斥锁与 `ensureNPU2Mode`：`GenerateZImage` / `GenerateH3Image4K` 遇到上游拒连或 `502`/`503` 时，携带本地 `/mnt/data/srvor/webui/data/switch_token` 调用 `npu5_switchd` 自动切至 `dual-resident` / `h3-image-4k` 并轮询等待就绪后自动重试；若权重未就绪或切卡失败，返回包含原因与建议切换 `Qwen-Edit-2511` 的中文报错（绝不泄露令牌）。
+- **[Frontend & Backend] 修复全站 `@` 选择姿势显示红框「@已失效」与跨库加载缺陷（`atMentionUtils.ts`, `AtMentionComposer.tsx`, `CommonAssetsBar.tsx`, `DirectorConsoleTab.tsx`, `helpers_prompt.go`, `image_edit.go`, `mention_pose_fix_test.go`）**：
+  - 根治 `AtMentionComposer` `applyPickedAsset` 中 `await` 微任务 + 旧闭包 + `lastRenderSigRef` 导致的 DOM 死锁闪红问题，同步支持 `sanitizeMentionLabel` 与 `optionsSignature` 动态重绘；修正 `atMentionUtils.ts` `resolveTokenMetadata` 对 `asset` 跨库引用的误判；
+  - 修复 `CommonAssetsBar` 与 `DirectorConsoleTab` 非函数式状态覆盖抹掉已挂载参考资产的同类 Bug；
+  - 修复后端 `helpers_prompt.go` `@[image:...]` 回退角色/姿态及 `character_catalog` 错误查询列 `asset_id`（应为 `meta->>'asset_id'`）缺陷，补齐 4,070 参考图库兜底与 `image_edit.go` 多图按 ID 去重；全量 Go 16 包 `-race`、`tsc --noEmit`、`vite build`（1998 modules）及 `atMentionUtils` 逻辑校验全过，完成原子热更新并公网核验通过。
+
+## [2.0.5] - 2026-12-30
+
+### 拉平桌面端 3 项差异：解锁 ARM64 无头 Chromium 原生渲染、YuNet ONNX 人脸追踪与配乐侧链闪避
+- **[Media-Worker & Infra] 解锁 13 套口播模板原生 Chromium 渲染（`chromium_cdp.py`, `chromium_motion.py`）**：
+  - 在生产机 openEuler 22.03 ARM64 安装 `libatomic` 与纯 CPU `Chrome Headless Shell 161.0.8219.4` 至 `/mnt/data/opc/browsers`（`ldd` 零缺失依赖），配置 `OPC_CHROMIUM_BIN` 仅重启 `opc-media.service`（不扰动 `opc-backend` 及 NPU 容器）；
+  - 强化 `HeadlessChromiumSession` 兼容 `chrome-headless-shell`、stderr DevTools 端口正则解析与异常自清理，完善全中文字体 CSS 回退链，实测 `stage-performance` 与 `liquid-prism` 均以 `chromium_motion` 渲染输出 `1280×720@24fps` 且中文无方框乱码。
+- **[Face-Tracking] 人脸追踪升级为 YuNet ONNX 深度学习模型（`assets/models/face_detection_yunet_2023mar.onnx`, `face_follow.py`）**：
+  - 引入 MIT 许可 OpenCV 官方 `face_detection_yunet_2023mar.onnx`（227 KB）优先执行 `cv2.FaceDetectorYN` 检出与 5 关键点眼鼻纵向构图（保留 Haar + `cv2.Sobel` 显著性二级兜底），真实口播视频实测 `detector_backend="yunet"`、`detection_ratio=1.0`。
+- **[Audio Mastering] FFmpeg 4.2.4 兼容配乐侧链闪避与防削波限幅（`edit_render.py`, `schemas_media.py`, `routes.py`）**：
+  - 新增 `bgm_ducking=True` 默认开启 `aformat(fltp)` + `sidechaincompress` 侧链闪避、`amix` + `volume=2.0` 响度回补及 `alimiter(limit=0.84, level=false)` 母带限幅；实测人声期 880Hz BGM 压低 **`-19.66 dB`**、峰值 **`-5.75 dBFS`**（零削波）；本地与生产机 `pytest` 全套 **38/38 PASS**，`ruff`/`mypy` 0 错。
+
+## [2.0.4] - 2026-12-30
+
+### 「人物图配音」默认接入 Wan2.2-S2V-14B 自动活体驱动、修复 `translate-zh` 字幕识别语种并重制 Wave B 口播成品
+- **[Backend] 口播人物图配音自动活体驱动与译中语种归一化（`clip_talking_avatar.go`, `clip_render.go`, `talking_avatar_driver_test.go`, `lipsync_subtitle.go`, `srvor_extra_test.go`）**：
+  - `POST /api/v1/clips/talking-render` 在「人物图配音」（`image_audio`）模式下默认调用本机 NPU 3 `:29132` `Wan2.2-S2V-14B`（半身/全身自然手势）生成活体底片后再套用动效模板与洁净母版渲染，失败时自动降级 `Ditto 6DoF Full-Head` 或静态图，纯音乐模式自动保留静态图；
+  - 新增 `normalizeTalkingASRLangs` 与 `normalizeSubtitleLangs` 收口 `:29196` 字幕提取/烧录白名单（`{zh, en}`），将 `translate-zh` 缺省 `"auto"` 转为 `"zh,en"`，彻底解决英文语音被 `:29196` 拒收 HTTP 400 导致 0 字幕的问题，并补齐单元测试。
+- **[Frontend] 口播引擎/景别选择与展厅文案更新（`smart-clip/{types.ts,TalkingClipTab.tsx}`, `showcase/catalogMeta.ts`）**：
+  - 在「人物图配音」模式补充 3 选 1 动态驱动引擎（默认 `Wan2.2-S2V-14B` + 景别切换、`Ditto 6DoF`、`静态图快速铺底`），支持参数快照持久化与复用；同步更新展厅 Wave B 动态口播说明。
+- **[Showcase & QA] 端到端重制 4 份 Wave B 动态口播成片并同步线上展厅**：
+  - 端到端重制 `talking_glass_orbit.mp4`（`11.375s`, `1.82MB`, `MAD=13.164`, `max_adj_diff=4.008`）、`talking_infographic_spectrum.mp4`（`11.375s`, `1.20MB`, `MAD=4.842`, `max_adj_diff=2.628`）、`talking_translate_zh.mp4`（`7.75s`, `704KB`, `MAD=4.128`, `max_adj_diff=2.348`, `translated_to_zh=true`, 4 条中文译制字幕）及 `talking_adu_stage.mp4`（`11.375s`, `748KB`, `MAD=28.707`）；全量 16 包 `go test -race` PASS，零重启 `opc-media` 及 NPU 容器完成线上展厅同步。
+
+## [2.0.3] - 2026-12-30
+
+### 后台角色权限细化、新用户注册短信验证与独立登录页面上线
+- **[Database & RBAC] 创作者默认角色锁定与全量 22 项前台菜单 RBAC 控制（`rbac_front_menus.go`, `rbac.go`, `seed_admin.go`, `roles.go`, `007_rbac_front_menus_and_phone.sql`）**：
+  - 扩展内置权限字典至 **42 项**（保留 20 项 `admin:*` 后台管理权限，新增 22 项 `menu:*` 前台菜单权限覆盖 21 个业务模块及 `menu:showcase` 成品展厅）；
+  - 内置 `creator` 角色默认赋予 19 项常规前台菜单（不含默认收归后台的 `prompt-library`/`api-config`/`system-center`）且受后端与界面双重保护禁止停用与删除；
+  - 新增 `common.RequireAnyPermission` 纵深防御中间件覆盖 4 大业务子包专属功能接口，支持无缝兼容历史角色数据与实时权限热失效。
+- **[SMS & Auth] 移植蓝队云注册短信验证与手机号登录闭环（`internal/sms/`, `handlers_core/{auth.go,auth_sms.go,member.go}`）**：
+  - 完整移植 `docs/sms.go` 蓝队云 HMAC-SHA1 HTTP RPC 客户端至 `internal/sms`（无第三方 SDK 依赖），内置 60s 发送冷却、5 分钟有效期、最多 5 次错码自毁、单 IP 小时限流及脱敏日志；
+  - 新增 `POST /api/v1/auth/sms/send` 公开接口，改造 `POST /api/v1/auth/register` 强制核验 11 位手机号与 6 位短信验证码并锁定分配 `creator` 角色；`handleLogin` 支持用户名或已绑定手机号登录。
+- **[Frontend] 独立浅紫科技登录页、全站未登录拦截与后台角色菜单权限矩阵（`pages/login/`, `RequireAuthGuard`, `FrontModuleGuard`, `pages/admin/roles/`）**：
+  - 落地独立 `/login` 页面（复刻参考图一「无限 TOKEN · OPC社区软硬件一站式解决方案」浅紫网格视觉，移除右侧服务器图标并以高质感磨砂白登录/短信注册卡片代替）；
+  - 全站工作台与后台路由统一配置 `RequireAuthGuard` / `AdminGuard` 强制跳转 `/login`，所有 22 个前台模块均由 `FrontModuleGuard`、`Sidebar`、`CommandPalette`、`CreatorSpaceMenu` 与 `TopBar` 依据角色权限精确管控；
+  - 后台「角色权限」矩阵分区展示前台 22 项菜单与后台 20 项管理权限并支持「全选前台 / 创作者默认 19 项 / 清空前台」一键配置；用户目录支持手机号展示与模糊检索；
+  - 统一升级全站密码校验规则为 **8–128 位且包含大小写字母和数字**（不强制特殊符号，登录框不限制长度），注册与后台创建用户界面均新增「重复密码」一致性校验。
+
 ## [2.0.2] - 2026-12-30
 
 ### 根治动态口播模板开场闪烁、块状撕裂与 2.2s 突跳缺陷（`Media-Worker` 热修上线）
@@ -322,7 +481,7 @@
   - 44 张影棚实拍姿态参考图（`output/poses/pose_struct_001~044.png` + `pose_structures.json`，清零旧 `svg_path`）；
   - 6 套真实动作视频模板（`output/motion_templates/{src,wm,depth,thumb}_01~06`，12 条 `approved` 公共白模/深度模板）；
   - 8 张短视频运营 9:16 竖屏封面（`output/short_ops/`）、8 张导演标杆作品 16:9 海报（`output/director_works/`）、6 套示范导演包（`director_packs.json`）及 8 条 48kHz 规范预置音色样音（`output/voices/preset_01~08.mp3` + `preset_voices.json`）。
-- **[Brand] 全系统彻底清除 `KUNGONG` 与「创业谷」字样（`UBUG-016`）**：全仓代码、资产、前端构建产物、生产 `.env` 展示文案与数据库存量展示记录均实现 0 处 `KUNGONG` / 0 处「创业谷」透出，算力状态统一展示为「本地算力在线」。
+- **[Brand] 全系统彻底清除 `KUNGONG` 与旧品牌字样（`UBUG-016`）**：全仓代码、资产、前端构建产物、生产 `.env` 展示文案与数据库存量展示记录均实现 0 处 `KUNGONG` / 0 处旧品牌字样透出，算力状态统一展示为「本地算力在线」。
 
 ## [1.2.0] - 2026-12-17
 

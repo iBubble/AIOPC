@@ -128,10 +128,35 @@ func TestH3PromptRewriteEndpointSelfRepairAndAdProfile(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("期望调用 LLM 2 次，实际 %d", len(calls))
 	}
+	assertImageURLDetail := func(msgContent any, wantCount int) {
+		t.Helper()
+		contentParts, ok := msgContent.([]any)
+		if !ok {
+			t.Fatalf("期望多模态 []any 内容，实际 %T", msgContent)
+		}
+		imgCount := 0
+		for _, rawPart := range contentParts {
+			part, _ := rawPart.(map[string]any)
+			if part["type"] != "image_url" {
+				continue
+			}
+			imgCount++
+			imgObj, _ := part["image_url"].(map[string]any)
+			detail, _ := imgObj["detail"].(string)
+			if detail != "auto" {
+				t.Fatalf("image_url.detail 期望为 auto，实际 %q", detail)
+			}
+		}
+		if imgCount != wantCount {
+			t.Fatalf("期望携带 %d 张 image_url 参考图，实际 %d 张", wantCount, imgCount)
+		}
+	}
+
 	parts, okParts := calls[0].Messages[1].Content.([]any)
 	if !okParts || len(parts) < 2 {
 		t.Fatalf("VLM 多模态参考图未随 user message 发送: %T", calls[0].Messages[1].Content)
 	}
+	assertImageURLDetail(calls[0].Messages[1].Content, 1)
 	firstPromptText, _ := parts[0].(map[string]any)["text"].(string)
 	if !strings.Contains(firstPromptText, "泰式情感反转") {
 		t.Fatalf("creative_profile_id 广告策略正文未注入指令: %s", firstPromptText)
@@ -142,7 +167,7 @@ func TestH3PromptRewriteEndpointSelfRepairAndAdProfile(t *testing.T) {
 		t.Fatalf("二次自修提示词未附带具体报错信息: %s", retryText)
 	}
 
-	// 3. ref2va 二次自修仍缺字段时应返 422 且返回 validation_report
+	// 3. ref2va 二次自修仍缺字段时应返 422 且返回 validation_report，同时验证多图 detail 参数合法
 	env.mu.Lock()
 	env.llmCalls = nil
 	env.mu.Unlock()
@@ -158,5 +183,50 @@ func TestH3PromptRewriteEndpointSelfRepairAndAdProfile(t *testing.T) {
 	})
 	if recFail.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("ref2va 结构持续失败期望 422，实际 %d %s", recFail.Code, recFail.Body.String())
+	}
+	env.mu.Lock()
+	refCalls := append([]srvor.ChatRequest(nil), env.llmCalls...)
+	env.mu.Unlock()
+	if len(refCalls) < 1 {
+		t.Fatalf("ref2va 首轮调用未被记录")
+	}
+	assertImageURLDetail(refCalls[0].Messages[1].Content, 2)
+}
+
+func TestH3PromptCraftGuidanceAndNewProfiles(t *testing.T) {
+	env := newV2TestEnv(t, "ws_v2_craft")
+	defer env.closeFn()
+
+	env.onChat = func(idx int, req srvor.ChatRequest) (string, string, int) {
+		return "integrated_multimodal_description: [Shot 1] Close-up in rain light as inner brow lifts slightly and throat swallows softly.\n\noverall_soundscape: Soft rain tapping on glass.\n\nnon_diegetic_music: Sparse solo cello.", "stop", http.StatusOK
+	}
+
+	rec, envResp := env.doJSON(t, http.MethodPost, "/api/v1/videos/ai-write", map[string]any{
+		"idea":                "雨夜收到消息却强装镇定",
+		"mode":                "t2va",
+		"duration_sec":        8,
+		"creative_profile_id": "micro-expression-drama",
+		"emotion_arc_id":      "craft_arc_001",
+		"camera_craft_id":     "craft_cam_001",
+		"three_axis":          map[string]int{"pressure": 5, "amplitude": 2, "control": 5},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /videos/ai-write 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	data := envResp.Data.(map[string]any)
+	if data["creative_profile_id"] != "micro-expression-drama" {
+		t.Fatalf("期望命中 micro-expression-drama，实际 %v", data["creative_profile_id"])
+	}
+	env.mu.Lock()
+	calls := append([]srvor.ChatRequest(nil), env.llmCalls...)
+	env.mu.Unlock()
+	if len(calls) != 1 {
+		t.Fatalf("期望调用 LLM 1 次，实际 %d", len(calls))
+	}
+	userPrompt, _ := calls[0].Messages[1].Content.(string)
+	for _, needle := range []string{"真人感微表情表演", "Internal Pressure 5/5", "Selected Emotion Arc", "Selected Camera Craft"} {
+		if !strings.Contains(userPrompt, needle) {
+			t.Fatalf("AI 写作请求未注入 %q:\n%s", needle, userPrompt)
+		}
 	}
 }

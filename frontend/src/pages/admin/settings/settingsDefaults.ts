@@ -31,7 +31,7 @@ export const EMPTY_SYSTEM_SETTINGS: SystemSettingsPayload = {
     chat_max_attachments: 8,
   },
   security_policy: {
-    password_min_length: 12,
+    password_min_length: 8,
     password_max_length: 128,
     session_ttl_hours: 168,
     kick_on_password_change: true,

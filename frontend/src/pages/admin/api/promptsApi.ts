@@ -1,8 +1,10 @@
 import { api } from '@/lib/api';
+import { invalidatePromptCraftCache } from '@/lib/promptCraftApi';
 import type {
   AdminDirectorPackItem,
   AdminDirectorScriptItem,
   AdminMasterPromptItem,
+  AdminPromptCraftItem,
 } from '@/types/adminResources';
 
 export interface AdminPromptsListResult {
@@ -138,4 +140,66 @@ export function updateAdminDirectorScript(
 
 export function deleteAdminDirectorScript(id: string): Promise<{ deleted?: boolean }> {
   return api.delete<{ deleted?: boolean }>(`/api/v1/admin/prompts/director-scripts/${encodeURIComponent(id)}`);
+}
+
+export interface AdminPromptCraftListResult {
+  items: AdminPromptCraftItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  domain_counts: Record<string, number>;
+  categories_by_domain: Record<string, Record<string, number>>;
+}
+
+export async function listAdminPromptCraft(params?: {
+  domain?: string;
+  category?: string;
+  enabled?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<AdminPromptCraftListResult> {
+  const res = await api.get<Partial<AdminPromptCraftListResult>>('/api/v1/admin/prompts/craft', {
+    query: {
+      domain: params?.domain && params.domain !== 'all' ? params.domain : undefined,
+      category: params?.category || undefined,
+      enabled: params?.enabled && params.enabled !== 'all' ? params.enabled : undefined,
+      q: params?.q?.trim() || undefined,
+      page: params?.page ?? 1,
+      page_size: params?.page_size ?? 24,
+    },
+  });
+  const items = Array.isArray(res?.items) ? res.items : [];
+  return {
+    items,
+    total: Number(res?.total ?? items.length),
+    page: Number(res?.page ?? params?.page ?? 1),
+    page_size: Number(res?.page_size ?? params?.page_size ?? 24),
+    domain_counts: res?.domain_counts ?? {},
+    categories_by_domain: res?.categories_by_domain ?? {},
+  };
+}
+
+export async function createAdminPromptCraft(payload: Partial<AdminPromptCraftItem>): Promise<AdminPromptCraftItem> {
+  const res = await api.post<AdminPromptCraftItem>('/api/v1/admin/prompts/craft', payload);
+  invalidatePromptCraftCache();
+  return res;
+}
+
+export async function updateAdminPromptCraft(id: string, payload: Partial<AdminPromptCraftItem>): Promise<AdminPromptCraftItem> {
+  const res = await api.put<AdminPromptCraftItem>(`/api/v1/admin/prompts/craft/${encodeURIComponent(id)}`, payload);
+  invalidatePromptCraftCache();
+  return res;
+}
+
+export async function deleteAdminPromptCraft(id: string): Promise<{ deleted?: boolean }> {
+  const res = await api.delete<{ deleted?: boolean }>(`/api/v1/admin/prompts/craft/${encodeURIComponent(id)}`);
+  invalidatePromptCraftCache();
+  return res;
+}
+
+export async function batchAdminPromptCraft(action: 'enable' | 'disable' | 'delete', ids: string[]): Promise<{ affected?: number }> {
+  const res = await api.post<{ affected?: number }>('/api/v1/admin/prompts/craft/batch', { action, ids });
+  invalidatePromptCraftCache();
+  return res;
 }

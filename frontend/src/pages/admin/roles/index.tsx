@@ -21,7 +21,7 @@ export const AdminRolesPage: React.FC = () => {
       <PageHeader
         eyebrow="ADMIN · RBAC MATRIX"
         title="角色权限"
-        subtitle="配置系统内置角色与自定义职责角色的细粒度访问矩阵，明确区分菜单查看与操作管理权限。"
+        subtitle="配置系统内置角色与自定义职责角色的细粒度访问矩阵，全面控制前台 21 个工作台菜单与后台 20 项管理权限。"
         badge={!canManageRoles ? (
           <span className="inline-flex items-center gap-1 rounded-md border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
             <Lock className="h-3 w-3" /><span>只读查看模式</span>
@@ -51,13 +51,16 @@ export const AdminRolesPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
         <RoleListPanel roles={matrix.roles} selectedId={matrix.selectedId} loading={matrix.loading} onSelect={matrix.syncDraft} />
         <RolePermissionMatrix
-          role={matrix.selectedRole} groups={matrix.groups}
+          role={matrix.selectedRole}
+          frontGroups={matrix.frontGroups}
+          adminGroups={matrix.adminGroups}
           draftName={matrix.draftName} draftDesc={matrix.draftDesc}
           draftStatus={matrix.draftStatus} draftPerms={matrix.draftPerms}
           dirty={matrix.dirty} saving={matrix.saving} canManage={canManageRoles}
           onChangeName={matrix.setDraftName} onChangeDesc={matrix.setDraftDesc}
           onChangeStatus={matrix.setDraftStatus} onTogglePerm={matrix.togglePerm}
-          onToggleGroup={matrix.toggleGroup} onSave={matrix.saveRole} onDelete={matrix.removeRole}
+          onToggleGroup={matrix.toggleGroup} onApplyFrontPreset={matrix.applyFrontMenuPreset}
+          onSave={matrix.saveRole} onDelete={matrix.removeRole}
         />
       </div>
 

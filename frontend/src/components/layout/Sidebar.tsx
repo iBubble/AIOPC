@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { getVisibleGroupedModules } from '@/routes/modules';
@@ -118,15 +118,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 中部按可见性配置动态过滤后的业务模块导航 */}
       <nav aria-label="主业务模块导航" className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        {visibleGroups.length === 0 && !isCompact && (
+          <div className="mx-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-center text-xs leading-relaxed text-[var(--text-muted)]">
+            当前角色暂无已授权的前台工作台菜单，请联系管理员授权。
+          </div>
+        )}
         {visibleGroups.map(({ group, items }) => (
           <div key={group.id}>
             {!isCompact ? (
-              <div className="mb-1.5 flex items-center justify-between px-2.5">
+              <div className="mb-1.5 flex items-center px-2.5">
                 <span className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                   {group.label}
-                </span>
-                <span className="font-mono text-[10px] text-[var(--text-muted)] opacity-70">
-                  {items.length}
                 </span>
               </div>
             ) : (
@@ -142,7 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <NavLink
                       to={mod.path}
                       onClick={onCloseMobile}
-                      title={isCompact ? `${mod.code} ${mod.name}` : undefined}
+                      title={isCompact ? mod.name : undefined}
                       className={({ isActive }) => {
                         const activeStyle = isAvatar
                           ? 'bg-[var(--avatar-surface)] text-[var(--avatar-accent)] border-[var(--avatar-border)] font-medium'
@@ -155,14 +157,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       }}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
-                      {!isCompact && (
-                        <>
-                          <span className="flex-1 truncate">{mod.name}</span>
-                          <span className="font-mono text-[10px] opacity-60 group-hover:opacity-90">
-                            {mod.code}
-                          </span>
-                        </>
-                      )}
+                      {!isCompact && <span className="flex-1 truncate">{mod.name}</span>}
                     </NavLink>
                   </li>
                 );
@@ -171,34 +166,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         ))}
       </nav>
-
-      {/* 全员常驻快捷入口：v2.0 真实端到端成品验收展厅 */}
-      <div className="border-t border-[var(--border-subtle)] px-2.5 pt-2.5 pb-1">
-        <NavLink
-          to="/showcase"
-          onClick={onCloseMobile}
-          title={isCompact ? 'v2.0 成品验收展厅' : undefined}
-          className={({ isActive }) =>
-            `group flex items-center rounded-xl border text-[13px] font-medium transition-colors ${
-              isCompact ? 'justify-center p-2' : 'gap-2.5 px-3 py-2'
-            } ${
-              isActive
-                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
-            }`
-          }
-        >
-          <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-          {!isCompact && (
-            <>
-              <span className="flex-1 truncate">v2.0 成品展厅</span>
-              <span className="rounded bg-[var(--status-ok-soft)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--status-ok)]">
-                32
-              </span>
-            </>
-          )}
-        </NavLink>
-      </div>
 
       {/* 管理员专属入口：进入后台管理 */}
       {canAccessAdmin && (

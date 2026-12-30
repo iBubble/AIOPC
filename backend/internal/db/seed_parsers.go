@@ -55,6 +55,15 @@ func ParsePromptLibraryFile(filePath string) ([]map[string]any, error) {
 	return ParseSeedSlice(raw, "items", "prompts")
 }
 
+// ParsePromptCraftFile 解析结构化表演与运镜技法库（顶层 items 键）。
+func ParsePromptCraftFile(filePath string) ([]map[string]any, error) {
+	raw, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSeedSlice(raw, "items")
+}
+
 // ParsePoseStructuresFile 解析人体姿势结构库（顶层 poses 键）。
 func ParsePoseStructuresFile(filePath string) ([]map[string]any, error) {
 	raw, err := os.ReadFile(filePath)

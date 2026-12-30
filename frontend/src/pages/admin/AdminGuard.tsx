@@ -1,6 +1,6 @@
 import React from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, Lock, LogIn, ShieldAlert } from 'lucide-react';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Loader2, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { AuthModal } from '@/components/common/AuthModal';
 import { ADMIN_NAV_ITEMS, canAccessAdminConsole, hasAdminPermission } from './adminNav';
@@ -22,7 +22,7 @@ export const AdminGuard: React.FC<AdminGuardProps> = ({
   withAuthModal = false,
   children,
 }) => {
-  const { user, loadingUser, openAuthModal } = useAuth();
+  const { user, loadingUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -38,41 +38,8 @@ export const AdminGuard: React.FC<AdminGuardProps> = ({
   }
 
   if (!user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
-        <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center shadow-[var(--shadow-card)]">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
-            <Lock className="h-5 w-5" />
-          </div>
-          <div className="mt-4 font-mono text-[11px] font-semibold tracking-wider text-[var(--accent)] uppercase">
-            ADMIN AUTHENTICATION REQUIRED
-          </div>
-          <h1 className="mt-1.5 text-lg font-semibold text-[var(--text-primary)]">请先登录管理员账号</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-            访问平台后台管理控制台需要经过身份认证与权限核验。请使用具备管理权限的账号登录后继续。
-          </p>
-          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={() => openAuthModal('login')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors"
-            >
-              <LogIn className="h-4 w-4" />
-              <span>立即登录</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/ai-assistant')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>返回创作工作台</span>
-            </button>
-          </div>
-        </div>
-        {withAuthModal && <AuthModal />}
-      </div>
-    );
+    const target = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to={`/login?redirect=${encodeURIComponent(target)}`} replace />;
   }
 
   const permitted = requiredPermission

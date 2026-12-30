@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Bot, Download, Radio, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { SessionSidebar } from './SessionSidebar';
@@ -9,7 +10,17 @@ import { PRESET_MODES } from './types';
 
 /** 01 AI 智能助手工作台（超级智能体 / OpenClaw 网关 + 4 预设模式 + 多模态 SSE 流式对话） */
 const AiAssistantPage: React.FC = () => {
+  const location = useLocation();
   const ctl = useChatController();
+
+  useEffect(() => {
+    const state = location.state as { brief?: string; masterPrompt?: { prompt_zh?: string; prompt_en?: string } } | null;
+    const incoming = state?.brief || state?.masterPrompt?.prompt_zh || state?.masterPrompt?.prompt_en || '';
+    if (incoming && !ctl.input) {
+      ctl.setInput(incoming);
+      ctl.setPresetMode('content_create');
+    }
+  }, [location.state]);
 
   return (
     <div className="flex flex-col">

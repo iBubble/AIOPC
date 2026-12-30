@@ -9,6 +9,7 @@ import { PROMPT_ADMIN_TABS, type PromptAdminTab } from './constants';
 import { DirectorPacksTab } from './DirectorPacksTab';
 import { DirectorScriptsTab } from './DirectorScriptsTab';
 import { MasterPromptsTab } from './MasterPromptsTab';
+import { PromptCraftTab } from './PromptCraftTab';
 
 /** 后台管理 · 提示词、全局导演包与导演分镜模板治理 */
 export const AdminPromptsPage: React.FC = () => {
@@ -30,10 +31,10 @@ export const AdminPromptsPage: React.FC = () => {
       <PageHeader
         eyebrow="ADMIN · PROMPT ASSETS"
         title="提示词与导演资产管理"
-        subtitle="集中维护全平台大师多模态提示词库、全局与工作空间导演包以及 AI 影视导演分镜剧本模板。"
+        subtitle="集中维护全平台大师多模态提示词库、全局与工作空间导演包、影视导演分镜模板及表演与运镜技法库。"
         badge={
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--accent)]">
-            <BookMarked className="h-3 w-3" />3 大提示词资产库
+            <BookMarked className="h-3 w-3" />4 大提示词资产库
           </span>
         }
         actions={
@@ -76,6 +77,7 @@ export const AdminPromptsPage: React.FC = () => {
       {activeTab === 'templates' && <MasterPromptsTab canManage={canManage} onFeedback={setFeedback} />}
       {activeTab === 'packs' && <DirectorPacksTab canManage={canManage} onFeedback={setFeedback} />}
       {activeTab === 'director-scripts' && <DirectorScriptsTab canManage={canManage} onFeedback={setFeedback} />}
+      {activeTab === 'craft' && <PromptCraftTab canManage={canManage} onFeedback={setFeedback} />}
     </div>
   );
 };

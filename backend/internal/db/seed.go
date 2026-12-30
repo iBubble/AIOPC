@@ -169,6 +169,7 @@ func (d *Database) syncJSONSeedFiles(ctx context.Context, assetsDir string) {
 	d.importPoseStructuresJSON(ctx, filepath.Join(assetsDir, "catalog", "pose_structures.json"))
 	d.importDirectorScriptsJSON(ctx, filepath.Join(assetsDir, "catalog", "director_scripts.json"))
 	d.importPromptLibraryJSON(ctx, filepath.Join(assetsDir, "catalog", "prompt_library.json"))
+	d.importPromptCraftJSON(ctx, filepath.Join(assetsDir, "catalog", "prompt_craft_library.json"))
 	d.importMotionTemplatesJSON(ctx, filepath.Join(assetsDir, "catalog", "motion_templates.json"))
 	d.importDirectorPacksJSON(ctx, filepath.Join(assetsDir, "catalog", "director_packs.json"))
 	d.importTalkingTemplatesJSON(ctx, filepath.Join(assetsDir, "templates", "talking_templates.json"))
@@ -350,6 +351,36 @@ func (d *Database) importPromptLibraryJSON(ctx context.Context, filePath string)
 		`, id, strField(item, "modality", "t2i"), strField(item, "title", id),
 			cat, promptZH, promptEN, strField(item, "negative_prompt", ""),
 			loraName, tagsJSON, string(metaBytes))
+	}
+}
+
+func (d *Database) importPromptCraftJSON(ctx context.Context, filePath string) {
+	items, err := ParsePromptCraftFile(filePath)
+	if err != nil {
+		return
+	}
+	for i, item := range items {
+		id := strField(item, "id", fmt.Sprintf("craft_seed_%04d", i+1))
+		domain := strField(item, "domain", "emotion_arc")
+		cat := strField(item, "category", "通用")
+		subCat := strField(item, "sub_category", cat)
+		title := strField(item, "title", id)
+		summary := strField(item, "summary", "")
+		promptZH := strField(item, "prompt_zh", "")
+		promptEN := strField(item, "prompt_en", "")
+		neg := strField(item, "negative_prompt", "")
+		modsJSON := marshalJSONOrDefault(item["applicable_modules"], "[]")
+		tagsJSON := marshalJSONOrDefault(item["tags"], "[]")
+		metaJSON := marshalJSONOrDefault(item["meta"], "{}")
+		sortOrder := intField(item, []string{"sort_order"}, i+1)
+		_, _ = d.Pool.Exec(ctx, `
+			INSERT INTO prompt_craft_items(
+				id, workspace_id, domain, category, sub_category, title, summary,
+				prompt_zh, prompt_en, negative_prompt, applicable_modules, tags, meta, enabled, sort_order
+			)
+			VALUES($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12::jsonb, TRUE, $13)
+			ON CONFLICT (id) DO NOTHING
+		`, id, domain, cat, subCat, title, summary, promptZH, promptEN, neg, modsJSON, tagsJSON, metaJSON, sortOrder)
 	}
 }
 

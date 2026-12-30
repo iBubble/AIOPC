@@ -1,4 +1,4 @@
-# AI-OPC 创业谷 · 全网创意资产与 LoRA 目录采集验收报告
+# OPC工作站 · 全网创意资产与 LoRA 目录采集验收报告
 
 > **采集工蜂**：`asset-harvester` | **交付日期**：`2026-12-17` | **校验状态**：全部 4 份核心 JSON 与 29 张 OpenPose 骨骼 SVG 均已通过 `python3 -m json.tool`、XML 合法性、跨文件 LoRA 路径关联及零占位符全量断言检验。
 

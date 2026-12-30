@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Plus } from 'lucide-react';
 import { AdminModal, createRole, type PermissionItem, type RoleItem } from '../api/coreApi';
+import { DEFAULT_EXCLUDED_CREATOR_MENU_CODES, isFrontMenuPermission } from './roleConstants';
 
 interface CreateRoleModalProps {
   open: boolean;
@@ -19,7 +20,7 @@ export const CreateRoleModal: React.FC<CreateRoleModalProps> = ({
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [selectedPerms, setSelectedPerms] = useState<string[]>(['admin:access', 'admin:overview:view']);
+  const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,14 +29,29 @@ export const CreateRoleModal: React.FC<CreateRoleModalProps> = ({
     setCode('');
     setName('');
     setDescription('');
-    setSelectedPerms(['admin:access', 'admin:overview:view']);
+    const defaults = permissions
+      .filter((p) => isFrontMenuPermission(p) && !DEFAULT_EXCLUDED_CREATOR_MENU_CODES.has(p.code))
+      .map((p) => p.code);
+    setSelectedPerms(defaults);
     setError('');
-  }, [open]);
+  }, [open, permissions]);
 
   const togglePerm = (permCode: string) => {
     setSelectedPerms((prev) =>
       prev.includes(permCode) ? prev.filter((item) => item !== permCode) : [...prev, permCode],
     );
+  };
+
+  const applyCreatorDefaultPreset = () => {
+    setSelectedPerms(
+      permissions
+        .filter((p) => isFrontMenuPermission(p) && !DEFAULT_EXCLUDED_CREATOR_MENU_CODES.has(p.code))
+        .map((p) => p.code),
+    );
+  };
+
+  const applyAllFrontPreset = () => {
+    setSelectedPerms(permissions.filter((p) => isFrontMenuPermission(p)).map((p) => p.code));
   };
 
   const applyMenuPreset = () => {
@@ -94,21 +110,25 @@ export const CreateRoleModal: React.FC<CreateRoleModalProps> = ({
         </label>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-[var(--text-secondary)]">初始权限集合（已选 {selectedPerms.length} 项）</span>
-            <button type="button" onClick={applyMenuPreset} className="text-[11px] font-medium text-[var(--accent)] hover:underline">
-              一键勾选全部「菜单查看」只读权限
-            </button>
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <button type="button" onClick={applyCreatorDefaultPreset} className="font-medium text-[var(--accent)] hover:underline">创作者默认前台</button>
+              <button type="button" onClick={applyAllFrontPreset} className="font-medium text-[var(--accent)] hover:underline">全选前台</button>
+              <button type="button" onClick={applyMenuPreset} className="font-medium text-[var(--text-secondary)] hover:underline">后台只读</button>
+              <button type="button" onClick={() => setSelectedPerms([])} className="font-medium text-[var(--text-muted)] hover:underline">清空</button>
+            </div>
           </div>
-          <div className="max-h-52 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <div className="max-h-56 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {permissions.map((p) => {
               const checked = selectedPerms.includes(p.code);
+              const badge = isFrontMenuPermission(p) ? '前台菜单' : p.kind === 'menu' ? '后台查看' : '后台管理';
               return (
                 <label key={p.code} className="flex cursor-pointer items-center gap-2 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 hover:bg-[var(--bg-hover)]">
                   <input type="checkbox" checked={checked} onChange={() => togglePerm(p.code)} className="h-3.5 w-3.5 accent-[var(--accent)]" />
                   <span className="truncate font-medium text-[var(--text-primary)]">{p.name}</span>
                   <span className="ml-auto shrink-0 text-[10px] text-[var(--text-muted)]">
-                    {p.kind === 'menu' ? '查看' : '管理'}
+                    {badge}
                   </span>
                 </label>
               );

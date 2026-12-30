@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ai-opc/opc-server/internal/sms"
 )
 
 // SRVORConfig 封装本机 SRVOR 全模态大模型服务地址与可选密钥。
@@ -55,6 +57,7 @@ type Config struct {
 	InitAdminUsername  string
 	InitAdminPassword  string
 	InitAdminNickname  string
+	SMS                sms.Config
 	SRVOR              SRVORConfig
 }
 
@@ -89,6 +92,14 @@ func Load() (*Config, error) {
 		InitAdminUsername:  envOrDefault("INIT_ADMIN_USERNAME", "admin"),
 		InitAdminPassword:  envOrDefault("INIT_ADMIN_PASSWORD", "OpcAdmin2026!Secure"),
 		InitAdminNickname:  envOrDefault("INIT_ADMIN_NICKNAME", "平台总控管理员"),
+		SMS: sms.Config{
+			AccessKeyID:     envOrDefault("SMS_ACCESS_KEY_ID", sms.DefaultAccessKeyID),
+			AccessKeySecret: envOrDefault("SMS_ACCESS_KEY_SECRET", sms.DefaultAccessKeySecret),
+			Endpoint:        envOrDefault("SMS_ENDPOINT", sms.DefaultEndpoint),
+			SignName:        envOrDefault("SMS_SIGN_NAME", sms.DefaultSignName),
+			TemplateCode:    envOrDefault("SMS_TEMPLATE_CODE", sms.DefaultTemplateCode),
+			ParamName:       envOrDefault("SMS_PARAM_NAME", sms.DefaultParamName),
+		},
 		SRVOR: SRVORConfig{
 			GatewayURL:     strings.TrimRight(envOrDefault("SRVOR_GATEWAY_URL", "http://127.0.0.1:29104"), "/"),
 			WebUIKey:       os.Getenv("SRVOR_WEBUI_KEY"),

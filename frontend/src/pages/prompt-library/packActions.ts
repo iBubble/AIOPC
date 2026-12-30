@@ -30,10 +30,22 @@ export async function fetchPromptLibraryData(): Promise<{
   }
 
   try {
-    const promptRes = await api.get<unknown>('/api/v1/prompt-library/prompts', {
-      query: { page_size: 200 },
-    });
-    prompts = normalizePromptsResponse(promptRes) ?? [];
+    let page = 1;
+    const allPrompts: MasterPromptItem[] = [];
+    while (page <= 10) {
+      const promptRes = await api.get<unknown>('/api/v1/prompt-library/prompts', {
+        query: { page, page_size: 100 },
+      });
+      const chunk = normalizePromptsResponse(promptRes) ?? [];
+      allPrompts.push(...chunk);
+      const total =
+        promptRes && typeof promptRes === 'object' && typeof (promptRes as { total?: unknown }).total === 'number'
+          ? Number((promptRes as { total: number }).total)
+          : allPrompts.length;
+      if (chunk.length === 0 || allPrompts.length >= total) break;
+      page += 1;
+    }
+    prompts = allPrompts;
   } catch (err) {
     errors.push(err instanceof Error ? err.message : '加载大师提示词库失败');
   }

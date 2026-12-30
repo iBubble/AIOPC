@@ -5,6 +5,7 @@ import {
   type PickedLibraryAsset,
   type UploadedMediaSlotItem,
 } from '@/components/common/AtMentionComposer';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import type { MentionOption } from '@/types/api';
 import {
   MAX_ATTACHMENT_BYTES,
@@ -213,6 +214,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <Paperclip className="h-3.5 w-3.5" />
               <span>附件 {attachments.length}/{MAX_ATTACHMENTS} (≤64MB)</span>
             </button>
+
+            <PromptCraftTriggerButton
+              label="技能指令库"
+              title="新媒体文案、短剧脚本与表演运镜技能指令"
+              defaultDomain="new_media_skill"
+              moduleFilter="ai-assistant"
+              onInsert={(txt) => onInputChange(input.trim() ? `${input.trim()}\n\n${txt}` : txt)}
+            />
 
             <select
               value={modelId}

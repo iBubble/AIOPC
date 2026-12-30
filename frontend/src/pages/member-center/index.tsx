@@ -52,7 +52,7 @@ const MemberCenterPage: React.FC = () => {
       <PageHeader
         eyebrow="21 · ACCOUNT & MEMBERSHIP"
         title="会员中心"
-        subtitle="一站式管理创作者个人资料、12–128 位强密码会话安全、算力用量概览、四档套餐卡密核销与微信开放平台扫码绑定。"
+        subtitle="一站式管理创作者个人资料、账号会话安全、算力用量概览、四档套餐卡密核销与微信开放平台扫码绑定。"
         badge={
           user ? (
             <span className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--accent)]">

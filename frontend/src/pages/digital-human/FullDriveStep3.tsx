@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import { api } from '@/lib/api';
 import {
   LOCAL_LIVING_ENGINES,
@@ -291,7 +292,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
             <div>
               未配置外部云端密钥时，默认自动采用本地 <strong className="font-semibold text-[var(--avatar-accent)]">Wan2.2-S2V-14B</strong> 全身活体数字人引擎（支持全身/半身手势、身体重心律动与可选姿态迁移）。
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {MOTION_PROMPT_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
@@ -302,6 +303,14 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
                   + {preset.label}
                 </button>
               ))}
+              <PromptCraftTriggerButton
+                label="微表情与动作词库"
+                defaultDomain="expression"
+                moduleFilter="digital-human"
+                onInsert={(txt) =>
+                  onPerformancePromptChange(performancePrompt.trim() ? `${performancePrompt.trim()}，${txt}` : txt)
+                }
+              />
             </div>
             <input
               type="text"

@@ -1,10 +1,33 @@
-export type PromptAdminTab = 'templates' | 'packs' | 'director-scripts';
+export type PromptAdminTab = 'templates' | 'packs' | 'director-scripts' | 'craft';
 
 export const PROMPT_ADMIN_TABS: { id: PromptAdminTab; label: string; hint: string }[] = [
   { id: 'templates', label: '大师提示词库', hint: '多模态模板 CRUD' },
   { id: 'packs', label: '全局导演包', hint: '公共示范与工作空间包' },
   { id: 'director-scripts', label: '导演分镜模板', hint: '剧本与分段 JSON 维护' },
+  { id: 'craft', label: '表演与运镜技法库', hint: '情绪/表情/运镜/风格/技能 CRUD' },
 ];
+
+export const CRAFT_DOMAIN_FILTERS = [
+  { id: 'all', label: '全部技法' },
+  { id: 'emotion_arc', label: '动态情绪弧线' },
+  { id: 'expression', label: '喜怒哀乐表情' },
+  { id: 'action_closeup', label: '动作与特写' },
+  { id: 'camera_movement', label: '电影与漫剧运镜' },
+  { id: 'cinema_style', label: '影视风格/构图' },
+  { id: 'performance_rule', label: 'FACS与负面约束' },
+  { id: 'new_media_skill', label: '新媒体技能指令' },
+] as const;
+
+export const APPLICABLE_MODULE_OPTIONS = [
+  { id: 'video-gen', label: '视频生成' },
+  { id: 'image-gen', label: '图片生成' },
+  { id: 'grid-storyboard', label: '宫格分镜' },
+  { id: 'director-storyboard', label: '导演分镜' },
+  { id: 'digital-human', label: '数字人' },
+  { id: 'ai-assistant', label: 'AI 助手' },
+  { id: 'drama-workshop', label: '短剧工坊' },
+  { id: 'wechat-kf', label: '客服运营' },
+] as const;
 
 export const MODALITY_FILTERS = [
   { id: 'all', label: '全部模态' },

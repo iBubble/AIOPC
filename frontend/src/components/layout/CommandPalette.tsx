@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CornerDownLeft, Search, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { ALL_MODULES, filterVisibleModules, getGroupById, type ModuleMeta } from '@/routes/modules';
+import {
+  ALL_MODULES,
+  filterVisibleModules,
+  getGroupById,
+  type ModuleMeta,
+} from '@/routes/modules';
 import { getModuleIcon } from '@/routes/icons';
 
 const ADMIN_CONSOLE_ENTRY: ModuleMeta = {

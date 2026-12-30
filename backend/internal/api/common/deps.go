@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
 	"github.com/ai-opc/opc-server/internal/config"
@@ -10,6 +11,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/sms"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/ai-opc/opc-server/internal/sse"
 	"github.com/ai-opc/opc-server/internal/storage"
@@ -25,6 +27,7 @@ type Deps struct {
 	Sessions *security.SessionManager
 	RBAC     *security.RBACService
 	Points   *points.Service
+	SMS      *sms.Service
 	SRVOR    *srvor.Client
 	Storage  *storage.LocalStore
 	Media    *media.Client
@@ -42,4 +45,17 @@ func CanViewCrossWorkspaceAssets(ctx context.Context, d *Deps, claims *security.
 	}
 	ok, err := d.RBAC.HasAllPermissions(ctx, claims.UserID, claims.Role, "admin:access", "admin:assets:view")
 	return err == nil && ok
+}
+
+// RequireAnyPermission 每次请求动态读取 Deps.RBAC，校验用户是否具备任一目标权限码。
+func RequireAnyPermission(d *Deps, permCodes ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var rbac *security.RBACService
+			if d != nil {
+				rbac = d.RBAC
+			}
+			security.RequireAnyPermission(rbac, permCodes...)(next).ServeHTTP(w, r)
+		})
+	}
 }

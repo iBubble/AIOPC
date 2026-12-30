@@ -2,11 +2,11 @@
   "schema_version": "1.0.0",
   "generated_at": "2026-12-17",
   "summary": {
-    "total_prompts": 88,
+    "total_prompts": 143,
     "modality_distribution": {
-      "t2i": 28,
+      "t2i": 52,
       "i2i": 16,
-      "video": 22,
+      "video": 53,
       "digital_human": 11,
       "music": 11
     },
@@ -18,7 +18,9 @@
         "人像摄影": 4,
         "国风美学": 4,
         "赛博未来": 3,
-        "产品微距": 3
+        "产品微距": 3,
+        "东方美学电影": 9,
+        "漫剧人物设定": 15
       },
       "i2i": {
         "精准换装": 4,
@@ -33,7 +35,10 @@
         "电影质感": 5,
         "360°环绕展示": 4,
         "子弹时间特效": 4,
-        "口播与人物表演": 3
+        "口播与人物表演": 3,
+        "微表情表演": 15,
+        "电影级组合运镜": 12,
+        "特效运镜": 4
       },
       "digital_human": {
         "文字口播数字人": 2,
@@ -786,6 +791,582 @@
           "服装面料",
           "掠射光",
           "品质实证"
+        ]
+      },
+      {
+        "id": "t2i_ext_001",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 天宫神阙・凤纹神女高台远望",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "宏大俯瞰镜头，云端上古天宫建筑群，多层飞檐中式古建筑，立柱布满繁复珐琅彩绘雕花，巨型鎏金神鼎矗立旁侧；画面左侧墙面盘踞展翅巨型七彩凤凰神鸟，羽翼鎏金、翠绿、赤红、青黛渐变，尾羽布满孔雀眼斑纹，祥云纹路环绕；右侧高台伫立古装仙侠神女背影，乌金黑色长发垂落，红白金渐变广袖古风长裙，裙摆缀孔雀羽毛纹样，飘逸轻纱随风舒展飘逸；脚下连绵蓬松云海，云雾翻涌，天光暖金色晨昏柔光，光束穿透云层做出丁达尔效果；极致细节雕刻，古建筑榫卯结构清晰，羽毛纹理细腻，玉石鎏金材质质感通透，史诗仙侠氛围，电影级运镜，景深虚化，8K 超高清，OC 渲染，超写实3D 画质，国风玄幻大片质感",
+        "prompt_en": "Epic overhead shot, ancient Chinese celestial palace complex floating above sea of clouds, multi- layered upturned eaves traditional Chinese architecture, giant columns carved with intricate enamel painted patterns, huge gilt bronze sacred cauldron beside; giant colorful divine phoenix spreading wings curled on the left wall, gradient feathers of golden, emerald green and scarlet, tail feathers with peacock eye patterns, surrounded by auspicious cloud patterns; a fairy in ancient Chinese costume standing on the high platform on the right, back view, long black hair, gradient red-white wide-sleeve hanfu decorated with peacock feather patterns, flowing sheer silk fluttering in wind; endless fluffy rolling clouds underfoot, warm golden morning and dusk soft light, Tyndall effect light beams piercing clouds; ultra-detailed carving, clear mortise and tenon structure of ancient buildings, delicate feather texture, transparent texture of jade and gilt metal, epic xianxia atmosphere, cinematic camera, depth of field blur, 8K ultra HD, OC renderer, hyperrealistic 3D rendering, oriental fantasy blockbuster style",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_002",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 神凤御天宫・云海仙府",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "横向史诗宽幅构图，破晓时分云海天宫盛景；画面左侧巨型古铜盘龙雕花梁柱，瑞兽龙头雕塑衔铜铃，纹样繁复古朴；画面中心巨型七彩灵凤凰舒展巨大羽翼穿行云海，羽翼层次逐渐丰富，橙、蓝、绿、金渐变，每片尾羽带孔雀眼纹饰，云雾缠绕羽翼；凤凰后方连绵堆叠多层中式凌霄仙阙，飞檐翘角，楼阁鎏金灯火点缀；云雾流光拖尾，金色光束划破天际，漫山云海层层叠叠，日出光影暖白色调，大气磅礴仙侠意境；材质细腻金属、木质、羽毛质感拉满，体积光，空气薄雾，电影级光影渲染，8K 超清，超写实 CG 动画画质",
+        "prompt_en": "Epic horizontal wide composition, celestial palace scenery above sea of clouds at dawn; huge antique bronze dragon-carved beam and column on the left, dragon head sculpture hanging copper bells, complicated primitive patterns; giant colorful spiritual phoenix spreading huge wings flying through sea of clouds in center, rich layered feathers with gradient orange, blue, green and gold, each tail feather with peacock eye ornament, clouds winding around wings; stacked multi-layered Chinese celestial palace behind phoenix, upturned eaves, gilt lights dotted on pavilions; flowing light trails beside clouds, golden light beams cutting sky, layered endless sea of clouds, warm sunrise lighting, grand magnificent xianxia mood; delicate texture of metal, wood and feathers, volumetric light, atmospheric haze, cinematic light rendering, 8K ultra HD, hyperrealistic CG animation quality",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_003",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 凌霄神宫・神女俯瞰万重云海仙城",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "纵深远景镜头，云海之巅巨型天界皇城主殿，殿身巨幅壁画绘制龙凤缠枝祥云彩绘，两侧对称多重斗拱飞檐宫殿；半空悬挂三足青铜古鼎，飞流白色瀑布从鼎间倾泻而下；前景白玉雕花高台之上，古装大家闺秀神女背影，浅金杏色拖尾古风华服，衣身刺绣凤凰纹样，发髻精致古风发饰；脚下万顷蓬松云海，下方错落排布凡间城池楼阁，晨昏暖橘色天光，云层明暗层次丰富，恢弘壮丽天界氛围，玉石、彩绘、青铜材质写实细腻，景深效果，轻微虚化，虚幻引擎 5 渲染，8K 超清国风玄幻场景",
+        "prompt_en": "Depth perspective shot, giant celestial imperial palace atop sea of clouds, huge mural on palace wall painted with dragon and phoenix intertwined auspicious cloud patterns, symmetrical multi- layered dougong eaves palaces on both sides; three-legged ancient bronze cauldron hanging mid-air, white waterfall pouring down from cauldron; fairy lady in ancient Chinese luxury hanfu standing on carved white jade platform foreground, back view, pale gold trailing robe embroidered with phoenix patterns, exquisite ancient hair ornaments; boundless fluffy clouds underfoot, staggered mortal city buildings below, warm orange dawn and dusk sky light, rich light and shadow layers of clouds, grand magnificent celestial atmosphere, realistic delicate texture of jade, colored painting and bronze, depth of field, Unreal Engine 5 rendering, 8K ultra HD oriental fantasy scene",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_004",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 长空白玉长廊云海仙境",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "极致纵深感狭长长廊构图，中式与古典结合白玉宫殿回廊，左侧一排通体洁白大理石雕花立柱，柱身浮雕巨龙祥云纹样，木质棕褐色廊檐斗拱结构；右侧巨型环形拱门飞架空中，远处延伸至云海尽头；长廊地面光亮大理石可倒映天光云雾；画面远端渺小古装红衣女子背影伫立廊边；四周无尽棉花糖般厚重云海铺满天地，澄澈淡蓝色晴空，清晨清冷柔和日光，极简空灵仙侠意境，建筑线条干净大气，石材纹理清晰，广角镜头，超低机位，8K 写实风光，虚幻引擎渲染",
+        "prompt_en": "Extreme depth narrow corridor composition, Chinese classical white jade palace corridor, a row of pure white marble carved columns on left with dragon and auspicious cloud relief, brown wooden corridor eaves and dougong structure; giant circular arch spanning sky on right, extending to end of sea of clouds far away; glossy marble corridor floor reflecting sky light and clouds; tiny back view of ancient lady in red hanfu standing at corridor end; endless thick cotton- like sea of clouds covering heaven and earth, clear pale blue sky, soft cool morning sunlight, minimalist ethereal xianxia mood, clean grand architectural lines, clear stone texture, wide- angle lens, low angle shot, 8K realistic scenery, Unreal Engine rendering",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_005",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 龙首飞瀑仙殿露台",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "中景露台视角，巨型白玉盘龙立柱宫殿露台，立柱雕刻繁复神兽纹路，巨型石雕龙头从殿身探出，后方多层重檐歇山顶中式天宫大殿，飞檐层叠错落；露台边缘伫立红衣古装侠客女子背影，衣摆随风飘动；露台远处还有数位古装路人剪影；脚下漫天厚重云海翻涌，晴朗白日通透天光，明暗光影对比强烈，恢弘壮阔仙侠天界景致，石材、木雕、流水质感逼真，电影级氛围感，8K 超高清 CG 画面",
+        "prompt_en": "Mid-distance terrace perspective, giant white jade dragon-carved column palace terrace, columns carved with intricate mythical beast patterns, huge stone dragon head stretching out from palace body, magnificent white waterfall pouring from dragon mouth falling into cloud abyss; multi-layered hip-and-gable roof Chinese celestial palace behind, staggered stacked eaves; back view of female swordsman in red ancient costume standing on terrace edge, hem fluttering in wind; silhouettes of several ancient people far on terrace; endless thick rolling clouds below, transparent bright daylight, strong light and shadow contrast, grand spectacular xianxia celestial scenery, realistic texture of stone, wood carving and flowing water, cinematic atmosphere, 8K ultra HD CG image",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_006",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 圆拱殿宇三人观云海苍松",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "开阔大殿内全景镜头，巨型圆形拱门中式殿宇，两侧粗壮白玉雕龙立柱，木质镂空窗棂廊檐；拱门之外云海无垠，悬崖旁斜生遒劲千年迎客古松，远处天际垂落一线飞瀑；殿内光亮青石地面，摆放两张古风书案，铺宣纸、书卷、笔墨卷轴；两位身着浅色系古风长袍的古人背影并肩凭栏眺望云海，氛围悠然静谧；暖金色午后柔光漫入殿内，光影落在地面形成长条阴影，中式禅意仙侠意境，画面空旷舒缓，细节丰富，材质温润写实，8K 超清，写实国风场景",
+        "prompt_en": "Full panoramic shot inside spacious hall, giant circular arch Chinese palace, thick white jade dragon-carved columns on both sides, wooden hollow lattice corridor eaves; boundless sea of clouds outside arch, vigorous thousand-year welcoming pine growing beside cliff, thin waterfall hanging on distant sky; bluestone glossy floor inside hall, two ancient Chinese writing desks laid with rice paper, books, writing brushes and scrolls; back view of three ancients in light color ancient robes leaning on railing watching sea of clouds together, peaceful tranquil atmosphere; warm golden afternoon soft sunlight flooding into hall, long shadows cast on floor, Chinese zen xianxia mood, spacious relaxed frame, abundant details, mild realistic texture, 8K ultra HD, realistic oriental scene",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_007",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 仙阁露台古风友人相聚",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "侧方平视镜头，浮空中式天宫楼阁建筑群，多层木质雕花飞檐，红棕木色榫卯结构精致繁复，楼阁悬浮于厚厚的云海之上；前景是宫殿露天廊道，光滑深色石质地面；廊道深处远远三位古装汉服古人围桌闲谈，浅蓝、白、橘色古风衣衫，衣衫金边点缀，身旁摆放花器、木桌茶具；右侧镂空木质门窗向内延伸；暖金色黄昏侧逆光勾勒建筑轮廓，云雾氤氲缭绕殿宇，静谧闲适的天界日常氛围，木雕纹理细腻，布料质感柔和，空气薄雾氛围感，8K 电影级写实 CG",
+        "prompt_en": "Side eye-level shot, floating Chinese celestial palace complex, multi-layered wooden carved upturned eaves, exquisite complicated red-brown mortise and tenon structure, palaces floating above thick sea of clouds; foreground open palace corridor, smooth dark stone floor, neatly arranged stone railings; three ancients in hanfu chatting around table deep in corridor, robes in light blue, cream and orange, flower vases and tea set beside them; hollow wooden windows extending inward on right; warm golden dusk backlight outlining architectural outline, mist winding around buildings, peaceful leisurely daily celestial atmosphere, delicate wood carving texture, soft fabric texture, atmospheric haze, 8K cinematic realistic CG",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_008",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 云海悬浮仙阙・踏云白衣剑仙",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "对称镜像构图，天地双重天宫幻境，上方倒立悬浮同款中式宫殿建筑群，巨型赤红纹理立柱支撑倒悬天宫；中间镜面水潭澄澈通透，完整倒映天宫、云海、天光；水潭与云海相融，飞鸟掠过天际；画面中心白衣古装侠客长发束起，手持长剑伫立水面云海交界，孤身望向恢弘天界；淡蓝清透破晓天色，柔光静谧梦幻，虚实交错玄幻仙侠氛围，水面波纹细腻通透，建筑对称规整，超广角镜头，虚幻引擎5 渲染，8K 超写实玄幻大片",
+        "prompt_en": "Symmetrical mirror composition, dual celestial palace illusion of heaven and earth, identical inverted floating Chinese palace complex above, huge red textured columns supporting upside- down celestial palace; clear transparent mirror lake in middle fully reflecting palaces, clouds and sky light; lake merged with sea of clouds, groups of red and white carps swimming freely in water, birds flying across sky; white-robed ancient swordsman with tied long hair standing at junction of water and clouds in center, holding long sword, gazing at grand celestial palace alone; pale blue transparent dawn sky, soft peaceful dreamy light, virtual-reality intertwined fantasy xianxia mood, delicate transparent water ripples, neat symmetrical architecture, ultra- wide-angle lens, Unreal Engine 5 rendering, 8K hyperrealistic fantasy blockbuster",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_009",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "东方美学电影",
+        "title": "东方美学 · 黄沙古卷通天巨塔・孤剑修士",
+        "aspect_ratio": "16:9",
+        "recommended_lora": {
+          "name": "zit-detail-slider",
+          "scale": 0.78
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "1344x768"
+        },
+        "prompt_zh": "暗调史诗纵深镜头，暖棕复古色调，玄幻文字秘境空间；画面深处巨型环形书卷隧道盘踞天穹，书卷表面密密麻麻镌刻上古汉字经文，通体散发温润金光；四周天地化作翻涌的宣纸书卷洪流，漂浮散落诸多古风卷轴、竹简；画面下方中心一袭黑色广袖古风长袍侠客背影，束发长发随风扬起，孤身走向无尽文字天道秘境；尘埃光点漂浮空中，暖金色圣光从隧道中心倾泻而出，光线穿过隧道形成放射效果，肃穆苍茫、恢弘玄幻国风意境，笔触纹理、纸张褶皱细节极致，低饱和度电影质感，8K 超清氛围渲染",
+        "prompt_en": "Dark tone epic depth shot, warm brown retro tone, fantasy text secret realm space; giant circular scroll tunnel curling sky deep in frame, ancient Chinese characters carved densely on scroll surface, whole scroll emitting mild golden glow; heaven and earth turned into surging rice paper scroll torrent around, many ancient scrolls and bamboo slips floating scattered; back view of swordsman in black wide-sleeve ancient robe at bottom center, tied long hair fluttering in wind, walking alone toward endless textual celestial secret realm; dust particles floating in air, warm golden holy light pouring from tunnel center, solemn vast grand oriental fantasy mood, ultra- detailed brush strokes and paper folds, low saturation cinematic texture, 8K ultra HD atmospheric rendering",
+        "tags": [
+          "东方美学",
+          "国风仙侠",
+          "电影级构图"
+        ]
+      },
+      {
+        "id": "t2i_ext_010",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 玄幻修仙｜18岁废柴逆袭男主",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "18岁修仙宗门外门弟子，废柴逆袭人设，黑发黑眸，面容清秀带点倔强，身形偏瘦；穿搭是灰色粗布宗门服，腰间挂着破损的木牌；神态是眼神坚定，紧握拳头，自带不服输的韧劲；画风是国漫玄幻风，线条流畅，色调偏古朴（棕+白+浅金）；8K高清，16:9漫剧分镜比例，面部细节精细，衣褶清晰，无杂乱背景；基础动作是手持木剑扎马步修炼，适配宗门练功场场景",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "玄幻修仙",
+          "18岁废柴逆袭男主"
+        ]
+      },
+      {
+        "id": "t2i_ext_011",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 科幻｜25岁星际女舰长",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "25岁星际舰队舰长，冷静果敢人设，浅棕短发，眼神锐利，小麦肤色，面部有细微疤痕（额头）；穿搭是银灰色紧身机甲服，肩部有能量护肩，手腕戴智能终端（泛蓝光）；神态是面无表情注视前方，气场强大；画风是赛博朋克科幻漫风，线条硬朗，色调高饱和（银+蓝+黑）；8K高清，16:9横屏漫剧比例，细节精细，背景为星际驾驶舱；基础动作是双手操控控制台，适配飞船驾驶镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "科幻",
+          "25岁星际女舰长"
+        ]
+      },
+      {
+        "id": "t2i_ext_012",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 奇幻｜20岁精灵族女法师",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "20岁精灵族女法师，温柔治愈人设，尖耳，银白发长卷发，淡紫色眼眸，肤色冷白；穿搭是淡绿色蕾丝精灵裙，裙摆绣藤蔓花纹，手持木质法杖（顶端嵌月光石）；神态是浅笑凝视，周身萦绕淡绿色微光；画风是西方奇幻漫风，线条柔和，色调清新（绿+银+白）；8K高清，4:3竖屏漫剧比例，细节精致，背景为精灵森林；基础动作是轻挥法杖释放微光，适配魔法施展镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "奇幻",
+          "20岁精灵族女法师"
+        ]
+      },
+      {
+        "id": "t2i_ext_013",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 系统流｜19岁校园签到系统女主",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "19岁高中女生，校园签到系统人设，杏眼弯眉，浅棕双马尾，脸颊有浅梨涡；穿搭是白色水手服+藏青百褶裙+白色长袜+黑皮鞋；神态是惊喜眨眼，手中悬浮半透明系统面板（仅轮廓）；画风是日系二次元平涂风，线条清晰，色调明亮（白+藏青+粉）；8K高清，16:9漫剧分镜比例，面部细节拉满，无杂乱背景；基础动作是单手托腮看系统面板，适配教室课桌场景",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "系统流",
+          "19岁校园签到系统女主"
+        ]
+      },
+      {
+        "id": "t2i_ext_014",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 末世生存｜30岁末世硬汉幸存者",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "30岁末世幸存者，铁血硬汉人设，短发胡茬，眼神坚毅，手臂有刀疤，身材壮硕；穿搭是破损的迷彩服+黑色战术靴，腰间挂着砍刀和水壶；神态是警惕环顾四周，嘴角紧绷；画风是末世废土漫风，线条粗犷，色调灰暗（棕+黑+灰）；8K高清，16:9横屏漫剧比例，细节真实，背景为废弃街道；基础动作是手持砍刀背靠墙壁警戒，适配末世探索镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "末世生存",
+          "30岁末世硬汉幸存者"
+        ]
+      },
+      {
+        "id": "t2i_ext_015",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 重生/穿越｜28岁重生古代王妃",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "28岁重生古代王妃，聪慧腹黑人设，丹凤眼，黑长直秀发，挽惊鸿髻，插金步摇；穿搭是红色绣凤凰宫装，裙摆拖尾，腰间系玉佩；神态是眼神冷冽带笑意，自带气场；画风是国漫古风宫斗风，线条细腻，色调艳丽（红+金+黑）；8K高清，4:3竖屏漫剧比例，衣褶细节精细，背景为宫殿走廊；基础动作是手持团扇轻摇，缓步前行，适配宫闱剧情镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "重生/穿越",
+          "28岁重生古代王妃"
+        ]
+      },
+      {
+        "id": "t2i_ext_016",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 无限流｜22岁无限副本闯关者",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "22岁无限副本闯关者，冷静腹黑人设，黑短发，戴黑色鸭舌帽，右眼戴眼罩（遮挡异能标记）；穿搭是黑色连帽卫衣+工装裤+黑色运动鞋，卫衣兜帽拉起；神态是面无表情观察四周，手中把玩匕首；画风是暗黑悬疑漫风，线条锐利，色调偏暗（黑+灰+红）；8K高清，16:9漫剧分镜比例，细节清晰，背景为诡异副本走廊；基础动作是手持匕首弯腰探查，适配副本闯关镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "无限流",
+          "22岁无限副本闯关者"
+        ]
+      },
+      {
+        "id": "t2i_ext_017",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 御兽/养成｜17岁御兽少年",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "17岁御兽师少年，阳光开朗人设，棕发碎刘海，笑容灿烂，身形匀称；穿搭是棕色皮质马甲+白色T恤+牛仔裤，腰间挂着兽宠契约袋；神态是伸手抚摸身边的小狼兽宠，眼神温柔；画风是日系少年漫风，线条流畅，色调明亮（棕+白+橙）；8K高清，16:9漫剧分镜比例，面部细节精细，无杂乱背景；基础动作是蹲身与兽宠互动，适配御兽森林场景",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "御兽/养成",
+          "17岁御兽少年"
+        ]
+      },
+      {
+        "id": "t2i_ext_018",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 甜宠恋爱｜16岁校园甜妹女主",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "16岁高中女生，校园甜妹人设，圆脸蛋，大眼睛，粉色双马尾，头顶有小揪揪；穿搭是浅粉色卫衣+百褶短裙+白色帆布鞋，背着卡通书包；神态是歪头浅笑，手中举着奶茶；画风是日系甜宠漫风，线条圆润，色调柔和（粉+白+浅黄）；8K高清，16:9漫剧分镜比例，细节可爱，背景为校园操场；基础动作是向镜头挥手打招呼，适配校园日常镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "甜宠恋爱",
+          "16岁校园甜妹女主"
+        ]
+      },
+      {
+        "id": "t2i_ext_019",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 女性力量｜32岁都市职场女王",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "32岁都市企业CEO，职场女王人设，黑长直低马尾，妆容精致，眼神干练，身材高挑；穿搭是黑色西装套裙+白色衬衫+高跟鞋，手持文件夹；神态是自信微笑，步伐坚定；画风是都市职场漫风，线条简洁，色调干练（黑+白+灰）；8K高清，16:9横屏漫剧比例，细节精致，背景为公司走廊；基础动作是抬头挺胸前行，适配职场精英镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "女性力量",
+          "32岁都市职场女王"
+        ]
+      },
+      {
+        "id": "t2i_ext_020",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 古风言情｜20岁古代才子",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "20岁古代书生才子，温润如玉人设，白皮肤，黑长发束玉冠，眉眼温柔；穿搭是月白色长衫，腰间系青色腰带，手持折扇；神态是轻摇折扇浅笑，眼神温和；画风是国漫水墨古风，线条柔和，色调淡雅（白+青+灰）；8K高清，4:3竖屏漫剧比例，细节细腻，背景为江南水乡；基础动作是站在桥头远眺，适配古风言情镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "古风言情",
+          "20岁古代才子"
+        ]
+      },
+      {
+        "id": "t2i_ext_021",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 悬疑推理｜28岁刑侦队长",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "28岁刑侦队长，冷静睿智人设，短发，眼神锐利，面部有轻微胡茬；穿搭是黑色警服，佩戴警徽，手中拿着案件卷宗；神态是眉头微蹙，专注查看卷宗；画风是都市悬疑漫风，线条硬朗，色调偏冷（黑+灰+蓝）；8K高清，16:9漫剧分镜比例，细节真实，背景为刑侦办公室；基础动作是坐在办公桌前翻阅卷宗，适配案件分析镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "悬疑推理",
+          "28岁刑侦队长"
+        ]
+      },
+      {
+        "id": "t2i_ext_022",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 民俗/克苏鲁｜40岁民俗探险家",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "40岁民俗探险家，沉稳神秘人设，花白短发，眼神深邃，脸上有风霜痕迹；穿搭是深色冲锋衣+登山靴，背着探险包，脖子挂着护身符；神态是警惕观察古老祭坛，嘴角紧绷；画风是克苏鲁暗黑漫风，线条粗犷，色调灰暗（黑+棕+暗红）；8K高清，16:9横屏漫剧比例，细节粗糙有质感，背景为古老祭坛；基础动作是手持手电筒探查，适配民俗探险镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "民俗/克苏鲁",
+          "40岁民俗探险家"
+        ]
+      },
+      {
+        "id": "t2i_ext_023",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 历史/年代｜25岁二战军人",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "25岁二战士兵，坚毅勇敢人设，短发，面色黝黑，眼神坚定，身材结实；穿搭是军绿色军装，佩戴军牌，腰间挂着步枪；神态是敬礼姿势，眼神肃穆；画风是历史年代漫风，线条真实，色调复古（绿+棕+灰）；8K高清，16:9漫剧分镜比例，细节写实，背景为战场战壕；基础动作是站立敬礼，适配历史战争镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "历史/年代",
+          "25岁二战军人"
+        ]
+      },
+      {
+        "id": "t2i_ext_024",
+        "modality": "t2i",
+        "engine": "Z-Image-Turbo",
+        "sub_category": "漫剧人物设定",
+        "title": "漫剧人设 · 体育/竞技｜18岁篮球少年",
+        "aspect_ratio": "3:4",
+        "recommended_lora": {
+          "name": "zit-realism",
+          "scale": 0.75
+        },
+        "inference_params": {
+          "num_inference_steps": 9,
+          "guidance_scale": 0.0,
+          "size": "896x1152"
+        },
+        "prompt_zh": "18岁高中篮球运动员，热血阳光人设，黑短发，笑容灿烂，身材高挑健壮；穿搭是红色篮球服（印号码10）+白色篮球鞋，手臂有护腕；神态是大汗淋漓却眼神坚毅，双手持球准备投篮；画风是日系运动漫风，线条流畅有动感，色调明亮（红+白+橙）；8K高清，16:9漫剧分镜比例，肌肉线条清晰，背景为篮球场；基础动作是起跳投篮，适配竞技比赛镜头",
+        "prompt_en": "",
+        "tags": [
+          "漫剧人物",
+          "体育/竞技",
+          "18岁篮球少年"
         ]
       }
     ],
@@ -1614,6 +2195,443 @@
           "口播表演",
           "访谈反应",
           "真实微表情"
+        ]
+      },
+      {
+        "id": "vid_ext_001",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "微表情表演 · 单人情绪",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "## 🎬 Seedance 2.0 提示词\n\n### 基本信息\n- **时长**：8秒\n- **比例**：16:9\n- **素材源**：文生视频 — 亚洲年轻女性，25岁左右，黑长发微湿，米色风衣，深色长裤\n\n### 角色\n亚洲女性，25-28岁，黑直长发被雨打湿贴在脸颊两侧，五官清秀偏瘦。身穿米色过膝风衣，内搭深灰高领毛衣，深色直筒裤，黑色短靴。身形纤细，肩线略窄。\n\n### 场景与环境\n深夜城市街道，雨刚停但路面仍有积水。两侧是打烊的店铺，卷帘门反光。路灯投下暖黄色光晕，光源在人物头顶左前方。街边有一排法国梧桐，落叶黏在湿路面上。远处有模糊的车尾灯拖影。空气湿润，有薄雾。\n\n### 情绪驱动\n- **触发**：刚收到一条分手的消息/刚路过他们第一次见面的咖啡店\n- **内在目标**：想让自己看起来没事，撑到回家\n- **障碍/冲突**：不断闪现的记忆让眼眶不受控制地泛红\n- **保护策略**：低头、加快脚步、用头发遮住半边脸——不让路人看见眼泪\n- **潜台词**：嘴上小声说\"没事的\"，心里知道\"有事\"\n\n### 三轴控制\n内在压力 **4**/5 | 外在幅度 **2**/5 | 自我控制 **4**/5\n\n**解读**：内心几乎崩溃（4/5压力），但在公共场合极力压抑（4/5控制），只有少量微表情泄漏（2/5幅度）——真人感的关键\n\n### 镜头与光影\n3/4中近景，从人物左后方跟随（跟拍视角），镜头距人物约1.5米。前3秒保持距离不打扰，第3秒在喉结滚动时极缓推近至近景（暗示内心逼近崩溃），第6秒后缓慢拉回中景。光源：左前方路灯暖黄（色温约3000K），右侧远处有冷蓝霓虹反射。浅景深（f/2.8），焦点始终在人物脸部。\n\n### 时间轴\n\n[0%-25% | 0-2秒]\n眼神下意识扫过路边某家咖啡店的招牌——瞳孔先收缩（认出）然后散开（意识到是回忆）。上眼睑快速眨动两次。脚步有一个几乎不可见的停顿，然后加快。\n\n[25%-50% | 2-4秒]\n眉间开始缓慢收紧，内眉端抬起形成浅竖纹。下眼睑边缘开始泛红，泪光浮起但没落下。鼻子微微发酸，鼻翼翕动。她低下头，让发丝垂落遮住半边脸。喉结处可见一次用力的吞咽——她在把眼泪咽下去。\n\n[50%-75% | 4-6秒]\n嘴角边缘不受控制地微微下撇，一秒后又强行抿紧拉平——一个失败的掩饰。呼吸节奏被打乱，一次不均匀的深呼吸使肩膀起伏明显。左手从口袋抽出，快速用手背擦了一下眼角，然后马上又插回口袋——不想承认在哭。脚步再次加快。\n\n[75%-100% | 6-8秒]\n走过路灯正下方，光影在她脸上从暖黄→明亮→暖黄滑过，与她内心的情绪起伏同步。她微微仰起下巴——一个强撑的姿态——但眼眶依旧泛红。最终融入夜色深处，镜头缓慢拉回中景，她的身影在湿润的路面上拉出长长的倒影。\n\n### 音效设计\n- **环境音**：潮湿路面偶尔被轮胎碾过的粘腻声、远处模糊的交通信号灯蜂鸣、风吹过法国梧桐的沙沙声、水滴从屋檐滴落水洼的节奏声\n- **表演音**：靴底踩在湿路面上的低沉脚步声（从正常→加快）、第3秒喉部吞咽声、第5秒鼻腔轻微吸气时的阻塞感、第6秒叹气般的长呼出\n- **台词**：无台词\n\n### 负面约束\n1. 面部特征全程稳定不变形，五官相对位置锁定\n2. 手部五指完整，擦泪动作关节弯曲自然\n3. 风衣布料运动服从重力，下摆摆动与步速物理一致\n4. 镜头运动平滑，推近/拉回无卡顿或突然变速\n5. 泪水出现和滑落符合物理，不从眼睑中间凭空出现\n6. 头发被雨打湿的质感保持一致，不出现干燥/湿漉交替\n7. 背景建筑/树木不发生形变或闪烁\n\n### 灵魂锚点\n\"一个在公共场合用尽全力不让自己崩溃的人——所有演技都在细节里漏掉。\"",
+        "prompt_en": "",
+        "tags": [
+          "Seedance",
+          "微表情",
+          "真人感"
+        ]
+      },
+      {
+        "id": "vid_ext_002",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "微表情表演 · 虚拟试衣间交互（Seedance 特征场景）",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "## 🎬 Seedance 2.0 提示词\n\n### 基本信息\n- **时长**：6秒\n- **比例**：9:16（竖屏）\n- **素材源**：图生视频 — 参考图：25岁亚洲女性，休闲装扮，站在试衣间镜子前\n\n### 角色\n亚洲女性，23-27岁，中长发微卷扎成松散低马尾。妆容清淡，唇色自然。身穿一件剪裁精良的黑色吊带连衣裙（这是她刚换上的新衣服），露出锁骨和肩线。脚上仍穿着自己来时的白色帆布鞋——未完成的造型增加了真实感。\n\n### 场景与环境\n服装店试衣间，空间紧凑（约1.5m x 1.2m）。暖色顶灯提供主光源，左右两侧有柔光补光条（色温约3500K），镜子带一圈隐形灯带。镜面干净无污渍。右侧墙上有两个木质挂钩，挂着她换下的白色T恤和牛仔裤。地板是浅木色。试衣间门帘是淡奶茶色亚麻布。\n\n### 情绪驱动\n- **触发**：换好衣服转身面对镜子，第一次看到自己穿这条裙子的全身效果\n- **内在目标**：想确认\"这真的是我吗？我穿这个好看吗？\"\n- **障碍/冲突**：日常的自我认知（\"我不太适合这种风格\"）与镜中的惊艳形象形成冲突\n- **保护策略**：先压制惊喜——保持冷静以免显得\"太在意\"\n- **潜台词**：嘴抿着不说话，心里在说\"天哪\"\n\n### 三轴控制\n内在压力 **3**/5 | 外在幅度 **3**/5 | 自我控制 **2**/5\n\n**解读**：不是惊天大逆转的震惊，是一种\"被自己美到\"的意外惊喜，控制度低意味着反应比较坦诚——这是试衣间场景的真人感：一个人时不需要演戏。\n\n### 镜头与光影\n正面中景，略高于视线水平（模拟镜子视角+5cm），镜头位置固定不移动。顶灯+镜前灯带双重照明，光质柔和无明显硬阴影。浅景深（f/2.0）聚焦人物眼睛和上半身，背景试衣间门帘轻微虚化。色温偏暖（3500K），增强皮肤的暖调光泽。\n\n### 时间轴\n\n[0%-25% | 0-1.5秒]\n转身动作收尾——身体转正面对镜子，目光从地面向上扫。在镜中看到自己全身的瞬间，上眼睑明显抬起，露出更多虹膜。嘴唇微微张开——一个不自觉的\"喔\"的口型但没发出声音。身体重心略微后移，像被自己的样子\"推\"了一下。\n\n[25%-60% | 1.5-3.5秒]\n瞳孔放大，眼神从整体轮廓快速扫到腰线→裙摆→肩颈——在验收细节。外眼角开始出现浅浅的细纹，嘴角缓慢上扬，是真实的笑意（颧大肌+眼轮匝肌同步启动）。右手不自觉地抬到锁骨位置，指尖轻轻触碰肩带边缘。肩膀微微内收又松开——从紧张到放松的身体语言。\n\n[60%-100% | 3.5-6秒]\n头微微歪向左侧（5-8度），换一个角度看自己。嘴角保持上扬但弧度稍微收敛，从惊喜过渡到满意的自我审视。右手从肩带滑落到裙摆侧边，拇指和食指捻了捻面料——感受材质。最后目光重新回到镜中自己的眼睛，定住，静止2秒——她在和自己确认：对，很好看。\n\n### 音效设计\n- **环境音**：试衣间外隐约的店铺背景音乐（低频、模糊、无歌词辨识度）、空调轻微的送风声\n- **表演音**：转身时脚底与木地板的轻微摩擦声、手指触碰面料时的极细微沙沙声、第2秒一次短促的微微吸气声（惊喜的呼吸反应）\n- **台词**：无台词\n\n### 负面约束\n1. 镜子中的倒影与真实人物完全一致，无镜像扭曲或变形\n2. 手指五指完整，触碰肩带时关节弯曲自然，不出现多余手指或融合\n3. 黑色连衣裙布料质感稳定：丝绸光泽均匀，褶皱随身体转动自然形成\n4. 试衣间灯光色温全程统一，不出现闪烁或色偏\n5. 人物身份一致性：发型、妆容、面部特征在转身前后不变\n6. 帆布鞋和连衣裙的混搭感保持（不要自动换成高跟鞋）\n7. 镜面反光中不应出现拍摄设备或工作人员\n\n### 灵魂锚点\n\"一个人在镜子前被自己惊喜到的瞬间——没有观众，所以反应更真实。\"",
+        "prompt_en": "",
+        "tags": [
+          "Seedance",
+          "微表情",
+          "真人感"
+        ]
+      },
+      {
+        "id": "vid_ext_003",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "微表情表演 · 双人互动",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "## 🎬 Seedance 2.0 提示词\n\n### 基本信息\n- **时长**：10秒\n- **比例**：16:9\n- **素材源**：文生视频 — 亚洲男性，30岁左右，短发，面部线条偏硬朗但此刻柔软\n\n### 角色\n亚洲男性，30-33岁，深棕色短发略显凌乱（刚睡醒或失眠状态）。面部轮廓偏方，下颌线条清晰但此刻放松。下巴有轻微胡茬。白色棉质T恤，领口微松。躺在床上，盖浅灰色棉被至胸口位置。\n\n### 场景与环境\n卧室，清晨或黄昏（窗外光线偏暖偏暗）。白色天花板，靠墙有一扇半开的窗户，米色亚麻窗帘被微风轻轻吹动。床头柜上有一盏未开的台灯、一杯喝了一半的水、一个翻倒的相框（或手机屏幕微亮显示一张照片）。光线从窗户斜射进来，在床单上映出窗格影子。\n\n### 情绪驱动\n- **触发**：醒来时无意识地摸到床上空荡荡的另一半/或看到了床头那张照片\n- **内在目标**：想继续假装自己没事，可以正常起床开始新的一天\n- **障碍/冲突**：半梦半醒间防御最薄弱，回忆不受控制地涌入\n- **保护策略**：闭眼/用手臂遮住眼睛——只要看不见眼泪就当没哭\n- **潜台词**：什么都没说，但每个细节都在说\"还是忘不掉\"\n\n### 三轴控制\n内在压力 **4**/5 | 外在幅度 **3**/5 | 自我控制 **3**/5\n\n**解读**：独处时控制度比公共场合低（3/5 vs 示例1的4/5），所以更多情绪泄漏到体表。但作为成年男性仍有\"不能崩溃\"的自我约束，外显幅度控制在中等。\n\n### 镜头与光影\n高角度俯拍中近景（约45度俯角，床头方向），镜头从天花板高度缓慢下降的同时微微推进。0-4秒保持中景，5秒从内眉端抬起时开始极缓推近至近景。主光源：右侧窗户的侧光，低色温暖黄（约2800K），光线柔和有轻微丁达尔效应。被子上有明显的光影分割线。浅景深，焦点锁定在眼部区域。\n\n### 时间轴\n\n[0%-20% | 0-2秒]\n眼睛睁着，但瞳孔失焦——看着天花板，其实在看脑内的回忆。眨眼的频率很低，每次闭眼后停留时间越来越长。嘴唇微张，下唇有不易察觉的颤抖但很快被抿住。喉结处有一次缓慢的吞咽。胸口的起伏节奏还算平稳——还没崩，但快了。\n\n[20%-50% | 2-5秒]\n内眉端开始缓慢抬起，眉间形成浅竖纹。下眼睑边缘逐渐泛红，泪光一层层浮起来。他闭了一下眼又睁开——闭眼的瞬间眉头皱得更紧。手臂从被子中抬起，手腕内侧压在额头上，肘部弯曲挡住半边脸。呼吸开始不均匀：一次深的吸气后，呼出时带着微微的抖动。\n\n[50%-80% | 5-8秒]\n一滴泪从外眼角溢出，滑过太阳穴没入发鬓。他没有擦——也许没注意到，也许放弃了。上眼睑变得沉重，半阖。下巴的肌肉微微皱起（chin dimpling）——一个成年男性在和自己较劲的典型表情。嘴唇被死死抿成一条线，唇色变淡。手指无意识地攥紧了被子边缘。\n\n[80%-100% | 8-10秒]\n一次深长的呼气——从胸腔底部推出来的那种。手臂从额头滑落搭在枕头上，手指自然松开。眼睛缓慢闭上，睫毛上还挂着残余的水光。脸部肌肉逐一放松：眉间先松开，然后下颌，最后嘴角恢复自然线条。他翻了个身，脸朝向空荡荡的床的另一侧。静止。\n\n### 音效设计\n- **环境音**：窗帘被微风掀起又落下的极轻微布料摆动声、窗外远处偶尔一声鸟鸣或车声（很轻很模糊）、房间内的低频静默（电气设备的几乎听不到的嗡鸣）\n- **表演音**：0-2秒均匀的呼吸声→3秒起呼吸节奏打乱（吸气变重、呼气带微颤）、5秒吞咽声、7秒手指攥紧被子时布料的摩擦声、9秒深长呼气声、10秒翻身时床单的窸窣声\n- **台词**：无台词\n\n### 负面约束\n1. 面部特征在翻身前后保持一致，五官不漂移\n2. 泪水从眼角溢出的路径符合重力方向，沿太阳穴下滑\n3. 手臂运动不出现穿模（不穿过枕头/被子/自己的脸）\n4. 被子布料的褶皱随动作自然变形，不出现僵硬的\"铁布\"效果\n5. 窗外光线在10秒内保持稳定衰减（黄昏场景下略略变暗），不闪烁\n6. 手指在攥紧/松开被子时五指形态完整，不融合\n7. 眼睛在闭合状态下眼睑形态自然，不出现眼睑穿透眼球\n\n### 灵魂锚点\n\"一个成年人允许自己在独处时崩溃几分钟——哭完翻个身，明天还要继续。\"",
+        "prompt_en": "",
+        "tags": [
+          "Seedance",
+          "微表情",
+          "真人感"
+        ]
+      },
+      {
+        "id": "vid_ext_004",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 悲伤",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位年轻女子，固定镜头，柔和的自然窗光在脸上投下淡淡阴影。古代素色衣裳，简朴发簪，发丝微微凌乱。她怔怔地望着前方虚空，眼神空洞，仿佛刚从一场大梦中惊醒。所有表演完全凝聚在眼神与微表情之中，无台词，无肢体动作，讲述一个为心上人倾尽所有、供其考取功名后却被抛弃的故事。\n[0 –1.5 秒] 她原本失焦的双眼骤然聚拢，瞳孔微微扩散，下眼睑轻轻颤动——那是纯粹的震惊与不敢相信，仿佛心底最害怕的猜想终于落到了实处。\n[1.5 –2.5 秒] 震惊慢慢凝固成一层冷意。嘴角左侧挑起一丝极淡的、近乎嘲讽的冷笑，笑意完全未达眼底。她的目光向下一垂，随即又抬起，眼中多了一份自嘲与疲倦的了然——一种无声的“果然如此”。\n[2.5 –4 秒] 那一丝冷笑渐渐加深，化成一个安静而微微发颤的微笑，像是在努力维持最后的体面。但眼眶开始泛红，泪水在下睫毛处晶莹闪动，聚满却不落下。笑意变得脆弱如纸，倔强与伤心同时写在眼底。\n[4 –6 秒] 微笑彻底瓦解。双唇紧抿，然后开始抑制不住地轻颤。眼神彻底失焦，空洞地望向前方，仿佛所有的光都灭了。蓄满的泪水终于大颗滚落，沿着面颊流淌。她缓缓垂下眼帘，下巴微微抖动，在最后一秒，发出一声无声的、哽咽的抽息——所有的伪装尽数碎裂，只剩下彻底的悲伤。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_005",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 不想相信 → 悲伤落泪",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位年轻女子，固定镜头，柔和的自然窗光在脸上投下淡淡阴影。古代素色衣裳，简朴发簪，发丝微微凌乱。她怔怔地望着前方虚空，眼神空洞，仿佛刚从一场大梦中惊醒。全段无台词，前6 秒无肢体动作，所有表演完全凝聚在眼神与微表情之中，讲述一个为心上人倾尽所有、供其考取功名后却被抛弃的故事。\n[0 –1.5 秒] 她原本失焦的双眼骤然聚拢，瞳孔微微扩散，下眼睑轻轻颤动——那是纯粹的震惊与不敢相信，仿佛心底最害怕的猜想终于落到了实处。\n[1.5 –2.5 秒] 震惊慢慢凝固成一层冷意。嘴角左侧挑起一丝极淡的、近乎嘲讽的冷笑，笑意完全未达眼底。她的目光向下一垂，随即又抬起，眼中多了一份自嘲与疲倦的了然：一种无声的“果然如此”。\n[2.5 –4 秒] 那一丝冷笑渐渐加深，化成一个安静而微微发颤的微笑，像是在努力维持最后的体面。但眼眶开始泛红，泪水在下睫毛处晶莹闪动，聚满却不落下。笑意变得脆弱如纸，倔强与伤心同时写在眼底。\n[4 –6 秒] 微笑彻底瓦解。双唇紧抿，然后开始抑制不住地轻颤。眼神彻底失焦，空洞地望向前方，仿佛所有的光都灭了。蓄满的泪水终于大颗滚落，沿着面颊流淌。她缓缓垂下眼帘，下巴微微抖动，在最后一秒，发出一声无声的、哽咽的抽息——所有的伪装尽数碎裂，只剩下彻底的悲伤。\n[6 –7 秒] 那声抽息的余韵未散，她缓缓低下头，下巴轻收，从胸腔深处逸出一声极轻极缓的叹息，肩膀随之微微塌下，如卸下最后一层硬撑的力气。叹息几乎无声，却比任何恸哭都沉重。\n[7 –8 秒] 她深吸一口气，用力重新抬起头来。双唇奋力向上弯起，牵扯出一抹颤巍巍的微笑。那笑意温柔、虔诚，像是隔空为远方的心上人贺喜，又像在用这个笑容亲手将过往埋葬。泪痕未干，眼底却强撑出一丝清透的释然，仿佛正努力说服自己：该放下了。\n[8 –9 秒] 她颤抖着抬起一只手，用指背小心翼翼地去擦眼泪。可就在手触碰眼泪的瞬间，压抑的抽泣猛然反扑，她的肩膀不受控制地抽动，刚刚撑起的微笑在泪水里变得失真。新的泪水夺眶而出，顺着指缝滑落，无声的呜咽将她吞没。她再也分不清什么才是真的放下。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_006",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 悲伤进食 → 思念崩溃",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级近景固定镜头，一位年轻现代女性，暖黄色台灯从侧前方低低打来，光晕柔和却带着令人无处可逃的灼热。她仍穿着下班后未及换下的通勤装：一件深灰色女士西装外套，内搭白色衬衫，衬衫领口松开了两颗扣子，领片软塌塌地垂着；袖口潦草地挽到手肘，露出小臂上浅浅的压痕。西装肩线微皱，背后有几道坐了一整天的细褶，浑身透着一股被一整日紧绷过后的垮塌与狼狈。头发在清晨或许梳得整齐，此刻却已松散，几缕碎发黏在微湿的额角和颈侧。她坐在一张普通的桌子前，桌角有几道磕碰的磨痕。桌上放着一只玻璃保鲜盒，里面是家人寄来的饺子（出门前已经热好，下半时才有时间吃），尚有余温。她直接用手抓饺子，全程反复抓起、塞满、咀嚼，无一句台词，所有表演完全凝聚在进食的狼狈与面部表情之中——一个从小镇来大城市打拼的女孩，在绩效惨淡、房租到期、存款见底时，不敢向家人吐露半字，深夜用手抓着家的味道，心防在咀嚼中一寸寸崩塌。\n[0 –1.5 秒] 画面下方，她用手指伸进玻璃保鲜盒，指尖微颤地抓起一只饺子，整个塞进嘴里，腮帮鼓得满满的。她用力而机械地咀嚼，眼神直直钉在前方虚空里，空洞、麻木，仿佛在用这反复的嚼动死死压住什么东西。西装外套随着吞咽动作在肩头轻轻绷紧。\n[1.5 –3 秒] 咀嚼突然慢了半拍，她喉咙轻轻一滚。下眼睑开始不易察觉地跳动，眼眶边缘泛起一层极淡的红，在暖光下像一层脆弱的薄釉。她深吸一口气，迫使自己继续嚼，下巴却已隐隐发抖，目光仍倔强地锁住桌面某处，像在无声命令自己：不许哭。\n[3 –4.5 秒] 她猛地又抓起一个饺子，狠狠塞进嘴里，塞得过满，腮帮几乎鼓到极限。就在此时，一滴泪毫无预兆地溢出又迅速滑落，她像没有察觉，依旧粗重地、拼命地嚼，然而泪水接连滚下，她边嚼边落泪，狼狈得毫无遮掩\n[4.5 –6 秒] 她含着满口饺子，忽然哽住。喉头剧烈滚动，胸腔不受控制地抽动，咀嚼变成艰难的哽咽。泪水彻底决堤，无声地冲刷着面颊，她的下唇剧烈颤抖，眼神从倔强碎成一片空茫，每一次强行吞咽，都像把说不出口的委屈狠狠压进腹中。\n[6 –7 秒] 最后一秒，她颤抖的手终于又抓起一个饺子，镜头停在她泪痕交错、嘴角油渍未擦、腮帮重新鼓起的一刻。暖光把她的狼狈照得无所遁形：她眼里除了疲惫与思念，还残存一丝无声的哀求，仿佛只要一直这样吃下去，就能尝到一点点远方的庇护。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_007",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 抽离麻木 → 冷笑自嘲",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，固定主观镜头。冷宫幽暗，一束惨白天光从高处小窗劈落，照见瘫坐在地的妃子。她身着华美宫装，却衣襟歪斜、金线凌乱，云鬓松散，几缕碎发黏在毫无血色的颊边。镜头即得宠妃子的双眼——你立于她面前，微微俯视。她歪着头，空洞而麻木地直直看进镜头，像在看一场与己无关的落幕。全段无台词，所有表演凝聚在眼神与微表情中，诠释一个被废的妃子在昔日对手面前，用骄傲撑起破碎尊严的六秒。0s–1.5s 她歪着头，瞳孔微微散焦，仿佛魂魄已被那道圣旨抽走。没有恨，没有泪，只有一种被彻底击穿后冻住的空洞。她就这样木然地凝望着你，连睫毛都不曾颤动，沉默如一尊即将碎裂的瓷。1.5s–3s 极缓地，她左侧嘴角向上挑起，绽出一丝无声的冷笑。那笑意丝毫不达眼底，冷得像隆冬薄刃。伴着这一笑，她的脖颈微不可察地绷紧，开始以一种近乎仪式感的缓慢将头回正，目光却仍锁死镜头，空洞里渗入一丝尖锐的自嘲。3s–4.5s 头继续回正，下巴渐抬，那一丝冷笑随着角度的变化软化成一个凄楚而端庄的弧度。她眼中空茫渐褪，重新聚焦，浮起一层破碎却倔强的傲气——仿佛要用这缕目光在废墟之上砌起最后一道宫墙。4.5s–6s 头完全回正，下巴微扬，冷笑已化为一个执拗的微笑。就在这一瞬，她的眼眶猛地泛红，。微笑在唇上轻轻颤抖，瞳孔深处是汹涌的悲伤与宁折不弯的骄傲。她就这样笑着、泪盈于睫地逼视着你，将所有的崩塌都锁在那一弯不肯松开的唇角里，直到第六秒定格。\n[全程表演] 电影级超近面部特写，固定主观镜头。冷宫幽暗，一束惨白天光从高处小窗劈落，照见瘫坐在地的妃子。她身着华美宫装，却衣襟歪斜、金线凌乱，云鬓松散，几缕碎发黏在毫无血色的颊边。镜头即得宠妃子的双眼——你立于她面前，微微俯视。她歪着头，空洞而麻木地直直看进镜头，像在看一场与己无关的落幕。全段无台词，所有表演凝聚在眼神与微表情中，",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_008",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 倔强压抑 → 破碎释然",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】写实电影摄影质感，古装,塞外，暮色，8K 超高清，面部稳定不变形，五官清晰，人体结构正常，动作自然流畅，无模糊无闪烁无抖动。固定机位，超近面部特写，镜头完全静止无抖动。镜头即心上人，她的所有眼神与微表情都直面镜头演绎。角色：一位古代年轻女子。发型：素朴的低挽发髻，仅以一枚旧木簪绾住，长发散落，几缕挣脱的碎发被旷野的风吹得轻轻拂过脸颊，发丝根根分明。妆容：素颜，眼眶周围因疲惫与情绪而泛着极浅的红晕，自然野生眉，睫毛根根分明。服饰：粗布红衣，领口微松，布面有细微的褶皱与风尘痕迹，袖口磨损处露出几丝线头。背景：她静立塞外，身后是苍莽的黄土山塬与渐沉的暮色。她一动不动地望着镜头的方向。\n[0 –1.5 秒] 她站在镜头前，下颌紧绷，嘴唇微抿，眼神沉在某种思绪里，没有完全聚焦。那是刚刚独自做完一个艰难决定后的余韵——倔强、孤绝，还带着一丝尚未散尽的恍惚。她虽然面朝你，却尚未真正“看见”你。\n[1.5 –3 秒] 她涣散的目光忽然收拢，眼神猛地聚焦在你身上，仿佛终于从自己的决心里惊醒。瞳孔极轻微地一缩，睫毛微微一颤——她认出了你，认出了这个她拼命想忍住不去想念的人。那层坚硬的倔强外壳瞬间出现一丝转瞬即逝的裂纹，下唇开始难以察觉地轻颤。\n[3 –5 秒] 她怕被你看穿这汹涌的伤心，眼神下意识地往下一躲，垂眸盯着下方，睫毛急促地眨动，像要把什么东西死死压回去。随即，她又鼓起勇气，重新抬起眼帘，目光柔柔地落回到你身上。就在这一垂一抬之间，她的眼眶已经微微泛红，眼波里浮起一层薄泪。可与此同时，她的嘴角却拼尽全力向上一弯，扯出一个浅浅的、还在轻轻发抖的微笑。那样子分明在说：你看，我真的想通了，我没有难过。\n[5 –6.5 秒] 她就这样直直地、深深地望着你，目光再也不躲了。泪水在眼眶中越蓄越满，晶莹地打着转，映着天边最后一缕昏黄的暮光，将坠未坠。而她那个硬撑出来的微笑却固执地维持在嘴角，甚至还又勉强加深了一点点，像是努力要让你放心。可眼底那藏不住的破碎与委屈，早已把一切真心都捧到了你面前。\n[6.5 –8 秒] 她保持着这含泪微笑的姿态，一动不动地凝视着你。风掀乱她鬓边一丝碎发，拂过湿润的眼角。泪水就在眼眶边缘轻颤，始终倔强地没有滴落。最后两秒，她的笑意在水光里变得模糊而虔诚——那是一个明明在哭、却偏要笑着告诉你“我很好”的女孩，把她所有的倔强、伤心与深情，都搁在了你眼前。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_009",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 绝望",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，雨夜，女主得知唯一亲人离世。\n[0–1.5 秒] 她僵在原地，雨水顺着脸颊滑落，嘴唇微微张开却发不出声音。\n[1.5–3 秒] 眼眶迅速泛红，瞳孔失焦，仿佛整个人被抽空了。\n[3–5 秒] 她缓缓摇头，泪水混着雨水无声滚落，下颌剧烈颤抖。\n[5–7 秒] 她闭上眼，肩膀垮下来，像被全世界抛弃，最终跪倒在地。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_010",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 男性 · 崩溃边缘",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，雨夜墓地，男主得知真相。\n[0–1.5 秒] 他跪在雨中，雨水顺着发梢流下，眼神空洞。\n[1.5–3.5 秒] 嘴唇剧烈颤抖，想要说什么，却只有气音。\n[3.5–5.5 秒] 一拳砸在地上，泥浆溅起，他仰头发出一声压抑的嘶吼。\n[5.5–7 秒] 他低下头，肩膀剧烈抽动，泪水混着雨水无声落下。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_011",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 心疼",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，医院走廊/古代寝殿，女主看着受伤的爱人。\n[0–1.5 秒] 她凝视着对方，眼底的温柔像水一样漫开。\n[1.5–3 秒] 眉头轻轻蹙起，眼眶微微泛红，嘴唇轻颤。\n[3–5 秒] 她伸出手又停住，指尖悬在半空，眼里满是想要触碰却不敢的克制。\n[5–7 秒] 一滴泪终于滑落，她慌忙低头擦去，再抬眼时笑得比哭还让人心碎。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_012",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 男性 · 心疼到窒息",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，医院走廊，男主看着病床上昏迷的女主。\n[0–1.5 秒] 他隔着玻璃凝望，眼眶迅速泛红，却倔强地没眨眼。\n[1.5–3.5 秒] 抬手抵在玻璃上，额头轻轻靠上去，肩膀微塌。\n[3.5–5.5 秒] 闭上眼睛，一滴泪从眼角滑入鬓角，嘴唇无声颤动。\n[5.5–7 秒] 再睁眼时，温柔与痛楚交织，像要把她刻进骨头里。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "悲伤、崩溃与失去"
+        ]
+      },
+      {
+        "id": "vid_ext_013",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 深情 → 心疼 → 幸福",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，新郎主观视角，固定镜头。柔和温润的侧光在她白色婚纱的蕾丝肩颈处投下细腻光影，轻纱头纱半掩面颊，妆容素净。她正对着镜头，深深凝望着镜头后的你。全段无台词，所有情绪完全由眼神、泪水与微表情传递——讲述一对历经千难万险终于相守的恋人，在婚礼时刻，新娘面对着你无声的心疼与突如其来的幸福。全程泪水始终只在眼眶中打转，聚满却不滴落。\n[0 –2秒] 她目不转睛地望着你，瞳孔微微放大，眼底蓄满深情。下眼睑极轻地一颤，一点碎泪如晨露般浮现在下睫毛根部。——她想起你为她走过的那些路，心头翻涌的不舍与酸涩。\n[2 –4 秒] 心疼在眼中渐渐加浓，眼眶泛起极浅的红。泪水越聚越满，在眼眶里晶莹摇晃，几乎要决堤，却被她拼命忍着。她的双唇轻轻抿紧，下巴几不可察地收紧，像是在咽下一声哽咽。可她望着你的眼神仍旧温柔到破碎，没有一丝怨，只有深深的心疼。\n[4 –5.5 秒] 忽然，仿佛你在镜头后悄悄捏了一下她的手心，或是用只有你们才懂的唇语逗了她一句。她微微一怔，眼里的忧伤被猝然打破，一种被逗到的意外从瞳孔深处亮起。紧抿的唇角失控地轻轻一跳，笑意快要溢出，目光却仍然紧紧锁住你，带着一点没反应过来的懵。\n[5.5–7.5 秒] 笑意彻底漫开，化成毫无保留的幸福微笑。她就这样带泪含笑地望向你，之前的心酸全被此刻的甜蜜冲散，眼里只剩下灼热而笃定的爱意。\n[7.5 –9秒] 她微微侧了一下头，目光却始终没有离开镜头，笑靥如花里带着一点点娇嗔，像是在用眼神轻轻回击你刚才的逗弄。可就在这一瞬，她望向你的眼眸深处又浮起一层极薄的泪光——不是难过，而是突然袭来的感激与庆幸，庆幸此刻站在你面前的人，是她。\n[9 –10 秒] 笑意慢慢收敛成一种极深极静的温柔。她就这样安安静静地凝视着你，满眶泪水依然悬在眼中，映着细碎的光，像一句从未落下的誓言。全段的情绪最终沉淀为带泪的笃定：这一路所有的苦，都值了。泪水始终未落。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "爱意、温柔与幸福"
+        ]
+      },
+      {
+        "id": "vid_ext_014",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 大笑",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位年轻古装女子，固定镜头，明媚的自然日光，背景是古代园林庭院（太湖石、回廊、翠竹）。她身着精致宋代褙子（暗红锦缎对襟长衫，内搭鹅黄抹胸），发髻高挽插赤金步摇，手持一柄双面绣团扇（扇面绣芍药）。4 秒内展现她从爽朗大笑到停住笑声、以扇遮面的自然过程。\n[0–2 秒] 迎着阳光仰头大笑，笑容爽朗张扬，眉眼弯弯，眼神明亮松弛。\n[2–3 秒] 笑声渐歇，她缓缓抬起团扇捂住口鼻，只露眉眼，头微微低下，笑意也随之缓缓淡去，眼神恢复柔和放松，没有多余深意。\n[3–4 秒] 扇子完全遮住下半张脸，眉眼舒展，表情回归平静自然，不笑也不冷，只是刚笑完的寻常神态，无任何阴狠凶狠之色，定格结束。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "笑意、羞怯与轻快"
+        ]
+      },
+      {
+        "id": "vid_ext_015",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "微表情表演",
+        "title": "情绪弧线 · 克制的愤怒",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位古代年轻女子，固定镜头（心上人视角），雪夜长街，一位女子身披白色狐裘，长发散落，几缕发丝纠缠在裘领与脸颊之间。她以逼人的目光盯住镜头，眼眶泛红，泪水蓄满却始终噙住不落——全程没有任何一滴泪滑下。全段无台词，无任何手部动作，所有情绪交付于眼神与微表情。她的眼睛绝不夸张地圆睁，而是用略沉的上眼睑和收缩的瞳孔传递重量，愤怒更多压在眼底，而不是撑在眼眶里。前6 秒几乎静止，第7 秒后退转身，第8 秒离去。\n[0–1.5 秒] 她瞳孔骤然收缩，目光像被焊在镜头上，眼眶并未撑大，下眼睑却已开始止不住地轻颤。眼底的怒火与震惊绞成一股灼烫的锐利，上眼睑微微下压，聚拢出克制而危险的力量。下颌紧绷出凌厉的线条，喉头微不可察地滚动——那是硬生生咽下质问的本能。风拂乱额前碎发，她纹丝不动，瞳仁里没有一滴泪，但泪光已在眼波深处凝聚，仿佛一场不肯降落的雨。\n[1.5 –3 秒] 愤怒开始咬破克制。眼眶愈红，一股风吹来，发丝拂过眼前，她没有拂开，目光仍从那层凌乱的缝隙间穿出，紧抓镜头不放。因为拒绝瞪眼，她的怒意反而更向内收束，变成一种更尖锐、更冷的东西，在微垂的眼睑下烧。\n[3 –4.5 秒] 愤怒的峰值无声滑落。呼吸由急促渐渐放缓，胸口起伏趋于平缓，仿佛被某种更冷的情绪浇淋。眼中翻涌的怒火慢慢沉下去，眼部的肌肉也随之松懈，眼睛恢复到更自然的形状，并不圆睁。取而代之的是一种痛彻后的空明与自嘲，泪光仍在眼眶里充盈，晃动着却不肯坠落。\n[4.5 –6 秒] 空明凝成坚定的冰冷。她不再紧绷，眼眶已完全放松，没有瞪视的痕迹。瞳孔重新聚焦，锋利而平静，笔直地望进镜头，像对自己无声点头：够了。泪水困在眼眶里，折出细碎的光，始终没有滑下一滴，成为她最后一道倔强的防线。\n[6 –7 秒] 她向后缓缓退了一步，视线自始至终未离开镜头，仿佛要把这张脸烙进遗忘的深处。风再次扬起她的发，纷纷覆在眼前，她任由发丝模糊视线，却不让双眼用力张开去对抗——眼型依旧克制，只有泪光在乱发之后坚硬地亮着，不曾泻落。后退的脚步缓慢而坚决，下巴微抬，带着不折的自尊。\n[7 –8 秒] 她猛地转身离开，将脸与眼中紧噙的泪光一并藏入夜色。自始至终，没有一滴泪溢出。",
+        "prompt_en": "",
+        "tags": [
+          "情绪弧线",
+          "冷意、愤怒与权力感"
+        ]
+      },
+      {
+        "id": "vid_ext_016",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 危机逼近",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "低角度仰拍，广角镜头中孤独旅人站在悬崖边，狂风卷起斗篷（动态模糊），远处雷暴云吞噬地平线，冷色调闪电撕裂天空，深景深强化环境压迫感",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "危机逼近"
+        ]
+      },
+      {
+        "id": "vid_ext_017",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 赛博窥视",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "倾斜的荷兰角构图，霓虹雨夜街道透过破裂玻璃窗拍摄（窗框前景虚化），倒影中模糊的义眼人像，浅景深聚焦于窗面雨滴，蓝紫色调与高光溢出的霓虹灯牌",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "赛博窥视"
+        ]
+      },
+      {
+        "id": "vid_ext_018",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 时光隧道",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "对称式构图，老式胶片放映机中投射出光束，光束内悬浮着童年照片（微尘粒子效果），放映机外框实焦而光束深处虚化，暖光与冷暗环境对比",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "时光隧道"
+        ]
+      },
+      {
+        "id": "vid_ext_019",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 【悬崖旅人 → 风暴降临】",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "镜头从低角度缓慢后拉，同时升降机抬升至俯瞰高度，雷电在云层中脉动增强（光效动态），斗篷在狂风中剧烈翻飞（布料模拟），雨幕由远及近席卷画面",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "【悬崖旅人 → 风暴降临】"
+        ]
+      },
+      {
+        "id": "vid_ext_020",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 【赛博窗景 → 义眼觉醒】",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "玻璃窗雨滴滑落特写（流体模拟） → 镜头旋转90度校正角度时，窗内倒影的义眼突然闪烁红光 → 推镜穿过玻璃，街道霓虹爆炸式过曝（镜头光晕动态）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "【赛博窗景 → 义眼觉醒】"
+        ]
+      },
+      {
+        "id": "vid_ext_021",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 【放映机光束 → 记忆回溯】",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "光束内照片开始360度旋转（运动模糊） → 镜头推入照片时触发时空扭曲，老式胶片颗粒覆盖画面 → 拉镜头揭示新场景：照片中的庭院实景化（AI场景扩展）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "【放映机光束 → 记忆回溯】"
+        ]
+      },
+      {
+        "id": "vid_ext_022",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 侦探追踪一镜到底",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "起始：天花板俯拍烟灰缸特写（烟缕上升）→ 升降机下降同时平移，展现桌面案发现场地图 → 跟拍手部划过地图轨迹（动态跟踪）→ 甩镜至门边风衣背影，推门时带入门缝外的雨夜街景（环境音效植入提示）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "侦探追踪一镜到底"
+        ]
+      },
+      {
+        "id": "vid_ext_023",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 武侠对决能量爆发",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "剑尖对峙大特写（金属寒光）→ 极速拉镜头展现全景，双侠崖顶对立 → 环绕镜头加速旋转中，落叶悬停（粒子冻结）→ 突然俯冲镜头贴地掠过，剑气触发地面碎石浮空（动力学模拟）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "武侠对决能量爆发"
+        ]
+      },
+      {
+        "id": "vid_ext_024",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 时间切片：",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "咖啡馆固定机位，行人走动产生拖影残像（运动模糊MAX），唯中心座位老人保持清晰，窗外昼夜交替加速流转（光影时变）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "时间切片："
+        ]
+      },
+      {
+        "id": "vid_ext_025",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 次元撕裂：",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "手持镜头跟拍少女奔跑，墙面涂鸦突然液化，伸出赛博手臂（材质异化）→ 镜头被拽入裂缝，画面90度翻转后进入蒸汽朋克实验室（重力转向提示词）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "次元撕裂："
+        ]
+      },
+      {
+        "id": "vid_ext_026",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · 诀别之泪",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "过肩镜头凝视病床（心电监护仪虚焦前景），泪水滴落慢镜特写（液体表面反射记忆碎片）→ 泪珠撞击地面瞬间切换至：雨滴落入战壕积水（战场转场）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "诀别之泪"
+        ]
+      },
+      {
+        "id": "vid_ext_027",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "电影级组合运镜",
+        "title": "电影级运镜 · AI觉醒",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "机器人眼部特写（机械虹膜伸缩对焦）→ 拉镜头揭示镜面反射中的人类观察者 → 突然镜头翻转主观视角，人类影像被数据流覆盖（数字入侵效果）",
+        "prompt_en": "",
+        "tags": [
+          "组合运镜",
+          "AI觉醒"
+        ]
+      },
+      {
+        "id": "vid_ext_028",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "特效运镜",
+        "title": "特效运镜 · 动态镜头系列",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "镜头1:雪山森林，滑雪者入画。镜头2:侧面跟拍推近，滑行动作，雪花飞扬。镜头3:斜俯特写，滑雪板冲刺，雪粉飞溅。镜头4:背面中景摇移，林间穿行，速度感。",
+        "prompt_en": "",
+        "tags": [
+          "特效运镜",
+          "动态镜头系列"
+        ]
+      },
+      {
+        "id": "vid_ext_029",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "特效运镜",
+        "title": "特效运镜 · 快速拉升+航拍镜头",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "金色巨龙缓缓扇动双翼，炽热火焰从口中喷涌而出，镜头迅速上升至高空航拍视角，巨龙身形在画面中迅速缩小，磅礴岩石城堡全貌随之展现。",
+        "prompt_en": "",
+        "tags": [
+          "特效运镜",
+          "快速拉升+航拍镜头"
+        ]
+      },
+      {
+        "id": "vid_ext_030",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "特效运镜",
+        "title": "特效运镜 · 快速推进+特写",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "镜头快速推进至人物面部，定格特写，聚焦神情细节。",
+        "prompt_en": "",
+        "tags": [
+          "特效运镜",
+          "快速推进+特写"
+        ]
+      },
+      {
+        "id": "vid_ext_031",
+        "modality": "video",
+        "engine": "MiniMax-H3",
+        "sub_category": "特效运镜",
+        "title": "特效运镜 · 细节与景深镜头",
+        "aspect_ratio": "16:9",
+        "prompt_zh": "镜头1:近景推近，草莓渐入清晰镜头2:定格特写，镜头微移，水珠沿果面缓缓滑落。镜头3:正上方缓升，全画面整齐草莓阵列红绿对比。",
+        "prompt_en": "",
+        "tags": [
+          "特效运镜",
+          "细节与景深镜头"
         ]
       }
     ],
@@ -2715,6 +3733,582 @@
       ]
     },
     {
+      "id": "t2i_ext_001",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 天宫神阙・凤纹神女高台远望",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "宏大俯瞰镜头，云端上古天宫建筑群，多层飞檐中式古建筑，立柱布满繁复珐琅彩绘雕花，巨型鎏金神鼎矗立旁侧；画面左侧墙面盘踞展翅巨型七彩凤凰神鸟，羽翼鎏金、翠绿、赤红、青黛渐变，尾羽布满孔雀眼斑纹，祥云纹路环绕；右侧高台伫立古装仙侠神女背影，乌金黑色长发垂落，红白金渐变广袖古风长裙，裙摆缀孔雀羽毛纹样，飘逸轻纱随风舒展飘逸；脚下连绵蓬松云海，云雾翻涌，天光暖金色晨昏柔光，光束穿透云层做出丁达尔效果；极致细节雕刻，古建筑榫卯结构清晰，羽毛纹理细腻，玉石鎏金材质质感通透，史诗仙侠氛围，电影级运镜，景深虚化，8K 超高清，OC 渲染，超写实3D 画质，国风玄幻大片质感",
+      "prompt_en": "Epic overhead shot, ancient Chinese celestial palace complex floating above sea of clouds, multi- layered upturned eaves traditional Chinese architecture, giant columns carved with intricate enamel painted patterns, huge gilt bronze sacred cauldron beside; giant colorful divine phoenix spreading wings curled on the left wall, gradient feathers of golden, emerald green and scarlet, tail feathers with peacock eye patterns, surrounded by auspicious cloud patterns; a fairy in ancient Chinese costume standing on the high platform on the right, back view, long black hair, gradient red-white wide-sleeve hanfu decorated with peacock feather patterns, flowing sheer silk fluttering in wind; endless fluffy rolling clouds underfoot, warm golden morning and dusk soft light, Tyndall effect light beams piercing clouds; ultra-detailed carving, clear mortise and tenon structure of ancient buildings, delicate feather texture, transparent texture of jade and gilt metal, epic xianxia atmosphere, cinematic camera, depth of field blur, 8K ultra HD, OC renderer, hyperrealistic 3D rendering, oriental fantasy blockbuster style",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_002",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 神凤御天宫・云海仙府",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "横向史诗宽幅构图，破晓时分云海天宫盛景；画面左侧巨型古铜盘龙雕花梁柱，瑞兽龙头雕塑衔铜铃，纹样繁复古朴；画面中心巨型七彩灵凤凰舒展巨大羽翼穿行云海，羽翼层次逐渐丰富，橙、蓝、绿、金渐变，每片尾羽带孔雀眼纹饰，云雾缠绕羽翼；凤凰后方连绵堆叠多层中式凌霄仙阙，飞檐翘角，楼阁鎏金灯火点缀；云雾流光拖尾，金色光束划破天际，漫山云海层层叠叠，日出光影暖白色调，大气磅礴仙侠意境；材质细腻金属、木质、羽毛质感拉满，体积光，空气薄雾，电影级光影渲染，8K 超清，超写实 CG 动画画质",
+      "prompt_en": "Epic horizontal wide composition, celestial palace scenery above sea of clouds at dawn; huge antique bronze dragon-carved beam and column on the left, dragon head sculpture hanging copper bells, complicated primitive patterns; giant colorful spiritual phoenix spreading huge wings flying through sea of clouds in center, rich layered feathers with gradient orange, blue, green and gold, each tail feather with peacock eye ornament, clouds winding around wings; stacked multi-layered Chinese celestial palace behind phoenix, upturned eaves, gilt lights dotted on pavilions; flowing light trails beside clouds, golden light beams cutting sky, layered endless sea of clouds, warm sunrise lighting, grand magnificent xianxia mood; delicate texture of metal, wood and feathers, volumetric light, atmospheric haze, cinematic light rendering, 8K ultra HD, hyperrealistic CG animation quality",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_003",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 凌霄神宫・神女俯瞰万重云海仙城",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "纵深远景镜头，云海之巅巨型天界皇城主殿，殿身巨幅壁画绘制龙凤缠枝祥云彩绘，两侧对称多重斗拱飞檐宫殿；半空悬挂三足青铜古鼎，飞流白色瀑布从鼎间倾泻而下；前景白玉雕花高台之上，古装大家闺秀神女背影，浅金杏色拖尾古风华服，衣身刺绣凤凰纹样，发髻精致古风发饰；脚下万顷蓬松云海，下方错落排布凡间城池楼阁，晨昏暖橘色天光，云层明暗层次丰富，恢弘壮丽天界氛围，玉石、彩绘、青铜材质写实细腻，景深效果，轻微虚化，虚幻引擎 5 渲染，8K 超清国风玄幻场景",
+      "prompt_en": "Depth perspective shot, giant celestial imperial palace atop sea of clouds, huge mural on palace wall painted with dragon and phoenix intertwined auspicious cloud patterns, symmetrical multi- layered dougong eaves palaces on both sides; three-legged ancient bronze cauldron hanging mid-air, white waterfall pouring down from cauldron; fairy lady in ancient Chinese luxury hanfu standing on carved white jade platform foreground, back view, pale gold trailing robe embroidered with phoenix patterns, exquisite ancient hair ornaments; boundless fluffy clouds underfoot, staggered mortal city buildings below, warm orange dawn and dusk sky light, rich light and shadow layers of clouds, grand magnificent celestial atmosphere, realistic delicate texture of jade, colored painting and bronze, depth of field, Unreal Engine 5 rendering, 8K ultra HD oriental fantasy scene",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_004",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 长空白玉长廊云海仙境",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "极致纵深感狭长长廊构图，中式与古典结合白玉宫殿回廊，左侧一排通体洁白大理石雕花立柱，柱身浮雕巨龙祥云纹样，木质棕褐色廊檐斗拱结构；右侧巨型环形拱门飞架空中，远处延伸至云海尽头；长廊地面光亮大理石可倒映天光云雾；画面远端渺小古装红衣女子背影伫立廊边；四周无尽棉花糖般厚重云海铺满天地，澄澈淡蓝色晴空，清晨清冷柔和日光，极简空灵仙侠意境，建筑线条干净大气，石材纹理清晰，广角镜头，超低机位，8K 写实风光，虚幻引擎渲染",
+      "prompt_en": "Extreme depth narrow corridor composition, Chinese classical white jade palace corridor, a row of pure white marble carved columns on left with dragon and auspicious cloud relief, brown wooden corridor eaves and dougong structure; giant circular arch spanning sky on right, extending to end of sea of clouds far away; glossy marble corridor floor reflecting sky light and clouds; tiny back view of ancient lady in red hanfu standing at corridor end; endless thick cotton- like sea of clouds covering heaven and earth, clear pale blue sky, soft cool morning sunlight, minimalist ethereal xianxia mood, clean grand architectural lines, clear stone texture, wide- angle lens, low angle shot, 8K realistic scenery, Unreal Engine rendering",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_005",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 龙首飞瀑仙殿露台",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "中景露台视角，巨型白玉盘龙立柱宫殿露台，立柱雕刻繁复神兽纹路，巨型石雕龙头从殿身探出，后方多层重檐歇山顶中式天宫大殿，飞檐层叠错落；露台边缘伫立红衣古装侠客女子背影，衣摆随风飘动；露台远处还有数位古装路人剪影；脚下漫天厚重云海翻涌，晴朗白日通透天光，明暗光影对比强烈，恢弘壮阔仙侠天界景致，石材、木雕、流水质感逼真，电影级氛围感，8K 超高清 CG 画面",
+      "prompt_en": "Mid-distance terrace perspective, giant white jade dragon-carved column palace terrace, columns carved with intricate mythical beast patterns, huge stone dragon head stretching out from palace body, magnificent white waterfall pouring from dragon mouth falling into cloud abyss; multi-layered hip-and-gable roof Chinese celestial palace behind, staggered stacked eaves; back view of female swordsman in red ancient costume standing on terrace edge, hem fluttering in wind; silhouettes of several ancient people far on terrace; endless thick rolling clouds below, transparent bright daylight, strong light and shadow contrast, grand spectacular xianxia celestial scenery, realistic texture of stone, wood carving and flowing water, cinematic atmosphere, 8K ultra HD CG image",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_006",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 圆拱殿宇三人观云海苍松",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "开阔大殿内全景镜头，巨型圆形拱门中式殿宇，两侧粗壮白玉雕龙立柱，木质镂空窗棂廊檐；拱门之外云海无垠，悬崖旁斜生遒劲千年迎客古松，远处天际垂落一线飞瀑；殿内光亮青石地面，摆放两张古风书案，铺宣纸、书卷、笔墨卷轴；两位身着浅色系古风长袍的古人背影并肩凭栏眺望云海，氛围悠然静谧；暖金色午后柔光漫入殿内，光影落在地面形成长条阴影，中式禅意仙侠意境，画面空旷舒缓，细节丰富，材质温润写实，8K 超清，写实国风场景",
+      "prompt_en": "Full panoramic shot inside spacious hall, giant circular arch Chinese palace, thick white jade dragon-carved columns on both sides, wooden hollow lattice corridor eaves; boundless sea of clouds outside arch, vigorous thousand-year welcoming pine growing beside cliff, thin waterfall hanging on distant sky; bluestone glossy floor inside hall, two ancient Chinese writing desks laid with rice paper, books, writing brushes and scrolls; back view of three ancients in light color ancient robes leaning on railing watching sea of clouds together, peaceful tranquil atmosphere; warm golden afternoon soft sunlight flooding into hall, long shadows cast on floor, Chinese zen xianxia mood, spacious relaxed frame, abundant details, mild realistic texture, 8K ultra HD, realistic oriental scene",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_007",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 仙阁露台古风友人相聚",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "侧方平视镜头，浮空中式天宫楼阁建筑群，多层木质雕花飞檐，红棕木色榫卯结构精致繁复，楼阁悬浮于厚厚的云海之上；前景是宫殿露天廊道，光滑深色石质地面；廊道深处远远三位古装汉服古人围桌闲谈，浅蓝、白、橘色古风衣衫，衣衫金边点缀，身旁摆放花器、木桌茶具；右侧镂空木质门窗向内延伸；暖金色黄昏侧逆光勾勒建筑轮廓，云雾氤氲缭绕殿宇，静谧闲适的天界日常氛围，木雕纹理细腻，布料质感柔和，空气薄雾氛围感，8K 电影级写实 CG",
+      "prompt_en": "Side eye-level shot, floating Chinese celestial palace complex, multi-layered wooden carved upturned eaves, exquisite complicated red-brown mortise and tenon structure, palaces floating above thick sea of clouds; foreground open palace corridor, smooth dark stone floor, neatly arranged stone railings; three ancients in hanfu chatting around table deep in corridor, robes in light blue, cream and orange, flower vases and tea set beside them; hollow wooden windows extending inward on right; warm golden dusk backlight outlining architectural outline, mist winding around buildings, peaceful leisurely daily celestial atmosphere, delicate wood carving texture, soft fabric texture, atmospheric haze, 8K cinematic realistic CG",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_008",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 云海悬浮仙阙・踏云白衣剑仙",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "对称镜像构图，天地双重天宫幻境，上方倒立悬浮同款中式宫殿建筑群，巨型赤红纹理立柱支撑倒悬天宫；中间镜面水潭澄澈通透，完整倒映天宫、云海、天光；水潭与云海相融，飞鸟掠过天际；画面中心白衣古装侠客长发束起，手持长剑伫立水面云海交界，孤身望向恢弘天界；淡蓝清透破晓天色，柔光静谧梦幻，虚实交错玄幻仙侠氛围，水面波纹细腻通透，建筑对称规整，超广角镜头，虚幻引擎5 渲染，8K 超写实玄幻大片",
+      "prompt_en": "Symmetrical mirror composition, dual celestial palace illusion of heaven and earth, identical inverted floating Chinese palace complex above, huge red textured columns supporting upside- down celestial palace; clear transparent mirror lake in middle fully reflecting palaces, clouds and sky light; lake merged with sea of clouds, groups of red and white carps swimming freely in water, birds flying across sky; white-robed ancient swordsman with tied long hair standing at junction of water and clouds in center, holding long sword, gazing at grand celestial palace alone; pale blue transparent dawn sky, soft peaceful dreamy light, virtual-reality intertwined fantasy xianxia mood, delicate transparent water ripples, neat symmetrical architecture, ultra- wide-angle lens, Unreal Engine 5 rendering, 8K hyperrealistic fantasy blockbuster",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_009",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "东方美学电影",
+      "title": "东方美学 · 黄沙古卷通天巨塔・孤剑修士",
+      "aspect_ratio": "16:9",
+      "recommended_lora": {
+        "name": "zit-detail-slider",
+        "scale": 0.78
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "1344x768"
+      },
+      "prompt_zh": "暗调史诗纵深镜头，暖棕复古色调，玄幻文字秘境空间；画面深处巨型环形书卷隧道盘踞天穹，书卷表面密密麻麻镌刻上古汉字经文，通体散发温润金光；四周天地化作翻涌的宣纸书卷洪流，漂浮散落诸多古风卷轴、竹简；画面下方中心一袭黑色广袖古风长袍侠客背影，束发长发随风扬起，孤身走向无尽文字天道秘境；尘埃光点漂浮空中，暖金色圣光从隧道中心倾泻而出，光线穿过隧道形成放射效果，肃穆苍茫、恢弘玄幻国风意境，笔触纹理、纸张褶皱细节极致，低饱和度电影质感，8K 超清氛围渲染",
+      "prompt_en": "Dark tone epic depth shot, warm brown retro tone, fantasy text secret realm space; giant circular scroll tunnel curling sky deep in frame, ancient Chinese characters carved densely on scroll surface, whole scroll emitting mild golden glow; heaven and earth turned into surging rice paper scroll torrent around, many ancient scrolls and bamboo slips floating scattered; back view of swordsman in black wide-sleeve ancient robe at bottom center, tied long hair fluttering in wind, walking alone toward endless textual celestial secret realm; dust particles floating in air, warm golden holy light pouring from tunnel center, solemn vast grand oriental fantasy mood, ultra- detailed brush strokes and paper folds, low saturation cinematic texture, 8K ultra HD atmospheric rendering",
+      "tags": [
+        "东方美学",
+        "国风仙侠",
+        "电影级构图"
+      ]
+    },
+    {
+      "id": "t2i_ext_010",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 玄幻修仙｜18岁废柴逆袭男主",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "18岁修仙宗门外门弟子，废柴逆袭人设，黑发黑眸，面容清秀带点倔强，身形偏瘦；穿搭是灰色粗布宗门服，腰间挂着破损的木牌；神态是眼神坚定，紧握拳头，自带不服输的韧劲；画风是国漫玄幻风，线条流畅，色调偏古朴（棕+白+浅金）；8K高清，16:9漫剧分镜比例，面部细节精细，衣褶清晰，无杂乱背景；基础动作是手持木剑扎马步修炼，适配宗门练功场场景",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "玄幻修仙",
+        "18岁废柴逆袭男主"
+      ]
+    },
+    {
+      "id": "t2i_ext_011",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 科幻｜25岁星际女舰长",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "25岁星际舰队舰长，冷静果敢人设，浅棕短发，眼神锐利，小麦肤色，面部有细微疤痕（额头）；穿搭是银灰色紧身机甲服，肩部有能量护肩，手腕戴智能终端（泛蓝光）；神态是面无表情注视前方，气场强大；画风是赛博朋克科幻漫风，线条硬朗，色调高饱和（银+蓝+黑）；8K高清，16:9横屏漫剧比例，细节精细，背景为星际驾驶舱；基础动作是双手操控控制台，适配飞船驾驶镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "科幻",
+        "25岁星际女舰长"
+      ]
+    },
+    {
+      "id": "t2i_ext_012",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 奇幻｜20岁精灵族女法师",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "20岁精灵族女法师，温柔治愈人设，尖耳，银白发长卷发，淡紫色眼眸，肤色冷白；穿搭是淡绿色蕾丝精灵裙，裙摆绣藤蔓花纹，手持木质法杖（顶端嵌月光石）；神态是浅笑凝视，周身萦绕淡绿色微光；画风是西方奇幻漫风，线条柔和，色调清新（绿+银+白）；8K高清，4:3竖屏漫剧比例，细节精致，背景为精灵森林；基础动作是轻挥法杖释放微光，适配魔法施展镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "奇幻",
+        "20岁精灵族女法师"
+      ]
+    },
+    {
+      "id": "t2i_ext_013",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 系统流｜19岁校园签到系统女主",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "19岁高中女生，校园签到系统人设，杏眼弯眉，浅棕双马尾，脸颊有浅梨涡；穿搭是白色水手服+藏青百褶裙+白色长袜+黑皮鞋；神态是惊喜眨眼，手中悬浮半透明系统面板（仅轮廓）；画风是日系二次元平涂风，线条清晰，色调明亮（白+藏青+粉）；8K高清，16:9漫剧分镜比例，面部细节拉满，无杂乱背景；基础动作是单手托腮看系统面板，适配教室课桌场景",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "系统流",
+        "19岁校园签到系统女主"
+      ]
+    },
+    {
+      "id": "t2i_ext_014",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 末世生存｜30岁末世硬汉幸存者",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "30岁末世幸存者，铁血硬汉人设，短发胡茬，眼神坚毅，手臂有刀疤，身材壮硕；穿搭是破损的迷彩服+黑色战术靴，腰间挂着砍刀和水壶；神态是警惕环顾四周，嘴角紧绷；画风是末世废土漫风，线条粗犷，色调灰暗（棕+黑+灰）；8K高清，16:9横屏漫剧比例，细节真实，背景为废弃街道；基础动作是手持砍刀背靠墙壁警戒，适配末世探索镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "末世生存",
+        "30岁末世硬汉幸存者"
+      ]
+    },
+    {
+      "id": "t2i_ext_015",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 重生/穿越｜28岁重生古代王妃",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "28岁重生古代王妃，聪慧腹黑人设，丹凤眼，黑长直秀发，挽惊鸿髻，插金步摇；穿搭是红色绣凤凰宫装，裙摆拖尾，腰间系玉佩；神态是眼神冷冽带笑意，自带气场；画风是国漫古风宫斗风，线条细腻，色调艳丽（红+金+黑）；8K高清，4:3竖屏漫剧比例，衣褶细节精细，背景为宫殿走廊；基础动作是手持团扇轻摇，缓步前行，适配宫闱剧情镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "重生/穿越",
+        "28岁重生古代王妃"
+      ]
+    },
+    {
+      "id": "t2i_ext_016",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 无限流｜22岁无限副本闯关者",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "22岁无限副本闯关者，冷静腹黑人设，黑短发，戴黑色鸭舌帽，右眼戴眼罩（遮挡异能标记）；穿搭是黑色连帽卫衣+工装裤+黑色运动鞋，卫衣兜帽拉起；神态是面无表情观察四周，手中把玩匕首；画风是暗黑悬疑漫风，线条锐利，色调偏暗（黑+灰+红）；8K高清，16:9漫剧分镜比例，细节清晰，背景为诡异副本走廊；基础动作是手持匕首弯腰探查，适配副本闯关镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "无限流",
+        "22岁无限副本闯关者"
+      ]
+    },
+    {
+      "id": "t2i_ext_017",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 御兽/养成｜17岁御兽少年",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "17岁御兽师少年，阳光开朗人设，棕发碎刘海，笑容灿烂，身形匀称；穿搭是棕色皮质马甲+白色T恤+牛仔裤，腰间挂着兽宠契约袋；神态是伸手抚摸身边的小狼兽宠，眼神温柔；画风是日系少年漫风，线条流畅，色调明亮（棕+白+橙）；8K高清，16:9漫剧分镜比例，面部细节精细，无杂乱背景；基础动作是蹲身与兽宠互动，适配御兽森林场景",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "御兽/养成",
+        "17岁御兽少年"
+      ]
+    },
+    {
+      "id": "t2i_ext_018",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 甜宠恋爱｜16岁校园甜妹女主",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "16岁高中女生，校园甜妹人设，圆脸蛋，大眼睛，粉色双马尾，头顶有小揪揪；穿搭是浅粉色卫衣+百褶短裙+白色帆布鞋，背着卡通书包；神态是歪头浅笑，手中举着奶茶；画风是日系甜宠漫风，线条圆润，色调柔和（粉+白+浅黄）；8K高清，16:9漫剧分镜比例，细节可爱，背景为校园操场；基础动作是向镜头挥手打招呼，适配校园日常镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "甜宠恋爱",
+        "16岁校园甜妹女主"
+      ]
+    },
+    {
+      "id": "t2i_ext_019",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 女性力量｜32岁都市职场女王",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "32岁都市企业CEO，职场女王人设，黑长直低马尾，妆容精致，眼神干练，身材高挑；穿搭是黑色西装套裙+白色衬衫+高跟鞋，手持文件夹；神态是自信微笑，步伐坚定；画风是都市职场漫风，线条简洁，色调干练（黑+白+灰）；8K高清，16:9横屏漫剧比例，细节精致，背景为公司走廊；基础动作是抬头挺胸前行，适配职场精英镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "女性力量",
+        "32岁都市职场女王"
+      ]
+    },
+    {
+      "id": "t2i_ext_020",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 古风言情｜20岁古代才子",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "20岁古代书生才子，温润如玉人设，白皮肤，黑长发束玉冠，眉眼温柔；穿搭是月白色长衫，腰间系青色腰带，手持折扇；神态是轻摇折扇浅笑，眼神温和；画风是国漫水墨古风，线条柔和，色调淡雅（白+青+灰）；8K高清，4:3竖屏漫剧比例，细节细腻，背景为江南水乡；基础动作是站在桥头远眺，适配古风言情镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "古风言情",
+        "20岁古代才子"
+      ]
+    },
+    {
+      "id": "t2i_ext_021",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 悬疑推理｜28岁刑侦队长",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "28岁刑侦队长，冷静睿智人设，短发，眼神锐利，面部有轻微胡茬；穿搭是黑色警服，佩戴警徽，手中拿着案件卷宗；神态是眉头微蹙，专注查看卷宗；画风是都市悬疑漫风，线条硬朗，色调偏冷（黑+灰+蓝）；8K高清，16:9漫剧分镜比例，细节真实，背景为刑侦办公室；基础动作是坐在办公桌前翻阅卷宗，适配案件分析镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "悬疑推理",
+        "28岁刑侦队长"
+      ]
+    },
+    {
+      "id": "t2i_ext_022",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 民俗/克苏鲁｜40岁民俗探险家",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "40岁民俗探险家，沉稳神秘人设，花白短发，眼神深邃，脸上有风霜痕迹；穿搭是深色冲锋衣+登山靴，背着探险包，脖子挂着护身符；神态是警惕观察古老祭坛，嘴角紧绷；画风是克苏鲁暗黑漫风，线条粗犷，色调灰暗（黑+棕+暗红）；8K高清，16:9横屏漫剧比例，细节粗糙有质感，背景为古老祭坛；基础动作是手持手电筒探查，适配民俗探险镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "民俗/克苏鲁",
+        "40岁民俗探险家"
+      ]
+    },
+    {
+      "id": "t2i_ext_023",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 历史/年代｜25岁二战军人",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "25岁二战士兵，坚毅勇敢人设，短发，面色黝黑，眼神坚定，身材结实；穿搭是军绿色军装，佩戴军牌，腰间挂着步枪；神态是敬礼姿势，眼神肃穆；画风是历史年代漫风，线条真实，色调复古（绿+棕+灰）；8K高清，16:9漫剧分镜比例，细节写实，背景为战场战壕；基础动作是站立敬礼，适配历史战争镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "历史/年代",
+        "25岁二战军人"
+      ]
+    },
+    {
+      "id": "t2i_ext_024",
+      "modality": "t2i",
+      "engine": "Z-Image-Turbo",
+      "sub_category": "漫剧人物设定",
+      "title": "漫剧人设 · 体育/竞技｜18岁篮球少年",
+      "aspect_ratio": "3:4",
+      "recommended_lora": {
+        "name": "zit-realism",
+        "scale": 0.75
+      },
+      "inference_params": {
+        "num_inference_steps": 9,
+        "guidance_scale": 0.0,
+        "size": "896x1152"
+      },
+      "prompt_zh": "18岁高中篮球运动员，热血阳光人设，黑短发，笑容灿烂，身材高挑健壮；穿搭是红色篮球服（印号码10）+白色篮球鞋，手臂有护腕；神态是大汗淋漓却眼神坚毅，双手持球准备投篮；画风是日系运动漫风，线条流畅有动感，色调明亮（红+白+橙）；8K高清，16:9漫剧分镜比例，肌肉线条清晰，背景为篮球场；基础动作是起跳投篮，适配竞技比赛镜头",
+      "prompt_en": "",
+      "tags": [
+        "漫剧人物",
+        "体育/竞技",
+        "18岁篮球少年"
+      ]
+    },
+    {
       "id": "i2i_001",
       "modality": "i2i",
       "engine": "Qwen-Image-Edit-2511",
@@ -3536,6 +5130,443 @@
         "口播表演",
         "访谈反应",
         "真实微表情"
+      ]
+    },
+    {
+      "id": "vid_ext_001",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "微表情表演 · 单人情绪",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "## 🎬 Seedance 2.0 提示词\n\n### 基本信息\n- **时长**：8秒\n- **比例**：16:9\n- **素材源**：文生视频 — 亚洲年轻女性，25岁左右，黑长发微湿，米色风衣，深色长裤\n\n### 角色\n亚洲女性，25-28岁，黑直长发被雨打湿贴在脸颊两侧，五官清秀偏瘦。身穿米色过膝风衣，内搭深灰高领毛衣，深色直筒裤，黑色短靴。身形纤细，肩线略窄。\n\n### 场景与环境\n深夜城市街道，雨刚停但路面仍有积水。两侧是打烊的店铺，卷帘门反光。路灯投下暖黄色光晕，光源在人物头顶左前方。街边有一排法国梧桐，落叶黏在湿路面上。远处有模糊的车尾灯拖影。空气湿润，有薄雾。\n\n### 情绪驱动\n- **触发**：刚收到一条分手的消息/刚路过他们第一次见面的咖啡店\n- **内在目标**：想让自己看起来没事，撑到回家\n- **障碍/冲突**：不断闪现的记忆让眼眶不受控制地泛红\n- **保护策略**：低头、加快脚步、用头发遮住半边脸——不让路人看见眼泪\n- **潜台词**：嘴上小声说\"没事的\"，心里知道\"有事\"\n\n### 三轴控制\n内在压力 **4**/5 | 外在幅度 **2**/5 | 自我控制 **4**/5\n\n**解读**：内心几乎崩溃（4/5压力），但在公共场合极力压抑（4/5控制），只有少量微表情泄漏（2/5幅度）——真人感的关键\n\n### 镜头与光影\n3/4中近景，从人物左后方跟随（跟拍视角），镜头距人物约1.5米。前3秒保持距离不打扰，第3秒在喉结滚动时极缓推近至近景（暗示内心逼近崩溃），第6秒后缓慢拉回中景。光源：左前方路灯暖黄（色温约3000K），右侧远处有冷蓝霓虹反射。浅景深（f/2.8），焦点始终在人物脸部。\n\n### 时间轴\n\n[0%-25% | 0-2秒]\n眼神下意识扫过路边某家咖啡店的招牌——瞳孔先收缩（认出）然后散开（意识到是回忆）。上眼睑快速眨动两次。脚步有一个几乎不可见的停顿，然后加快。\n\n[25%-50% | 2-4秒]\n眉间开始缓慢收紧，内眉端抬起形成浅竖纹。下眼睑边缘开始泛红，泪光浮起但没落下。鼻子微微发酸，鼻翼翕动。她低下头，让发丝垂落遮住半边脸。喉结处可见一次用力的吞咽——她在把眼泪咽下去。\n\n[50%-75% | 4-6秒]\n嘴角边缘不受控制地微微下撇，一秒后又强行抿紧拉平——一个失败的掩饰。呼吸节奏被打乱，一次不均匀的深呼吸使肩膀起伏明显。左手从口袋抽出，快速用手背擦了一下眼角，然后马上又插回口袋——不想承认在哭。脚步再次加快。\n\n[75%-100% | 6-8秒]\n走过路灯正下方，光影在她脸上从暖黄→明亮→暖黄滑过，与她内心的情绪起伏同步。她微微仰起下巴——一个强撑的姿态——但眼眶依旧泛红。最终融入夜色深处，镜头缓慢拉回中景，她的身影在湿润的路面上拉出长长的倒影。\n\n### 音效设计\n- **环境音**：潮湿路面偶尔被轮胎碾过的粘腻声、远处模糊的交通信号灯蜂鸣、风吹过法国梧桐的沙沙声、水滴从屋檐滴落水洼的节奏声\n- **表演音**：靴底踩在湿路面上的低沉脚步声（从正常→加快）、第3秒喉部吞咽声、第5秒鼻腔轻微吸气时的阻塞感、第6秒叹气般的长呼出\n- **台词**：无台词\n\n### 负面约束\n1. 面部特征全程稳定不变形，五官相对位置锁定\n2. 手部五指完整，擦泪动作关节弯曲自然\n3. 风衣布料运动服从重力，下摆摆动与步速物理一致\n4. 镜头运动平滑，推近/拉回无卡顿或突然变速\n5. 泪水出现和滑落符合物理，不从眼睑中间凭空出现\n6. 头发被雨打湿的质感保持一致，不出现干燥/湿漉交替\n7. 背景建筑/树木不发生形变或闪烁\n\n### 灵魂锚点\n\"一个在公共场合用尽全力不让自己崩溃的人——所有演技都在细节里漏掉。\"",
+      "prompt_en": "",
+      "tags": [
+        "Seedance",
+        "微表情",
+        "真人感"
+      ]
+    },
+    {
+      "id": "vid_ext_002",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "微表情表演 · 虚拟试衣间交互（Seedance 特征场景）",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "## 🎬 Seedance 2.0 提示词\n\n### 基本信息\n- **时长**：6秒\n- **比例**：9:16（竖屏）\n- **素材源**：图生视频 — 参考图：25岁亚洲女性，休闲装扮，站在试衣间镜子前\n\n### 角色\n亚洲女性，23-27岁，中长发微卷扎成松散低马尾。妆容清淡，唇色自然。身穿一件剪裁精良的黑色吊带连衣裙（这是她刚换上的新衣服），露出锁骨和肩线。脚上仍穿着自己来时的白色帆布鞋——未完成的造型增加了真实感。\n\n### 场景与环境\n服装店试衣间，空间紧凑（约1.5m x 1.2m）。暖色顶灯提供主光源，左右两侧有柔光补光条（色温约3500K），镜子带一圈隐形灯带。镜面干净无污渍。右侧墙上有两个木质挂钩，挂着她换下的白色T恤和牛仔裤。地板是浅木色。试衣间门帘是淡奶茶色亚麻布。\n\n### 情绪驱动\n- **触发**：换好衣服转身面对镜子，第一次看到自己穿这条裙子的全身效果\n- **内在目标**：想确认\"这真的是我吗？我穿这个好看吗？\"\n- **障碍/冲突**：日常的自我认知（\"我不太适合这种风格\"）与镜中的惊艳形象形成冲突\n- **保护策略**：先压制惊喜——保持冷静以免显得\"太在意\"\n- **潜台词**：嘴抿着不说话，心里在说\"天哪\"\n\n### 三轴控制\n内在压力 **3**/5 | 外在幅度 **3**/5 | 自我控制 **2**/5\n\n**解读**：不是惊天大逆转的震惊，是一种\"被自己美到\"的意外惊喜，控制度低意味着反应比较坦诚——这是试衣间场景的真人感：一个人时不需要演戏。\n\n### 镜头与光影\n正面中景，略高于视线水平（模拟镜子视角+5cm），镜头位置固定不移动。顶灯+镜前灯带双重照明，光质柔和无明显硬阴影。浅景深（f/2.0）聚焦人物眼睛和上半身，背景试衣间门帘轻微虚化。色温偏暖（3500K），增强皮肤的暖调光泽。\n\n### 时间轴\n\n[0%-25% | 0-1.5秒]\n转身动作收尾——身体转正面对镜子，目光从地面向上扫。在镜中看到自己全身的瞬间，上眼睑明显抬起，露出更多虹膜。嘴唇微微张开——一个不自觉的\"喔\"的口型但没发出声音。身体重心略微后移，像被自己的样子\"推\"了一下。\n\n[25%-60% | 1.5-3.5秒]\n瞳孔放大，眼神从整体轮廓快速扫到腰线→裙摆→肩颈——在验收细节。外眼角开始出现浅浅的细纹，嘴角缓慢上扬，是真实的笑意（颧大肌+眼轮匝肌同步启动）。右手不自觉地抬到锁骨位置，指尖轻轻触碰肩带边缘。肩膀微微内收又松开——从紧张到放松的身体语言。\n\n[60%-100% | 3.5-6秒]\n头微微歪向左侧（5-8度），换一个角度看自己。嘴角保持上扬但弧度稍微收敛，从惊喜过渡到满意的自我审视。右手从肩带滑落到裙摆侧边，拇指和食指捻了捻面料——感受材质。最后目光重新回到镜中自己的眼睛，定住，静止2秒——她在和自己确认：对，很好看。\n\n### 音效设计\n- **环境音**：试衣间外隐约的店铺背景音乐（低频、模糊、无歌词辨识度）、空调轻微的送风声\n- **表演音**：转身时脚底与木地板的轻微摩擦声、手指触碰面料时的极细微沙沙声、第2秒一次短促的微微吸气声（惊喜的呼吸反应）\n- **台词**：无台词\n\n### 负面约束\n1. 镜子中的倒影与真实人物完全一致，无镜像扭曲或变形\n2. 手指五指完整，触碰肩带时关节弯曲自然，不出现多余手指或融合\n3. 黑色连衣裙布料质感稳定：丝绸光泽均匀，褶皱随身体转动自然形成\n4. 试衣间灯光色温全程统一，不出现闪烁或色偏\n5. 人物身份一致性：发型、妆容、面部特征在转身前后不变\n6. 帆布鞋和连衣裙的混搭感保持（不要自动换成高跟鞋）\n7. 镜面反光中不应出现拍摄设备或工作人员\n\n### 灵魂锚点\n\"一个人在镜子前被自己惊喜到的瞬间——没有观众，所以反应更真实。\"",
+      "prompt_en": "",
+      "tags": [
+        "Seedance",
+        "微表情",
+        "真人感"
+      ]
+    },
+    {
+      "id": "vid_ext_003",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "微表情表演 · 双人互动",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "## 🎬 Seedance 2.0 提示词\n\n### 基本信息\n- **时长**：10秒\n- **比例**：16:9\n- **素材源**：文生视频 — 亚洲男性，30岁左右，短发，面部线条偏硬朗但此刻柔软\n\n### 角色\n亚洲男性，30-33岁，深棕色短发略显凌乱（刚睡醒或失眠状态）。面部轮廓偏方，下颌线条清晰但此刻放松。下巴有轻微胡茬。白色棉质T恤，领口微松。躺在床上，盖浅灰色棉被至胸口位置。\n\n### 场景与环境\n卧室，清晨或黄昏（窗外光线偏暖偏暗）。白色天花板，靠墙有一扇半开的窗户，米色亚麻窗帘被微风轻轻吹动。床头柜上有一盏未开的台灯、一杯喝了一半的水、一个翻倒的相框（或手机屏幕微亮显示一张照片）。光线从窗户斜射进来，在床单上映出窗格影子。\n\n### 情绪驱动\n- **触发**：醒来时无意识地摸到床上空荡荡的另一半/或看到了床头那张照片\n- **内在目标**：想继续假装自己没事，可以正常起床开始新的一天\n- **障碍/冲突**：半梦半醒间防御最薄弱，回忆不受控制地涌入\n- **保护策略**：闭眼/用手臂遮住眼睛——只要看不见眼泪就当没哭\n- **潜台词**：什么都没说，但每个细节都在说\"还是忘不掉\"\n\n### 三轴控制\n内在压力 **4**/5 | 外在幅度 **3**/5 | 自我控制 **3**/5\n\n**解读**：独处时控制度比公共场合低（3/5 vs 示例1的4/5），所以更多情绪泄漏到体表。但作为成年男性仍有\"不能崩溃\"的自我约束，外显幅度控制在中等。\n\n### 镜头与光影\n高角度俯拍中近景（约45度俯角，床头方向），镜头从天花板高度缓慢下降的同时微微推进。0-4秒保持中景，5秒从内眉端抬起时开始极缓推近至近景。主光源：右侧窗户的侧光，低色温暖黄（约2800K），光线柔和有轻微丁达尔效应。被子上有明显的光影分割线。浅景深，焦点锁定在眼部区域。\n\n### 时间轴\n\n[0%-20% | 0-2秒]\n眼睛睁着，但瞳孔失焦——看着天花板，其实在看脑内的回忆。眨眼的频率很低，每次闭眼后停留时间越来越长。嘴唇微张，下唇有不易察觉的颤抖但很快被抿住。喉结处有一次缓慢的吞咽。胸口的起伏节奏还算平稳——还没崩，但快了。\n\n[20%-50% | 2-5秒]\n内眉端开始缓慢抬起，眉间形成浅竖纹。下眼睑边缘逐渐泛红，泪光一层层浮起来。他闭了一下眼又睁开——闭眼的瞬间眉头皱得更紧。手臂从被子中抬起，手腕内侧压在额头上，肘部弯曲挡住半边脸。呼吸开始不均匀：一次深的吸气后，呼出时带着微微的抖动。\n\n[50%-80% | 5-8秒]\n一滴泪从外眼角溢出，滑过太阳穴没入发鬓。他没有擦——也许没注意到，也许放弃了。上眼睑变得沉重，半阖。下巴的肌肉微微皱起（chin dimpling）——一个成年男性在和自己较劲的典型表情。嘴唇被死死抿成一条线，唇色变淡。手指无意识地攥紧了被子边缘。\n\n[80%-100% | 8-10秒]\n一次深长的呼气——从胸腔底部推出来的那种。手臂从额头滑落搭在枕头上，手指自然松开。眼睛缓慢闭上，睫毛上还挂着残余的水光。脸部肌肉逐一放松：眉间先松开，然后下颌，最后嘴角恢复自然线条。他翻了个身，脸朝向空荡荡的床的另一侧。静止。\n\n### 音效设计\n- **环境音**：窗帘被微风掀起又落下的极轻微布料摆动声、窗外远处偶尔一声鸟鸣或车声（很轻很模糊）、房间内的低频静默（电气设备的几乎听不到的嗡鸣）\n- **表演音**：0-2秒均匀的呼吸声→3秒起呼吸节奏打乱（吸气变重、呼气带微颤）、5秒吞咽声、7秒手指攥紧被子时布料的摩擦声、9秒深长呼气声、10秒翻身时床单的窸窣声\n- **台词**：无台词\n\n### 负面约束\n1. 面部特征在翻身前后保持一致，五官不漂移\n2. 泪水从眼角溢出的路径符合重力方向，沿太阳穴下滑\n3. 手臂运动不出现穿模（不穿过枕头/被子/自己的脸）\n4. 被子布料的褶皱随动作自然变形，不出现僵硬的\"铁布\"效果\n5. 窗外光线在10秒内保持稳定衰减（黄昏场景下略略变暗），不闪烁\n6. 手指在攥紧/松开被子时五指形态完整，不融合\n7. 眼睛在闭合状态下眼睑形态自然，不出现眼睑穿透眼球\n\n### 灵魂锚点\n\"一个成年人允许自己在独处时崩溃几分钟——哭完翻个身，明天还要继续。\"",
+      "prompt_en": "",
+      "tags": [
+        "Seedance",
+        "微表情",
+        "真人感"
+      ]
+    },
+    {
+      "id": "vid_ext_004",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 悲伤",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位年轻女子，固定镜头，柔和的自然窗光在脸上投下淡淡阴影。古代素色衣裳，简朴发簪，发丝微微凌乱。她怔怔地望着前方虚空，眼神空洞，仿佛刚从一场大梦中惊醒。所有表演完全凝聚在眼神与微表情之中，无台词，无肢体动作，讲述一个为心上人倾尽所有、供其考取功名后却被抛弃的故事。\n[0 –1.5 秒] 她原本失焦的双眼骤然聚拢，瞳孔微微扩散，下眼睑轻轻颤动——那是纯粹的震惊与不敢相信，仿佛心底最害怕的猜想终于落到了实处。\n[1.5 –2.5 秒] 震惊慢慢凝固成一层冷意。嘴角左侧挑起一丝极淡的、近乎嘲讽的冷笑，笑意完全未达眼底。她的目光向下一垂，随即又抬起，眼中多了一份自嘲与疲倦的了然——一种无声的“果然如此”。\n[2.5 –4 秒] 那一丝冷笑渐渐加深，化成一个安静而微微发颤的微笑，像是在努力维持最后的体面。但眼眶开始泛红，泪水在下睫毛处晶莹闪动，聚满却不落下。笑意变得脆弱如纸，倔强与伤心同时写在眼底。\n[4 –6 秒] 微笑彻底瓦解。双唇紧抿，然后开始抑制不住地轻颤。眼神彻底失焦，空洞地望向前方，仿佛所有的光都灭了。蓄满的泪水终于大颗滚落，沿着面颊流淌。她缓缓垂下眼帘，下巴微微抖动，在最后一秒，发出一声无声的、哽咽的抽息——所有的伪装尽数碎裂，只剩下彻底的悲伤。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_005",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 不想相信 → 悲伤落泪",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位年轻女子，固定镜头，柔和的自然窗光在脸上投下淡淡阴影。古代素色衣裳，简朴发簪，发丝微微凌乱。她怔怔地望着前方虚空，眼神空洞，仿佛刚从一场大梦中惊醒。全段无台词，前6 秒无肢体动作，所有表演完全凝聚在眼神与微表情之中，讲述一个为心上人倾尽所有、供其考取功名后却被抛弃的故事。\n[0 –1.5 秒] 她原本失焦的双眼骤然聚拢，瞳孔微微扩散，下眼睑轻轻颤动——那是纯粹的震惊与不敢相信，仿佛心底最害怕的猜想终于落到了实处。\n[1.5 –2.5 秒] 震惊慢慢凝固成一层冷意。嘴角左侧挑起一丝极淡的、近乎嘲讽的冷笑，笑意完全未达眼底。她的目光向下一垂，随即又抬起，眼中多了一份自嘲与疲倦的了然：一种无声的“果然如此”。\n[2.5 –4 秒] 那一丝冷笑渐渐加深，化成一个安静而微微发颤的微笑，像是在努力维持最后的体面。但眼眶开始泛红，泪水在下睫毛处晶莹闪动，聚满却不落下。笑意变得脆弱如纸，倔强与伤心同时写在眼底。\n[4 –6 秒] 微笑彻底瓦解。双唇紧抿，然后开始抑制不住地轻颤。眼神彻底失焦，空洞地望向前方，仿佛所有的光都灭了。蓄满的泪水终于大颗滚落，沿着面颊流淌。她缓缓垂下眼帘，下巴微微抖动，在最后一秒，发出一声无声的、哽咽的抽息——所有的伪装尽数碎裂，只剩下彻底的悲伤。\n[6 –7 秒] 那声抽息的余韵未散，她缓缓低下头，下巴轻收，从胸腔深处逸出一声极轻极缓的叹息，肩膀随之微微塌下，如卸下最后一层硬撑的力气。叹息几乎无声，却比任何恸哭都沉重。\n[7 –8 秒] 她深吸一口气，用力重新抬起头来。双唇奋力向上弯起，牵扯出一抹颤巍巍的微笑。那笑意温柔、虔诚，像是隔空为远方的心上人贺喜，又像在用这个笑容亲手将过往埋葬。泪痕未干，眼底却强撑出一丝清透的释然，仿佛正努力说服自己：该放下了。\n[8 –9 秒] 她颤抖着抬起一只手，用指背小心翼翼地去擦眼泪。可就在手触碰眼泪的瞬间，压抑的抽泣猛然反扑，她的肩膀不受控制地抽动，刚刚撑起的微笑在泪水里变得失真。新的泪水夺眶而出，顺着指缝滑落，无声的呜咽将她吞没。她再也分不清什么才是真的放下。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_006",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 悲伤进食 → 思念崩溃",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级近景固定镜头，一位年轻现代女性，暖黄色台灯从侧前方低低打来，光晕柔和却带着令人无处可逃的灼热。她仍穿着下班后未及换下的通勤装：一件深灰色女士西装外套，内搭白色衬衫，衬衫领口松开了两颗扣子，领片软塌塌地垂着；袖口潦草地挽到手肘，露出小臂上浅浅的压痕。西装肩线微皱，背后有几道坐了一整天的细褶，浑身透着一股被一整日紧绷过后的垮塌与狼狈。头发在清晨或许梳得整齐，此刻却已松散，几缕碎发黏在微湿的额角和颈侧。她坐在一张普通的桌子前，桌角有几道磕碰的磨痕。桌上放着一只玻璃保鲜盒，里面是家人寄来的饺子（出门前已经热好，下半时才有时间吃），尚有余温。她直接用手抓饺子，全程反复抓起、塞满、咀嚼，无一句台词，所有表演完全凝聚在进食的狼狈与面部表情之中——一个从小镇来大城市打拼的女孩，在绩效惨淡、房租到期、存款见底时，不敢向家人吐露半字，深夜用手抓着家的味道，心防在咀嚼中一寸寸崩塌。\n[0 –1.5 秒] 画面下方，她用手指伸进玻璃保鲜盒，指尖微颤地抓起一只饺子，整个塞进嘴里，腮帮鼓得满满的。她用力而机械地咀嚼，眼神直直钉在前方虚空里，空洞、麻木，仿佛在用这反复的嚼动死死压住什么东西。西装外套随着吞咽动作在肩头轻轻绷紧。\n[1.5 –3 秒] 咀嚼突然慢了半拍，她喉咙轻轻一滚。下眼睑开始不易察觉地跳动，眼眶边缘泛起一层极淡的红，在暖光下像一层脆弱的薄釉。她深吸一口气，迫使自己继续嚼，下巴却已隐隐发抖，目光仍倔强地锁住桌面某处，像在无声命令自己：不许哭。\n[3 –4.5 秒] 她猛地又抓起一个饺子，狠狠塞进嘴里，塞得过满，腮帮几乎鼓到极限。就在此时，一滴泪毫无预兆地溢出又迅速滑落，她像没有察觉，依旧粗重地、拼命地嚼，然而泪水接连滚下，她边嚼边落泪，狼狈得毫无遮掩\n[4.5 –6 秒] 她含着满口饺子，忽然哽住。喉头剧烈滚动，胸腔不受控制地抽动，咀嚼变成艰难的哽咽。泪水彻底决堤，无声地冲刷着面颊，她的下唇剧烈颤抖，眼神从倔强碎成一片空茫，每一次强行吞咽，都像把说不出口的委屈狠狠压进腹中。\n[6 –7 秒] 最后一秒，她颤抖的手终于又抓起一个饺子，镜头停在她泪痕交错、嘴角油渍未擦、腮帮重新鼓起的一刻。暖光把她的狼狈照得无所遁形：她眼里除了疲惫与思念，还残存一丝无声的哀求，仿佛只要一直这样吃下去，就能尝到一点点远方的庇护。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_007",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 抽离麻木 → 冷笑自嘲",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，固定主观镜头。冷宫幽暗，一束惨白天光从高处小窗劈落，照见瘫坐在地的妃子。她身着华美宫装，却衣襟歪斜、金线凌乱，云鬓松散，几缕碎发黏在毫无血色的颊边。镜头即得宠妃子的双眼——你立于她面前，微微俯视。她歪着头，空洞而麻木地直直看进镜头，像在看一场与己无关的落幕。全段无台词，所有表演凝聚在眼神与微表情中，诠释一个被废的妃子在昔日对手面前，用骄傲撑起破碎尊严的六秒。0s–1.5s 她歪着头，瞳孔微微散焦，仿佛魂魄已被那道圣旨抽走。没有恨，没有泪，只有一种被彻底击穿后冻住的空洞。她就这样木然地凝望着你，连睫毛都不曾颤动，沉默如一尊即将碎裂的瓷。1.5s–3s 极缓地，她左侧嘴角向上挑起，绽出一丝无声的冷笑。那笑意丝毫不达眼底，冷得像隆冬薄刃。伴着这一笑，她的脖颈微不可察地绷紧，开始以一种近乎仪式感的缓慢将头回正，目光却仍锁死镜头，空洞里渗入一丝尖锐的自嘲。3s–4.5s 头继续回正，下巴渐抬，那一丝冷笑随着角度的变化软化成一个凄楚而端庄的弧度。她眼中空茫渐褪，重新聚焦，浮起一层破碎却倔强的傲气——仿佛要用这缕目光在废墟之上砌起最后一道宫墙。4.5s–6s 头完全回正，下巴微扬，冷笑已化为一个执拗的微笑。就在这一瞬，她的眼眶猛地泛红，。微笑在唇上轻轻颤抖，瞳孔深处是汹涌的悲伤与宁折不弯的骄傲。她就这样笑着、泪盈于睫地逼视着你，将所有的崩塌都锁在那一弯不肯松开的唇角里，直到第六秒定格。\n[全程表演] 电影级超近面部特写，固定主观镜头。冷宫幽暗，一束惨白天光从高处小窗劈落，照见瘫坐在地的妃子。她身着华美宫装，却衣襟歪斜、金线凌乱，云鬓松散，几缕碎发黏在毫无血色的颊边。镜头即得宠妃子的双眼——你立于她面前，微微俯视。她歪着头，空洞而麻木地直直看进镜头，像在看一场与己无关的落幕。全段无台词，所有表演凝聚在眼神与微表情中，",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_008",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 倔强压抑 → 破碎释然",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】写实电影摄影质感，古装,塞外，暮色，8K 超高清，面部稳定不变形，五官清晰，人体结构正常，动作自然流畅，无模糊无闪烁无抖动。固定机位，超近面部特写，镜头完全静止无抖动。镜头即心上人，她的所有眼神与微表情都直面镜头演绎。角色：一位古代年轻女子。发型：素朴的低挽发髻，仅以一枚旧木簪绾住，长发散落，几缕挣脱的碎发被旷野的风吹得轻轻拂过脸颊，发丝根根分明。妆容：素颜，眼眶周围因疲惫与情绪而泛着极浅的红晕，自然野生眉，睫毛根根分明。服饰：粗布红衣，领口微松，布面有细微的褶皱与风尘痕迹，袖口磨损处露出几丝线头。背景：她静立塞外，身后是苍莽的黄土山塬与渐沉的暮色。她一动不动地望着镜头的方向。\n[0 –1.5 秒] 她站在镜头前，下颌紧绷，嘴唇微抿，眼神沉在某种思绪里，没有完全聚焦。那是刚刚独自做完一个艰难决定后的余韵——倔强、孤绝，还带着一丝尚未散尽的恍惚。她虽然面朝你，却尚未真正“看见”你。\n[1.5 –3 秒] 她涣散的目光忽然收拢，眼神猛地聚焦在你身上，仿佛终于从自己的决心里惊醒。瞳孔极轻微地一缩，睫毛微微一颤——她认出了你，认出了这个她拼命想忍住不去想念的人。那层坚硬的倔强外壳瞬间出现一丝转瞬即逝的裂纹，下唇开始难以察觉地轻颤。\n[3 –5 秒] 她怕被你看穿这汹涌的伤心，眼神下意识地往下一躲，垂眸盯着下方，睫毛急促地眨动，像要把什么东西死死压回去。随即，她又鼓起勇气，重新抬起眼帘，目光柔柔地落回到你身上。就在这一垂一抬之间，她的眼眶已经微微泛红，眼波里浮起一层薄泪。可与此同时，她的嘴角却拼尽全力向上一弯，扯出一个浅浅的、还在轻轻发抖的微笑。那样子分明在说：你看，我真的想通了，我没有难过。\n[5 –6.5 秒] 她就这样直直地、深深地望着你，目光再也不躲了。泪水在眼眶中越蓄越满，晶莹地打着转，映着天边最后一缕昏黄的暮光，将坠未坠。而她那个硬撑出来的微笑却固执地维持在嘴角，甚至还又勉强加深了一点点，像是努力要让你放心。可眼底那藏不住的破碎与委屈，早已把一切真心都捧到了你面前。\n[6.5 –8 秒] 她保持着这含泪微笑的姿态，一动不动地凝视着你。风掀乱她鬓边一丝碎发，拂过湿润的眼角。泪水就在眼眶边缘轻颤，始终倔强地没有滴落。最后两秒，她的笑意在水光里变得模糊而虔诚——那是一个明明在哭、却偏要笑着告诉你“我很好”的女孩，把她所有的倔强、伤心与深情，都搁在了你眼前。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_009",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 绝望",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，雨夜，女主得知唯一亲人离世。\n[0–1.5 秒] 她僵在原地，雨水顺着脸颊滑落，嘴唇微微张开却发不出声音。\n[1.5–3 秒] 眼眶迅速泛红，瞳孔失焦，仿佛整个人被抽空了。\n[3–5 秒] 她缓缓摇头，泪水混着雨水无声滚落，下颌剧烈颤抖。\n[5–7 秒] 她闭上眼，肩膀垮下来，像被全世界抛弃，最终跪倒在地。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_010",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 男性 · 崩溃边缘",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，雨夜墓地，男主得知真相。\n[0–1.5 秒] 他跪在雨中，雨水顺着发梢流下，眼神空洞。\n[1.5–3.5 秒] 嘴唇剧烈颤抖，想要说什么，却只有气音。\n[3.5–5.5 秒] 一拳砸在地上，泥浆溅起，他仰头发出一声压抑的嘶吼。\n[5.5–7 秒] 他低下头，肩膀剧烈抽动，泪水混着雨水无声落下。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_011",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 心疼",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，医院走廊/古代寝殿，女主看着受伤的爱人。\n[0–1.5 秒] 她凝视着对方，眼底的温柔像水一样漫开。\n[1.5–3 秒] 眉头轻轻蹙起，眼眶微微泛红，嘴唇轻颤。\n[3–5 秒] 她伸出手又停住，指尖悬在半空，眼里满是想要触碰却不敢的克制。\n[5–7 秒] 一滴泪终于滑落，她慌忙低头擦去，再抬眼时笑得比哭还让人心碎。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_012",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 男性 · 心疼到窒息",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，医院走廊，男主看着病床上昏迷的女主。\n[0–1.5 秒] 他隔着玻璃凝望，眼眶迅速泛红，却倔强地没眨眼。\n[1.5–3.5 秒] 抬手抵在玻璃上，额头轻轻靠上去，肩膀微塌。\n[3.5–5.5 秒] 闭上眼睛，一滴泪从眼角滑入鬓角，嘴唇无声颤动。\n[5.5–7 秒] 再睁眼时，温柔与痛楚交织，像要把她刻进骨头里。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "悲伤、崩溃与失去"
+      ]
+    },
+    {
+      "id": "vid_ext_013",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 深情 → 心疼 → 幸福",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，新郎主观视角，固定镜头。柔和温润的侧光在她白色婚纱的蕾丝肩颈处投下细腻光影，轻纱头纱半掩面颊，妆容素净。她正对着镜头，深深凝望着镜头后的你。全段无台词，所有情绪完全由眼神、泪水与微表情传递——讲述一对历经千难万险终于相守的恋人，在婚礼时刻，新娘面对着你无声的心疼与突如其来的幸福。全程泪水始终只在眼眶中打转，聚满却不滴落。\n[0 –2秒] 她目不转睛地望着你，瞳孔微微放大，眼底蓄满深情。下眼睑极轻地一颤，一点碎泪如晨露般浮现在下睫毛根部。——她想起你为她走过的那些路，心头翻涌的不舍与酸涩。\n[2 –4 秒] 心疼在眼中渐渐加浓，眼眶泛起极浅的红。泪水越聚越满，在眼眶里晶莹摇晃，几乎要决堤，却被她拼命忍着。她的双唇轻轻抿紧，下巴几不可察地收紧，像是在咽下一声哽咽。可她望着你的眼神仍旧温柔到破碎，没有一丝怨，只有深深的心疼。\n[4 –5.5 秒] 忽然，仿佛你在镜头后悄悄捏了一下她的手心，或是用只有你们才懂的唇语逗了她一句。她微微一怔，眼里的忧伤被猝然打破，一种被逗到的意外从瞳孔深处亮起。紧抿的唇角失控地轻轻一跳，笑意快要溢出，目光却仍然紧紧锁住你，带着一点没反应过来的懵。\n[5.5–7.5 秒] 笑意彻底漫开，化成毫无保留的幸福微笑。她就这样带泪含笑地望向你，之前的心酸全被此刻的甜蜜冲散，眼里只剩下灼热而笃定的爱意。\n[7.5 –9秒] 她微微侧了一下头，目光却始终没有离开镜头，笑靥如花里带着一点点娇嗔，像是在用眼神轻轻回击你刚才的逗弄。可就在这一瞬，她望向你的眼眸深处又浮起一层极薄的泪光——不是难过，而是突然袭来的感激与庆幸，庆幸此刻站在你面前的人，是她。\n[9 –10 秒] 笑意慢慢收敛成一种极深极静的温柔。她就这样安安静静地凝视着你，满眶泪水依然悬在眼中，映着细碎的光，像一句从未落下的誓言。全段的情绪最终沉淀为带泪的笃定：这一路所有的苦，都值了。泪水始终未落。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "爱意、温柔与幸福"
+      ]
+    },
+    {
+      "id": "vid_ext_014",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 大笑",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位年轻古装女子，固定镜头，明媚的自然日光，背景是古代园林庭院（太湖石、回廊、翠竹）。她身着精致宋代褙子（暗红锦缎对襟长衫，内搭鹅黄抹胸），发髻高挽插赤金步摇，手持一柄双面绣团扇（扇面绣芍药）。4 秒内展现她从爽朗大笑到停住笑声、以扇遮面的自然过程。\n[0–2 秒] 迎着阳光仰头大笑，笑容爽朗张扬，眉眼弯弯，眼神明亮松弛。\n[2–3 秒] 笑声渐歇，她缓缓抬起团扇捂住口鼻，只露眉眼，头微微低下，笑意也随之缓缓淡去，眼神恢复柔和放松，没有多余深意。\n[3–4 秒] 扇子完全遮住下半张脸，眉眼舒展，表情回归平静自然，不笑也不冷，只是刚笑完的寻常神态，无任何阴狠凶狠之色，定格结束。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "笑意、羞怯与轻快"
+      ]
+    },
+    {
+      "id": "vid_ext_015",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "微表情表演",
+      "title": "情绪弧线 · 克制的愤怒",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "【场景与核心设定】电影级超近面部特写，一位古代年轻女子，固定镜头（心上人视角），雪夜长街，一位女子身披白色狐裘，长发散落，几缕发丝纠缠在裘领与脸颊之间。她以逼人的目光盯住镜头，眼眶泛红，泪水蓄满却始终噙住不落——全程没有任何一滴泪滑下。全段无台词，无任何手部动作，所有情绪交付于眼神与微表情。她的眼睛绝不夸张地圆睁，而是用略沉的上眼睑和收缩的瞳孔传递重量，愤怒更多压在眼底，而不是撑在眼眶里。前6 秒几乎静止，第7 秒后退转身，第8 秒离去。\n[0–1.5 秒] 她瞳孔骤然收缩，目光像被焊在镜头上，眼眶并未撑大，下眼睑却已开始止不住地轻颤。眼底的怒火与震惊绞成一股灼烫的锐利，上眼睑微微下压，聚拢出克制而危险的力量。下颌紧绷出凌厉的线条，喉头微不可察地滚动——那是硬生生咽下质问的本能。风拂乱额前碎发，她纹丝不动，瞳仁里没有一滴泪，但泪光已在眼波深处凝聚，仿佛一场不肯降落的雨。\n[1.5 –3 秒] 愤怒开始咬破克制。眼眶愈红，一股风吹来，发丝拂过眼前，她没有拂开，目光仍从那层凌乱的缝隙间穿出，紧抓镜头不放。因为拒绝瞪眼，她的怒意反而更向内收束，变成一种更尖锐、更冷的东西，在微垂的眼睑下烧。\n[3 –4.5 秒] 愤怒的峰值无声滑落。呼吸由急促渐渐放缓，胸口起伏趋于平缓，仿佛被某种更冷的情绪浇淋。眼中翻涌的怒火慢慢沉下去，眼部的肌肉也随之松懈，眼睛恢复到更自然的形状，并不圆睁。取而代之的是一种痛彻后的空明与自嘲，泪光仍在眼眶里充盈，晃动着却不肯坠落。\n[4.5 –6 秒] 空明凝成坚定的冰冷。她不再紧绷，眼眶已完全放松，没有瞪视的痕迹。瞳孔重新聚焦，锋利而平静，笔直地望进镜头，像对自己无声点头：够了。泪水困在眼眶里，折出细碎的光，始终没有滑下一滴，成为她最后一道倔强的防线。\n[6 –7 秒] 她向后缓缓退了一步，视线自始至终未离开镜头，仿佛要把这张脸烙进遗忘的深处。风再次扬起她的发，纷纷覆在眼前，她任由发丝模糊视线，却不让双眼用力张开去对抗——眼型依旧克制，只有泪光在乱发之后坚硬地亮着，不曾泻落。后退的脚步缓慢而坚决，下巴微抬，带着不折的自尊。\n[7 –8 秒] 她猛地转身离开，将脸与眼中紧噙的泪光一并藏入夜色。自始至终，没有一滴泪溢出。",
+      "prompt_en": "",
+      "tags": [
+        "情绪弧线",
+        "冷意、愤怒与权力感"
+      ]
+    },
+    {
+      "id": "vid_ext_016",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 危机逼近",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "低角度仰拍，广角镜头中孤独旅人站在悬崖边，狂风卷起斗篷（动态模糊），远处雷暴云吞噬地平线，冷色调闪电撕裂天空，深景深强化环境压迫感",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "危机逼近"
+      ]
+    },
+    {
+      "id": "vid_ext_017",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 赛博窥视",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "倾斜的荷兰角构图，霓虹雨夜街道透过破裂玻璃窗拍摄（窗框前景虚化），倒影中模糊的义眼人像，浅景深聚焦于窗面雨滴，蓝紫色调与高光溢出的霓虹灯牌",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "赛博窥视"
+      ]
+    },
+    {
+      "id": "vid_ext_018",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 时光隧道",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "对称式构图，老式胶片放映机中投射出光束，光束内悬浮着童年照片（微尘粒子效果），放映机外框实焦而光束深处虚化，暖光与冷暗环境对比",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "时光隧道"
+      ]
+    },
+    {
+      "id": "vid_ext_019",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 【悬崖旅人 → 风暴降临】",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "镜头从低角度缓慢后拉，同时升降机抬升至俯瞰高度，雷电在云层中脉动增强（光效动态），斗篷在狂风中剧烈翻飞（布料模拟），雨幕由远及近席卷画面",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "【悬崖旅人 → 风暴降临】"
+      ]
+    },
+    {
+      "id": "vid_ext_020",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 【赛博窗景 → 义眼觉醒】",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "玻璃窗雨滴滑落特写（流体模拟） → 镜头旋转90度校正角度时，窗内倒影的义眼突然闪烁红光 → 推镜穿过玻璃，街道霓虹爆炸式过曝（镜头光晕动态）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "【赛博窗景 → 义眼觉醒】"
+      ]
+    },
+    {
+      "id": "vid_ext_021",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 【放映机光束 → 记忆回溯】",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "光束内照片开始360度旋转（运动模糊） → 镜头推入照片时触发时空扭曲，老式胶片颗粒覆盖画面 → 拉镜头揭示新场景：照片中的庭院实景化（AI场景扩展）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "【放映机光束 → 记忆回溯】"
+      ]
+    },
+    {
+      "id": "vid_ext_022",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 侦探追踪一镜到底",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "起始：天花板俯拍烟灰缸特写（烟缕上升）→ 升降机下降同时平移，展现桌面案发现场地图 → 跟拍手部划过地图轨迹（动态跟踪）→ 甩镜至门边风衣背影，推门时带入门缝外的雨夜街景（环境音效植入提示）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "侦探追踪一镜到底"
+      ]
+    },
+    {
+      "id": "vid_ext_023",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 武侠对决能量爆发",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "剑尖对峙大特写（金属寒光）→ 极速拉镜头展现全景，双侠崖顶对立 → 环绕镜头加速旋转中，落叶悬停（粒子冻结）→ 突然俯冲镜头贴地掠过，剑气触发地面碎石浮空（动力学模拟）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "武侠对决能量爆发"
+      ]
+    },
+    {
+      "id": "vid_ext_024",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 时间切片：",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "咖啡馆固定机位，行人走动产生拖影残像（运动模糊MAX），唯中心座位老人保持清晰，窗外昼夜交替加速流转（光影时变）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "时间切片："
+      ]
+    },
+    {
+      "id": "vid_ext_025",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 次元撕裂：",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "手持镜头跟拍少女奔跑，墙面涂鸦突然液化，伸出赛博手臂（材质异化）→ 镜头被拽入裂缝，画面90度翻转后进入蒸汽朋克实验室（重力转向提示词）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "次元撕裂："
+      ]
+    },
+    {
+      "id": "vid_ext_026",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · 诀别之泪",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "过肩镜头凝视病床（心电监护仪虚焦前景），泪水滴落慢镜特写（液体表面反射记忆碎片）→ 泪珠撞击地面瞬间切换至：雨滴落入战壕积水（战场转场）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "诀别之泪"
+      ]
+    },
+    {
+      "id": "vid_ext_027",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "电影级组合运镜",
+      "title": "电影级运镜 · AI觉醒",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "机器人眼部特写（机械虹膜伸缩对焦）→ 拉镜头揭示镜面反射中的人类观察者 → 突然镜头翻转主观视角，人类影像被数据流覆盖（数字入侵效果）",
+      "prompt_en": "",
+      "tags": [
+        "组合运镜",
+        "AI觉醒"
+      ]
+    },
+    {
+      "id": "vid_ext_028",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "特效运镜",
+      "title": "特效运镜 · 动态镜头系列",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "镜头1:雪山森林，滑雪者入画。镜头2:侧面跟拍推近，滑行动作，雪花飞扬。镜头3:斜俯特写，滑雪板冲刺，雪粉飞溅。镜头4:背面中景摇移，林间穿行，速度感。",
+      "prompt_en": "",
+      "tags": [
+        "特效运镜",
+        "动态镜头系列"
+      ]
+    },
+    {
+      "id": "vid_ext_029",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "特效运镜",
+      "title": "特效运镜 · 快速拉升+航拍镜头",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "金色巨龙缓缓扇动双翼，炽热火焰从口中喷涌而出，镜头迅速上升至高空航拍视角，巨龙身形在画面中迅速缩小，磅礴岩石城堡全貌随之展现。",
+      "prompt_en": "",
+      "tags": [
+        "特效运镜",
+        "快速拉升+航拍镜头"
+      ]
+    },
+    {
+      "id": "vid_ext_030",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "特效运镜",
+      "title": "特效运镜 · 快速推进+特写",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "镜头快速推进至人物面部，定格特写，聚焦神情细节。",
+      "prompt_en": "",
+      "tags": [
+        "特效运镜",
+        "快速推进+特写"
+      ]
+    },
+    {
+      "id": "vid_ext_031",
+      "modality": "video",
+      "engine": "MiniMax-H3",
+      "sub_category": "特效运镜",
+      "title": "特效运镜 · 细节与景深镜头",
+      "aspect_ratio": "16:9",
+      "prompt_zh": "镜头1:近景推近，草莓渐入清晰镜头2:定格特写，镜头微移，水珠沿果面缓缓滑落。镜头3:正上方缓升，全画面整齐草莓阵列红绿对比。",
+      "prompt_en": "",
+      "tags": [
+        "特效运镜",
+        "细节与景深镜头"
       ]
     },
     {

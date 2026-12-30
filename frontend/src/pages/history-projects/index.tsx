@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -19,7 +18,6 @@ function extractReportList(data: unknown): HistoryReportItem[] {
 }
 
 const HistoryProjectsPage: React.FC = () => {
-  const navigate = useNavigate();
   const [reports, setReports] = useState<HistoryReportItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<HistoryReportType>('all');
@@ -184,14 +182,6 @@ const HistoryProjectsPage: React.FC = () => {
         }
         actions={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navigate('/showcase')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:opacity-90"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>v2.0 成品展厅</span>
-            </button>
             <button
               type="button"
               onClick={() => void loadReports()}

@@ -212,6 +212,15 @@ func (b *coreMemTestBackend) ListUsers(_ context.Context, q coreUserListQuery) (
 	return matched[start:end], total, nil
 }
 
+func (b *coreMemTestBackend) roleHasAdminPermLocked(roleID string) bool {
+	for perm := range b.rolePerms[roleID] {
+		if perm == "admin:access" || strings.HasPrefix(perm, "admin:") {
+			return true
+		}
+	}
+	return false
+}
+
 func (b *coreMemTestBackend) resolveRolesLocked(roleIDs, roleCodes []string, defCreator bool) ([]string, bool, error) {
 	var out []string
 	hasAdm := false
@@ -221,7 +230,7 @@ func (b *coreMemTestBackend) resolveRolesLocked(roleIDs, roleCodes []string, def
 			return nil, false, errCoreInvalidRoleRef
 		}
 		out = append(out, r.ID)
-		if r.Code == "super_admin" || len(b.rolePerms[r.ID]) > 0 {
+		if r.Code == "super_admin" || b.roleHasAdminPermLocked(r.ID) {
 			hasAdm = true
 		}
 	}
@@ -238,7 +247,7 @@ func (b *coreMemTestBackend) resolveRolesLocked(roleIDs, roleCodes []string, def
 				return nil, false, errCoreInvalidRoleRef
 			}
 			out = append(out, found.ID)
-			if found.Code == "super_admin" || len(b.rolePerms[found.ID]) > 0 {
+			if found.Code == "super_admin" || b.roleHasAdminPermLocked(found.ID) {
 				hasAdm = true
 			}
 		}
@@ -256,6 +265,9 @@ func (b *coreMemTestBackend) CreateUser(_ context.Context, in coreCreateUserInpu
 		if u.item.Username == in.Username {
 			return nil, errCoreUserConflict
 		}
+		if in.Phone != "" && u.item.Phone == in.Phone {
+			return nil, errCorePhoneConflict
+		}
 	}
 	rIDs, hasAdm, err := b.resolveRolesLocked(in.RoleIDs, in.RoleCodes, true)
 	if err != nil {
@@ -270,7 +282,7 @@ func (b *coreMemTestBackend) CreateUser(_ context.Context, in coreCreateUserInpu
 	}
 	b.users[uid] = &coreMemUserRecord{
 		item: coreAdminUserItem{
-			ID: uid, Username: in.Username, Nickname: in.Nickname, Email: in.Email,
+			ID: uid, Username: in.Username, Nickname: in.Nickname, Email: in.Email, Phone: in.Phone,
 			Role: roleStr, Status: in.Status, WorkspaceID: wid, Tier: in.Tier,
 			PointsBalance: in.InitialPoints, StorageQuotaBytes: in.StorageQuotaBytes,
 			CreatedAt: now, UpdatedAt: now,
@@ -351,6 +363,17 @@ func (b *coreMemTestBackend) UpdateUser(_ context.Context, userID string, in cor
 	}
 	if in.Email != nil {
 		rec.item.Email = coreStr(*in.Email)
+	}
+	if in.Phone != nil {
+		nextPhone := coreStr(*in.Phone)
+		if nextPhone != "" {
+			for uid, u := range b.users {
+				if uid != userID && u.item.Phone == nextPhone {
+					return nil, 0, false, errCorePhoneConflict
+				}
+			}
+		}
+		rec.item.Phone = nextPhone
 	}
 	if in.RoleIDs != nil {
 		if nextAdm {
@@ -843,12 +866,12 @@ func TestCoreAdminUsersLifecycleAndLastSuperAdminGuard(t *testing.T) {
 	r, _, sm, mem := coreNewTestEnv(t, true)
 	admTok, _, _, _ := sm.IssueToken("usr_adm_1", "ws_adm_1", "admin", "admin", 1)
 
-	// 1. 密码长度不足 12 位与超 128 位拦截
+	// 1. 密码长度不足 8 位、缺大小写数字或超 128 位拦截
 	shortRec := coreDoJSONReq(t, r, http.MethodPost, "/api/v1/admin/users", admTok, `{"username":"new_op","password":"short123"}`)
 	if shortRec.Code != http.StatusBadRequest {
-		t.Fatalf("短密码创建用户期望 400，实际 %d", shortRec.Code)
+		t.Fatalf("弱密码创建用户期望 400，实际 %d", shortRec.Code)
 	}
-	longPwd := strings.Repeat("a", 129)
+	longPwd := strings.Repeat("Aa1", 43)
 	longRec := coreDoJSONReq(t, r, http.MethodPost, "/api/v1/admin/users", admTok, fmt.Sprintf(`{"username":"new_op","password":%q}`, longPwd))
 	if longRec.Code != http.StatusBadRequest {
 		t.Fatalf("超长密码创建用户期望 400，实际 %d", longRec.Code)
@@ -902,10 +925,22 @@ func TestCoreAdminUsersLifecycleAndLastSuperAdminGuard(t *testing.T) {
 		t.Fatalf("踢下线期望 200 且 session_version 递增至 4，实际 %d ver=%d", kickRec.Code, mem.users[newUID].sessionVersion)
 	}
 
-	// 6. 列表搜索与角色过滤
+	// 6. 列表搜索与角色过滤及手机号更新保存查重
 	listRec := coreDoJSONReq(t, r, http.MethodGet, "/api/v1/admin/users?role_code=super_admin&q=admin2", admTok, "")
 	if listRec.Code != http.StatusOK || !strings.Contains(listRec.Body.String(), "admin2") {
 		t.Fatalf("按 role_code 与关键词过滤用户异常: %d %s", listRec.Code, listRec.Body.String())
+	}
+	badPhone := coreDoJSONReq(t, r, http.MethodPatch, "/api/v1/admin/users/"+newUID, admTok, `{"phone":"12345"}`)
+	if badPhone.Code != http.StatusBadRequest {
+		t.Fatalf("后台更新非法手机号期望 400，实际 %d", badPhone.Code)
+	}
+	okPhone := coreDoJSONReq(t, r, http.MethodPatch, "/api/v1/admin/users/"+newUID, admTok, `{"phone":"13800138888"}`)
+	if okPhone.Code != http.StatusOK || !strings.Contains(okPhone.Body.String(), `"phone":"13800138888"`) {
+		t.Fatalf("后台更新手机号期望 200 且保存成功，实际 %d: %s", okPhone.Code, okPhone.Body.String())
+	}
+	dupPhone := coreDoJSONReq(t, r, http.MethodPatch, "/api/v1/admin/users/usr_crt_1", admTok, `{"phone":"13800138888"}`)
+	if dupPhone.Code != http.StatusConflict {
+		t.Fatalf("后台绑定已被占用手机号期望 409，实际 %d: %s", dupPhone.Code, dupPhone.Body.String())
 	}
 }
 
@@ -913,9 +948,9 @@ func TestCoreAdminRolesProtection(t *testing.T) {
 	r, _, sm, mem := coreNewTestEnv(t, true)
 	admTok, _, _, _ := sm.IssueToken("usr_adm_1", "ws_adm_1", "admin", "admin", 1)
 
-	// 1. 权限字典返回全量 20 项，角色列表含 user_count 与 permission_count
+	// 1. 权限字典返回全量 41 项，角色列表含 user_count 与 permission_count
 	permRec := coreDoJSONReq(t, r, http.MethodGet, "/api/v1/admin/permissions", admTok, "")
-	if permRec.Code != http.StatusOK || !strings.Contains(permRec.Body.String(), `"total":20`) {
+	if permRec.Code != http.StatusOK || !strings.Contains(permRec.Body.String(), `"total":41`) {
 		t.Fatalf("获取权限列表异常: %d %s", permRec.Code, permRec.Body.String())
 	}
 	rolesRec := coreDoJSONReq(t, r, http.MethodGet, "/api/v1/admin/roles", admTok, "")
@@ -923,10 +958,14 @@ func TestCoreAdminRolesProtection(t *testing.T) {
 		t.Fatalf("获取角色列表异常: %d %s", rolesRec.Code, rolesRec.Body.String())
 	}
 
-	// 2. super_admin 禁止停用且禁止移除 admin:access 或 admin:roles:manage
+	// 2. super_admin 禁止停用且禁止移除 admin:access 或 admin:roles:manage；creator 禁止停用
 	disSuper := coreDoJSONReq(t, r, http.MethodPut, "/api/v1/admin/roles/role_super_admin", admTok, `{"status":"disabled"}`)
 	if disSuper.Code != http.StatusBadRequest {
 		t.Fatalf("停用内置超管角色期望 400，实际 %d", disSuper.Code)
+	}
+	disCreator := coreDoJSONReq(t, r, http.MethodPut, "/api/v1/admin/roles/role_creator", admTok, `{"status":"disabled"}`)
+	if disCreator.Code != http.StatusBadRequest {
+		t.Fatalf("停用内置创作者角色期望 400，实际 %d", disCreator.Code)
 	}
 	stripPerm := coreDoJSONReq(t, r, http.MethodPut, "/api/v1/admin/roles/role_super_admin", admTok, `{"permissions":["admin:overview:view"]}`)
 	if stripPerm.Code != http.StatusBadRequest {

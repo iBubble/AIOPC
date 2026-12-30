@@ -45,18 +45,23 @@ var builtinPermissions = []PermissionDef{
 	{Code: "admin:system:manage", Module: "system", Name: "管理系统中心", Description: "执行系统中心维护、缓存清理与高级诊断操作", Kind: "action", SortOrder: 200},
 }
 
-// BuiltinPermissions 返回全量 20 个系统内置权限点定义副本。
+// BuiltinPermissions 返回全量 41 个系统内置权限点定义副本（含 20 项后台权限与 21 项前台菜单权限）。
 func BuiltinPermissions() []PermissionDef {
-	out := make([]PermissionDef, len(builtinPermissions))
-	copy(out, builtinPermissions)
+	out := make([]PermissionDef, 0, len(builtinPermissions)+len(builtinFrontMenuPermissions))
+	out = append(out, builtinPermissions...)
+	out = append(out, builtinFrontMenuPermissions...)
 	return out
 }
 
-// BuiltinPermissionCodes 返回全量 20 个系统内置权限码列表。
+// BuiltinPermissionCodes 返回全量 41 个系统内置权限码列表。
 func BuiltinPermissionCodes() []string {
-	out := make([]string, len(builtinPermissions))
-	for i, p := range builtinPermissions {
-		out[i] = p.Code
+	total := len(builtinPermissions) + len(builtinFrontMenuPermissions)
+	out := make([]string, 0, total)
+	for _, p := range builtinPermissions {
+		out = append(out, p.Code)
+	}
+	for _, p := range builtinFrontMenuPermissions {
+		out = append(out, p.Code)
 	}
 	return out
 }

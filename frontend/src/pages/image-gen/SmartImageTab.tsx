@@ -138,8 +138,7 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         params.refImages.length > 0 && params.channel === 'z_image_turbo' ? 'qwen_image_edit' : params.channel;
       const ratioMeta = ASPECT_RATIOS.find((r) => r.id === params.aspectRatio);
       const channelMeta = IMAGE_CHANNELS.find((c) => c.id === effectiveChannel);
-      const isExternalChannel = ['image_std', 'image_26', 'image_async'].includes(effectiveChannel);
-      const isEdit = !isExternalChannel && (params.refImages.length > 0 || channelMeta?.mode === 'edit');
+      const isEdit = params.refImages.length > 0 || channelMeta?.mode === 'edit';
       const backendChannel = effectiveChannel === 'z_image_turbo' ? 'srvor_local' : effectiveChannel;
       const safeLoraId = isLoraCompatibleWithChannel(params.loraId, loras, effectiveChannel) ? params.loraId : '';
       const refIds = params.refImages.map((r) => r.assetId).filter(Boolean);
@@ -196,7 +195,10 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
     applyParamsChange({
       prompt: String(snap.prompt ?? fallback?.prompt ?? ''),
       negativePrompt: typeof snap.negative_prompt === 'string' ? snap.negative_prompt : fallback?.negativePrompt ?? '',
-      channel: normalizeImageChannel(snap.channel, fallback?.channel ?? 'z_image_turbo'),
+      channel: normalizeImageChannel(
+        snap.channel,
+        restoredRefs.length > 0 ? 'qwen_image_edit' : (fallback?.channel ?? 'z_image_turbo'),
+      ),
       aspectRatio: (snap.aspect_ratio as SmartImageParams['aspectRatio']) || fallback?.aspectRatio || params.aspectRatio,
       count: rawCount ?? fallback?.count ?? params.count,
       loraId: typeof snap.lora_id === 'string' ? snap.lora_id : fallback?.loraId ?? '',
@@ -374,7 +376,7 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         assetId={maskTarget?.assetId}
         title={maskTarget?.source === 'gallery' ? '作品局部遮罩涂抹重绘' : `参考图${(maskTarget?.slotIndex ?? 0) + 1} 局部遮罩重绘`}
         initialPrompt={maskTarget?.initialPrompt || ''}
-        channel={['image_std', 'image_26'].includes(params.channel) ? params.channel : 'qwen_image_edit'}
+        channel="qwen_image_edit"
         aspectRatio={maskTarget?.aspectRatio || params.aspectRatio}
         loraId={maskTarget?.loraId}
         loraScale={maskTarget?.loraScale}

@@ -6,6 +6,7 @@ import {
   type UploadedMediaSlotItem,
 } from '@/components/common/AtMentionComposer';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import type { MentionOption } from '@/types/api';
 import { ASPECT_RATIOS, IMAGE_CHANNELS } from './constants';
 import { appendAssetAuthToken } from './helpers';
@@ -201,6 +202,12 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
           onInsertTrigger={(tp) => onChange({ prompt: params.prompt ? `${params.prompt}, ${tp}` : tp })}
         />
       </div>
+      <PromptCraftTriggerButton
+        label="表演/风格词库"
+        defaultDomain="cinema_style"
+        moduleFilter="image-gen"
+        onInsert={(txt) => onChange({ prompt: params.prompt.trim() ? `${params.prompt.trim()}，${txt}` : txt })}
+      />
       {onOpenMaskModal && (
         <button
           type="button"

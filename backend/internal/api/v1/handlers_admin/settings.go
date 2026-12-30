@@ -122,7 +122,7 @@ func coreDefaultSettingsPayload(d *common.Deps) coreSystemSettingsPayload {
 			"system-center":  false,
 		},
 		SecurityPolicy: coreSecurityPolicy{
-			PasswordMinLength:         12,
+			PasswordMinLength:         8,
 			PasswordMaxLength:         128,
 			SessionTTLHours:           168,
 			KickOnPasswordChange:      true,

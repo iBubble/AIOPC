@@ -18,6 +18,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/sms"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/ai-opc/opc-server/internal/sse"
 	"github.com/ai-opc/opc-server/internal/storage"
@@ -103,8 +104,23 @@ func main() {
 	})
 	taskQueue := queue.NewManager(database.Pool, broker)
 	taskQueue.SetPointsHook(pointsService)
+	recCtx, recCancel := context.WithTimeout(ctx, 15*time.Second)
+	if recReport, recErr := taskQueue.RecoverStaleTasks(recCtx); recErr != nil {
+		slog.Warn("启动僵尸任务自愈执行存在告警", "error", recErr)
+	} else if recReport.TotalRecovered() > 0 {
+		slog.Info("启动僵尸任务自愈完成",
+			"recovered_tasks", recReport.RecoveredTasks,
+			"recovered_segments", recReport.RecoveredSegments,
+			"recovered_auxiliary", recReport.RecoveredAuxiliary,
+			"refunded_tasks", recReport.RefundedTasks,
+			"refund_errors", recReport.RefundErrors,
+			"task_ids", recReport.TaskIDs,
+		)
+	}
+	recCancel()
 	srvorClient := srvor.NewClient(cfg.SRVOR)
 	mediaClient := media.NewClient(cfg.MediaWorkerURL, cfg.InternalMediaToken)
+	smsService := sms.NewService(cfg.SMS, rdb)
 
 	deps := &common.Deps{
 		Config:   cfg,
@@ -114,6 +130,7 @@ func main() {
 		Sessions: sessions,
 		RBAC:     rbacService,
 		Points:   pointsService,
+		SMS:      smsService,
 		SRVOR:    srvorClient,
 		Storage:  store,
 		Media:    mediaClient,

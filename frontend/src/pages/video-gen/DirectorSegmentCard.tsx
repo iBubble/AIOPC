@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, CheckSquare, FolderOpen, ImagePlus, Square, Trash2, X } from 'lucide-react';
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import { uploadFileDirect } from '@/lib/uploader';
 import type { MentionOption } from '@/types/api';
 import { appendAssetAuthToken, toUploadedMediaItems } from './helpers';
@@ -126,6 +127,18 @@ export const DirectorSegmentCard: React.FC<DirectorSegmentCardProps> = ({
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) void handleUploadOverride(e.target.files); e.target.value = ''; }} />
           <button type="button" disabled={segRefs.length >= 4} onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] disabled:opacity-40"><ImagePlus className="h-3 w-3" /><span>本段参考图({segRefs.length}/4)</span></button>
           <button type="button" disabled={segRefs.length >= 4} onClick={() => setPickerOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--accent)] disabled:opacity-40"><FolderOpen className="h-3 w-3" /><span>素材库</span></button>
+          <PromptCraftTriggerButton
+            label="表演/运镜技法"
+            defaultDomain="emotion_arc"
+            moduleFilter="video-gen"
+            onInsert={(txt, picked) => {
+              const firstCam = picked.find((p) => p.domain === 'camera_movement');
+              onChange({
+                prompt: segment.prompt.trim() ? `${segment.prompt.trim()}\n${txt}` : txt,
+                ...(firstCam && !segment.cameraMovement.trim() ? { cameraMovement: firstCam.title.slice(0, 24) } : {}),
+              });
+            }}
+          />
           {segRefs.map((img) => (
             <span key={img.id} className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px]">
               <img src={img.url} alt={img.name} className="h-4 w-4 rounded object-cover" />

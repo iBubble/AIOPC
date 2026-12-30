@@ -11,6 +11,7 @@ import (
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/sms"
 	"github.com/google/uuid"
 )
 
@@ -94,19 +95,18 @@ func clearAuthCookie(w http.ResponseWriter, r *http.Request) {
 
 func handleRegister(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.DB == nil || d.DB.Pool == nil {
-			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
-			return
-		}
 		regPolicy := loadRegistrationPolicy(r.Context(), d)
 		if !regPolicy.AllowRegistration {
 			common.Error(w, http.StatusForbidden, common.CodeForbidden, "当前系统已关闭开放注册，请联系管理员开通账号")
 			return
 		}
 		var req struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-			Nickname string `json:"nickname"`
+			Username        string `json:"username"`
+			Password        string `json:"password"`
+			ConfirmPassword string `json:"confirm_password"`
+			Nickname        string `json:"nickname"`
+			Phone           string `json:"phone"`
+			SMSCode         string `json:"sms_code"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -115,6 +115,20 @@ func handleRegister(d *common.Deps) http.HandlerFunc {
 		req.Username = strings.TrimSpace(req.Username)
 		if len(req.Username) < 3 || len(req.Username) > 64 {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "用户名长度须为 3-64 字符")
+			return
+		}
+		req.Phone = strings.TrimSpace(req.Phone)
+		if !sms.IsValidPhone(req.Phone) {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入正确的 11 位手机号码")
+			return
+		}
+		req.SMSCode = strings.TrimSpace(req.SMSCode)
+		if len(req.SMSCode) != 6 {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入 6 位短信验证码")
+			return
+		}
+		if req.ConfirmPassword != "" && req.ConfirmPassword != req.Password {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "两次输入的密码不一致")
 			return
 		}
 		hash, err := security.HashPassword(req.Password)
@@ -128,6 +142,27 @@ func handleRegister(d *common.Deps) http.HandlerFunc {
 		}
 		if utf8.RuneCountInString(req.Nickname) > 80 {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "昵称长度不能超过 80 个字符")
+			return
+		}
+		if d.DB != nil && d.DB.Pool != nil {
+			var unameUsed, phoneUsed bool
+			_ = d.DB.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE username=$1)`, req.Username).Scan(&unameUsed)
+			if unameUsed {
+				common.Error(w, http.StatusConflict, common.CodeConflict, "该用户名已被注册")
+				return
+			}
+			_ = d.DB.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1)`, req.Phone).Scan(&phoneUsed)
+			if phoneUsed {
+				common.Error(w, http.StatusConflict, common.CodeConflict, "该手机号已被注册")
+				return
+			}
+		}
+		if !resolveSMSService(d).VerifyRegisterCode(r.Context(), req.Phone, req.SMSCode) {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "短信验证码错误或已过期，请重新获取")
+			return
+		}
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
 			return
 		}
 		uid := "usr_" + uuid.NewString()[:12]
@@ -145,7 +180,13 @@ func handleRegister(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		defer func() { _ = tx.Rollback(r.Context()) }()
-		if _, err := tx.Exec(r.Context(), `INSERT INTO users(id, username, nickname, password_hash, role) VALUES($1,$2,$3,$4,'creator')`, uid, req.Username, req.Nickname, hash); err != nil {
+		_, _ = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtext('opc_phone:' || $1))`, req.Phone)
+		var phoneDup bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1)`, req.Phone).Scan(&phoneDup); err == nil && phoneDup {
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该手机号已被注册")
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `INSERT INTO users(id, username, nickname, phone, password_hash, role) VALUES($1,$2,$3,$4,$5,'creator')`, uid, req.Username, req.Nickname, req.Phone, hash); err != nil {
 			common.Error(w, http.StatusConflict, common.CodeConflict, "该用户名已被注册")
 			return
 		}
@@ -164,25 +205,21 @@ func handleRegister(d *common.Deps) http.HandlerFunc {
 				ptsSvc = points.NewService(d.DB.Pool)
 			}
 			initPoints, err = ptsSvc.AdjustPointsTx(r.Context(), tx, points.AdjustParams{
-				UserID:         uid,
-				WorkspaceID:    wid,
-				ChangeType:     "register_bonus",
-				Delta:          regPolicy.DefaultRegisterPoints,
-				RefType:        "user_register",
-				RefID:          uid,
-				Reason:         "新用户注册赠送初始积分",
-				OperatorUserID: uid,
+				UserID: uid, WorkspaceID: wid, ChangeType: "register_bonus",
+				Delta: regPolicy.DefaultRegisterPoints, RefType: "user_register",
+				RefID: uid, Reason: "新用户注册赠送初始积分", OperatorUserID: uid,
 			})
 			if err != nil {
 				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "赠送注册初始积分失败")
 				return
 			}
 		}
-		if _, err := tx.Exec(r.Context(), `
-			INSERT INTO user_roles(user_id, role_id)
-			SELECT $1, id FROM roles WHERE code='creator' AND status='active'
-			ON CONFLICT DO NOTHING
-		`, uid); err != nil {
+		var creatorRoleID string
+		if err := tx.QueryRow(r.Context(), `SELECT id FROM roles WHERE code='creator' LIMIT 1`).Scan(&creatorRoleID); err != nil || creatorRoleID == "" {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "系统默认创作者角色未就绪")
+			return
+		}
+		if _, err := tx.Exec(r.Context(), `INSERT INTO user_roles(user_id, role_id) VALUES($1, $2) ON CONFLICT DO NOTHING`, uid, creatorRoleID); err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "分配默认创作者角色失败")
 			return
 		}
@@ -204,7 +241,7 @@ func handleRegister(d *common.Deps) http.HandlerFunc {
 		common.OK(w, map[string]any{
 			"token": tok, "access_token": tok, "expires_at": exp,
 			"user": map[string]any{
-				"id": uid, "username": req.Username, "nickname": req.Nickname,
+				"id": uid, "username": req.Username, "nickname": req.Nickname, "phone": req.Phone,
 				"role": "creator", "status": "active", "workspace_id": wid,
 				"roles": roles, "permissions": perms, "can_access_admin": canAdmin,
 				"workspace": map[string]any{"id": wid, "name": wsName, "role": "owner", "storage_quota_bytes": quotaBytes},
@@ -228,17 +265,19 @@ func handleLogin(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
 		}
-		var uid, username, nickname, hash, role, status, wid, wsName, tier string
+		var uid, username, nickname, phone, hash, role, status, wid, wsName, tier string
 		var sessVer int
 		var pts int64
 		err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT u.id, u.username, u.nickname, u.password_hash, u.role, u.status, u.session_version,
+			SELECT u.id, u.username, u.nickname, COALESCE(u.phone, ''), u.password_hash, u.role, u.status, u.session_version,
 			       w.id, w.name, COALESCE(m.tier, 'free'), COALESCE(m.points_balance, 0)
 			FROM users u
 			JOIN workspaces w ON w.owner_user_id = u.id
 			LEFT JOIN memberships m ON m.user_id = u.id
-			WHERE u.username=$1 LIMIT 1
-		`, strings.TrimSpace(req.Username)).Scan(&uid, &username, &nickname, &hash, &role, &status, &sessVer, &wid, &wsName, &tier, &pts)
+			WHERE u.username=$1 OR (u.phone <> '' AND u.phone=$1)
+			ORDER BY CASE WHEN u.username=$1 THEN 0 ELSE 1 END
+			LIMIT 1
+		`, strings.TrimSpace(req.Username)).Scan(&uid, &username, &nickname, &phone, &hash, &role, &status, &sessVer, &wid, &wsName, &tier, &pts)
 		if err != nil || !security.VerifyPassword(req.Password, hash) {
 			common.Error(w, http.StatusUnauthorized, common.CodeUnauthorized, "账号或密码错误")
 			return
@@ -262,7 +301,7 @@ func handleLogin(d *common.Deps) http.HandlerFunc {
 		common.OK(w, map[string]any{
 			"token": tok, "access_token": tok, "expires_at": exp,
 			"user": map[string]any{
-				"id": uid, "username": username, "nickname": nickname, "role": role, "status": status,
+				"id": uid, "username": username, "nickname": nickname, "phone": phone, "role": role, "status": status,
 				"roles": roles, "permissions": perms, "can_access_admin": canAdmin,
 				"workspace_id": wid, "workspace": map[string]any{"id": wid, "name": wsName, "role": role},
 				"tier": tier, "plan_name": tier, "points_balance": pts, "credits": pts,

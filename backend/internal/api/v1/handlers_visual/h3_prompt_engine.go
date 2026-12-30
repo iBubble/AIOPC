@@ -48,6 +48,10 @@ type H3RewriteInput struct {
 	AspectRatio       string
 	CreativeProfileID string
 	ExtraGuidance     string
+	EmotionArcID      string
+	CameraCraftID     string
+	CraftIDs          []string
+	ThreeAxis         map[string]int
 	References        []H3ReferenceInput
 	ReferenceAssetIDs []string
 }
@@ -155,6 +159,26 @@ var builtinH3AdProfiles = []H3AdProfile{
 		ClaimPolicy:    "视觉隐喻不是技术证明；性能数字、认证和效果边界必须由官方资料另行核验。",
 		SourceIDs:      []string{"cannes-apple-quiet-the-noise", "runway-gen4-video-prompting", "google-veo-prompt-guide"},
 	},
+	{
+		ID: "micro-expression-drama", Title: "真人感微表情表演（FACS 三轴控制）", Category: "表演驱动",
+		Summary:        "以人物内在压力、外在幅度与自我控制三轴驱动，通过肌肉微动作与呼吸节拍呈现克制而真实的戏剧张力。",
+		BeatStrategy:   "明确触发事件 → 建立掩饰/保护策略 → 身体先行反应 → 1-2 个 FACS 微表情泄漏 → 情绪顶点与克制余韵。",
+		ShotLanguage:   "优先正面或 3/4 超近景与特写，禁止用抽象形容词堆砌，每阶段仅保留 1-2 个眼、眉、唇、吞咽或手部微信号。",
+		CameraLanguage: "极度克制机位，在呼吸停顿或喉结吞咽节点缓慢推近；情绪确认或麻木抽离时使用固定长停留。",
+		SoundEdit:      "环境音具体化（如雨点敲伞而非泛泛雨声），叠加呼吸、吞咽、布料摩擦等微观表演音，关键转折前留白静音。",
+		ClaimPolicy:    "严禁夸张卡通式五官变形与空洞旁白说教，情绪必须通过可见动作与微表情因果证明。",
+		SourceIDs:      []string{"minimax-h3-skill-official"},
+	},
+	{
+		ID: "cinema-camera-choreography", Title: "电影级运镜与漫剧叙事调度", Category: "镜头驱动",
+		Summary:        "按景别递进、轴线连续与情绪驱动运镜法则编排镜头序列，适配真人电影感与漫剧高燃分镜。",
+		BeatStrategy:   "远景/全景建立空间关系 → 中景追踪冲突升级 → 推/拉/环绕/荷兰角或主观 POV 揭示关键动机 → 稳定英雄帧收尾。",
+		ShotLanguage:   "严格区分全景定镜、中景半身、道具特写、过肩对话与高空俯瞰；相邻镜头确保视点与方向轴线可读。",
+		CameraLanguage: "写明景别、焦距感、推拉摇移方向与速度，单镜只执行单一清晰运镜，杜绝不相容运镜叠加与无动机抖动。",
+		SoundEdit:      "以关键动作声（落杯、拔剑、脚步停顿、转场音效）做声画同步与跨镜声桥。",
+		ClaimPolicy:    "禁止复刻未授权影视原片独有桥段，保持角色发型、服饰、手部结构与空间逻辑稳定。",
+		SourceIDs:      []string{"minimax-h3-skill-official", "runway-gen4-video-prompting"},
+	},
 }
 
 func loadH3AdProfilesCatalog(d *common.Deps) []H3AdProfile {
@@ -258,8 +282,11 @@ func BuildH3RewriteInstruction(d *common.Deps, input H3RewriteInput, labels []st
 		adBlock = adDirection + "\n\n"
 	}
 	extraBlock := ""
+	if craftGuide := common.BuildPromptCraftGuidanceBlock(context.Background(), d, input.EmotionArcID, input.CameraCraftID, input.CraftIDs, input.ThreeAxis); craftGuide != "" {
+		extraBlock += "Performance & Camera Craft Specification:\n" + craftGuide + "\n\n"
+	}
 	if strings.TrimSpace(input.ExtraGuidance) != "" {
-		extraBlock = "Creative style guidance: " + strings.TrimSpace(input.ExtraGuidance) + "\n\n"
+		extraBlock += "Creative style guidance: " + strings.TrimSpace(input.ExtraGuidance) + "\n\n"
 	}
 	bodyField := "integrated_multimodal_description"
 	if mode == H3ModeRef2VA {
@@ -280,6 +307,7 @@ Available reference labels (%s):
 - Put every [Shot N] inside %s, before overall_soundscape. Never append a shot after overall_soundscape or non_diegetic_music. Write Shot 1 as exactly [Shot 1] with no time. Write later shot openings exactly like [Shot 2] At 00:03.500, using a comma.
 - Dialogue uses stable speaker IDs and exact <d>[Language] original words</d>; never translate, omit, add, or paraphrase dialogue.
 - Camera direction must be executable: shot size, angle, lens feel, motion type, amplitude, speed, composition, and screen direction where relevant.
+- Performance realism rule: replace vague emotion labels with 1-2 concrete FACS muscle/physical cues per beat (inner brow raise, eyelid tension, lip press, throat swallow, breath shift, knuckle tightening); keep camera still or push slowly only at emotional pivot points.
 - %s
 - Avoid stacking incompatible camera moves or ornamental lens jargon.
 - For advertisements, make the product or brand claim visible through one causal action and its result; use close coverage only when it reveals evidence or emotion. Reserve exact typography, logos and the final call to action for editing unless the user explicitly requests generated text.
@@ -386,7 +414,7 @@ func callH3ChatPrompt(ctx context.Context, d *common.Deps, wsID, sysPrompt, user
 		for _, imgURL := range images {
 			parts = append(parts, map[string]any{
 				"type":      "image_url",
-				"image_url": map[string]string{"url": imgURL, "detail": "default"},
+				"image_url": map[string]string{"url": imgURL, "detail": "auto"},
 			})
 		}
 		userContent = parts

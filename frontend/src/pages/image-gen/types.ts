@@ -2,13 +2,7 @@ import type { TaskRecord } from '@/types/api';
 
 export type ImageGenTab = 'smart-image' | 'ecommerce';
 
-export type ImageChannelId =
-  | 'z_image_turbo'
-  | 'qwen_image_edit'
-  | 'h3_image_4k'
-  | 'image_std'
-  | 'image_26'
-  | 'image_async';
+export type ImageChannelId = 'z_image_turbo' | 'qwen_image_edit';
 
 export type AspectRatioId = '1:1' | '3:4' | '4:3' | '9:16' | '16:9' | '21:9';
 

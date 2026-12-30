@@ -63,3 +63,10 @@ output/templates/previews_v2/
 output/e2e_showcase/*
 !output/e2e_showcase/manifest.json
 media-worker/assets/motion-packs/assets/fonts/*.ttf
+
+# 根目录二进制产物、本地测试素材及大体积原始资料与示例凭据脚本
+/bin/
+/input/
+docs/sms.go
+docs/SKILL/
+docs/SKILL.zip

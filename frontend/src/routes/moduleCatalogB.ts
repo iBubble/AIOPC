@@ -170,11 +170,11 @@ export const MODULE_CATALOG_PART_B: ModuleMeta[] = [
     path: '/member-center',
     name: '会员中心',
     eyebrow: '21 · ACCOUNT & MEMBERSHIP',
-    description: '管理个人资料、账号安全（12–128 位强密码改密踢出全端会话）、用量概览、套餐权益与卡密核销。',
+    description: '管理个人资料、账号安全（密码修改踢出全端会话）、用量概览、套餐权益与卡密核销。',
     icon: 'Crown',
     group: 'assets-system',
     tabs: [
-      { id: 'profile-security', label: '资料与账号安全', description: '昵称头像、12-128 位密码修改与微信网页扫码绑定' },
+      { id: 'profile-security', label: '资料与账号安全', description: '昵称头像、密码修改与微信网页扫码绑定' },
       { id: 'plans-redeem', label: '套餐与卡密核销', description: '查看额度用量概览、会员套餐权益与兑换码核销' },
     ],
     endpoints: ['PATCH /api/v1/member/profile', 'POST /api/v1/member/password', 'POST /api/v1/member/redeem'],

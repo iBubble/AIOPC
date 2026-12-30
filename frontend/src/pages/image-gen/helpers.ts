@@ -5,10 +5,6 @@ import type { AspectRatioId, GeneratedImageItem, ImageChannelId, LoraItem, RefIm
 const VALID_IMAGE_CHANNELS: Set<string> = new Set([
   'z_image_turbo',
   'qwen_image_edit',
-  'h3_image_4k',
-  'image_std',
-  'image_26',
-  'image_async',
 ]);
 
 /** 归一化后端快照中的图片通道标识（如 srvor_local -> z_image_turbo） */
@@ -16,7 +12,6 @@ export function normalizeImageChannel(raw: unknown, fallback: ImageChannelId = '
   const val = String(raw ?? '').trim();
   if (!val || val === 'srvor_local' || val === 'Z-Image-Turbo') return 'z_image_turbo';
   if (val === 'Qwen-Image-Edit-2511' || val === 'qwen_edit') return 'qwen_image_edit';
-  if (val === 'MiniMax-H3-Image') return 'h3_image_4k';
   return VALID_IMAGE_CHANNELS.has(val) ? (val as ImageChannelId) : fallback;
 }
 
@@ -31,10 +26,6 @@ export function isLoraCompatibleWithChannel(loraId: string, loras: LoraItem[], c
   if (channel === 'qwen_image_edit') {
     return lora ? lora.target === 'i2i' || lora.engine === 'Qwen-Image-Edit-2511' : id.startsWith('qwen');
   }
-  if (channel === 'h3_image_4k') {
-    return lora ? lora.target === 'image' || lora.engine === 'MiniMax-H3-Image' : id.startsWith('h3img-');
-  }
-  // 外部商业生图通道不挂载本地 PEFT LoRA
   return false;
 }
 
@@ -211,15 +202,18 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
   const taskId = task.id || task.task_id || '';
   const prompt = String(snap.prompt ?? task.title ?? '');
   const negativePrompt = typeof snap.negative_prompt === 'string' ? snap.negative_prompt : undefined;
+  const referenceAssetIds = Array.isArray(snap.reference_asset_ids)
+    ? snap.reference_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
+    : [];
   const rawChannel = String(snap.channel ?? task.engine ?? 'z_image_turbo');
-  const channel = normalizeImageChannel(rawChannel, 'z_image_turbo');
+  const channel = normalizeImageChannel(
+    rawChannel,
+    referenceAssetIds.length > 0 ? 'qwen_image_edit' : 'z_image_turbo',
+  );
   const aspectRatio = (snap.aspect_ratio as AspectRatioId) || '3:4';
   const count = typeof snap.n === 'number' && snap.n > 0 ? Math.min(5, Math.round(snap.n)) : Math.max(1, entries.length);
   const loraId = typeof snap.lora_id === 'string' ? snap.lora_id : undefined;
   const loraScale = typeof snap.lora_scale === 'number' ? snap.lora_scale : undefined;
-  const referenceAssetIds = Array.isArray(snap.reference_asset_ids)
-    ? snap.reference_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
-    : [];
   const mentions = Array.isArray(snap.mentions)
     ? snap.mentions
         .filter((m): m is { type: string; id: string; label: string } => Boolean(m && typeof m === 'object'))

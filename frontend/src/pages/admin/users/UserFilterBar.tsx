@@ -48,7 +48,7 @@ export const UserFilterBar: React.FC<UserFilterBarProps> = ({
         <input
           value={q}
           onChange={(e) => onChangeQ(e.target.value)}
-          placeholder="搜索用户名、昵称或邮箱..."
+          placeholder="搜索用户名、昵称、手机号或邮箱..."
           className="studio-input w-full rounded-xl py-1.5 pl-8 pr-3 text-xs"
         />
       </div>

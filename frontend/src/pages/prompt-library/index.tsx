@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BookMarked, Clapperboard, RefreshCw } from 'lucide-react';
+import { BookMarked, Clapperboard, RefreshCw, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import type { PromptCraftItem } from '@/lib/promptCraftApi';
+import { CraftLibrarySection } from './CraftLibrarySection';
 import { CreatePackModal } from './CreatePackModal';
 import { DirectorPacksSection } from './DirectorPacksSection';
 import { MasterPromptsSection } from './MasterPromptsSection';
@@ -13,7 +15,9 @@ import { MODALITY_META, type DirectorPack, type MasterPromptItem, type PromptMod
 const PromptLibraryPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeAnchor = searchParams.get('tab') === 'master-prompts' ? 'master-prompts' : 'director-packs';
+  const rawTab = searchParams.get('tab');
+  const activeAnchor =
+    rawTab === 'master-prompts' || rawTab === 'craft-library' ? rawTab : 'director-packs';
 
   const [packs, setPacks] = useState<DirectorPack[]>([]);
   const [prompts, setPrompts] = useState<MasterPromptItem[]>([]);
@@ -42,12 +46,12 @@ const PromptLibraryPage: React.FC = () => {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab === 'director-packs' || tab === 'master-prompts') {
+    if (tab === 'director-packs' || tab === 'master-prompts' || tab === 'craft-library') {
       document.getElementById(tab)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [searchParams]);
 
-  const jumpTo = (id: 'director-packs' | 'master-prompts') => {
+  const jumpTo = (id: 'director-packs' | 'master-prompts' | 'craft-library') => {
     setSearchParams({ tab: id }, { replace: true });
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -166,12 +170,30 @@ const PromptLibraryPage: React.FC = () => {
     navigate(MODALITY_META[key].route, { state: { masterPrompt: payload } });
   };
 
+  const handleSendCraftToStudio = (item: PromptCraftItem, route: string) => {
+    const payload = {
+      id: item.id,
+      modality: route.includes('image-gen') ? 't2i' : 'video',
+      title: item.title,
+      category: item.category,
+      prompt_zh: item.prompt_zh,
+      prompt_en: item.prompt_en,
+      negative_prompt: item.negative_prompt,
+    };
+    try {
+      window.sessionStorage.setItem('opc-selected-prompt', JSON.stringify(payload));
+    } catch {
+      // 忽略存储限制
+    }
+    navigate(route, { state: { masterPrompt: payload, brief: item.prompt_zh || item.prompt_en, title: item.title } });
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="18 · PROMPT & DIRECTOR PACKS"
         title="提示词库"
-        subtitle="垂直聚合导演包跨机资产与 80+ 多模态大师提示词库，支持一键送入全功能导演台、ZIP 导入导出与全链路复用。"
+        subtitle="垂直聚合导演包跨机资产、140+ 多模态大师提示词库及 845 条表演与运镜技法库，支持一键送入创作台与全链路复用。"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -196,7 +218,19 @@ const PromptLibraryPage: React.FC = () => {
               }`}
             >
               <BookMarked className="h-3.5 w-3.5" />
-              <span>80+ 大师提示词库</span>
+              <span>大师提示词库 ({prompts.length || 143})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpTo('craft-library')}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                activeAnchor === 'craft-library'
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>表演与运镜技法库</span>
             </button>
             <button
               type="button"
@@ -241,6 +275,8 @@ const PromptLibraryPage: React.FC = () => {
       />
 
       <MasterPromptsSection prompts={prompts} loading={loading} onUsePrompt={handleUsePrompt} />
+
+      <CraftLibrarySection onSendToStudio={handleSendCraftToStudio} />
 
       <CreatePackModal
         open={createOpen}

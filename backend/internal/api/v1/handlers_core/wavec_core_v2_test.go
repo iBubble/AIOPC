@@ -150,3 +150,27 @@ func TestWaveC_Core_SystemMatrixV2AndLineageRoutes(t *testing.T) {
 		t.Fatalf("/system/matrix v2.0.0 矩阵内容不完整: %+v", res.Data)
 	}
 }
+
+func TestChatPromptCraftToolDefinitionAndSearch(t *testing.T) {
+	_, deps, _ := newTestRouter(t, "")
+	deps.Config.AssetsDir = "../../../../../assets"
+
+	defs := chatToolDefinitions()
+	foundDef := false
+	for _, raw := range defs {
+		if m, ok := raw.(map[string]any); ok {
+			if fn, ok := m["function"].(map[string]any); ok && fn["name"] == "search_prompt_craft_skills" {
+				foundDef = true
+				break
+			}
+		}
+	}
+	if !foundDef {
+		t.Fatalf("chatToolDefinitions 未注册 search_prompt_craft_skills")
+	}
+
+	res := executeChatTool(context.Background(), deps, "ws_test", "call_craft_1", "search_prompt_craft_skills", `{"domain":"emotion_arc","query":"悲伤","limit":5}`)
+	if res.Status != "completed" || res.ResultCount == 0 {
+		t.Fatalf("执行 search_prompt_craft_skills 失败: status=%s count=%d summary=%s", res.Status, res.ResultCount, res.Summary)
+	}
+}

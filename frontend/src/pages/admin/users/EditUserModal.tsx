@@ -14,6 +14,7 @@ interface EditUserModalProps {
 export const EditUserModal: React.FC<EditUserModalProps> = ({ user, roles, onClose, onSuccess }) => {
   const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [status, setStatus] = useState('active');
   const [tier, setTier] = useState('free');
   const [quotaGb, setQuotaGb] = useState(100);
@@ -25,6 +26,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, roles, onClo
     if (!user) return;
     setNickname(user.nickname ?? '');
     setEmail(user.email ?? '');
+    setPhone(user.phone ?? '');
     setStatus(user.status ?? 'active');
     setTier(user.tier ?? 'free');
     setQuotaGb(Math.max(1, Math.round((user.storage_quota_bytes ?? 100 * 1024 ** 3) / 1024 ** 3)));
@@ -39,12 +41,18 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, roles, onClo
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!user) return;
+    const cleanPhone = phone.trim();
+    if (cleanPhone && !/^1[3-9]\d{9}$/.test(cleanPhone)) {
+      setError('请输入正确的 11 位手机号码');
+      return;
+    }
     setError('');
     setSubmitting(true);
     try {
       await updateAdminUser(user.id, {
         nickname: nickname.trim(),
         email: email.trim(),
+        phone: cleanPhone,
         status,
         tier,
         storage_quota_gb: Math.max(1, Math.round(quotaGb)),
@@ -62,10 +70,14 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({ user, roles, onClo
   return (
     <AdminModal open={Boolean(user)} onClose={onClose} eyebrow="USER & ROLE ASSIGNMENT" title={user ? `编辑用户 · ${user.username}` : '编辑用户'}>
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 text-xs">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block space-y-1">
             <span className="font-medium text-[var(--text-secondary)]">显示昵称</span>
             <input value={nickname} onChange={(e) => setNickname(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2" />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium text-[var(--text-secondary)]">手机号码</span>
+            <input type="tel" inputMode="numeric" maxLength={11} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))} placeholder="11 位手机号" className="studio-input w-full rounded-xl px-3 py-2 font-mono" />
           </label>
           <label className="block space-y-1">
             <span className="font-medium text-[var(--text-secondary)]">联系邮箱</span>

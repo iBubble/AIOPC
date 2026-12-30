@@ -51,7 +51,14 @@ export const RolePermissionGroupCard: React.FC<RolePermissionGroupCardProps> = (
         {group.items.map((perm) => {
           const checked = selectedSet.has(perm.code);
           const locked = isSuperAdmin && SUPER_ADMIN_LOCKED_PERMS.has(perm.code);
+          const isFrontMenu = perm.kind === 'front_menu' || perm.code.startsWith('menu:');
           const isMenu = perm.kind === 'menu';
+          const badgeLabel = isFrontMenu ? '前台菜单' : isMenu ? '菜单查看' : '操作管理';
+          const badgeCls = isFrontMenu
+            ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+            : isMenu
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]';
           return (
             <label
               key={perm.code}
@@ -69,8 +76,8 @@ export const RolePermissionGroupCard: React.FC<RolePermissionGroupCardProps> = (
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium text-[var(--text-primary)]">{perm.name}</span>
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${isMenu ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]'}`}>
-                    {isMenu ? '菜单查看' : '操作管理'}
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${badgeCls}`}>
+                    {badgeLabel}
                   </span>
                   {locked && <Lock className="h-3 w-3 text-[var(--text-muted)]" />}
                 </div>

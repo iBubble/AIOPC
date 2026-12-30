@@ -6,6 +6,7 @@ import {
   type UploadedMediaSlotItem,
 } from '@/components/common/AtMentionComposer';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import type { MentionOption } from '@/types/api';
 import { SMART_VIDEO_MODES } from './constants';
 import { SmartVideoEnginePanel } from './SmartVideoEnginePanel';
@@ -131,6 +132,16 @@ export const SmartVideoForm: React.FC<SmartVideoFormProps> = ({
         />
         <span className="text-[11px] font-medium text-[var(--text-primary)]">原生音效</span>
       </label>
+    </div>
+
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[11px] font-medium text-[var(--text-secondary)]">视频提示词与音效设计</span>
+      <PromptCraftTriggerButton
+        label="插入情绪/运镜/风格技法"
+        defaultDomain="camera_movement"
+        moduleFilter="video-gen"
+        onInsert={(txt) => onChange({ prompt: form.prompt.trim() ? `${form.prompt.trim()}\n${txt}` : txt })}
+      />
     </div>
 
     <AtMentionComposer

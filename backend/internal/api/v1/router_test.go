@@ -214,7 +214,7 @@ func TestMountSPACacheControlHeaders(t *testing.T) {
 		Queue:    queue.NewManager(nil, broker),
 	})
 
-	for _, spaRoute := range []string{"/", "/index.html", "/smart-clip", "/showcase"} {
+	for _, spaRoute := range []string{"/", "/index.html", "/smart-clip", "/history-projects"} {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, spaRoute, nil))
 		if rec.Code != http.StatusOK {

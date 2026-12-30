@@ -10,12 +10,14 @@ interface CreateUserModalProps {
   onSuccess: (msg: string) => void;
 }
 
-/** 管理员新建用户弹窗：含 12-128 位强密码校验、多选角色、初始积分与配额配置 */
+/** 管理员新建用户弹窗：含 8+ 位大小写数字密码校验、重复密码确认、多选角色与配额配置 */
 export const CreateUserModal: React.FC<CreateUserModalProps> = ({ open, roles, onClose, onSuccess }) => {
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [tier, setTier] = useState('free');
@@ -29,7 +31,9 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({ open, roles, o
     setUsername('');
     setNickname('');
     setEmail('');
+    setPhone('');
     setPassword('');
+    setConfirmPassword('');
     setShowPwd(false);
     setTier('free');
     setInitialPoints(1000);
@@ -51,8 +55,23 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({ open, roles, o
       setError('登录用户名长度须为 3 至 64 位字符');
       return;
     }
-    if (password.length < 12 || password.length > 128) {
-      setError('依据安全规范，初始密码长度必须严格为 12 至 128 位');
+    const cleanPhone = phone.trim();
+    if (cleanPhone && !/^1[3-9]\d{9}$/.test(cleanPhone)) {
+      setError('请输入正确的 11 位手机号码');
+      return;
+    }
+    const pwdOk =
+      password.length >= 8 &&
+      password.length <= 128 &&
+      /[A-Z]/.test(password) &&
+      /[a-z]/.test(password) &&
+      /\d/.test(password);
+    if (!pwdOk) {
+      setError('初始密码须为 8–128 位，且包含大小写字母和数字');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('两次输入的密码不一致');
       return;
     }
     setSubmitting(true);
@@ -62,6 +81,7 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({ open, roles, o
         password,
         nickname: nickname.trim() || undefined,
         email: email.trim() || undefined,
+        phone: cleanPhone || undefined,
         role_ids: roleIds,
         tier,
         initial_points: Math.max(0, Math.round(initialPoints)),
@@ -90,19 +110,31 @@ export const CreateUserModal: React.FC<CreateUserModalProps> = ({ open, roles, o
             <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="可选，默认同用户名" className="studio-input w-full rounded-xl px-3 py-2" />
           </label>
         </div>
-        <label className="block space-y-1">
-          <span className="font-medium text-[var(--text-secondary)]">联系邮箱</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="可选，如 creator@example.com" className="studio-input w-full rounded-xl px-3 py-2" />
-        </label>
-        <div>
-          <div className="mb-1 flex items-center justify-between">
-            <span className="font-medium text-[var(--text-secondary)]">初始安全密码 *</span>
-            <span className={`font-mono text-[11px] ${password.length >= 12 && password.length <= 128 ? 'text-[var(--status-ok)]' : 'text-[var(--text-muted)]'}`}>{password.length} / 12–128 位</span>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block space-y-1">
+            <span className="font-medium text-[var(--text-secondary)]">手机号码</span>
+            <input type="tel" inputMode="numeric" maxLength={11} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 11))} placeholder="可选，11 位手机号" className="studio-input w-full rounded-xl px-3 py-2 font-mono" />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-medium text-[var(--text-secondary)]">联系邮箱</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="可选，如 creator@example.com" className="studio-input w-full rounded-xl px-3 py-2" />
+          </label>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="font-medium text-[var(--text-secondary)]">初始密码 *</span>
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">8+ 位含大小写与数字</span>
+            </div>
+            <div className="relative">
+              <input type={showPwd ? 'text' : 'password'} required minLength={8} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="8 位以上含大小写字母和数字" className="studio-input w-full rounded-xl py-2 pl-3 pr-9" />
+              <button type="button" onClick={() => setShowPwd((v) => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">{showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+            </div>
           </div>
-          <div className="relative">
-            <input type={showPwd ? 'text' : 'password'} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="必须为 12 至 128 位强密码" className="studio-input w-full rounded-xl py-2 pl-3 pr-9" />
-            <button type="button" onClick={() => setShowPwd((v) => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">{showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
-          </div>
+          <label className="block space-y-1">
+            <span className="font-medium text-[var(--text-secondary)]">重复密码 *</span>
+            <input type={showPwd ? 'text' : 'password'} required minLength={8} maxLength={128} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="请再次输入密码" className="studio-input w-full rounded-xl px-3 py-2" />
+          </label>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block space-y-1">

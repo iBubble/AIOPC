@@ -131,7 +131,7 @@ func fallbackRBAC(fallbackRole string) ([]RoleInfo, []string) {
 	if strings.EqualFold(strings.TrimSpace(fallbackRole), "admin") {
 		return []RoleInfo{{ID: "role_super_admin", Code: "super_admin", Name: "超级管理员"}}, BuiltinPermissionCodes()
 	}
-	return []RoleInfo{{ID: "role_creator", Code: "creator", Name: "创作者"}}, []string{}
+	return []RoleInfo{{ID: "role_creator", Code: "creator", Name: "创作者"}}, DefaultCreatorFrontMenuPermissions()
 }
 
 func cloneRBAC(roles []RoleInfo, perms []string) ([]RoleInfo, []string) {
@@ -231,6 +231,27 @@ func (s *RBACService) HasAllPermissions(ctx context.Context, userID, fallbackRol
 // HasPermission 判断指定用户是否具备目标权限码。
 func (s *RBACService) HasPermission(ctx context.Context, userID, fallbackRole, permCode string) (bool, error) {
 	return s.HasAllPermissions(ctx, userID, fallbackRole, permCode)
+}
+
+// HasAnyPermission 判断指定用户是否具备任意一个目标权限码。
+func (s *RBACService) HasAnyPermission(ctx context.Context, userID, fallbackRole string, permCodes ...string) (bool, error) {
+	_, perms, err := s.GetUserRolesAndPermissions(ctx, userID, fallbackRole)
+	if err != nil {
+		return false, err
+	}
+	if len(permCodes) == 0 {
+		return true, nil
+	}
+	permSet := make(map[string]struct{}, len(perms))
+	for _, p := range perms {
+		permSet[p] = struct{}{}
+	}
+	for _, need := range permCodes {
+		if _, ok := permSet[need]; ok {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // CanAccessAdmin 判断指定用户是否允许进入管理后台。

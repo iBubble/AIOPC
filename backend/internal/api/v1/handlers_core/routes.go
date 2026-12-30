@@ -20,6 +20,8 @@ import (
 func RegisterRoutes(r chi.Router, d *common.Deps) {
 	// 免鉴权引导与认证接口
 	r.Get("/public/bootstrap", handlePublicBootstrap(d))
+	r.Get("/auth/sms/captcha", handleGetRegisterSMSCaptcha(d))
+	r.Post("/auth/sms/send", handleSendRegisterSMS(d))
 	r.Post("/auth/register", handleRegister(d))
 	r.Post("/auth/login", handleLogin(d))
 	r.Get("/member/wechat-bind/callback", handleWechatBindCallback(d))
@@ -78,10 +80,13 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 
 		// API 接入配置 (模块 14)
 		pr.Get("/providers", handleProvidersList(d))
-		pr.Put("/providers/{card_type}", handleProviderUpsert(d))
-		pr.Post("/providers/{card_type}/test", handleProviderTest(d))
-		pr.Post("/providers/{card_type}/models", handleProviderModels(d))
-		pr.Get("/providers/local-reference", handleLocalAPIReference(d))
+		pr.Group(func(ap chi.Router) {
+			ap.Use(common.RequireAnyPermission(d, "menu:api-config", "admin:models:view", "admin:models:manage"))
+			ap.Put("/providers/{card_type}", handleProviderUpsert(d))
+			ap.Post("/providers/{card_type}/test", handleProviderTest(d))
+			ap.Post("/providers/{card_type}/models", handleProviderModels(d))
+			ap.Get("/providers/local-reference", handleLocalAPIReference(d))
+		})
 
 		// 统一素材库 (模块 13)
 		pr.Get("/assets", handleAssetsList(d))
@@ -95,31 +100,32 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Delete("/assets/{id}", handleAssetDelete(d))
 
 		// 系统中心 (模块 20)
-		pr.Get("/system/telemetry", handleTelemetry(d))
-		pr.Get("/system/telemetry/stream", handleTelemetryStream(d))
-		pr.Get("/system/workflows", handleSystemWorkflows(d))
-		pr.Get("/system/plugins", handleSystemPlugins(d))
-		pr.Get("/system/version", handleSystemVersion(d))
-		pr.Get("/system/matrix", handleSystemMatrix(d))
+		pr.Group(func(sp chi.Router) {
+			sp.Use(common.RequireAnyPermission(d, "menu:system-center", "admin:system:view"))
+			sp.Get("/system/telemetry", handleTelemetry(d))
+			sp.Get("/system/telemetry/stream", handleTelemetryStream(d))
+			sp.Get("/system/workflows", handleSystemWorkflows(d))
+			sp.Get("/system/plugins", handleSystemPlugins(d))
+			sp.Get("/system/version", handleSystemVersion(d))
+			sp.Get("/system/matrix", handleSystemMatrix(d))
+		})
 		pr.With(security.RequirePermission(d.RBAC, "admin:settings:manage")).Put("/system/settings", handleSystemSettingsUpdate(d))
 
 		// 统一素材库血缘查询 (v2.0.0)
 		pr.Get("/assets/{id}/lineage", handleAssetLineage(d))
 
 		// AI 智能助手 (模块 01)
-		pr.Get("/chat/presets", handleChatPresets(d))
-		pr.Get("/chat/sessions", handleChatSessionsList(d))
-		pr.Post("/chat/sessions", handleChatSessionCreate(d))
-		pr.Delete("/chat/sessions/{id}", handleChatSessionDelete(d))
-		pr.Get("/chat/sessions/{id}/messages", handleChatMessagesList(d))
-		pr.Get("/chat/sessions/{id}/export", handleChatSessionExport(d))
-		pr.Post("/chat/sessions/{id}/completions", handleChatCompletions(d))
-		pr.Post("/chat/messages/{id}/retry", handleChatMessageRetry(d))
-
-		// v2.0 成品验收展厅（只读受鉴权访问 e2e_showcase）
-		pr.Get("/showcase/manifest", handleShowcaseManifest(d))
-		pr.Get("/showcase/files/*", handleShowcaseFile(d))
-		pr.Head("/showcase/files/*", handleShowcaseFile(d))
+		pr.Group(func(cp chi.Router) {
+			cp.Use(common.RequireAnyPermission(d, "menu:ai-assistant"))
+			cp.Get("/chat/presets", handleChatPresets(d))
+			cp.Get("/chat/sessions", handleChatSessionsList(d))
+			cp.Post("/chat/sessions", handleChatSessionCreate(d))
+			cp.Delete("/chat/sessions/{id}", handleChatSessionDelete(d))
+			cp.Get("/chat/sessions/{id}/messages", handleChatMessagesList(d))
+			cp.Get("/chat/sessions/{id}/export", handleChatSessionExport(d))
+			cp.Post("/chat/sessions/{id}/completions", handleChatCompletions(d))
+			cp.Post("/chat/messages/{id}/retry", handleChatMessageRetry(d))
+		})
 	})
 }
 
@@ -204,6 +210,7 @@ func handlePublicBootstrap(d *common.Deps) http.HandlerFunc {
 			"npu_slots":                    "NPU 2-7",
 			"nav_switches":                 navSwitches,
 			"allow_registration":           allowRegistration,
+			"require_sms_verify":           true,
 			"allow_user_provider_override": allowUserProviderOverride,
 			"points_billing_enabled":       pointsBillingEnabled,
 			"points_pricing":               pricingMap,

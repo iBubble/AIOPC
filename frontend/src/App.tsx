@@ -1,10 +1,15 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ThemeProvider } from '@/contexts/ThemeContext';
-import { AuthProvider } from '@/contexts/AuthContext';
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { AppShell } from '@/components/layout/AppShell';
+import { RequireAuthGuard } from '@/components/common/RequireAuthGuard';
+import { FrontModuleGuard } from '@/components/common/FrontModuleGuard';
 import { AdminGuard } from '@/pages/admin/AdminGuard';
 import { AdminLayout } from '@/pages/admin/AdminLayout';
+import { getFirstAccessibleFrontPath } from '@/routes/modules';
+
+const LoginPage = lazy(() => import('@/pages/login'));
 
 // 后台 9 大管理板块按目录独立拆包懒加载
 const AdminOverviewPage = lazy(() => import('@/pages/admin/overview'));
@@ -40,7 +45,6 @@ const PromptLibraryPage = lazy(() => import('@/pages/prompt-library'));
 const DramaWorkshopPage = lazy(() => import('@/pages/drama-workshop'));
 const SystemCenterPage = lazy(() => import('@/pages/system-center'));
 const MemberCenterPage = lazy(() => import('@/pages/member-center'));
-const ShowcasePage = lazy(() => import('@/pages/showcase'));
 
 const PageLoadingFallback: React.FC = () => (
   <div className="flex min-h-[280px] items-center justify-center">
@@ -51,12 +55,20 @@ const PageLoadingFallback: React.FC = () => (
   </div>
 );
 
+const FrontIndexRedirect: React.FC = () => {
+  const { bootstrap, user } = useAuth();
+  return <Navigate to={getFirstAccessibleFrontPath(bootstrap, user)} replace />;
+};
+
 export const App: React.FC = () => (
   <ThemeProvider>
     <AuthProvider>
       <BrowserRouter>
         <Suspense fallback={<PageLoadingFallback />}>
           <Routes>
+            {/* 独立登录与短信注册页面（未登录默认进入） */}
+            <Route path="/login" element={<LoginPage />} />
+
             {/* 后台管理独立双主题壳层与 RBAC 路由树 */}
             <Route
               path="/admin"
@@ -150,32 +162,37 @@ export const App: React.FC = () => (
               <Route path="*" element={<Navigate to="/admin/overview" replace />} />
             </Route>
 
-            {/* 保留全部 21 个前台工作台路由完全兼容 */}
-            <Route element={<AppShell />}>
-              <Route index element={<Navigate to="/ai-assistant" replace />} />
-              <Route path="/ai-assistant" element={<AiAssistantPage />} />
-              <Route path="/wechat-kf" element={<WechatKfPage />} />
-              <Route path="/image-gen" element={<ImageGenPage />} />
-              <Route path="/video-gen" element={<VideoGenPage />} />
-              <Route path="/product-360" element={<Product360Page />} />
-              <Route path="/smart-clip" element={<SmartClipPage />} />
-              <Route path="/director-storyboard" element={<DirectorStoryboardPage />} />
-              <Route path="/digital-human" element={<DigitalHumanPage />} />
-              <Route path="/music-studio" element={<MusicStudioPage />} />
-              <Route path="/voice-lab" element={<VoiceLabPage />} />
-              <Route path="/video-hd" element={<VideoHdPage />} />
-              <Route path="/character-lib" element={<CharacterLibPage />} />
-              <Route path="/asset-lib" element={<AssetLibPage />} />
-              <Route path="/api-config" element={<ApiConfigPage />} />
-              <Route path="/video-analysis" element={<VideoAnalysisPage />} />
-              <Route path="/video-replica" element={<VideoReplicaPage />} />
-              <Route path="/history-projects" element={<HistoryProjectsPage />} />
-              <Route path="/prompt-library" element={<PromptLibraryPage />} />
-              <Route path="/drama-workshop" element={<DramaWorkshopPage />} />
-              <Route path="/system-center" element={<SystemCenterPage />} />
-              <Route path="/member-center" element={<MemberCenterPage />} />
-              <Route path="/showcase" element={<ShowcasePage />} />
-              <Route path="*" element={<Navigate to="/ai-assistant" replace />} />
+            {/* 前台工作台路由：强制登录后访问，并按角色菜单权限守卫各模块 */}
+            <Route
+              element={
+                <RequireAuthGuard>
+                  <AppShell />
+                </RequireAuthGuard>
+              }
+            >
+              <Route index element={<FrontIndexRedirect />} />
+              <Route path="/ai-assistant" element={<FrontModuleGuard slug="ai-assistant"><AiAssistantPage /></FrontModuleGuard>} />
+              <Route path="/wechat-kf" element={<FrontModuleGuard slug="wechat-kf"><WechatKfPage /></FrontModuleGuard>} />
+              <Route path="/image-gen" element={<FrontModuleGuard slug="image-gen"><ImageGenPage /></FrontModuleGuard>} />
+              <Route path="/video-gen" element={<FrontModuleGuard slug="video-gen"><VideoGenPage /></FrontModuleGuard>} />
+              <Route path="/product-360" element={<FrontModuleGuard slug="product-360"><Product360Page /></FrontModuleGuard>} />
+              <Route path="/smart-clip" element={<FrontModuleGuard slug="smart-clip"><SmartClipPage /></FrontModuleGuard>} />
+              <Route path="/director-storyboard" element={<FrontModuleGuard slug="director-storyboard"><DirectorStoryboardPage /></FrontModuleGuard>} />
+              <Route path="/digital-human" element={<FrontModuleGuard slug="digital-human"><DigitalHumanPage /></FrontModuleGuard>} />
+              <Route path="/music-studio" element={<FrontModuleGuard slug="music-studio"><MusicStudioPage /></FrontModuleGuard>} />
+              <Route path="/voice-lab" element={<FrontModuleGuard slug="voice-lab"><VoiceLabPage /></FrontModuleGuard>} />
+              <Route path="/video-hd" element={<FrontModuleGuard slug="video-hd"><VideoHdPage /></FrontModuleGuard>} />
+              <Route path="/character-lib" element={<FrontModuleGuard slug="character-lib"><CharacterLibPage /></FrontModuleGuard>} />
+              <Route path="/asset-lib" element={<FrontModuleGuard slug="asset-lib"><AssetLibPage /></FrontModuleGuard>} />
+              <Route path="/api-config" element={<FrontModuleGuard slug="api-config"><ApiConfigPage /></FrontModuleGuard>} />
+              <Route path="/video-analysis" element={<FrontModuleGuard slug="video-analysis"><VideoAnalysisPage /></FrontModuleGuard>} />
+              <Route path="/video-replica" element={<FrontModuleGuard slug="video-replica"><VideoReplicaPage /></FrontModuleGuard>} />
+              <Route path="/history-projects" element={<FrontModuleGuard slug="history-projects"><HistoryProjectsPage /></FrontModuleGuard>} />
+              <Route path="/prompt-library" element={<FrontModuleGuard slug="prompt-library"><PromptLibraryPage /></FrontModuleGuard>} />
+              <Route path="/drama-workshop" element={<FrontModuleGuard slug="drama-workshop"><DramaWorkshopPage /></FrontModuleGuard>} />
+              <Route path="/system-center" element={<FrontModuleGuard slug="system-center"><SystemCenterPage /></FrontModuleGuard>} />
+              <Route path="/member-center" element={<FrontModuleGuard slug="member-center"><MemberCenterPage /></FrontModuleGuard>} />
+              <Route path="*" element={<FrontIndexRedirect />} />
             </Route>
           </Routes>
         </Suspense>

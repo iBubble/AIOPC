@@ -8,6 +8,7 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/security"
+	"github.com/ai-opc/opc-server/internal/sms"
 )
 
 func handleLogout(d *common.Deps) http.HandlerFunc {
@@ -133,7 +134,19 @@ func handleMemberProfileUpdate(d *common.Deps) http.HandlerFunc {
 			curEmail = strings.TrimSpace(*req.Email)
 		}
 		if req.Phone != nil {
-			curPhone = strings.TrimSpace(*req.Phone)
+			nextPhone := strings.TrimSpace(*req.Phone)
+			if nextPhone != "" {
+				if !sms.IsValidPhone(nextPhone) {
+					common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入正确的 11 位手机号码")
+					return
+				}
+				var phoneDup bool
+				if err := d.DB.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1 AND id<>$2)`, nextPhone, claims.UserID).Scan(&phoneDup); err == nil && phoneDup {
+					common.Error(w, http.StatusConflict, common.CodeConflict, "该手机号已被其他账号绑定")
+					return
+				}
+			}
+			curPhone = nextPhone
 		}
 		if _, err := d.DB.Pool.Exec(r.Context(), `
 			UPDATE users SET nickname=$2, avatar_url=$3, email=$4, phone=$5, updated_at=NOW() WHERE id=$1

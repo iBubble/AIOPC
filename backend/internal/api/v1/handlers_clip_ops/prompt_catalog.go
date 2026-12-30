@@ -145,16 +145,23 @@ func handleListMasterPrompts(d *common.Deps) http.HandlerFunc {
 
 		all := loadPromptCatalogItems(r.Context(), d, wsID)
 		modCounts := map[string]int{}
+		catsByMod := map[string]map[string]int{}
 		filtered := make([]map[string]any, 0, len(all))
 		for _, item := range all {
 			m := strings.ToLower(strFromAny(item["modality"]))
 			modCounts[m]++
-			if modality != "" && m != modality {
-				continue
-			}
 			c := strFromAny(item["sub_category"])
 			if c == "" {
 				c = strFromAny(item["category"])
+			}
+			if c != "" {
+				if catsByMod[m] == nil {
+					catsByMod[m] = map[string]int{}
+				}
+				catsByMod[m][c]++
+			}
+			if modality != "" && m != modality {
+				continue
 			}
 			if category != "" && c != category && strFromAny(item["category"]) != category {
 				continue
@@ -186,11 +193,12 @@ func handleListMasterPrompts(d *common.Deps) http.HandlerFunc {
 			end = total
 		}
 		common.OK(w, map[string]any{
-			"items":           filtered[start:end],
-			"total":           total,
-			"page":            page,
-			"page_size":       size,
-			"modality_counts": modCounts,
+			"items":                  filtered[start:end],
+			"total":                  total,
+			"page":                   page,
+			"page_size":              size,
+			"modality_counts":        modCounts,
+			"categories_by_modality": catsByMod,
 		})
 	}
 }

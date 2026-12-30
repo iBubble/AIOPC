@@ -149,7 +149,7 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = (props) => {
               <label className="font-medium text-[var(--text-secondary)]">口播文案（支持如 中文：...\n英语：... 按行混排）</label>
               <span className="font-mono text-[11px] text-[var(--text-muted)]">{script.length} 字 · {parsedChunks.length} 块</span>
             </div>
-            <textarea rows={4} value={script} onChange={(e) => { onScriptChange(e.target.value); if (synthAudio) onSynthAudioChange(null); }} placeholder={'支持单语种或按行混排示例：\n中文：欢迎来到 AI-OPC 创业谷。\n英语：Welcome to our digital human studio.'} className="studio-input w-full rounded-xl px-3.5 py-2.5 text-xs leading-relaxed" />
+            <textarea rows={4} value={script} onChange={(e) => { onScriptChange(e.target.value); if (synthAudio) onSynthAudioChange(null); }} placeholder={'支持单语种或按行混排示例：\n中文：欢迎来到 OPC工作站。\n英语：Welcome to our digital human studio.'} className="studio-input w-full rounded-xl px-3.5 py-2.5 text-xs leading-relaxed" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select value={voiceId} onChange={(e) => onVoiceChange(e.target.value)} className="studio-input min-w-[140px] flex-1 rounded-xl px-3 py-2 text-xs">

@@ -3,10 +3,12 @@ import { FolderOpen, ImagePlus, Loader2, Sparkles, Wand2, X } from 'lucide-react
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { MentionOption } from '@/types/api';
+import { AiWriteCraftPanel, type ThreeAxisState } from './AiWriteCraftPanel';
 import { AiWriteResultPanel } from './AiWriteResultPanel';
 import { CREATIVE_STRATEGIES_FALLBACK, H3_WRITE_MODES } from './constants';
 import { appendAssetAuthToken, toUploadedMediaItems } from './helpers';
@@ -32,7 +34,7 @@ interface AiWriteDrawerProps {
   onSendLongToDirector: (segments: LongWriteSegment[], title: string, extra?: { aspectRatio?: string; h3Mode?: H3WriteMode; refs?: UploadedMediaSlot[] }) => void;
 }
 
-/** 快捷抽屉：H3 五模式(含 l2va) + 7 套官方广告创意策略 + 结构化输出与自修提示 */
+/** 快捷抽屉：H3 五模式(含 l2va) + 9 套导演与广告创意策略 + 真人感三轴/情绪弧线 + 结构化输出 */
 export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
   mode,
   initialH3Mode = 't2va',
@@ -61,6 +63,10 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
   const [structuredH3, setStructuredH3] = useState<H3StructuredFields | null>(null);
   const [validationReport, setValidationReport] = useState<H3ValidationReport | null>(null);
   const [longSegments, setLongSegments] = useState<LongWriteSegment[]>([]);
+  const [craftEnabled, setCraftEnabled] = useState(false);
+  const [emotionArcId, setEmotionArcId] = useState('');
+  const [cameraCraftId, setCameraCraftId] = useState('');
+  const [threeAxis, setThreeAxis] = useState<ThreeAxisState>({ pressure: 4, amplitude: 2, control: 4 });
 
   const prevModeRef = useRef<'single' | 'long' | null>(null);
 
@@ -139,6 +145,13 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
     setErrorMsg(null);
     const refAssetIds = drawerRefs.map((s) => s.assetId).filter(Boolean);
     const activeStrat = strategies.find((s) => s.id === strategyId);
+    const craftPayload = craftEnabled
+      ? {
+          emotion_arc_id: emotionArcId || undefined,
+          camera_craft_id: cameraCraftId || undefined,
+          three_axis: threeAxis,
+        }
+      : {};
     try {
       if (mode === 'single') {
         const res = await api.post<Record<string, unknown>>('/api/v1/videos/ai-write', {
@@ -151,6 +164,7 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
           duration_sec: durationSec,
           aspect_ratio: aspectRatio,
           reference_asset_ids: refAssetIds,
+          ...craftPayload,
         });
         setSingleResult(String(res.prompt ?? res.prompt_en ?? res.prompt_zh ?? res.text ?? ''));
         setAlignmentLine(typeof res.alignment_line === 'string' ? res.alignment_line : '');
@@ -169,6 +183,7 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
           segment_count: segmentCount,
           aspect_ratio: aspectRatio,
           reference_asset_ids: refAssetIds,
+          ...craftPayload,
         });
         const list = Array.isArray(res.segments) ? res.segments : [];
         setLongSegments(
@@ -258,9 +273,27 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
             </div>
           )}
           <div className="space-y-1.5 text-xs">
-            <span className="font-medium text-[var(--text-secondary)]">创意主题 / 剧情简述（已绑定 {drawerRefs.length} 张参考图 · {aspectRatio}）</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-[var(--text-secondary)]">创意主题 / 剧情简述（已绑定 {drawerRefs.length} 张参考图 · {aspectRatio}）</span>
+              <PromptCraftTriggerButton
+                label="插入表情/运镜词"
+                defaultDomain="expression"
+                moduleFilter="video-gen"
+                onInsert={(txt) => setIdea((prev) => (prev.trim() ? `${prev.trim()}，${txt}` : txt))}
+              />
+            </div>
             <AtMentionComposer rows={3} value={idea} options={mentionOptions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachDrawerMedia} onChange={setIdea} placeholder="例如：雨夜霓虹咖啡馆，主理人手冲咖啡蒸汽升腾，镜头从特写缓慢拉远..." />
           </div>
+          <AiWriteCraftPanel
+            enabled={craftEnabled}
+            emotionArcId={emotionArcId}
+            cameraCraftId={cameraCraftId}
+            threeAxis={threeAxis}
+            onEnabledChange={setCraftEnabled}
+            onEmotionArcChange={setEmotionArcId}
+            onCameraCraftChange={setCameraCraftId}
+            onThreeAxisChange={setThreeAxis}
+          />
           <button type="button" disabled={loading || !idea.trim()} onClick={() => void handleGenerate()} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             <span>{mode === 'single' ? '生成 H3 结构化导演提示词' : `生成 ${segmentCount} 条 · ${segmentCount} 段连续提示词`}</span>

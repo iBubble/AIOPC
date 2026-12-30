@@ -8,6 +8,7 @@ import {
 } from '@/components/common/AtMentionComposer';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
 import {
   ASPECT_RATIO_OPTIONS,
   H3_MODE_OPTIONS,
@@ -165,10 +166,16 @@ export const DirectorDeskForm: React.FC<DirectorDeskFormProps> = ({
       </label>
 
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-[var(--text-secondary)]">
             创意简报 / 产品卖点（支持 @ 引入角色与六大资产库）
           </span>
+          <PromptCraftTriggerButton
+            label="表演/运镜技法"
+            defaultDomain="emotion_arc"
+            moduleFilter="director-storyboard"
+            onInsert={(txt) => onChange({ brief: values.brief.trim() ? `${values.brief.trim()}\n${txt}` : txt })}
+          />
         </div>
         <AtMentionComposer
           value={values.brief}

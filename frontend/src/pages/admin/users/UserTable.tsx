@@ -55,6 +55,7 @@ export const UserTable: React.FC<UserTableProps> = ({
           <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-semibold text-[var(--text-muted)]">
             <tr>
               <th className="px-4 py-3">用户名 / 昵称</th>
+              <th className="px-4 py-3">手机号</th>
               <th className="px-4 py-3">绑定角色</th>
               <th className="px-4 py-3">等级与积分</th>
               <th className="px-4 py-3">空间存储进度</th>
@@ -66,7 +67,7 @@ export const UserTable: React.FC<UserTableProps> = ({
           <tbody className="divide-y divide-[var(--border-subtle)]">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-[var(--text-muted)]">
+                <td colSpan={8} className="px-4 py-12 text-center text-[var(--text-muted)]">
                   {loading ? '正在加载用户列表...' : '暂无符合筛选条件的用户账号'}
                 </td>
               </tr>
@@ -89,6 +90,13 @@ export const UserTable: React.FC<UserTableProps> = ({
                         {u.nickname || '未设置昵称'}
                         {u.email ? ` · ${u.email}` : ''}
                       </div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px]">
+                      {u.phone ? (
+                        <span className="text-[var(--text-primary)]">{u.phone}</span>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">未绑定</span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">

@@ -25,6 +25,25 @@ export interface AdminMasterPromptItem {
   updated_at?: string;
 }
 
+export interface AdminPromptCraftItem {
+  id: string;
+  domain: string;
+  category: string;
+  sub_category: string;
+  title: string;
+  summary: string;
+  prompt_zh: string;
+  prompt_en: string;
+  negative_prompt: string;
+  applicable_modules: string[];
+  tags: string[];
+  meta: Record<string, unknown>;
+  enabled: boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface AdminDirectorPackItem {
   id: string;
   workspace_id?: string;

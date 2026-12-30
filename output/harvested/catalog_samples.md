@@ -1,9 +1,9 @@
-# AI-OPC 创业谷 · 创意资产库精简可读抽样副本
+# OPC工作站 · 创意资产库精简可读抽样副本
 
 > 本文档自动从 `assets/catalog/*.json` 抽样生成，便于产品与质检人员快速审阅各资产库结构与内容质量。
 
 ## 1. 导演分镜脚本库抽样（共 32 套 / 89 段，抽样 3 套）
-### `dir_001` AI-OPC 创业谷｜从一个问题到协同生态（品牌宣传 · 40s · 16:9 · `t2va`）
+### `dir_001` OPC工作站｜从一个问题到协同生态（品牌宣传 · 40s · 16:9 · `t2va`）
 - **黄金 3 秒钩子**：视觉痛点冷开场：前3秒通过深夜单人创作者被多块混乱剪辑屏与脚本淹没的压迫感，瞬间直击独立创作者效率瓶颈。
 - **首段景别/运镜**：`中近景转特写` / `缓慢前推 Dolly-in`
 - **首段 H3 英文提示词**：`Slow continuous dolly-in from medium shot to close-up of a 28-year-old solo creator sitting at a cluttered night studio desk bathed in cool blue monitor glow, tired determined gaze, messy storyboards on desk, subtle film grain, anamorphic 35mm, ambient keyboard clicks and low cello drone.`

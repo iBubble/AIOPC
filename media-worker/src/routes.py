@@ -287,6 +287,7 @@ def api_video_edit_render(req: EditRenderRequest) -> dict[str, Any]:
         subtitles=req.subtitles,
         bgm_path=req.bgm_path,
         bgm_volume=req.bgm_volume,
+        bgm_ducking=req.bgm_ducking,
         crf=req.crf,
         face_track_sample_fps=req.face_track_sample_fps,
         face_track_smoothing=req.face_track_smoothing,

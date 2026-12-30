@@ -6,20 +6,48 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 
+def parse_devtools_port_from_line(line: str) -> int | None:
+    """从 Chromium stderr 文本行中解析 DevTools 监听端口号。"""
+    m = re.search(r"DevTools listening on ws://[^:\s]+:(\d+)/", str(line or ""))
+    if not m:
+        return None
+    port = int(m.group(1))
+    return port if 0 < port < 65536 else None
+
+
+def _find_in_browsers_dir(root: Path) -> str | None:
+    if not root.is_dir():
+        return None
+    patterns = (
+        "**/chrome-headless-shell",
+        "**/headless_shell",
+        "**/chrome",
+        "**/chromium",
+    )
+    for pat in patterns:
+        for cand in sorted(root.glob(pat), reverse=True):
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return str(cand)
+    return None
+
+
 def probe_chromium_binary() -> str | None:
-    """按环境变量、PATH 与标准系统路径探测纯 CPU 可用的 Chromium / Chrome 可执行文件。"""
+    """按环境变量、PATH、/mnt/data/opc/browsers 与标准系统路径探测纯 CPU 可用 Chromium/Headless Shell。"""
     if os.getenv("OPC_DISABLE_CHROMIUM", "").strip().lower() in {"1", "true", "yes"}:
         return None
     env_bin = os.getenv("OPC_CHROMIUM_BIN", "").strip()
@@ -30,6 +58,15 @@ def probe_chromium_binary() -> str | None:
         found = shutil.which(name)
         if found:
             return found
+
+    for bdir in (
+        os.getenv("PLAYWRIGHT_BROWSERS_PATH", "").strip(),
+        "/mnt/data/opc/browsers",
+    ):
+        if bdir:
+            found = _find_in_browsers_dir(Path(bdir))
+            if found:
+                return found
 
     candidates = [
         "/usr/bin/chromium",
@@ -155,9 +192,12 @@ class HeadlessChromiumSession:
     def __enter__(self) -> "HeadlessChromiumSession":
         self._tmp_dir = tempfile.TemporaryDirectory(prefix="opc_chrome_")
         profile = Path(self._tmp_dir.name)
-        cmd = [
-            self.binary_path,
-            "--headless",
+        bin_name = os.path.basename(self.binary_path).lower()
+        is_headless_shell = "headless-shell" in bin_name or "headless_shell" in bin_name
+        cmd = [self.binary_path]
+        if not is_headless_shell:
+            cmd.append("--headless")
+        cmd.extend([
             "--no-sandbox",
             "--disable-gpu",
             "--disable-dev-shm-usage",
@@ -168,49 +208,94 @@ class HeadlessChromiumSession:
             "--remote-debugging-port=0",
             f"--user-data-dir={profile}",
             "about:blank",
-        ]
+        ])
         self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        stderr_lines: list[str] = []
+        stderr_port: list[int | None] = [None]
+
+        def _drain_stderr() -> None:
+            if not self._proc or not self._proc.stderr:
+                return
+            try:
+                for raw in iter(self._proc.stderr.readline, b""):
+                    line = raw.decode("utf-8", "ignore").strip()
+                    if line:
+                        stderr_lines.append(line)
+                        if len(stderr_lines) > 30:
+                            stderr_lines.pop(0)
+                        parsed = parse_devtools_port_from_line(line)
+                        if parsed is not None and stderr_port[0] is None:
+                            stderr_port[0] = parsed
+            except Exception:
+                pass
+
+        threading.Thread(target=_drain_stderr, daemon=True).start()
+
         port_file = profile / "DevToolsActivePort"
         ws_url = ""
-        deadline = time.monotonic() + 10.0
+        deadline = time.monotonic() + 12.0
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
-                err = self._proc.stderr.read().decode("utf-8", "ignore")[-400:] if self._proc.stderr else ""
+                err = "\n".join(stderr_lines)[-400:]
                 raise RuntimeError(f"Chromium 启动退出 ({self._proc.returncode}): {err}")
-            if port_file.is_file():
+            port = stderr_port[0]
+            if port is None and port_file.is_file():
                 lines = port_file.read_text(encoding="utf-8", errors="ignore").splitlines()
                 if lines and lines[0].strip().isdigit():
                     port = int(lines[0].strip())
-                    try:
-                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1.5) as resp:
-                            pages = json.loads(resp.read().decode("utf-8"))
-                        target = next((p for p in pages if p.get("type") == "page" and p.get("webSocketDebuggerUrl")), None)
-                        if target:
-                            ws_url = str(target["webSocketDebuggerUrl"])
-                            break
-                    except Exception:
-                        pass
+            if port is not None:
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1.5) as resp:
+                        pages = json.loads(resp.read().decode("utf-8"))
+                    target = next((p for p in pages if p.get("type") == "page" and p.get("webSocketDebuggerUrl")), None)
+                    if not target:
+                        for method in ("PUT", "GET"):
+                            try:
+                                req_new = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method=method)
+                                with urllib.request.urlopen(req_new, timeout=1.5) as r_new:
+                                    cand = json.loads(r_new.read().decode("utf-8"))
+                                if cand.get("webSocketDebuggerUrl"):
+                                    target = cand
+                                    break
+                            except urllib.error.HTTPError:
+                                continue
+                    if target:
+                        ws_url = str(target["webSocketDebuggerUrl"])
+                        break
+                except Exception:
+                    pass
             time.sleep(0.08)
 
         if not ws_url:
-            raise RuntimeError("Chromium DevTools 端口探测超时")
-        self._ws = _StdlibWebSocket(ws_url, timeout=25.0)
-        self.call("Page.enable")
-        self.call("Runtime.enable")
-        self.call(
-            "Emulation.setDeviceMetricsOverride",
-            {"width": self.viewport_w, "height": self.viewport_h, "deviceScaleFactor": 1, "mobile": False},
-        )
-        self.call(
-            "Fetch.enable",
-            {"patterns": [{"urlPattern": "http://*"}, {"urlPattern": "https://*"}]},
-        )
+            self.__exit__()
+            raise RuntimeError(f"Chromium DevTools 端口探测超时: {' | '.join(stderr_lines[-5:])}")
+        try:
+            self._ws = _StdlibWebSocket(ws_url, timeout=25.0)
+            self.call("Page.enable")
+            self.call("Runtime.enable")
+            self.call(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": self.viewport_w, "height": self.viewport_h, "deviceScaleFactor": 1, "mobile": False},
+            )
+            self.call(
+                "Fetch.enable",
+                {"patterns": [{"urlPattern": "http://*"}, {"urlPattern": "https://*"}]},
+            )
+        except Exception:
+            self.__exit__()
+            raise
         return self
 
     def __exit__(self, *_: Any) -> None:
         if self._ws is not None:
             self._ws.close()
+            self._ws = None
         if self._proc is not None:
+            if self._proc.stderr is not None:
+                try:
+                    self._proc.stderr.close()
+                except Exception:
+                    pass
             try:
                 self._proc.terminate()
                 self._proc.wait(timeout=3.0)
@@ -219,8 +304,10 @@ class HeadlessChromiumSession:
                     self._proc.kill()
                 except Exception:
                     pass
+            self._proc = None
         if self._tmp_dir is not None:
             self._tmp_dir.cleanup()
+            self._tmp_dir = None
 
     def call(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         assert self._ws is not None

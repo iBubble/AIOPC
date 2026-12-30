@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -15,6 +17,68 @@ from src.media_env import resolve_ffmpeg
 logger = logging.getLogger("opc.media_worker.face_follow")
 
 _CASCADE_CACHE: list[Any] | None = None
+_YUNET_CACHE: tuple[str, Any] | None = None
+
+
+def _resolve_yunet_path() -> Path | None:
+    """解析 YuNet 人脸检测 ONNX 模型路径：OPC_YUNET_MODEL_PATH 优先，默认 assets/models。"""
+    env_p = os.getenv("OPC_YUNET_MODEL_PATH", "").strip()
+    if env_p:
+        p = Path(env_p)
+        return p if p.is_file() else None
+    default_p = Path(__file__).resolve().parent.parent / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
+    return default_p if default_p.is_file() else None
+
+
+def _load_yunet() -> Any | None:
+    """懒加载 OpenCV FaceDetectorYN（YuNet ONNX，MIT），不支持时回退 None。"""
+    global _YUNET_CACHE
+    yunet_cls = getattr(cv2, "FaceDetectorYN", None)
+    model_path = _resolve_yunet_path()
+    if yunet_cls is None or model_path is None:
+        return None
+    key = str(model_path)
+    if _YUNET_CACHE is not None and _YUNET_CACHE[0] == key:
+        return _YUNET_CACHE[1]
+    try:
+        det = yunet_cls.create(key, "", (320, 320), 0.55, 0.3, 10)
+        _YUNET_CACHE = (key, det)
+        return det
+    except Exception as exc:
+        logger.warning("YuNet 模型加载失败，将降级 Haar/显著性追踪: %s", exc)
+        return None
+
+
+def _detect_faces_yunet(bgr: np.ndarray) -> list[tuple[int, int, int, int, float]]:
+    """使用 YuNet ONNX 检测人脸边界框及 5 关键点（眼鼻加权纵向构图焦点）。"""
+    det = _load_yunet()
+    if det is None or bgr.size == 0:
+        return []
+    h, w = bgr.shape[:2]
+    try:
+        det.setInputSize((w, h))
+        _, faces = det.detect(bgr)
+    except Exception:
+        return []
+    if faces is None or len(faces) == 0:
+        return []
+    out: list[tuple[int, int, int, int, float]] = []
+    for row in faces:
+        bx = int(round(float(row[0])))
+        by = int(round(float(row[1])))
+        bw = int(round(float(row[2])))
+        bh = int(round(float(row[3])))
+        if bw <= 4 or bh <= 4:
+            continue
+        eye_y = (float(row[5]) + float(row[7])) * 0.5
+        nose_y = float(row[9])
+        cand_y = 0.45 * eye_y + 0.55 * nose_y
+        if by <= cand_y <= by + bh:
+            focus_y_norm = cand_y / max(h, 1)
+        else:
+            focus_y_norm = (by + bh * 0.55) / max(h, 1)
+        out.append((bx, by, bw, bh, max(0.08, min(0.92, focus_y_norm))))
+    return out
 
 
 def _even(val: int) -> int:
@@ -211,30 +275,45 @@ def track_subject_centers(
     rx: float | None = None
     ry: float | None = None
     face_hits = 0
+    yunet_hits = 0
+    haar_hits = 0
     samples: list[dict[str, Any]] = []
     dual_samples: list[dict[str, Any]] = []
 
     for ts, bgr in sampled:
         fh, fw = bgr.shape[:2]
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        faces = _detect_faces(gray)
-        if faces:
+        yunet_faces = _detect_faces_yunet(bgr)
+        faces_with_fy: list[tuple[int, int, int, int, float]]
+        if yunet_faces:
+            faces_with_fy = yunet_faces
             face_hits += 1
+            yunet_hits += 1
+            face_mode_tag = "yunet"
+        else:
+            gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+            haar_faces = _detect_faces(gray)
+            if haar_faces:
+                faces_with_fy = [(x, y, fw0, fh0, (y + fh0 * 0.62) / max(fh, 1)) for (x, y, fw0, fh0) in haar_faces]
+                face_hits += 1
+                haar_hits += 1
+                face_mode_tag = "haar"
+            else:
+                faces_with_fy = []
+                face_mode_tag = "saliency"
 
         if not dual:
-            if faces:
-                def _score(box: tuple[int, int, int, int]) -> float:
-                    bx, by, bw, bh = box
+            if faces_with_fy:
+                def _score(box: tuple[int, int, int, int, float]) -> float:
+                    bx, by, bw, bh, _ = box
                     area = float(bw * bh)
                     if sx is None or sy is None:
                         return area
                     dist = math.hypot((bx + bw * 0.5) / fw - sx, (by + bh * 0.5) / fh - sy)
                     return area * max(0.35, 1.2 - dist)
 
-                bx, by, bw, bh = max(faces, key=_score)
+                bx, _by, bw, _bh, ty = max(faces_with_fy, key=_score)
                 tx = (bx + bw * 0.5) / max(fw, 1)
-                ty = (by + bh * 0.62) / max(fh, 1)
-                src_tag = "haar_face"
+                src_tag = f"{face_mode_tag}_face"
             else:
                 tx, ty = _detect_saliency_center(bgr)
                 src_tag = "saliency"
@@ -242,23 +321,23 @@ def track_subject_centers(
             samples.append({"time_sec": ts, "x_norm": round(sx, 4), "y_norm": round(sy, 4), "source": src_tag})
         else:
             mid_x = fw // 2
-            if len(faces) >= 2:
-                ordered = sorted(faces, key=lambda b: b[0] + b[2] * 0.5)
+            if len(faces_with_fy) >= 2:
+                ordered = sorted(faces_with_fy, key=lambda b: b[0] + b[2] * 0.5)
                 b1, b2 = ordered[0], ordered[-1]
-                ltx, lty = (b1[0] + b1[2] * 0.5) / fw, (b1[1] + b1[3] * 0.62) / fh
-                rtx, rty = (b2[0] + b2[2] * 0.5) / fw, (b2[1] + b2[3] * 0.62) / fh
-                d_src = "haar_dual"
-            elif len(faces) == 1:
-                b1 = faces[0]
+                ltx, lty = (b1[0] + b1[2] * 0.5) / fw, b1[4]
+                rtx, rty = (b2[0] + b2[2] * 0.5) / fw, b2[4]
+                d_src = f"{face_mode_tag}_dual"
+            elif len(faces_with_fy) == 1:
+                b1 = faces_with_fy[0]
                 fx = (b1[0] + b1[2] * 0.5) / fw
-                fy = (b1[1] + b1[3] * 0.62) / fh
+                fy = b1[4]
                 if fx <= 0.5:
                     ltx, lty = fx, fy
                     rtx, rty = _detect_saliency_center(bgr, x_start=mid_x, x_end=fw)
                 else:
                     ltx, lty = _detect_saliency_center(bgr, x_start=0, x_end=mid_x)
                     rtx, rty = fx, fy
-                d_src = "haar_plus_saliency"
+                d_src = f"{face_mode_tag}_plus_saliency"
             else:
                 ltx, lty = _detect_saliency_center(bgr, x_start=0, x_end=mid_x)
                 rtx, rty = _detect_saliency_center(bgr, x_start=mid_x, x_end=fw)
@@ -272,11 +351,13 @@ def track_subject_centers(
                 "source": d_src,
             })
 
+    detector_backend = "yunet" if yunet_hits > 0 else ("haar" if haar_hits > 0 else "saliency")
     return {
         "samples": samples,
         "dual_samples": dual_samples,
         "detection_ratio": round(face_hits / max(len(sampled), 1), 3),
         "sample_count": len(sampled),
+        "detector_backend": detector_backend,
     }
 
 
@@ -378,6 +459,7 @@ def build_framing_filter(
         return flt, {
             "mode": "dual_split",
             "engine": "opencv_haar_saliency_ema",
+            "detector_backend": track.get("detector_backend", "saliency"),
             "layout": "vertical_top_bottom" if vertical_stack else "horizontal_left_right",
             "detection_ratio": track["detection_ratio"],
             "sample_count": track["sample_count"],
@@ -405,6 +487,7 @@ def build_framing_filter(
     return flt, {
         "mode": "portrait_follow" if is_portrait else "face_track",
         "engine": "opencv_haar_saliency_ema",
+        "detector_backend": track.get("detector_backend", "saliency"),
         "zoom": zoom,
         "detection_ratio": track["detection_ratio"],
         "sample_count": track["sample_count"],

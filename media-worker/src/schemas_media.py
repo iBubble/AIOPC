@@ -226,6 +226,7 @@ class EditRenderRequest(BaseModel):
     subtitles: list[dict[str, Any]] = Field(default_factory=list)
     bgm_path: str | None = None
     bgm_volume: float = Field(default=0.18, ge=0.0, le=1.0)
+    bgm_ducking: bool = True
     crf: int = Field(default=20, ge=10, le=35)
     face_track_sample_fps: float = Field(default=5.0, ge=1.0, le=15.0)
     face_track_smoothing: float = Field(default=0.28, gt=0.0, le=1.0)

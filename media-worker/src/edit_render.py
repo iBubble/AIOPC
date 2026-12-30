@@ -229,6 +229,7 @@ def render_edited_timeline(
     subtitles: list[dict[str, Any]] | None = None,
     bgm_path: str | None = None,
     bgm_volume: float = 0.18,
+    bgm_ducking: bool = True,
     crf: int = 20,
     face_track_sample_fps: float = 5.0,
     face_track_smoothing: float = 0.28,
@@ -361,15 +362,46 @@ def render_edited_timeline(
         filters.append(f"{a_final}{','.join(a_chain)}[aproc]")
         a_final = "[aproc]"
 
+    bgm_applied = False
+    bgm_ducking_applied = False
     if bgm_path:
         bgm_meta = probe_media(bgm_path)
         if bgm_meta["has_audio"]:
             bgm_idx = n
             args.extend(["-stream_loop", "-1", "-i", bgm_path])
             bv = max(0.02, min(_to_float(bgm_volume, 0.18), 1.0))
-            filters.append(f"[{bgm_idx}:a]atrim=duration={timeline_cursor:.3f},asetpts=PTS-STARTPTS,volume={bv:.3f}[bgm]")
-            filters.append(f"{a_final}[bgm]amix=inputs=2:duration=first:dropout_transition=2[amixout]")
+            bgm_parts = [
+                f"[{bgm_idx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo",
+                f"atrim=duration={timeline_cursor:.3f}",
+                "asetpts=PTS-STARTPTS",
+                f"volume={bv:.3f}",
+            ]
+            if timeline_cursor >= 2.5:
+                fade_out_st = max(0.8, timeline_cursor - 1.2)
+                bgm_parts.append(f"afade=t=in:st=0:d=0.8,afade=t=out:st={fade_out_st:.3f}:d=1.2")
+            filters.append(",".join(bgm_parts) + "[bgm_bed]")
+            if bgm_ducking:
+                filters.append(
+                    f"{a_final}aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
+                    "asplit=2[voice_main][voice_sc]"
+                )
+                filters.append(
+                    "[bgm_bed][voice_sc]sidechaincompress=threshold=0.025:ratio=8:attack=15:release=350,"
+                    "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[bgm_ducked]"
+                )
+                filters.append(
+                    "[voice_main][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=2,"
+                    "volume=2.0,alimiter=limit=0.84:level=false,aresample=44100[amixout]"
+                )
+                bgm_ducking_applied = True
+            else:
+                filters.append(f"{a_final}aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[voice_main]")
+                filters.append(
+                    "[voice_main][bgm_bed]amix=inputs=2:duration=first:dropout_transition=2,"
+                    "volume=2.0,alimiter=limit=0.84:level=false,aresample=44100[amixout]"
+                )
             a_final = "[amixout]"
+            bgm_applied = True
 
     with tempfile.TemporaryDirectory(prefix="opc_edit_render_") as tmpdir:
         srt_count = 0
@@ -412,6 +444,8 @@ def render_edited_timeline(
         "subtitle_count": srt_count,
         "subtitles_burned": subtitles_burned,
         "duration_sec": round(timeline_cursor, 3),
+        "bgm_ducking_applied": bgm_ducking_applied,
+        "audio_limiter_applied": bgm_applied,
         "face_track_meta": face_track_meta,
         "media": probe_media(str(out)),
     }

@@ -609,3 +609,116 @@ def test_edit_render_portrait_subtitle_dedupe_wrap_and_range_filter(
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["subtitle_count"] == 2 and d["media"]["width"] == 720 and d["media"]["height"] == 1280
+
+
+def test_face_follow_yunet_detects_real_portrait(tmp_path: Path) -> None:
+    """校验 YuNet ONNX 模型加载、真实人像 5 关键点检测及 track_subject_centers 优先路由。"""
+    import cv2
+    from src.face_follow import _detect_faces_yunet, _load_yunet, _resolve_yunet_path, build_framing_filter, track_subject_centers
+    from src.probe import run_ffmpeg
+
+    model_p = _resolve_yunet_path()
+    assert model_p is not None and model_p.is_file()
+    assert _load_yunet() is not None
+
+    portrait = Path(__file__).resolve().parents[2] / "output" / "avatars" / "avatar_01_beauty_host.png"
+    assert portrait.is_file(), f"缺少测试人像: {portrait}"
+    bgr = cv2.imread(str(portrait))
+    assert bgr is not None
+    faces = _detect_faces_yunet(bgr)
+    assert len(faces) >= 1 and faces[0][2] > 40
+
+    vid = tmp_path / "yunet_host.mp4"
+    run_ffmpeg([
+        "-loop", "1", "-framerate", "24", "-i", str(portrait),
+        "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+        "-t", "1.5", "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(vid),
+    ])
+    tr = track_subject_centers(str(vid), 0.0, 1.5, 720, 1280, sample_fps=4.0, dual=False)
+    assert tr["detector_backend"] == "yunet" and tr["detection_ratio"] >= 0.8
+    assert tr["samples"][0]["source"] == "yunet_face"
+    _flt, meta = build_framing_filter(str(vid), 0.0, 1.5, 720, 1280, 720, 720, "face_track", sample_fps=4.0)
+    assert meta["detector_backend"] == "yunet"
+
+
+def test_edit_render_bgm_sidechain_ducking(client: TestClient, auth_headers: dict[str, str], tmp_path: Path) -> None:
+    """校验 BGM 混音默认启用 sidechaincompress 侧链闪避 + alimiter 限幅，且人声期 BGM 能量显著下降。"""
+    import numpy as np
+    from src.media_env import resolve_ffmpeg
+    from src.probe import run_ffmpeg
+
+    voice_vid = tmp_path / "voice_6s.mp4"
+    bgm_wav = tmp_path / "bgm_6s.wav"
+    run_ffmpeg([
+        "-f", "lavfi", "-i", "color=c=navy:s=320x240:r=24:d=6",
+        "-f", "lavfi", "-t", "3", "-i", "sine=frequency=440:sample_rate=44100",
+        "-f", "lavfi", "-t", "3", "-i", "anullsrc=channel_layout=mono:sample_rate=44100",
+        "-filter_complex", "[1:a]atrim=duration=3,asetpts=PTS-STARTPTS[a1];[2:a]atrim=duration=3,asetpts=PTS-STARTPTS[a2];[a1][a2]concat=n=2:v=0:a=1,volume=4.0,aformat=channel_layouts=stereo[aout]",
+        "-map", "0:v", "-map", "[aout]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(voice_vid),
+    ])
+    run_ffmpeg([
+        "-f", "lavfi", "-t", "6", "-i", "sine=frequency=880:sample_rate=44100",
+        "-af", "atrim=duration=6,volume=4.0,aformat=channel_layouts=stereo", str(bgm_wav),
+    ])
+
+    out_duck = tmp_path / "ducked_out.mp4"
+    r = client.post(
+        "/internal/v1/video/edit-render",
+        headers=auth_headers,
+        json={
+            "output_path": str(out_duck),
+            "aspect_ratio": "16:9",
+            "fps": 24.0,
+            "clips": [{"input_path": str(voice_vid), "start_sec": 0.0, "end_sec": 6.0, "framing_mode": "keep_full"}],
+            "bgm_path": str(bgm_wav),
+            "bgm_volume": 0.4,
+            "bgm_ducking": True,
+        },
+    )
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["bgm_ducking_applied"] is True and d["audio_limiter_applied"] is True and d["media"]["has_audio"] is True
+
+    pcm_raw = subprocess.check_output(
+        [resolve_ffmpeg(), "-v", "error", "-i", str(out_duck), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]
+    )
+    samples = np.frombuffer(pcm_raw, dtype=np.float32)
+
+    def _tone_amp(seg: np.ndarray, freq: float) -> float:
+        t = np.arange(len(seg), dtype=np.float64) / 16000.0
+        return float(np.abs(np.mean(seg.astype(np.float64) * np.exp(-2j * np.pi * freq * t))) * 2.0)
+
+    # 避开 0-0.8s 淡入与 4.8-6.0s 淡出窗口，在稳态区间测 880Hz BGM 能量压低幅度与削波峰值
+    amp_880_during_voice = _tone_amp(samples[int(1.0 * 16000):int(2.6 * 16000)], 880.0)
+    amp_880_during_silence = _tone_amp(samples[int(3.6 * 16000):int(4.6 * 16000)], 880.0)
+    peak = float(np.max(np.abs(samples)))
+    assert amp_880_during_silence > 0.10
+    assert amp_880_during_voice < amp_880_during_silence * 0.40
+    assert peak <= 0.90
+
+
+def test_chromium_cdp_probe_and_stderr_port_parsing(tmp_path: Path, monkeypatch: Any) -> None:
+    """校验 CDP 调试端口解析、OPC_DISABLE_CHROMIUM、OPC_CHROMIUM_BIN 与浏览器目录搜索。"""
+    import shutil
+    from src.chromium_cdp import parse_devtools_port_from_line, probe_chromium_binary
+
+    assert parse_devtools_port_from_line("DevTools listening on ws://127.0.0.1:41235/devtools/browser/abc") == 41235
+    assert parse_devtools_port_from_line("random log") is None
+
+    fake_bin = tmp_path / "browsers" / "chromium_headless_shell-123" / "chrome-headless-shell"
+    fake_bin.parent.mkdir(parents=True, exist_ok=True)
+    fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_bin.chmod(0o755)
+
+    monkeypatch.setenv("OPC_DISABLE_CHROMIUM", "1")
+    assert probe_chromium_binary() is None
+
+    monkeypatch.delenv("OPC_DISABLE_CHROMIUM", raising=False)
+    monkeypatch.setenv("OPC_CHROMIUM_BIN", str(fake_bin))
+    assert probe_chromium_binary() == str(fake_bin)
+
+    monkeypatch.delenv("OPC_CHROMIUM_BIN", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "browsers"))
+    assert probe_chromium_binary() == str(fake_bin)

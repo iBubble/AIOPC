@@ -35,7 +35,18 @@ def _build_font_css() -> str:
     if not font_file or not Path(font_file).is_file():
         return ""
     uri = Path(font_file).resolve().as_uri()
-    families = ["Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "SF Pro Display", "YSBT", "Hannotate SC", "Anton", "Geist"]
+    families = [
+        "Noto Sans CJK SC",
+        "WenQuanYi Zen Hei",
+        "WenQuanYi Micro Hei",
+        "Microsoft YaHei",
+        "PingFang SC",
+        "SF Pro Display",
+        "YSBT",
+        "Hannotate SC",
+        "Anton",
+        "Geist",
+    ]
     rules = [f"@font-face{{font-family:'{fam}';src:url('{uri}');font-display:swap;}}" for fam in families]
     return "\n".join(rules)
 
@@ -91,7 +102,7 @@ def _build_liquid_html(template_id: str, vp_w: int, vp_h: int, title: str, eyebr
     css = f"""
 {font_css}
 *{{box-sizing:border-box;margin:0;padding:0}}
-html,body{{width:{vp_w}px;height:{vp_h}px;overflow:hidden;background:#0d1016;font-family:'Noto Sans CJK SC','PingFang SC',sans-serif;color:#fff}}
+html,body{{width:{vp_w}px;height:{vp_h}px;overflow:hidden;background:#0d1016;font-family:'Noto Sans CJK SC','WenQuanYi Zen Hei','WenQuanYi Micro Hei','Microsoft YaHei',sans-serif;color:#fff}}
 #bg{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.62);transform:scale(1.12)}}
 #camWrap{{position:absolute;overflow:hidden;background:#111;border:1.5px solid rgba(255,255,255,.32);box-shadow:0 24px 60px rgba(0,0,0,.45)}}
 #camWrap img{{width:100%;height:100%;object-fit:cover;display:block}}
@@ -148,7 +159,7 @@ def _build_pack_html(
         f"html,body{{width:{vp_w}px;height:{vp_h}px;margin:0;overflow:hidden;background:#000}}"
         f"#stage{{position:absolute!important;left:0!important;top:0!important;transform-origin:0 0!important;transform:scale({scale_x:.6f},{scale_y:.6f})!important;width:1920px;height:1080px}}"
         ".cam img{object-fit:cover}"
-        "#caption{position:fixed;bottom:14px;left:8%;right:8%;text-align:center;font:600 18px 'Noto Sans CJK SC','Microsoft YaHei',sans-serif;pointer-events:none;z-index:99}"
+        "#caption{position:fixed;bottom:14px;left:8%;right:8%;text-align:center;font:600 18px 'Noto Sans CJK SC','WenQuanYi Zen Hei','WenQuanYi Micro Hei','Microsoft YaHei',sans-serif;pointer-events:none;z-index:99}"
         "#caption span:not(:empty){background:rgba(16,21,28,.85);color:#fff;border-radius:6px;padding:4px 12px}"
     )
     harness = f"""

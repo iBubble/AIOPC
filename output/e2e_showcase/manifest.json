@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "system": "AI-OPC Studio (https://opc.liukun.com)",
-  "generated_at": "2026-12-30T09:05:00+08:00",
+  "generated_at": "2026-12-30T12:02:00+08:00",
   "waves": {
     "wave_a": {
       "version": "v1.9.0",
@@ -52,8 +52,8 @@
       ],
       "engine": "ditto_fullhead",
       "avatar_elapsed_s": 47.27,
-      "template_elapsed_s": 51.48,
-      "size_bytes": 463716,
+      "template_elapsed_s": 40.37,
+      "size_bytes": 424670,
       "models": [
         "ditto_fullhead",
         "NPU 3 (:29132)",
@@ -63,9 +63,12 @@
         "resolution": "1280x720",
         "fps": "24.0",
         "duration_sec": 4.292,
-        "size_bytes": 463716,
+        "size_bytes": 424670,
         "has_audio": true,
-        "frame_diff_mad": 3.357
+        "frame_diff_mad": 5.15,
+        "max_adjacent_diff": 2.558,
+        "frame1_diff": 2.377,
+        "t2_2s_max_diff": 1.762
       },
       "verified": {
         "raw_resolution": "768x1024",
@@ -74,7 +77,9 @@
         "raw_size_bytes": 490045,
         "raw_frame_diff_mad": 1.466,
         "avatar_elapsed_s": 47.27,
-        "template_elapsed_s": 51.48
+        "template_elapsed_s": 40.37,
+        "glass_max_adjacent_diff": 2.558,
+        "glass_t2_2s_max_diff": 1.762
       }
     },
     {
@@ -88,8 +93,8 @@
       ],
       "engine": "wan22_s2v",
       "avatar_elapsed_s": 212.95,
-      "template_elapsed_s": 40.13,
-      "size_bytes": 738467,
+      "template_elapsed_s": 40.56,
+      "size_bytes": 774485,
       "models": [
         "wan22_s2v",
         "NPU 3 (:29132)",
@@ -99,9 +104,12 @@
         "resolution": "1280x720",
         "fps": "24.0",
         "duration_sec": 4.458,
-        "size_bytes": 738467,
+        "size_bytes": 774485,
         "has_audio": true,
-        "frame_diff_mad": 29.641
+        "frame_diff_mad": 7.936,
+        "max_adjacent_diff": 4.1,
+        "frame1_diff": 2.479,
+        "t2_2s_max_diff": 1.747
       },
       "verified": {
         "raw_resolution": "512x704",
@@ -110,7 +118,9 @@
         "raw_size_bytes": 496236,
         "raw_frame_diff_mad": 6.265,
         "avatar_elapsed_s": 212.95,
-        "template_elapsed_s": 40.13
+        "template_elapsed_s": 40.56,
+        "glass_max_adjacent_diff": 4.1,
+        "glass_t2_2s_max_diff": 1.747
       }
     },
     {
@@ -124,8 +134,8 @@
       ],
       "engine": "h3_ref2va",
       "avatar_elapsed_s": 260.37,
-      "template_elapsed_s": 56.72,
-      "size_bytes": 936022,
+      "template_elapsed_s": 51.57,
+      "size_bytes": 1038396,
       "models": [
         "h3_ref2va",
         "NPU 6-7 (:29102) + :29198",
@@ -135,9 +145,12 @@
         "resolution": "1280x720",
         "fps": "24.0",
         "duration_sec": 4.917,
-        "size_bytes": 936022,
+        "size_bytes": 1038396,
         "has_audio": true,
-        "frame_diff_mad": 41.575
+        "frame_diff_mad": 26.534,
+        "max_adjacent_diff": 3.329,
+        "frame1_diff": 3.326,
+        "t2_2s_max_diff": 2.259
       },
       "verified": {
         "raw_resolution": "720x1280",
@@ -146,7 +159,9 @@
         "raw_size_bytes": 1456816,
         "raw_frame_diff_mad": 34.146,
         "avatar_elapsed_s": 260.37,
-        "template_elapsed_s": 56.72
+        "template_elapsed_s": 51.57,
+        "glass_max_adjacent_diff": 3.329,
+        "glass_t2_2s_max_diff": 2.259
       }
     },
     {

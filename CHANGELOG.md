@@ -2,6 +2,18 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.2] - 2026-12-30
+
+### 根治动态口播模板开场闪烁、块状撕裂与 2.2s 突跳缺陷（`Media-Worker` 热修上线）
+- **根因排查与核心修复（`media_helpers.py`, `glass_orbit_sdf.py`, `cards_subtitles.py`, `glass_orbit.py`, `renderer.py`）**：
+  - 修复 `extract_first_frame_rgb` 默认 `ImageOps.fit` 将 `9:16` 竖屏人像裁切成巨型半身大头照去做 `RMBG`，导致与 `compose_blurred_stage` 舞台坐标系严重错位问题（新增 `contain_blur` 与 `contain_pad` 分离对齐，`renderer.py` 改用 `ImageOps.pad`）；
+  - 重构 `HeadFlowTracker` 为纯 Alpha 遮罩传播器（新增 `alpha_mask_for_frame` 仅覆盖顶部 `54%` 并在尾部 16px 渐变淡出，帧差 `< 0.8` 时保持连续平滑遮罩、光流更新结合 `0.75/0.25` 时序融合，彻底废除低帧差切回静态 `base_fg` 及下半屏硬拼接）；
+  - 修复 `cards_subtitles.py` `draw_hero_title` 整图 RGB 盖图 bug，改为仅用单通道 Alpha 对标题文字图层执行 `(1 - fg_alpha)` 镂空遮挡，保留动态人物 100% 原始实时帧像素；
+  - 新增防闪烁跳帧回归用例 `test_glass_orbit_portrait_to_landscape_no_flicker_or_crop_mismatch`（[test_waveb_ecom_talking.py](file:///Users/gemini/Projects/Own/OPC/media-worker/tests/test_waveb_ecom_talking.py)）。
+- **验证、热部署与重制实测**：
+  - `ruff check`、`mypy`（49 files）0 错，本地（`12.57s`）与生产机 openEuler（`50.35s`）`pytest` 全套 **35/35 PASS**；仅热重启 `opc-media.service`（不扰动后端及 NPU 容器）；
+  - 复用 3 份裸片重制新版「玻璃星轨」对比成片并逐帧核验：`ditto` `max_diff` 由 `26.62` 降至 **`2.558`**（`t=2.2s` `1.762`）、`wan22` 由 `28.20` 降至 **`4.100`**、`h3` 由 `32.19` 降至 **`3.329`**，已更新生产展厅 `/showcase`。
+
 ## [2.0.1] - 2026-12-30
 
 ### SPA 防缓存策略修复与「v2.0 成品验收展厅」全链路交付

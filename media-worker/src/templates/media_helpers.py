@@ -115,23 +115,38 @@ def prepare_media_source(
     )
 
 
-def extract_first_frame_rgb(src: PreparedMediaSource, target_w: int, target_h: int) -> Image.Image | None:
+def _apply_extract_fit(raw_rgb: Image.Image, target_w: int, target_h: int, fit_mode: str) -> Image.Image:
+    """按目标舞台模式适配抽帧尺寸（contain_blur 对齐玻璃星轨模糊背景；contain_pad 对齐黑边填充）。"""
+    rgb = raw_rgb.convert("RGB")
+    if fit_mode == "contain_blur":
+        from src.templates.glass_orbit_sdf import compose_blurred_stage
+
+        staged = compose_blurred_stage(np.asarray(rgb, dtype=np.uint8), target_w, target_h)
+        return Image.fromarray(staged, mode="RGB")
+    if fit_mode == "contain_pad":
+        return ImageOps.pad(rgb, (target_w, target_h), method=Image.Resampling.LANCZOS, color=(0, 0, 0))
+    return ImageOps.fit(rgb, (target_w, target_h), method=Image.Resampling.LANCZOS)
+
+
+def extract_first_frame_rgb(
+    src: PreparedMediaSource, target_w: int, target_h: int, fit_mode: str = "cover"
+) -> Image.Image | None:
     """抽取输入视频首帧或缩放静态人像图至目标画布尺寸。"""
     if src.static_image is not None:
-        return ImageOps.fit(src.static_image, (target_w, target_h), method=Image.Resampling.LANCZOS)
+        return _apply_extract_fit(src.static_image, target_w, target_h, fit_mode)
     if not src.video_path:
         return None
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp_png = Path(tmp.name)
     try:
         try:
-            run_ffmpeg(["-ss", "0.1", "-i", src.video_path, "-frames:v", "1", str(tmp_png)])
+            run_ffmpeg(["-i", src.video_path, "-frames:v", "1", str(tmp_png)])
         except MediaWorkerError:
-            run_ffmpeg(["-i", src.video_path, "-frames:v", "1", str(tmp_png)])
+            run_ffmpeg(["-ss", "0.1", "-i", src.video_path, "-frames:v", "1", str(tmp_png)])
         if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
-            run_ffmpeg(["-i", src.video_path, "-frames:v", "1", str(tmp_png)])
+            run_ffmpeg(["-ss", "0.1", "-i", src.video_path, "-frames:v", "1", str(tmp_png)])
         with Image.open(tmp_png) as img:
-            return ImageOps.fit(img.convert("RGB"), (target_w, target_h), method=Image.Resampling.LANCZOS)
+            return _apply_extract_fit(img, target_w, target_h, fit_mode)
     except Exception:
         return None
     finally:

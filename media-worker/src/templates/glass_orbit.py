@@ -224,7 +224,7 @@ def render_glass_orbit_video(
         duration_sec=duration_sec,
         default_aspect=str(preset.get("aspect_ratio", "16:9")),
     )
-    first_frame = extract_first_frame_rgb(src, src.out_w, src.out_h)
+    first_frame = extract_first_frame_rgb(src, src.out_w, src.out_h, fit_mode="contain_blur")
     if enable_rmbg and first_frame is not None and rmbg_fetcher is not None:
         rmbg_res = rmbg_fetcher(first_frame, (src.out_w, src.out_h), endpoint_override=rmbg_endpoint)
     else:
@@ -259,10 +259,10 @@ def render_glass_orbit_video(
             stage_rgb = compose_blurred_stage(raw_rgb, src.out_w, src.out_h) if src.video_path else raw_rgb
             canvas = Image.fromarray(stage_rgb, mode="RGB").convert("RGBA")
 
-            # 1. 开场压头大字（使用 RMBG + 光流动态头遮罩压字）
+            # 1. 开场压头大字（仅用 RMBG + 光流动态头 Alpha 镂空标题文字）
             if hero_title and t_sec <= hero_dur:
-                fg_layer = tracker.foreground_for_frame(stage_rgb, idx) if src.video_path else tracker.base_fg
-                draw_hero_title(canvas, hero_title, hero_eyebrow, t_sec, hero_dur, accent, fg_layer, scale)
+                fg_mask = tracker.alpha_mask_for_frame(stage_rgb, idx) if src.video_path else tracker.alpha_mask_for_frame(stage_rgb, 0)
+                draw_hero_title(canvas, hero_title, hero_eyebrow, t_sec, hero_dur, accent, fg_mask, scale)
 
             # 2. 3D 肩部遮罩绕人星轨（后半弧被胸肩遮挡，前半弧浮于身前）
             if enable_orbit:

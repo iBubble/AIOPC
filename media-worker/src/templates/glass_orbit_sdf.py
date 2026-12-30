@@ -187,62 +187,79 @@ def shoulder_occlusion_mask(width: int, height: int) -> np.ndarray:
 
 
 class HeadFlowTracker:
-    """结合首帧 SRVOR RMBG 与 OpenCV Farneback 光流的动态头肩前景遮罩传播器（无 cv2 时平稳回退）。"""
+    """结合首帧 SRVOR RMBG 与 OpenCV Farneback 光流的纯 Alpha 头肩前景遮罩传播器。
+
+    仅输出与动态舞台对齐的单通道 Alpha 遮罩用于开场文字镂空，绝不覆写人物 RGB 像素。
+    """
 
     def __init__(self, initial_fg_rgba: Image.Image | None, width: int, height: int) -> None:
         self.width = width
         self.height = height
         self.top = 0
-        self.bottom = max(16, min(height, int(round(height * 0.62))))
+        self.bottom = max(16, min(height, int(round(height * 0.54))))
         self.prev_gray: np.ndarray | None = None
         self.base_fg: Image.Image | None = initial_fg_rgba
         self.alpha: np.ndarray | None = None
+        self.tail_decay: np.ndarray | None = None
         self.tracking_mode = "none"
         if initial_fg_rgba is not None:
             fg = initial_fg_rgba.resize((width, height), Image.Resampling.LANCZOS) if initial_fg_rgba.size != (width, height) else initial_fg_rgba
             self.base_fg = fg
             a_full = np.asarray(fg.getchannel("A"), dtype=np.float32) / 255.0
-            self.alpha = a_full[: self.bottom, :].copy()
+            alpha_crop = a_full[: self.bottom, :].copy()
+            fade_rows = min(16, self.bottom // 6)
+            if fade_rows > 1:
+                decay = np.linspace(1.0, 0.0, fade_rows, dtype=np.float32)[:, None]
+                alpha_crop[-fade_rows:, :] *= decay
+                self.tail_decay = decay
+            self.alpha = alpha_crop
             self.tracking_mode = "rmbg_farneback_flow" if get_cv2() is not None else "rmbg_static_fallback"
 
-    def foreground_for_frame(self, frame_rgb: np.ndarray, frame_idx: int) -> Image.Image | None:
-        """根据当前帧画面光流更新人物前景透明层。"""
-        if self.base_fg is None or self.alpha is None:
+    def alpha_mask_for_frame(self, frame_rgb: np.ndarray, frame_idx: int) -> np.ndarray | None:
+        """返回与画布同尺寸 (height, width) 的 float32 Alpha 遮罩，下半屏恒为 0 防硬边撕裂。"""
+        if self.alpha is None:
             return None
         cv2 = get_cv2()
-        if cv2 is None or frame_idx == 0:
-            if cv2 is not None:
-                crop = frame_rgb[: self.bottom, :]
-                self.prev_gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
-            return self.base_fg
+        if cv2 is not None and frame_idx == 0:
+            self.prev_gray = cv2.cvtColor(frame_rgb[: self.bottom, :], cv2.COLOR_RGB2GRAY)
+        elif cv2 is not None and frame_idx > 0:
+            gray = cv2.cvtColor(frame_rgb[: self.bottom, :], cv2.COLOR_RGB2GRAY)
+            if self.prev_gray is not None and self.prev_gray.shape == gray.shape:
+                if float(np.mean(np.abs(gray.astype(np.int16) - self.prev_gray.astype(np.int16)))) >= 0.8:
+                    flow = cv2.calcOpticalFlowFarneback(
+                        self.prev_gray, gray, None, 0.5, 2, 17, 3, 5, 1.1, 0
+                    )
+                    flow = np.clip(flow, -6.0, 6.0)
+                    h_c, w_c = gray.shape
+                    grid_y, grid_x = np.mgrid[0:h_c, 0:w_c].astype(np.float32)
+                    warped = cv2.remap(
+                        self.alpha,
+                        grid_x - flow[:, :, 0],
+                        grid_y - flow[:, :, 1],
+                        cv2.INTER_LINEAR,
+                        borderMode=cv2.BORDER_REPLICATE,
+                    )
+                    # 轻量时序融合平滑光流噪声，同时保留当前 alpha 连续性
+                    next_alpha = np.clip(0.75 * warped + 0.25 * self.alpha, 0.0, 1.0)
+                    if self.tail_decay is not None:
+                        next_alpha[-len(self.tail_decay) :, :] = np.minimum(
+                            next_alpha[-len(self.tail_decay) :, :], self.tail_decay
+                        )
+                    self.alpha = next_alpha
+                    self.prev_gray = gray
+            else:
+                self.prev_gray = gray
 
-        crop = frame_rgb[: self.bottom, :]
-        gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
-        if self.prev_gray is not None and self.prev_gray.shape == gray.shape:
-            if float(np.mean(np.abs(gray.astype(np.int16) - self.prev_gray.astype(np.int16)))) < 0.8:
-                return self.base_fg
-            flow = cv2.calcOpticalFlowFarneback(
-                self.prev_gray, gray, None, 0.5, 2, 17, 3, 5, 1.1, 0
-            )
-            flow = np.clip(flow, -6.0, 6.0)
-            h_c, w_c = gray.shape
-            grid_y, grid_x = np.mgrid[0:h_c, 0:w_c].astype(np.float32)
-            # 反向采样前帧遮罩跟踪头肩微动
-            self.alpha = cv2.remap(
-                self.alpha,
-                grid_x - flow[:, :, 0],
-                grid_y - flow[:, :, 1],
-                cv2.INTER_LINEAR,
-                borderMode=cv2.BORDER_REPLICATE,
-            )
-        self.prev_gray = gray
-        assert self.alpha is not None
+        out_mask = np.zeros((self.height, self.width), dtype=np.float32)
+        out_mask[: self.bottom, :] = self.alpha
+        return out_mask
 
-        # 将更新后的当前帧头肩透明遮罩与当前帧像素合成前景色层（完美契合真人运动视频）
+    def foreground_for_frame(self, frame_rgb: np.ndarray, frame_idx: int) -> Image.Image | None:
+        """向后兼容封装：基于实时 Alpha 遮罩与当前真实帧 RGB 合成透明层，禁止回退静态底图。"""
+        mask = self.alpha_mask_for_frame(frame_rgb, frame_idx)
+        if mask is None:
+            return None
         out_rgba = np.zeros((self.height, self.width, 4), dtype=np.uint8)
         out_rgba[: self.bottom, :, :3] = frame_rgb[: self.bottom, :]
-        out_rgba[: self.bottom, :, 3] = np.clip(self.alpha * 255.0, 0.0, 255.0).astype(np.uint8)
-        if self.bottom < self.height:
-            base_arr = np.asarray(self.base_fg, dtype=np.uint8)
-            out_rgba[self.bottom :, :, :] = base_arr[self.bottom :, :, :]
+        out_rgba[: self.bottom, :, 3] = np.clip(mask[: self.bottom, :] * 255.0, 0.0, 255.0).astype(np.uint8)
         return Image.fromarray(out_rgba, mode="RGBA")

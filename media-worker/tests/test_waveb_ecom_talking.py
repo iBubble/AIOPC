@@ -459,3 +459,80 @@ def test_chromium_slot_injection_and_graceful_fallback(
     assert dfb["render_engine"] == "vector_fallback"
     assert "chromium_failed:RuntimeError" in dfb["meta"]["chromium_fallback_reason"]
     assert dfb["media"]["has_video"] is True
+
+
+def test_glass_orbit_portrait_to_landscape_no_flicker_or_crop_mismatch(
+    tmp_path: Path, sample_assets: dict[str, Any]
+) -> None:
+    """回归校验：9:16 竖屏动态视频渲染 16:9 玻璃星轨时，RMBG 对齐含模糊边距的舞台且无闪烁与第 1/53 帧突跳。"""
+    import subprocess
+    import numpy as np
+    from src.media_env import resolve_ffmpeg
+    from src.rmbg_client import RmbgResult
+    from src.templates.glass_orbit import render_glass_orbit_video
+    from src.templates.presets import resolve_template_spec
+
+    ffmpeg_bin = resolve_ffmpeg()
+    src_mp4 = tmp_path / "portrait_motion.mp4"
+    w_src, h_src, fps, n_frames = 360, 640, 24.0, 72
+    cmd = [
+        ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w_src}x{h_src}", "-r", f"{fps:.0f}", "-i", "pipe:0",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(src_mp4),
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    assert proc.stdin is not None
+    for i in range(n_frames):
+        frame = np.full((h_src, w_src, 3), 32, dtype=np.uint8)
+        cx = 180 + int(16 * np.sin(i / 8.0))
+        frame[120:600, cx - 55 : cx + 55] = (215, 185, 165)
+        proc.stdin.write(frame.tobytes())
+    proc.stdin.close()
+    assert proc.wait(timeout=30) == 0
+
+    captured_frames: list[tuple[int, int, np.ndarray]] = []
+
+    def _mock_rmbg(img: Image.Image, target_size: tuple[int, int], endpoint_override: str | None = None) -> RmbgResult:
+        arr_in = np.asarray(img.convert("RGB"), dtype=np.uint8)
+        captured_frames.append((img.size[0], img.size[1], arr_in))
+        # 验证 first_frame 已按 contain_blur 保留两侧背景边距，而非 ImageOps.fit 居中放大铺满
+        assert img.size == (1280, 720)
+        assert float(arr_in[:, :120].mean()) < float(arr_in[:, 600:680].mean())
+        fg = np.zeros((target_size[1], target_size[0], 4), dtype=np.uint8)
+        fg[100:680, 500:780, :3] = 255
+        fg[100:680, 500:780, 3] = 255
+        return RmbgResult(applied=True, foreground=Image.fromarray(fg, mode="RGBA"), reason="mock", elapsed_ms=1)
+
+    _, preset = resolve_template_spec("glass-orbit-presenter")
+    out_mp4 = tmp_path / "orbit_out.mp4"
+    res = render_glass_orbit_video(
+        template_id="glass-orbit-presenter",
+        preset=preset,
+        output_path=str(out_mp4),
+        video_path=str(src_mp4),
+        audio_path=sample_assets["long_wav"],
+        width=1280, height=720, fps=24.0, duration_sec=3.0,
+        enable_rmbg=True,
+        config={"hero_title": "测试压头大字", "hero_duration_sec": 2.2, "cards": []},
+        rmbg_fetcher=_mock_rmbg,
+    )
+    assert res["media"]["has_video"] is True and len(captured_frames) == 1
+
+    # 流式解码输出帧计算相邻帧差，断言第 1 帧与 t=2.2s(第53帧附近) 均无突跳及下半屏无撕裂
+    dec = subprocess.Popen(
+        [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-i", str(out_mp4), "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    assert dec.stdout is not None
+    out_frames: list[np.ndarray] = []
+    fbytes = 1280 * 720 * 3
+    while len(raw := dec.stdout.read(fbytes)) == fbytes:
+        out_frames.append(np.frombuffer(raw, dtype=np.uint8).reshape((720, 1280, 3)).astype(np.float32))
+    dec.stdout.close()
+    assert dec.wait(timeout=30) == 0 and len(out_frames) >= 65
+
+    full_diffs = [float(np.mean(np.abs(out_frames[i] - out_frames[i - 1]))) for i in range(1, len(out_frames))]
+    lower_diffs = [float(np.mean(np.abs(out_frames[i][450:, :] - out_frames[i - 1][450:, :]))) for i in range(1, len(out_frames))]
+    assert full_diffs[0] < 8.0, f"第1帧发生突跳: {full_diffs[0]}"
+    assert max(full_diffs[48:58]) < 8.0, f"t=2.2s 大字退出处发生突跳: {full_diffs[48:58]}"
+    assert max(lower_diffs) < 8.0, f"下半屏发生块状撕裂突跳: {max(lower_diffs)}"

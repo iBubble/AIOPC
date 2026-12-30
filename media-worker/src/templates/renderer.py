@@ -46,7 +46,7 @@ def _extract_first_frame_for_rmbg(video_path: str, width: int, height: int) -> I
         except MediaWorkerError:
             run_ffmpeg(["-i", video_path, "-frames:v", "1", str(tmp_png)])
         with Image.open(tmp_png) as img:
-            return ImageOps.fit(img.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
+            return ImageOps.pad(img.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS, color=(0, 0, 0))
     except Exception:
         return None
     finally:

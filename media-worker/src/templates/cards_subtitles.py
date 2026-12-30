@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 from src.templates.draw_utils import (
@@ -20,6 +21,30 @@ def ease_out_cubic(x: float) -> float:
     return 1.0 - (1.0 - c) ** 3
 
 
+def _extract_fg_alpha(foreground_mask: Image.Image | np.ndarray, width: int, height: int) -> np.ndarray | None:
+    """将 PIL RGBA 或 ndarray 人物前景提取为与 (height, width) 对齐的 float32 Alpha 遮罩。"""
+    if isinstance(foreground_mask, Image.Image):
+        if "A" not in foreground_mask.getbands():
+            return None
+        a_img = foreground_mask.getchannel("A")
+        if a_img.size != (width, height):
+            a_img = a_img.resize((width, height), Image.Resampling.BILINEAR)
+        return np.clip(np.asarray(a_img, dtype=np.float32) / 255.0, 0.0, 1.0)
+    arr = np.asarray(foreground_mask, dtype=np.float32)
+    if arr.ndim == 3:
+        arr = arr[:, :, 3] if arr.shape[2] >= 4 else arr[:, :, 0]
+    if arr.ndim != 2:
+        return None
+    if arr.max() > 1.0:
+        arr = arr / 255.0
+    if arr.shape != (height, width):
+        pil_a = Image.fromarray(np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8), mode="L").resize(
+            (width, height), Image.Resampling.BILINEAR
+        )
+        arr = np.asarray(pil_a, dtype=np.float32) / 255.0
+    return np.clip(arr, 0.0, 1.0)
+
+
 def draw_hero_title(
     canvas: Image.Image,
     title: str,
@@ -27,10 +52,10 @@ def draw_hero_title(
     t: float,
     hero_duration: float,
     accent: tuple[int, int, int, int],
-    foreground_mask: Image.Image | None,
+    foreground_mask: Image.Image | np.ndarray | None,
     scale: float,
 ) -> None:
-    """绘制开场压头大字；若提供 RMBG 人物前景则覆盖于文字之上形成真实景深遮罩。"""
+    """绘制开场压头大字；仅使用前景 Alpha 对标题图层做镂空遮挡，绝不覆写动态底图人物 RGB。"""
     if not title or t > hero_duration:
         return
     w, h = canvas.size
@@ -76,9 +101,15 @@ def draw_hero_title(
         )
         draw.text((bx0 + int(14 * scale), by0 + int(6 * scale)), eyebrow, font=eb_font, fill=(255, 255, 255, alpha))
 
-    # 若存在 RMBG 前景人物层，则盖在超大标题之上实现“字在人物背后”压头景深效果
+    # 仅按人物 Alpha 镂空文字图层，保留画布每一帧真实的动态人物与背景像素
     if foreground_mask is not None:
-        layer.alpha_composite(foreground_mask)
+        fg_alpha = _extract_fg_alpha(foreground_mask, w, h)
+        if fg_alpha is not None:
+            layer_arr = np.asarray(layer, dtype=np.uint8).copy()
+            layer_arr[:, :, 3] = np.clip(
+                layer_arr[:, :, 3].astype(np.float32) * (1.0 - fg_alpha), 0.0, 255.0
+            ).astype(np.uint8)
+            layer = Image.fromarray(layer_arr, mode="RGBA")
     canvas.alpha_composite(layer)
 
 

@@ -219,6 +219,7 @@ func resCheckMediaReferences(ctx context.Context, d *common.Deps, assetID string
 		"avatar_custom_roles": `SELECT COUNT(*) FROM avatar_custom_roles WHERE asset_id=$1`,
 		"voice_profiles":      `SELECT COUNT(*) FROM voice_profiles WHERE sample_asset_id=$1`,
 		"motion_templates":    `SELECT COUNT(*) FROM motion_templates WHERE source_video_asset_id=$1 OR output_asset_id=$1`,
+		"character_catalog":   `SELECT COUNT(*) FROM character_catalog WHERE meta->>'asset_id'=$1 OR image_path LIKE '%/api/v1/assets/' || $1 || '/%'`,
 	}
 	refs := map[string]int64{}
 	for name, sqlStr := range queries {

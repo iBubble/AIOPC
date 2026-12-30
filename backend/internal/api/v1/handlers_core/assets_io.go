@@ -386,7 +386,7 @@ func checkAssetReferences(ctx context.Context, d *common.Deps, assetID string) m
 		"generation_tasks":    `SELECT COUNT(*) FROM generation_tasks WHERE output_asset_id=$1`,
 		"drama_projects":      `SELECT COUNT(*) FROM drama_projects WHERE source_asset_id=$1`,
 		"publish_tasks":       `SELECT COUNT(*) FROM publish_tasks WHERE source_asset_id=$1 OR rendered_asset_id=$1`,
-		"character_catalog":   `SELECT COUNT(*) FROM character_catalog WHERE asset_id=$1`,
+		"character_catalog":   `SELECT COUNT(*) FROM character_catalog WHERE meta->>'asset_id'=$1 OR image_path LIKE '%/api/v1/assets/' || $1 || '/%'`,
 		"clip_projects":       `SELECT COUNT(*) FROM clip_projects WHERE source_assets::text LIKE '%' || $1 || '%'`,
 		"director_packs":      `SELECT COUNT(*) FROM director_packs WHERE assets_manifest::text LIKE '%' || $1 || '%'`,
 	}

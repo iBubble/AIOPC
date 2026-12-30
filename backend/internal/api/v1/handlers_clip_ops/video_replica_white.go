@@ -514,7 +514,7 @@ func resolveReplicaCharDetail(ctx context.Context, d *common.Deps, workspaceID, 
 	var catID, imgPath, linkedAssetID, sourceKind string
 	if d != nil && d.DB != nil && d.DB.Pool != nil {
 		if d.DB.Pool.QueryRow(ctx, `
-			SELECT COALESCE(id,''), COALESCE(image_path,''), COALESCE(asset_id,'') FROM character_catalog
+			SELECT COALESCE(id,''), COALESCE(image_path,''), COALESCE(meta->>'asset_id','') FROM character_catalog
 			WHERE (workspace_id=$1 OR workspace_id IS NULL OR is_public=TRUE)
 			  AND COALESCE(nsfw_flag, FALSE)=FALSE
 			  AND (id=$2 OR code=$2 OR name ILIKE $3)
@@ -562,18 +562,30 @@ func resolveReplicaCharDetail(ctx context.Context, d *common.Deps, workspaceID, 
 }
 
 func findLocalCatalogCharacter(d *common.Deps, key string) (string, string) {
-	for _, sub := range []string{"portraits.json", "outfits.json", "poses.json", "avatars.json"} {
-		raw, err := os.ReadFile(resolveAssetFilePath(d, "characters", sub))
+	paths := []string{
+		resolveAssetFilePath(d, "characters", "portraits.json"),
+		resolveAssetFilePath(d, "characters", "outfits.json"),
+		resolveAssetFilePath(d, "characters", "poses.json"),
+		resolveAssetFilePath(d, "characters", "avatars.json"),
+		resolveAssetFilePath(d, "catalog", "pose_structures.json"),
+	}
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
 		if err != nil {
 			continue
 		}
 		var wrap struct {
 			Items []map[string]any `json:"items"`
+			Poses []map[string]any `json:"poses"`
 		}
 		if json.Unmarshal(raw, &wrap) != nil {
 			continue
 		}
-		for _, it := range wrap.Items {
+		entries := wrap.Items
+		if len(entries) == 0 {
+			entries = wrap.Poses
+		}
+		for _, it := range entries {
 			if strings.EqualFold(strFromAny(it["id"]), key) ||
 				strings.EqualFold(strFromAny(it["code"]), key) ||
 				strings.Contains(strings.ToLower(strFromAny(it["name"])), strings.ToLower(key)) {

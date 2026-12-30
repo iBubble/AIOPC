@@ -14,6 +14,7 @@ import {
   normalizeUploadedMediaList,
   parseValueToSegments,
   resolveMediaThumbUrl,
+  sanitizeMentionLabel,
   serializeEditorDom,
   setEditorCaretOffset,
   type AtMentionLibraryKind,
@@ -44,6 +45,24 @@ export interface AtMentionComposerProps {
   ) => void;
   enabledLibraries?: AtMentionLibraryKind[];
   showChips?: boolean;
+}
+
+function mergeUploadedSlots(
+  base: NormalizedUploadedMedia[],
+  extra?: NormalizedUploadedMedia[],
+): NormalizedUploadedMedia[] {
+  if (!extra || extra.length === 0) return base;
+  const merged = [...base];
+  for (const item of extra) {
+    const dup = merged.some(
+      (m) =>
+        (item.assetId && m.assetId === item.assetId) ||
+        (item.id && m.id === item.id) ||
+        (m.kind === item.kind && m.index === item.index),
+    );
+    if (!dup) merged.push(item);
+  }
+  return merged;
 }
 
 function appendTextWithBreaks(container: HTMLElement, text: string): void {
@@ -134,21 +153,44 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
     () => normalizedUploaded.map((m) => `${m.kind}:${m.index}:${m.assetId ?? m.id ?? ''}:${m.label}:${m.resolvedThumb}`).join('|'),
     [normalizedUploaded],
   );
-
-  const emitChange = useCallback(
-    (nextVal: string) => {
-      const refs = extractStructuredMentions(nextVal, normalizedUploaded, effectiveOptions, hasUploadedContext);
-      onChange(nextVal, refs);
-    },
-    [effectiveOptions, hasUploadedContext, normalizedUploaded, onChange],
+  const optionsSignature = useMemo(
+    () => effectiveOptions.map((o) => `${o.type}:${o.id}:${o.label}:${o.thumbnail_url ?? ''}`).join('|'),
+    [effectiveOptions],
   );
+  const renderSignature = `${mediaSignature}||${optionsSignature}`;
+
+  const latestUploadedRef = useRef(normalizedUploaded);
+  const latestOptionsRef = useRef(effectiveOptions);
+  const latestHasUploadedContextRef = useRef(hasUploadedContext);
+  const latestOnChangeRef = useRef(onChange);
+  latestUploadedRef.current = normalizedUploaded;
+  latestOptionsRef.current = effectiveOptions;
+  latestHasUploadedContextRef.current = hasUploadedContext;
+  latestOnChangeRef.current = onChange;
+
+  const emitChange = useCallback((nextVal: string, extraSlots?: NormalizedUploadedMedia[]) => {
+    const mergedUploaded = mergeUploadedSlots(latestUploadedRef.current, extraSlots);
+    const refs = extractStructuredMentions(
+      nextVal,
+      mergedUploaded,
+      latestOptionsRef.current,
+      latestHasUploadedContextRef.current,
+    );
+    latestOnChangeRef.current(nextVal, refs);
+  }, []);
 
   const renderDomFromValue = useCallback(
-    (rawVal: string, restoreCaret: number | null = null) => {
+    (rawVal: string, restoreCaret: number | null = null, extraSlots?: NormalizedUploadedMedia[]) => {
       const el = editorRef.current;
       if (!el) return;
       el.textContent = '';
-      const segments = parseValueToSegments(rawVal, normalizedUploaded, effectiveOptions, hasUploadedContext);
+      const mergedUploaded = mergeUploadedSlots(latestUploadedRef.current, extraSlots);
+      const segments = parseValueToSegments(
+        rawVal,
+        mergedUploaded,
+        latestOptionsRef.current,
+        latestHasUploadedContextRef.current,
+      );
       for (const seg of segments) {
         if (seg.kind === 'text') {
           appendTextWithBreaks(el, seg.text);
@@ -163,20 +205,20 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
         setEditorCaretOffset(el, restoreCaret);
       }
     },
-    [effectiveOptions, hasUploadedContext, normalizedUploaded],
+    [],
   );
 
   useEffect(() => {
     const el = editorRef.current;
     if (!el || composingRef.current) return;
     const normalizedVal = String(value ?? '');
-    if (serializeEditorDom(el) !== normalizedVal || lastRenderSigRef.current !== mediaSignature) {
+    if (serializeEditorDom(el) !== normalizedVal || lastRenderSigRef.current !== renderSignature) {
       const focused = document.activeElement === el;
       const caret = focused ? getEditorCaretOffsets(el).start : null;
       renderDomFromValue(normalizedVal, caret);
+      lastRenderSigRef.current = renderSignature;
     }
-    lastRenderSigRef.current = mediaSignature;
-  }, [value, mediaSignature, renderDomFromValue]);
+  }, [value, renderSignature, renderDomFromValue]);
 
   const queryLower = (mentionQuery ?? '').trim().toLowerCase();
 
@@ -240,7 +282,7 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
   const pendingRangeRef = useRef<{ start: number; end: number }>({ start: -1, end: -1 });
 
   const insertTokenAt = useCallback(
-    (token: string, range?: { start: number; end: number }) => {
+    (token: string, range?: { start: number; end: number }, extraSlots?: NormalizedUploadedMedia[]) => {
       const el = editorRef.current;
       const current = el ? serializeEditorDom(el) : String(value ?? '');
       const fallbackPos = el ? getEditorCaretOffsets(el) : { start: current.length, end: current.length };
@@ -248,9 +290,11 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
       const end = range && range.end >= start ? Math.min(range.end, current.length) : fallbackPos.end;
       const next = `${current.slice(0, start)}${token} ${current.slice(end)}`;
       const nextCaret = start + token.length + 1;
-      emitChange(next);
+      // 置空渲染签名，确保下次 commit 使用最新 props 再次校验对齐 DOM，防止旧闭包锁死红色 chips
+      lastRenderSigRef.current = '';
+      emitChange(next, extraSlots);
       if (el) {
-        renderDomFromValue(next, nextCaret);
+        renderDomFromValue(next, nextCaret, extraSlots);
         window.requestAnimationFrame(() => {
           if (el.isConnected) {
             el.focus();
@@ -269,32 +313,44 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
   };
 
   const handleSelectOption = (opt: MentionOption) => {
-    insertTokenAt(`@[${opt.type}:${opt.id}|${opt.label}]`, triggerPosRef.current);
+    const safeLabel = sanitizeMentionLabel(opt.label) || opt.id;
+    insertTokenAt(`@[${opt.type}:${opt.id}|${safeLabel}]`, triggerPosRef.current);
   };
 
   const applyPickedAsset = async (picked: PickedLibraryAsset) => {
     const saved = { ...pendingRangeRef.current };
     pendingRangeRef.current = { start: -1, end: -1 };
+    const safePickedLabel = sanitizeMentionLabel(picked.label) || picked.id;
     const thumb = resolveMediaThumbUrl(picked.thumbnailUrl || picked.url);
     if (thumb) {
       pickedThumbMapRef.current.set(picked.id, thumb);
       if (picked.assetId) pickedThumbMapRef.current.set(picked.assetId, thumb);
     }
-    let token = `@[${picked.type}:${picked.id}|${picked.label}]`;
+    let token = `@[${picked.type}:${picked.id}|${safePickedLabel}]`;
+    let pendingSlots: NormalizedUploadedMedia[] | undefined;
     if (onAttachMedia) {
-      const attached = await onAttachMedia(picked);
+      const maybePromise = onAttachMedia(picked);
+      const attached =
+        maybePromise && typeof (maybePromise as PromiseLike<UploadedMediaSlotItem | void>).then === 'function'
+          ? await maybePromise
+          : (maybePromise as UploadedMediaSlotItem | void);
       if (attached) {
         const idx = Math.max(0, Number(attached.index) || 0);
+        const kind = attached.kind || picked.kind;
         const refId = (attached.assetId || attached.id || picked.assetId || picked.id).trim();
-        const label = attached.label || `图${idx + 1}·${picked.label}`;
+        const safeLabel =
+          sanitizeMentionLabel(attached.label || `图${idx + 1}·${safePickedLabel}`) || safePickedLabel;
         const attachedThumb = resolveMediaThumbUrl(attached.thumbnailUrl || attached.url || thumb);
         if (attachedThumb && refId) pickedThumbMapRef.current.set(refId, attachedThumb);
+        pendingSlots = normalizeUploadedMediaList([
+          { ...attached, kind, index: idx, assetId: refId || attached.assetId, label: safeLabel },
+        ]);
         token = preferAngleTags
-          ? formatAngleTag(attached.kind || picked.kind, idx)
-          : attached.tag || (refId ? `@[${attached.kind || picked.kind}:${refId}|${label}]` : formatAngleTag(picked.kind, idx));
+          ? formatAngleTag(kind, idx)
+          : attached.tag || (refId ? `@[${kind}:${refId}|${safeLabel}]` : formatAngleTag(kind, idx));
       }
     }
-    insertTokenAt(token, saved);
+    insertTokenAt(token, saved, pendingSlots);
   };
 
   const handleSelectLibrary = (lib: AtMentionLibraryKind) => {

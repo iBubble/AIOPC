@@ -29,7 +29,7 @@ interface DirectorConsoleTabProps {
   onModeChange: (m: DirectorMode) => void;
   onWorkflowChange: (w: DirectorWorkflowId) => void;
   onAspectRatioChange: (r: string) => void;
-  onSegmentsChange: (next: DirectorSegment[]) => void;
+  onSegmentsChange: React.Dispatch<React.SetStateAction<DirectorSegment[]>>;
   onSubmitted: (task: TaskRecord) => void;
 }
 
@@ -158,10 +158,29 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">分段分镜轨道（单段强制 ≤10s · {advanced.fps}fps · 空白提示词不计入提交）</h3>
-          <button type="button" onClick={() => onSegmentsChange([...segments, createDefaultSegment(segments.length + 1)])} className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]"><Plus className="h-3.5 w-3.5" /><span>新增分段</span></button>
+          <button type="button" onClick={() => onSegmentsChange((prev) => [...prev, createDefaultSegment(prev.length + 1)])} className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)]"><Plus className="h-3.5 w-3.5" /><span>新增分段</span></button>
         </div>
         {segments.map((seg, idx) => (
-          <DirectorSegmentCard key={seg.id} segment={seg} index={idx} total={segments.length} fps={advanced.fps} runSelectEnabled={enhancements.runSelectEnabled} mentionOptions={combinedMentions} commonUploadedMedia={commonUploadedMedia} onChange={(patch) => onSegmentsChange(segments.map((s) => (s.id === seg.id ? { ...s, ...patch } : s)))} onMove={(d) => { const t = idx + d; if (t < 0 || t >= segments.length) return; const n = [...segments]; [n[idx], n[t]] = [n[t], n[idx]]; onSegmentsChange(n); }} onDelete={() => onSegmentsChange(segments.filter((s) => s.id !== seg.id))} />
+          <DirectorSegmentCard
+            key={seg.id}
+            segment={seg}
+            index={idx}
+            total={segments.length}
+            fps={advanced.fps}
+            runSelectEnabled={enhancements.runSelectEnabled}
+            mentionOptions={combinedMentions}
+            commonUploadedMedia={commonUploadedMedia}
+            onChange={(patch) => onSegmentsChange((prev) => prev.map((s) => (s.id === seg.id ? { ...s, ...patch } : s)))}
+            onMove={(d) => onSegmentsChange((prev) => {
+              const curIdx = prev.findIndex((s) => s.id === seg.id);
+              const t = curIdx + d;
+              if (curIdx < 0 || t < 0 || t >= prev.length) return prev;
+              const n = [...prev];
+              [n[curIdx], n[t]] = [n[t], n[curIdx]];
+              return n;
+            })}
+            onDelete={() => onSegmentsChange((prev) => prev.filter((s) => s.id !== seg.id))}
+          />
         ))}
       </div>
       <DirectorQueueSection tasks={directorTasks} activeReuseTaskId={reuseTaskId} onRefresh={onRefreshTasks} onDeleteTask={onDeleteTask} onSelectReuseTask={(task) => {

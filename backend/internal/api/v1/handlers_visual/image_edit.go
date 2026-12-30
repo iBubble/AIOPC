@@ -58,14 +58,15 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		cleanPrompt, refs, mentionParts := resolvePromptMentions(r.Context(), d, claims.WorkspaceID, req.Prompt)
+		mentionRes := resolvePromptMentionsDetailed(r.Context(), d, claims.WorkspaceID, req.Prompt, nil)
+		cleanPrompt, refs := mentionRes.CleanPrompt, mentionRes.Refs
 		if cleanPrompt == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "编辑提示词 prompt 不能为空")
 			return
 		}
 
-		// 聚合全部参考图：显式 asset_id（兼容角色库 ID）+ base64 + @character/@asset 解析图，严格限制 1–9 张
-		allParts := make([]srvor.FilePart, 0, len(req.ReferenceAssetIDs)+len(req.ImagesBase64)+len(mentionParts))
+		// 聚合全部参考图：显式 asset_id（兼容角色库 ID）+ base64 + @character/@asset/@image 解析图，按 ID 去重并限制 1–9 张
+		allParts := make([]srvor.FilePart, 0, len(req.ReferenceAssetIDs)+len(req.ImagesBase64)+len(mentionRes.Images))
 		seenRefIDs := map[string]bool{}
 		var extraCharDescs []string
 		for _, aid := range req.ReferenceAssetIDs {
@@ -95,7 +96,18 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			}
 			allParts = append(allParts, srvor.FilePart{Filename: fmt.Sprintf("upload_%d.png", idx+1), Data: raw})
 		}
-		allParts = append(allParts, mentionParts...)
+		for _, m := range mentionRes.Images {
+			if m.FilePart == nil || len(m.FilePart.Data) == 0 {
+				continue
+			}
+			if m.ID != "" && seenRefIDs[m.ID] {
+				continue
+			}
+			if m.ID != "" {
+				seenRefIDs[m.ID] = true
+			}
+			allParts = append(allParts, *m.FilePart)
+		}
 
 		channel := strings.ToLower(strings.TrimSpace(req.Channel))
 		if channel == "" || channel == "qwen_image_edit" || channel == "local" {

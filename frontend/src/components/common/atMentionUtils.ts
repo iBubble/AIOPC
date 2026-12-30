@@ -77,6 +77,14 @@ export const MENTION_TYPE_LABEL: Record<string, string> = {
 /** 兼容新旧两代格式：@[type:id|label] 与 <Picture N>/<Video N>/<Audio N> */
 const COMBINED_TOKEN_RE = /@\[(character|asset|motion|voice|image|video|audio):([^|\]]+)\|([^\]]+)\]|<(Picture|Video|Audio)\s+(\d+)\s*>/gi;
 
+/** 清洗提及标签中的分隔符与换行，防止破坏 @[type:id|label] 解析 */
+export function sanitizeMentionLabel(raw: string): string {
+  return String(raw ?? '')
+    .replace(/[|[\]\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export interface NormalizedUploadedMedia extends UploadedMediaSlotItem {
   tag: string;
   label: string;
@@ -206,10 +214,12 @@ export function resolveTokenMetadata(
     };
   }
 
-  // 3. 匹配常用选项（若 type 是槽位型 image/video/audio 且未在 uploadedMedia 找到则必视为已删槽位 missing）
+  // 3. 匹配常用选项（仅当 type 为槽位绑定型 image/video/audio 且未命中 uploadedMedia 时才标为失效；
+  // 工作空间资产/角色/白模/音色等跨库引用即使未进入本页上传列表或前 N 条推荐，也不误判失效）
+  void hasUploadedContext;
   const optHit = options.find((o) => o.id === id);
   const isSlotBoundType = typeLower === 'image' || typeLower === 'video' || typeLower === 'audio';
-  const missing = isSlotBoundType ? true : hasUploadedContext && typeLower === 'asset' && !optHit;
+  const missing = isSlotBoundType;
 
   return {
     type: typeLower,

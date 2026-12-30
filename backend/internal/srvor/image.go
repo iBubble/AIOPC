@@ -45,15 +45,29 @@ func (c *Client) GenerateZImage(ctx context.Context, req ZImageRequest) (*ImageG
 		return nil, err
 	}
 	endpoint := c.cfg.T2IURL + "/v1/images/generations"
-	resp, err := c.doWithRetry(ctx, c.httpClient, func() (*http.Request, error) {
-		r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
-		if err != nil {
-			return nil, err
+	doPost := func() (*http.Response, error) {
+		return c.doWithRetry(ctx, c.httpClient, func() (*http.Request, error) {
+			r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+			if err != nil {
+				return nil, err
+			}
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer EMPTY")
+			return r, nil
+		}, 2)
+	}
+	resp, err := doPost()
+	if err != nil && isUpstreamUnreachableErr(err) {
+		switched, friendlyErr := c.ensureNPU2Mode(ctx, "dual-resident", "z_image", "Z-Image-Turbo (:29103)")
+		if friendlyErr != nil {
+			return nil, friendlyErr
 		}
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer EMPTY")
-		return r, nil
-	}, 2)
+		if switched {
+			if resp, err = doPost(); err != nil {
+				return nil, fmt.Errorf("已切换至 Z-Image-Turbo (:29103) 但生成仍失败: %w", err)
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -220,13 +234,27 @@ func (c *Client) GenerateH3Image4K(ctx context.Context, prompt, size string, see
 		payload["seed"] = *seed
 	}
 	bodyBytes, _ := json.Marshal(payload)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.H3ImageURL+"/v1/images/generations", bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, err
+	doPost := func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.H3ImageURL+"/v1/images/generations", bytes.NewReader(bodyBytes))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer EMPTY")
+		return c.httpClient.Do(req)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer EMPTY")
-	resp, err := c.httpClient.Do(req)
+	resp, err := doPost()
+	if err != nil && isUpstreamUnreachableErr(err) {
+		switched, friendlyErr := c.ensureNPU2Mode(ctx, "h3-image-4k", "h3_image", "MiniMax-H3-Image (:29106)")
+		if friendlyErr != nil {
+			return nil, friendlyErr
+		}
+		if switched {
+			if resp, err = doPost(); err != nil {
+				return nil, fmt.Errorf("已切换至 MiniMax-H3-Image (:29106) 但生成仍失败: %w", err)
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

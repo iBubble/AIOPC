@@ -10,7 +10,7 @@ import type { CommonAssetsState, UploadedMediaSlot } from './types';
 interface CommonAssetsBarProps {
   assets: CommonAssetsState;
   mentionOptions: MentionOption[];
-  onChange: (next: CommonAssetsState) => void;
+  onChange: React.Dispatch<React.SetStateAction<CommonAssetsState>>;
 }
 
 const LIMITS: Record<'images' | 'videos' | 'audios', { max: number; label: string; accept: string; kind: UploadedMediaSlot['kind'] }> = {
@@ -44,7 +44,13 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, mentio
     }
     if (cur.length >= LIMITS[key].max) return undefined;
     const slot: UploadedMediaSlot = { id: `${key}_lib_${refId}_${Date.now()}`, assetId: refId, name: picked.label, url: thumb, kind: picked.kind, uploading: false, progress: 100 };
-    onChange({ ...assets, enabled: true, [key]: [...cur, slot] });
+    onChange((prev) => {
+      const list = prev[key];
+      if (list.length >= LIMITS[key].max || list.some((s) => s.assetId === refId || s.id === refId)) {
+        return prev;
+      }
+      return { ...prev, enabled: true, [key]: [...list, slot] };
+    });
     return { kind: picked.kind, index: cur.length, id: slot.id, assetId: refId, label: `公共·${picked.label}`, thumbnailUrl: thumb, shared: true };
   };
 
@@ -52,27 +58,51 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, mentio
     const cfg = LIMITS[key];
     const batch = Array.from(files).slice(0, Math.max(0, cfg.max - assets[key].length));
     if (batch.length === 0) return;
-    let updated = [...assets[key]];
     for (const file of batch) {
       const slot: UploadedMediaSlot = { id: `${key}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, assetId: '', name: file.name, url: URL.createObjectURL(file), kind: cfg.kind, uploading: true, progress: 0 };
-      updated = [...updated, slot];
-      onChange({ ...assets, enabled: true, [key]: updated });
+      onChange((prev) => ({ ...prev, enabled: true, [key]: [...prev[key], slot] }));
       try {
         const uploaded = file.size > 10 * 1024 * 1024
-          ? await uploadFileChunked({ file, category: `director_${cfg.kind}`, onProgress: (p) => { updated = updated.map((it) => (it.id === slot.id ? { ...it, progress: p.percent } : it)); onChange({ ...assets, enabled: true, [key]: updated }); } })
+          ? await uploadFileChunked({
+              file,
+              category: `director_${cfg.kind}`,
+              onProgress: (p) =>
+                onChange((prev) => ({
+                  ...prev,
+                  enabled: true,
+                  [key]: prev[key].map((it) => (it.id === slot.id ? { ...it, progress: p.percent } : it)),
+                })),
+            })
           : await uploadFileDirect(file, `director_${cfg.kind}`);
-        updated = updated.map((it) => (it.id === slot.id ? { ...it, assetId: uploaded.id, url: appendAssetAuthToken(uploaded.url || `/api/v1/assets/${encodeURIComponent(uploaded.id)}/download?inline=1`), uploading: false, progress: 100 } : it));
+        onChange((prev) => ({
+          ...prev,
+          enabled: true,
+          [key]: prev[key].map((it) =>
+            it.id === slot.id
+              ? {
+                  ...it,
+                  assetId: uploaded.id,
+                  url: appendAssetAuthToken(uploaded.url || `/api/v1/assets/${encodeURIComponent(uploaded.id)}/download?inline=1`),
+                  uploading: false,
+                  progress: 100,
+                }
+              : it,
+          ),
+        }));
       } catch {
-        updated = updated.map((it) => (it.id === slot.id ? { ...it, uploading: false } : it));
+        onChange((prev) => ({
+          ...prev,
+          enabled: true,
+          [key]: prev[key].map((it) => (it.id === slot.id ? { ...it, uploading: false } : it)),
+        }));
       }
-      onChange({ ...assets, enabled: true, [key]: updated });
     }
   };
 
   return (
     <div className="studio-card rounded-2xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onClick={() => onChange({ ...assets, enabled: !assets.enabled })} className="inline-flex items-center gap-2 text-left">
+        <button type="button" onClick={() => onChange((prev) => ({ ...prev, enabled: !prev.enabled }))} className="inline-flex items-center gap-2 text-left">
           {assets.enabled ? <CheckSquare className="h-4 w-4 text-[var(--accent)]" /> : <Square className="h-4 w-4 text-[var(--text-muted)]" />}
           <div>
             <h3 className="text-xs font-semibold text-[var(--text-primary)]">启用公共参数与多模态共享区（≤9 图 / ≤3 视频 / ≤3 音频）</h3>
@@ -108,7 +138,7 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, mentio
                         {key === 'images' && <img src={slot.url} alt={slot.name} className="h-6 w-6 rounded object-cover" />}
                         <span className="font-mono text-[10px] text-[var(--accent)]">#{idx + 1}</span>
                         <span className="max-w-[90px] truncate text-[var(--text-primary)]">{slot.uploading ? `${slot.progress ?? 0}%` : slot.name}</span>
-                        <button type="button" onClick={() => onChange({ ...assets, [key]: assets[key].filter((s) => s.id !== slot.id) })} className="text-[var(--text-muted)] hover:text-[var(--status-err)]"><X className="h-3 w-3" /></button>
+                        <button type="button" onClick={() => onChange((prev) => ({ ...prev, [key]: prev[key].filter((s) => s.id !== slot.id) }))} className="text-[var(--text-muted)] hover:text-[var(--status-err)]"><X className="h-3 w-3" /></button>
                       </div>
                     ))}
                   </div>
@@ -116,17 +146,23 @@ export const CommonAssetsBar: React.FC<CommonAssetsBarProps> = ({ assets, mentio
               );
             })}
           </div>
-          <AtMentionComposer rows={2} value={assets.commonPrompt} options={mentionOptions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachMedia} onChange={(commonPrompt) => onChange({ ...assets, commonPrompt })} placeholder="公共提示词：人物身份锁定、世界观、服装与摄影规则，键入 @ 插入公共图/视频/音频或直达六大库..." />
-          <input value={assets.negativePrompt} onChange={(e) => onChange({ ...assets, negativePrompt: e.target.value })} placeholder="全局负向约束（如：畸形肢体、文字水印、换脸闪烁...）" className="studio-input w-full rounded-xl px-3 py-1.5 text-xs" />
+          <AtMentionComposer rows={2} value={assets.commonPrompt} options={mentionOptions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachMedia} onChange={(commonPrompt) => onChange((prev) => ({ ...prev, commonPrompt }))} placeholder="公共提示词：人物身份锁定、世界观、服装与摄影规则，键入 @ 插入公共图/视频/音频或直达六大库..." />
+          <input value={assets.negativePrompt} onChange={(e) => onChange((prev) => ({ ...prev, negativePrompt: e.target.value }))} placeholder="全局负向约束（如：畸形肢体、文字水印、换脸闪烁...）" className="studio-input w-full rounded-xl px-3 py-1.5 text-xs" />
         </div>
       )}
 
       <AssetLibraryPickerModal open={pickerKey !== null} title={pickerKey ? `从素材库选择${LIMITS[pickerKey].label}` : '从素材库选择'} category={pickerKey ? LIMITS[pickerKey].kind : 'all'} onClose={() => setPickerKey(null)} onSelect={(asset) => {
         if (!pickerKey) return;
         const cfg = LIMITS[pickerKey];
-        const cur = assets[pickerKey];
-        if (cur.length >= cfg.max || cur.some((s) => s.assetId === asset.id)) return;
-        onChange({ ...assets, enabled: true, [pickerKey]: [...cur, { id: `${pickerKey}_lib_${asset.id}`, assetId: asset.id, name: asset.filename || asset.id, url: appendAssetAuthToken(asset.url || asset.thumbnail_url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`), kind: cfg.kind, uploading: false, progress: 100 }] });
+        onChange((prev) => {
+          const cur = prev[pickerKey];
+          if (cur.length >= cfg.max || cur.some((s) => s.assetId === asset.id)) return prev;
+          return {
+            ...prev,
+            enabled: true,
+            [pickerKey]: [...cur, { id: `${pickerKey}_lib_${asset.id}`, assetId: asset.id, name: asset.filename || asset.id, url: appendAssetAuthToken(asset.url || asset.thumbnail_url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`), kind: cfg.kind, uploading: false, progress: 100 }],
+          };
+        });
       }} />
     </div>
   );

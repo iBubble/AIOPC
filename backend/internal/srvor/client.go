@@ -30,6 +30,7 @@ type Client struct {
 	httpClient   *http.Client
 	streamClient *http.Client
 	videoClient  *http.Client
+	switchMu     sync.Mutex
 }
 
 // NewClient 初始化 SRVOR 强类型客户端（含长耗时视频超时与无超时 SSE 客户端）。

@@ -453,7 +453,7 @@ func resolvePromptMentionsDetailed(ctx context.Context, d *common.Deps, wsID, pr
 					if fp, _, rErr := loadAssetFilePart(ctx, d, wsID, resolvedID); rErr == nil && len(fp.Data) > 0 {
 						loadedFP = &fp
 					}
-				} else if sp.rawType == "asset" {
+				} else if sp.rawType == "asset" || sp.rawType == "image" {
 					if fp, desc, cErr := loadCharacterImageAndDesc(ctx, d, wsID, resolvedID); cErr == nil {
 						if len(fp.Data) > 0 {
 							loadedFP = &fp
@@ -485,12 +485,34 @@ func resolvePromptMentions(ctx context.Context, d *common.Deps, wsID, prompt str
 	return res.CleanPrompt, res.Refs, res.ImageParts
 }
 
-// loadCharacterImageAndDesc 从数据库或本地种子角色库查找角色图与描述，用于 @character 引用真实注入。
+func loadGalleryImageFallback(ctx context.Context, d *common.Deps, charID string) (srvor.FilePart, string, error) {
+	idx, err := loadReferenceGalleryIndex(d)
+	if err != nil {
+		return srvor.FilePart{}, "", err
+	}
+	spec, err := resolveRefGalleryImageSpec(d, idx, charID, "", "full")
+	if err != nil {
+		return srvor.FilePart{}, "", err
+	}
+	settings := common.LoadReferenceGallerySettings(ctx, d)
+	ovs := common.LoadReferenceGalleryOverrides(ctx, d)
+	en, nsfw := effectiveRefGovernance(spec.CanonicalID, spec.NsfwFlag, ovs)
+	if !settings.Enabled || !en || (settings.HideSensitive && nsfw) {
+		return srvor.FilePart{}, "", errors.New("参考图已被管理员停用或屏蔽")
+	}
+	raw, _, _, err := loadRefGalleryImageBytes(ctx, spec)
+	if err != nil || len(raw) == 0 {
+		return srvor.FilePart{}, "", fmt.Errorf("读取参考图失败: %w", err)
+	}
+	return srvor.FilePart{Filename: spec.Filename, Data: raw}, spec.Name, nil
+}
+
+// loadCharacterImageAndDesc 从数据库、本地种子角色库或 4,070 参考图库查找角色图与描述，用于 @character/@image 引用真实注入。
 func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID string) (srvor.FilePart, string, error) {
 	var imgPath, promptZH, linkedAssetID string
 	if hasDB(d) {
 		_ = d.DB.Pool.QueryRow(ctx, `
-			SELECT COALESCE(image_path,''), COALESCE(prompt_zh,''), COALESCE(asset_id,'') FROM character_catalog
+			SELECT COALESCE(image_path,''), COALESCE(prompt_zh,''), COALESCE(meta->>'asset_id','') FROM character_catalog
 			WHERE (id=$1 OR code=$1) AND (workspace_id IS NULL OR workspace_id=$2)
 			LIMIT 1
 		`, charID, wsID).Scan(&imgPath, &promptZH, &linkedAssetID)
@@ -499,6 +521,9 @@ func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID
 		if it, ok := memPrivateChars.items[charID]; ok && (it.WorkspaceID == "" || it.WorkspaceID == wsID) {
 			imgPath = it.ImagePath
 			promptZH = it.PromptZH
+			if aid, ok := it.Meta["asset_id"].(string); ok {
+				linkedAssetID = aid
+			}
 		}
 		memPrivateChars.RUnlock()
 	}
@@ -512,7 +537,16 @@ func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID
 		}
 	}
 	if imgPath == "" && linkedAssetID == "" && promptZH == "" {
+		if fp, desc, gErr := loadGalleryImageFallback(ctx, d, charID); gErr == nil && len(fp.Data) > 0 {
+			return fp, desc, nil
+		}
 		return srvor.FilePart{}, "", errors.New("未找到对应角色")
+	}
+	if linkedAssetID == "" && strings.Contains(imgPath, "/api/v1/assets/") {
+		rest := imgPath[strings.Index(imgPath, "/api/v1/assets/")+len("/api/v1/assets/"):]
+		if slash := strings.IndexByte(rest, '/'); slash > 0 {
+			linkedAssetID = rest[:slash]
+		}
 	}
 	if linkedAssetID != "" {
 		if fp, _, err := loadAssetFilePart(ctx, d, wsID, linkedAssetID); err == nil && len(fp.Data) > 0 {

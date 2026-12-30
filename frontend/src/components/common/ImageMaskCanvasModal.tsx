@@ -11,7 +11,9 @@ import {
   Undo2,
   Wand2,
   X,
+  ZoomIn,
 } from 'lucide-react';
+import { ImageCompareLightboxModal } from '@/components/common/ImageCompareLightboxModal';
 import { api } from '@/lib/api';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import {
@@ -104,11 +106,16 @@ export const ImageMaskCanvasModal: React.FC<ImageMaskCanvasModalProps> = ({
 
   const [prompt, setPrompt] = useState(initialPrompt);
   const [preserveOutside, setPreserveOutside] = useState(true);
-  const [featherPx, setFeatherPx] = useState(6);
+  const [featherPx, setFeatherPx] = useState(10);
   const [diagnosing, setDiagnosing] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lightboxState, setLightboxState] = useState<{ open: boolean; mode: 'orig' | 'compare'; initialCompare: 'split' | 'before' | 'after' }>({
+    open: false,
+    mode: 'orig',
+    initialCompare: 'split',
+  });
   const [candidate, setCandidate] = useState<{
     taskId?: string;
     assetId?: string;
@@ -292,6 +299,7 @@ export const ImageMaskCanvasModal: React.FC<ImageMaskCanvasModalProps> = ({
     setCandidate(null);
     setStatusText('正在生成同尺寸 Alpha 遮罩并执行局部重绘与羽化融合...');
     try {
+      const isCloudChannel = Boolean(channel && channel !== 'qwen_image_edit' && channel !== 'local' && channel !== 'srvor_local');
       const editBody: Record<string, unknown> = {
         prompt: prompt.trim(),
         channel: channel || 'qwen_image_edit',
@@ -299,7 +307,7 @@ export const ImageMaskCanvasModal: React.FC<ImageMaskCanvasModalProps> = ({
         preserve_outside: preserveOutside,
         feather_px: featherPx,
         n: 1,
-        aspect_ratio: aspectRatio || undefined,
+        aspect_ratio: isCloudChannel ? aspectRatio || undefined : undefined,
         lora_id: loraId || undefined,
         lora_scale: loraId ? loraScale : undefined,
         sync: true,
@@ -492,6 +500,15 @@ export const ImageMaskCanvasModal: React.FC<ImageMaskCanvasModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={!imgSize}
+                  onClick={() => setLightboxState({ open: true, mode: 'orig', initialCompare: 'before' })}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                  <span>放大原图</span>
+                </button>
+                <button
+                  type="button"
                   disabled={busy || actions.length === 0}
                   onClick={() => setActions([])}
                   className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--status-err)] disabled:opacity-40"
@@ -616,20 +633,38 @@ export const ImageMaskCanvasModal: React.FC<ImageMaskCanvasModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-2">
                     <figure className="space-y-1">
-                      <img
-                        src={authPreviewUrl(imageUrl)}
-                        alt="修复前"
-                        className="aspect-square w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] object-contain"
-                      />
-                      <figcaption className="text-center text-[10px] text-[var(--text-muted)]">修复前原图</figcaption>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxState({ open: true, mode: 'compare', initialCompare: 'before' })}
+                        className="group relative block w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)]"
+                      >
+                        <img
+                          src={authPreviewUrl(imageUrl)}
+                          alt="修复前"
+                          className="max-h-44 w-full object-contain"
+                        />
+                        <span className="absolute right-1.5 top-1.5 hidden items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white group-hover:inline-flex">
+                          <ZoomIn className="h-3 w-3" /> 放大对比
+                        </span>
+                      </button>
+                      <figcaption className="text-center text-[10px] text-[var(--text-muted)]">修复前原图（点击放大）</figcaption>
                     </figure>
                     <figure className="space-y-1">
-                      <img
-                        src={authPreviewUrl(candidate.imageUrl)}
-                        alt="局部重绘结果"
-                        className="aspect-square w-full rounded-lg border border-[var(--accent-border)] bg-[var(--bg-input)] object-contain"
-                      />
-                      <figcaption className="text-center text-[10px] text-[var(--accent)]">局部重绘结果</figcaption>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxState({ open: true, mode: 'compare', initialCompare: 'split' })}
+                        className="group relative block w-full overflow-hidden rounded-lg border border-[var(--accent-border)] bg-[var(--bg-input)]"
+                      >
+                        <img
+                          src={authPreviewUrl(candidate.imageUrl)}
+                          alt="局部重绘结果"
+                          className="max-h-44 w-full object-contain"
+                        />
+                        <span className="absolute right-1.5 top-1.5 hidden items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white group-hover:inline-flex">
+                          <ZoomIn className="h-3 w-3" /> 放大对比
+                        </span>
+                      </button>
+                      <figcaption className="text-center text-[10px] text-[var(--accent)]">局部重绘结果（点击放大）</figcaption>
                     </figure>
                   </div>
                 </div>
@@ -680,6 +715,23 @@ export const ImageMaskCanvasModal: React.FC<ImageMaskCanvasModalProps> = ({
           </div>
         </div>
       </div>
+      <ImageCompareLightboxModal
+        open={lightboxState.open}
+        title={lightboxState.mode === 'compare' && candidate ? '局部修图前后高清对比' : '修复原图高清预览'}
+        items={lightboxState.mode === 'orig' ? [{ url: imageUrl, label: '修复前原图' }] : []}
+        comparePair={
+          lightboxState.mode === 'compare' && candidate
+            ? {
+                beforeUrl: imageUrl,
+                beforeLabel: '修复前原图',
+                afterUrl: candidate.imageUrl,
+                afterLabel: '局部重绘结果',
+              }
+            : null
+        }
+        initialCompareMode={lightboxState.initialCompare}
+        onClose={() => setLightboxState((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 };

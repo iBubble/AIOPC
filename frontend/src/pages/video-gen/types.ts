@@ -98,6 +98,8 @@ export interface GridCellItem {
   excluded: boolean;
   skipWriting: boolean;
   editPrompt: string;
+  visualPrompt?: string;
+  shotTitle?: string;
   inpaintPrompt?: string;
   writeError?: string;
   failedWriter?: string | null;

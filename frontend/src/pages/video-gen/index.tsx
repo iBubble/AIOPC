@@ -36,6 +36,14 @@ const VideoGenPage: React.FC = () => {
     loraScale?: number;
     seq: number;
   } | null>(null);
+  const [incomingGridAssetId, setIncomingGridAssetId] = useState('');
+  const [incomingGridFrames, setIncomingGridFrames] = useState<{
+    firstFrame: { assetId: string; name: string; url: string };
+    lastFrame?: { assetId: string; name: string; url: string };
+    prompt?: string;
+    aspectRatio?: string;
+    seq: number;
+  } | null>(null);
 
   const [directorTitle, setDirectorTitle] = useState('');
   const [directorMode, setDirectorMode] = useState<DirectorMode>('t2v');
@@ -85,9 +93,24 @@ const VideoGenPage: React.FC = () => {
   useEffect(() => {
     const queryTab = searchParams.get('tab');
     const packIdFromQuery = searchParams.get('pack');
+    const openGridQuery = searchParams.get('openGrid');
     if (queryTab === 'director-console' || queryTab === 'smart-video') setActiveTab(queryTab);
 
     const state = location.state as IncomingDirectorPayload | null;
+    const gridTargetId = (openGridQuery || state?.openGridAssetId || '').trim();
+    if (gridTargetId) {
+      setActiveTab('smart-video');
+      setIncomingGridAssetId(gridTargetId);
+      if (openGridQuery) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('openGrid');
+        setSearchParams(next, { replace: true });
+      }
+    }
+    if (state?.gridFrames?.firstFrame?.assetId) {
+      setActiveTab('smart-video');
+      setIncomingGridFrames({ ...state.gridFrames, seq: Date.now() });
+    }
 
     // 1. 18 提示词库大师提示词 -> 智能视频生成
     let mp = state?.masterPrompt;
@@ -372,6 +395,9 @@ const VideoGenPage: React.FC = () => {
           tasks={smartVideoTasks}
           mentionOptions={mentionOptions}
           incomingPrompt={incomingPrompt}
+          incomingGridAssetId={incomingGridAssetId}
+          onConsumedGridAsset={() => setIncomingGridAssetId('')}
+          incomingGridFrames={incomingGridFrames}
           onRefreshTasks={() => void fetchTasks()}
           onTaskCreated={(t) => setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)])}
           onDeleteTask={handleDeleteTask}

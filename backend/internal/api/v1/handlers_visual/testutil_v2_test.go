@@ -51,10 +51,11 @@ type v2TestEnv struct {
 	deps     *common.Deps
 	closeFn  func()
 	mu       sync.Mutex
-	llmCalls []srvor.ChatRequest
-	zCalls   []map[string]any
-	qEdCalls int
-	h3Calls  []v2H3Record
+	llmCalls  []srvor.ChatRequest
+	zCalls    []map[string]any
+	qEdCalls  int
+	qEditLogs []map[string]any
+	h3Calls   []v2H3Record
 	mCalls   []v2MediaRecord
 
 	onChat      func(idx int, req srvor.ChatRequest) (string, string, int)
@@ -144,6 +145,11 @@ func newV2TestEnv(t *testing.T, wsID string) *v2TestEnv {
 			env.mu.Lock()
 			idx := env.qEdCalls
 			env.qEdCalls++
+			env.qEditLogs = append(env.qEditLogs, map[string]any{
+				"prompt":      r.FormValue("prompt"),
+				"size":        r.FormValue("size"),
+				"image_count": len(r.MultipartForm.File["image"]),
+			})
 			edCB := env.onEdit
 			env.mu.Unlock()
 			if edCB != nil {
@@ -321,7 +327,10 @@ func newV2TestEnv(t *testing.T, wsID string) *v2TestEnv {
 		SSE: broker, Queue: queue.NewManager(nil, broker),
 	}
 	r := chi.NewRouter()
-	r.Route("/api/v1", func(api chi.Router) { RegisterRoutes(api, deps) })
+	r.Route("/api/v1", func(api chi.Router) {
+		RegisterRoutes(api, deps)
+		RegisterGridStoryboardRoutes(api, deps)
+	})
 	env.router, env.token, env.deps = r, tok, deps
 	env.closeFn = func() { mockSRVOR.Close(); mockMedia.Close() }
 	return env

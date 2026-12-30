@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image as ImageIcon, ShoppingBag } from 'lucide-react';
+import { Grid3X3, Image as ImageIcon, ShoppingBag } from 'lucide-react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -8,9 +8,13 @@ import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { MentionOption, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { FALLBACK_LORAS } from './constants';
 import { EcommerceTab } from './EcommerceTab';
+import { GridStoryboardTab } from './GridStoryboardTab';
+import type { GridStoryboardIncomingSeed } from './gridStoryboardTypes';
 import { unwrapList } from './helpers';
 import { SmartImageTab } from './SmartImageTab';
 import type { CharacterBrief, ImageGenTab, IncomingRefAsset, LoraItem, SmartImageParams } from './types';
+
+type ImageStudioTab = ImageGenTab | 'grid-storyboard';
 
 const filterValidImageLoras = (list: LoraItem[]): LoraItem[] =>
   list.filter((l) => l.engine !== 'MiniMax-H3-Image' && (l.target === 't2i' || l.target === 'i2i'));
@@ -19,10 +23,12 @@ const filterValidImageLoras = (list: LoraItem[]): LoraItem[] =>
 const ImageGenPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<ImageGenTab>(() =>
-    searchParams.get('tab') === 'ecommerce' ? 'ecommerce' : 'smart-image',
-  );
-  const switchTab = (tab: ImageGenTab) => {
+  const [activeTab, setActiveTab] = useState<ImageStudioTab>(() => {
+    const q = searchParams.get('tab');
+    return q === 'ecommerce' || q === 'grid-storyboard' ? q : 'smart-image';
+  });
+  const [gridSeed, setGridSeed] = useState<GridStoryboardIncomingSeed | null>(null);
+  const switchTab = (tab: ImageStudioTab) => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
@@ -42,13 +48,14 @@ const ImageGenPage: React.FC = () => {
     refImages: [],
   });
 
-  // 接收角色资源库「用于图片生成」及 18 提示词库大师提示词带参跳转，并双向同步 ?tab=
+  // 接收角色资源库「用于图片生成」、07 导演分镜跳转「宫格分镜图」及 18 提示词库大师提示词带参跳转，并双向同步 ?tab=
   useEffect(() => {
     const queryTab = searchParams.get('tab');
-    if (queryTab === 'ecommerce' || queryTab === 'smart-image') setActiveTab(queryTab);
+    if (queryTab === 'ecommerce' || queryTab === 'smart-image' || queryTab === 'grid-storyboard') setActiveTab(queryTab);
     const state = location.state as {
       refAsset?: IncomingRefAsset;
-      tab?: ImageGenTab;
+      tab?: ImageStudioTab;
+      gridStoryboardSeed?: GridStoryboardIncomingSeed;
       masterPrompt?: {
         prompt_zh?: string;
         prompt_en?: string;
@@ -79,7 +86,12 @@ const ImageGenPage: React.FC = () => {
       }
     }
 
-    if (state?.tab === 'ecommerce' || state?.tab === 'smart-image') setActiveTab(state.tab);
+    if (state?.tab === 'ecommerce' || state?.tab === 'smart-image' || state?.tab === 'grid-storyboard') setActiveTab(state.tab);
+    if (state?.gridStoryboardSeed) {
+      setActiveTab('grid-storyboard');
+      setGridSeed({ ...state.gridStoryboardSeed });
+      return;
+    }
     if (mp) {
       const loraObj = typeof mp.recommended_lora === 'object' && mp.recommended_lora ? mp.recommended_lora : null;
       const loraName = typeof mp.recommended_lora === 'string' ? mp.recommended_lora : loraObj?.name || '';
@@ -247,6 +259,18 @@ const ImageGenPage: React.FC = () => {
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>电商制图</span>
             </button>
+            <button
+              type="button"
+              onClick={() => switchTab('grid-storyboard')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                activeTab === 'grid-storyboard'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Grid3X3 className="h-3.5 w-3.5" />
+              <span>宫格分镜图</span>
+            </button>
           </div>
         }
       />
@@ -303,6 +327,15 @@ const ImageGenPage: React.FC = () => {
             }
             await fetchTasks();
           }}
+        />
+      ) : activeTab === 'grid-storyboard' ? (
+        <GridStoryboardTab
+          loras={loras}
+          mentionOptions={mentionOptions}
+          tasks={tasks}
+          incomingSeed={gridSeed}
+          onRefreshTasks={() => void fetchTasks()}
+          onTaskCreated={(t) => setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)])}
         />
       ) : (
         <EcommerceTab refreshSignal={ecomRefresh} />

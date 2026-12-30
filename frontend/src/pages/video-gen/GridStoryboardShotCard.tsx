@@ -5,9 +5,11 @@ import {
   ArrowUp,
   CheckSquare,
   Crop,
+  Film,
   RotateCcw,
   Square,
   Upload,
+  ZoomIn,
 } from 'lucide-react';
 import type { GridCellItem } from './types';
 
@@ -21,6 +23,8 @@ interface GridStoryboardShotCardProps {
   onMove: (delta: -1 | 1) => void;
   onReplaceFrame: (file: File) => void;
   onOpenRepairModal: () => void;
+  onPreviewZoom: () => void;
+  onSendToFirstFrame?: () => void;
 }
 
 /** 宫格分镜单镜卡片：时长 1s/2s、暂不写/不使用双切换、失败重试、替换首帧与框选修复 */
@@ -34,6 +38,8 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
   onMove,
   onReplaceFrame,
   onOpenRepairModal,
+  onPreviewZoom,
+  onSendToFirstFrame,
 }) => {
   const replaceRef = useRef<HTMLInputElement | null>(null);
   const canReplace = cell.skipWriting || Boolean(cell.failedWriter) || Boolean(cell.needsReplacement);
@@ -71,9 +77,18 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
       </div>
 
       <div className="relative">
-        <img src={cell.url} alt={`第 ${cell.index} 镜首帧`} className="aspect-video w-full rounded-lg bg-[var(--bg-surface)] object-cover" />
+        <button
+          type="button"
+          onClick={onPreviewZoom}
+          className="group relative block w-full overflow-hidden rounded-lg bg-[var(--bg-surface)]"
+        >
+          <img src={cell.url} alt={`第 ${cell.index} 镜首帧`} className="aspect-video w-full object-cover" />
+          <span className="absolute right-1.5 top-1.5 hidden items-center gap-0.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-white group-hover:inline-flex">
+            <ZoomIn className="h-3 w-3" /> 放大
+          </span>
+        </button>
         {cell.badgeRemoved && (
-          <span className="absolute left-1.5 top-1.5 rounded bg-[var(--bg-overlay)] px-1.5 py-0.5 text-[9px] text-[var(--accent-fg)]">
+          <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-[var(--bg-overlay)] px-1.5 py-0.5 text-[9px] text-[var(--accent-fg)]">
             已去镜号
           </span>
         )}
@@ -122,6 +137,16 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
         placeholder="英文动作描述（1s 单动作 / 2s 起止微动），或点上方批量 AI 看图写词..."
         className="studio-input mt-1.5 w-full rounded-lg px-2 py-1 text-[11px] leading-snug"
       />
+      {cell.visualPrompt && (
+        <details className="mt-1 text-[10px] text-[var(--text-muted)]">
+          <summary className="cursor-pointer select-none hover:text-[var(--text-secondary)]">
+            查看原静帧画面词{cell.shotTitle ? `（${cell.shotTitle}）` : ''}
+          </summary>
+          <p className="mt-0.5 rounded bg-[var(--bg-surface)] p-1.5 text-[10px] leading-relaxed text-[var(--text-secondary)]">
+            {cell.visualPrompt}
+          </p>
+        </details>
+      )}
 
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
         <button
@@ -152,6 +177,17 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
       )}
 
       <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {!cell.excluded && cell.asset_id && onSendToFirstFrame && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onSendToFirstFrame}
+            className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--accent)] hover:border-[var(--accent)]"
+          >
+            <Film className="h-2.5 w-2.5" />
+            <span>送至首尾帧</span>
+          </button>
+        )}
         {!cell.excluded && cell.failedWriter && !cell.needsReplacement && (
           <button
             type="button"

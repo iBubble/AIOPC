@@ -129,4 +129,11 @@ export interface IncomingDirectorPayload {
     modality?: string;
     recommended_lora?: string | { name?: string; scale?: number };
   };
+  openGridAssetId?: string;
+  gridFrames?: {
+    firstFrame: { assetId: string; name: string; url: string };
+    lastFrame?: { assetId: string; name: string; url: string };
+    prompt?: string;
+    aspectRatio?: string;
+  };
 }

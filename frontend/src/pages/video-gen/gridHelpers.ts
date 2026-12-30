@@ -3,15 +3,33 @@ import { GRID_PRESET_MAP } from './constants';
 import { appendAssetAuthToken, unwrapVideoList } from './helpers';
 import type { GridCellItem } from './types';
 
+export interface InspectedShotPromptSeed {
+  index?: number;
+  asset_id?: string;
+  url?: string;
+  title?: string;
+  duration_sec?: number;
+  visual_prompt?: string;
+  motion_prompt?: string;
+}
+
 export function buildGridCellsFromResponse(
   res: unknown,
   gridCount: 6 | 9 | 18 | 25,
   removeBadge: boolean,
+  presetShots?: InspectedShotPromptSeed[],
 ): GridCellItem[] {
   const preset = GRID_PRESET_MAP[gridCount];
   const rawCells = unwrapVideoList<Record<string, unknown>>(res);
+  const byIdx = new Map<number, InspectedShotPromptSeed>();
+  if (Array.isArray(presetShots)) {
+    for (const s of presetShots) {
+      if (s.index) byIdx.set(s.index, s);
+    }
+  }
   return rawCells.map((c, idx) => {
     const shotNo = Number(c.index ?? idx + 1);
+    const seed = byIdx.get(shotNo);
     const assetId = typeof c.asset_id === 'string' ? c.asset_id : undefined;
     const rawUrl = String(c.url ?? c.image_url ?? '');
     const url = rawUrl && !rawUrl.includes('/media/s/')
@@ -19,17 +37,56 @@ export function buildGridCellsFromResponse(
       : assetId
         ? appendAssetAuthToken(`/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1`)
         : rawUrl;
+    const dur = seed?.duration_sec === 1 ? 1 : seed?.duration_sec === 2 ? 2 : preset.longShots.includes(shotNo) ? 2 : 1;
     return {
       id: String(c.id ?? `cell_${shotNo}`),
       index: shotNo,
       url,
       asset_id: assetId,
-      durationSec: preset.longShots.includes(shotNo) ? 2 : 1,
+      durationSec: dur,
       excluded: false,
       skipWriting: false,
-      editPrompt: '',
+      editPrompt: seed?.motion_prompt?.trim() || '',
+      visualPrompt: seed?.visual_prompt?.trim() || undefined,
+      shotTitle: seed?.title?.trim() || undefined,
       inpaintPrompt: '',
       badgeRemoved: Boolean(c.badge_removed ?? removeBadge),
+      writeError: '',
+      failedWriter: null,
+      needsReplacement: false,
+      repairOriginal: null,
+      repairComplete: false,
+    };
+  });
+}
+
+export function buildGridCellsFromInspect(
+  shots: InspectedShotPromptSeed[],
+  gridCount: 6 | 9 | 18 | 25,
+): GridCellItem[] {
+  const preset = GRID_PRESET_MAP[gridCount];
+  return shots.map((s, idx) => {
+    const shotNo = Number(s.index ?? idx + 1);
+    const assetId = typeof s.asset_id === 'string' ? s.asset_id : undefined;
+    const rawUrl = String(s.url ?? '');
+    const url = rawUrl
+      ? appendAssetAuthToken(rawUrl)
+      : assetId
+        ? appendAssetAuthToken(`/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1`)
+        : '';
+    return {
+      id: `inspect_${shotNo}_${assetId || idx}`,
+      index: shotNo,
+      url,
+      asset_id: assetId,
+      durationSec: s.duration_sec === 1 ? 1 : s.duration_sec === 2 ? 2 : preset.longShots.includes(shotNo) ? 2 : 1,
+      excluded: false,
+      skipWriting: false,
+      editPrompt: s.motion_prompt?.trim() || '',
+      visualPrompt: s.visual_prompt?.trim() || undefined,
+      shotTitle: s.title?.trim() || undefined,
+      inpaintPrompt: '',
+      badgeRemoved: false,
       writeError: '',
       failedWriter: null,
       needsReplacement: false,

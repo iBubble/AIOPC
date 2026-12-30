@@ -12,10 +12,20 @@ import { SmartVideoForm } from './SmartVideoForm';
 import { SmartVideoQueue } from './SmartVideoQueue';
 import type { H3WriteMode, LongWriteSegment, SmartVideoFormState, UploadedMediaSlot } from './types';
 
+interface GridFrameTransferPayload {
+  firstFrame: { assetId: string; name: string; url: string };
+  lastFrame?: { assetId: string; name: string; url: string };
+  prompt?: string;
+  aspectRatio?: string;
+}
+
 interface SmartVideoTabProps {
   tasks: TaskRecord[];
   mentionOptions: MentionOption[];
   incomingPrompt?: { prompt: string; modality?: string; loraId?: string; loraScale?: number; seq: number } | null;
+  incomingGridAssetId?: string;
+  onConsumedGridAsset?: () => void;
+  incomingGridFrames?: (GridFrameTransferPayload & { seq: number }) | null;
   onRefreshTasks: () => void;
   onTaskCreated: (task: TaskRecord) => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
@@ -27,6 +37,9 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
   tasks,
   mentionOptions,
   incomingPrompt,
+  incomingGridAssetId,
+  onConsumedGridAsset,
+  incomingGridFrames,
   onRefreshTasks,
   onTaskCreated,
   onDeleteTask,
@@ -68,6 +81,38 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
       loraScale: incomingPrompt.loraScale ?? prev.loraScale,
     }));
   }, [incomingPrompt]);
+
+  const applyGridFrames = (gf: GridFrameTransferPayload) => {
+    const validRatio = (['16:9', '9:16', '1:1', '4:3', '3:4'] as const).includes(gf.aspectRatio as SmartVideoFormState['aspectRatio'])
+      ? (gf.aspectRatio as SmartVideoFormState['aspectRatio'])
+      : undefined;
+    const toSlot = (f: { assetId: string; name: string; url: string }, tag: string): UploadedMediaSlot => ({
+      id: `${tag}_${f.assetId}_${Date.now()}`,
+      assetId: f.assetId,
+      name: f.name,
+      url: appendAssetAuthToken(f.url || `/api/v1/assets/${encodeURIComponent(f.assetId)}/download?inline=1`),
+      kind: 'image',
+      uploading: false,
+    });
+    setForm((p) => ({
+      ...p,
+      mode: 'fl2va',
+      stepPreset: 'turbo_4',
+      aspectRatio: validRatio ?? p.aspectRatio,
+      prompt: gf.prompt?.trim() ? gf.prompt.trim() : p.prompt,
+      firstFrame: toSlot(gf.firstFrame, 'grid_ff'),
+      lastFrame: gf.lastFrame?.assetId ? toSlot(gf.lastFrame, 'grid_lf') : null,
+    }));
+  };
+
+  useEffect(() => {
+    if (incomingGridAssetId) setGridOpen(true);
+  }, [incomingGridAssetId]);
+
+  useEffect(() => {
+    if (!incomingGridFrames?.firstFrame?.assetId) return;
+    applyGridFrames(incomingGridFrames);
+  }, [incomingGridFrames]);
 
   const currentRefSlots = useMemo<UploadedMediaSlot[]>(() => {
     if (form.mode === 'fl2va') return [form.firstFrame, form.lastFrame].filter((x): x is UploadedMediaSlot => Boolean(x));
@@ -361,7 +406,14 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
           })
         }
       />
-      <GridStoryboardDrawer open={gridOpen} onClose={() => setGridOpen(false)} onTaskCreated={onTaskCreated} />
+      <GridStoryboardDrawer
+        open={gridOpen}
+        initialAssetId={incomingGridAssetId}
+        onConsumedInitialAsset={onConsumedGridAsset}
+        onClose={() => setGridOpen(false)}
+        onTaskCreated={onTaskCreated}
+        onSendFramesToSmartVideo={applyGridFrames}
+      />
     </div>
   );
 };

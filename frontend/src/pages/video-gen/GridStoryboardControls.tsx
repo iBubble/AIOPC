@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Loader2, Sparkles, Upload } from 'lucide-react';
+import { FolderOpen, Loader2, Sparkles, Upload, Wand2 } from 'lucide-react';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { GRID_PRESET_MAP } from './constants';
 
@@ -25,6 +25,8 @@ interface GridStoryboardControlsProps {
   onBrief: (v: string) => void;
   onWriter: (w: 'qwen_local' | 'director_m4') => void;
   onUploadFile: (f: File) => void;
+  onOpenAssetPicker: () => void;
+  onGoCreateGrid: () => void;
   onResplit: () => void;
   onBatchAiWrite: () => void;
 }
@@ -54,6 +56,8 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
   onBrief,
   onWriter,
   onUploadFile,
+  onOpenAssetPicker,
+  onGoCreateGrid,
   onResplit,
   onBatchAiWrite,
 }) => {
@@ -103,6 +107,24 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
               e.target.value = '';
             }}
           />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onOpenAssetPicker}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:opacity-90 disabled:opacity-45"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span>导入素材库分镜</span>
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onGoCreateGrid}
+            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-45"
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            <span>去制作宫格</span>
+          </button>
           <button
             type="button"
             disabled={busy}

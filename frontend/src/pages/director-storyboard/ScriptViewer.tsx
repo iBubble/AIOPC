@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Grid3X3, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { ImageMaskCanvasModal, type ImageMaskApplyPayload } from '@/components/common/ImageMaskCanvasModal';
 import { api } from '@/lib/api';
 import { downloadJsonFile } from './catalogUtils';
@@ -13,6 +14,7 @@ interface ScriptViewerProps {
 }
 
 export const ScriptViewer: React.FC<ScriptViewerProps> = ({ script, onSendToConsole }) => {
+  const navigate = useNavigate();
   const [keyframes, setKeyframes] = useState<Record<string, SegmentKeyframeState>>({});
   const [maskTarget, setMaskTarget] = useState<{ segKey: string; kf: SegmentKeyframeState } | null>(null);
 
@@ -117,6 +119,34 @@ export const ScriptViewer: React.FC<ScriptViewerProps> = ({ script, onSendToCons
             >
               <Download className="h-3.5 w-3.5" />
               <span>导出方案 JSON</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                navigate('/image-gen?tab=grid-storyboard', {
+                  state: {
+                    tab: 'grid-storyboard',
+                    gridStoryboardSeed: {
+                      title: script.title,
+                      storyPrompt: script.creative_thesis || script.hook_strategy || script.title,
+                      aspectRatio: script.aspect_ratio || '16:9',
+                      shots: (script.segments || []).map((s, idx) => ({
+                        index: idx + 1,
+                        title: `第 ${idx + 1} 镜`,
+                        shot_size: s.shot_size || '中景',
+                        camera_movement: s.camera_movement || '推镜',
+                        duration_sec: (Number(s.duration_s ?? s.duration) || 0) <= 5 ? 1 : 2,
+                        visual_prompt: s.hero_frame_prompt || s.keyframePrompt || s.prompt_zh || s.video_prompt || s.videoPrompt || '',
+                        motion_prompt: s.video_prompt || s.videoPrompt || s.prompt_en || '',
+                      })),
+                    },
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--accent)] hover:opacity-90"
+            >
+              <Grid3X3 className="h-3.5 w-3.5" />
+              <span>一键生成宫格分镜整图</span>
             </button>
             <button
               type="button"

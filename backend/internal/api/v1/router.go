@@ -82,6 +82,7 @@ func NewRouter(d *common.Deps) http.Handler {
 		api.Head("/static/output/*", outputHandler)
 		handlers_core.RegisterRoutes(api, d)
 		handlers_visual.RegisterRoutes(api, d)
+		handlers_visual.RegisterGridStoryboardRoutes(api, d)
 		handlers_avatar_audio.RegisterRoutes(api, d)
 		handlers_clip_ops.RegisterRoutes(api, d)
 		handlers_admin.RegisterRoutes(api, d)

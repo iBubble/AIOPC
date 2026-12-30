@@ -167,7 +167,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, mErr.Error())
 			return
 		}
-		featherPX := 6.0
+		featherPX := 10.0
 		if req.FeatherPX != nil {
 			featherPX = *req.FeatherPX
 		}
@@ -199,7 +199,12 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 		}
 
 		size := strings.TrimSpace(req.Size)
-		if size == "" && strings.TrimSpace(req.AspectRatio) != "" {
+		if len(maskBytes) > 0 && extProv == nil && len(allParts) > 0 {
+			// 本地遮罩重绘忽略外层弹窗默认 aspect_ratio，严格保持第一张参考图原始宽高比
+			if size == "" || strings.EqualFold(size, "auto") || !isSameAspectSize(size, allParts[0].Data) {
+				size = computePreserveAspectSize(allParts[0].Data)
+			}
+		} else if size == "" && strings.TrimSpace(req.AspectRatio) != "" {
 			size = aspectRatioToPixels(req.AspectRatio, "")
 		}
 		if size == "" {
@@ -316,6 +321,11 @@ func executeImageEditWithMask(
 		modelParts = copied
 	}
 
+	effectivePrompt := cleanPrompt
+	if inpaintSess != nil && extProv == nil && len(maskBytes) > 0 {
+		effectivePrompt = buildLocalizedEditPrompt(cleanPrompt, maskBytes)
+	}
+
 	for i := 0; i < n; i++ {
 		var seedPtr *int64
 		if baseSeed != nil {
@@ -328,7 +338,7 @@ func executeImageEditWithMask(
 			rawBytes, err = callExternalImageWithMask(ctx, d, extProv, channel, cleanPrompt, size, selectedParts, maskBytes)
 		} else {
 			resp, rErr := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
-				Prompt:            cleanPrompt,
+				Prompt:            effectivePrompt,
 				Images:            modelParts,
 				Size:              size,
 				N:                 1,

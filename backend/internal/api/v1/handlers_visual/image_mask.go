@@ -10,6 +10,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,6 +180,143 @@ func hasVisibleMaskAlpha(img image.Image) bool {
 	}
 }
 
+// computeMaskBoundingBox 解析 PNG Alpha 遮罩，返回全部 alpha > 0 有效像素的归一化外接框 [0,1]。
+func computeMaskBoundingBox(maskRaw []byte) (x0, y0, x1, y1 float64, ok bool) {
+	if len(maskRaw) == 0 {
+		return 0, 0, 0, 0, false
+	}
+	img, err := png.Decode(bytes.NewReader(maskRaw))
+	if err != nil {
+		return 0, 0, 0, 0, false
+	}
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	minX, minY, maxX, maxY := w, h, -1, -1
+	updateBounds := func(px, py int) {
+		if px < minX {
+			minX = px
+		}
+		if px > maxX {
+			maxX = px
+		}
+		if py < minY {
+			minY = py
+		}
+		if py > maxY {
+			maxY = py
+		}
+	}
+	switch src := img.(type) {
+	case *image.NRGBA:
+		for py := 0; py < h; py++ {
+			rowOff := (bounds.Min.Y + py - src.Rect.Min.Y) * src.Stride
+			for px := 0; px < w; px++ {
+				if src.Pix[rowOff+(bounds.Min.X+px-src.Rect.Min.X)*4+3] > 0 {
+					updateBounds(px, py)
+				}
+			}
+		}
+	case *image.RGBA:
+		for py := 0; py < h; py++ {
+			rowOff := (bounds.Min.Y + py - src.Rect.Min.Y) * src.Stride
+			for px := 0; px < w; px++ {
+				if src.Pix[rowOff+(bounds.Min.X+px-src.Rect.Min.X)*4+3] > 0 {
+					updateBounds(px, py)
+				}
+			}
+		}
+	default:
+		for py := 0; py < h; py++ {
+			for px := 0; px < w; px++ {
+				if _, _, _, a := img.At(bounds.Min.X+px, bounds.Min.Y+py).RGBA(); a > 0 {
+					updateBounds(px, py)
+				}
+			}
+		}
+	}
+	if maxX < minX || maxY < minY {
+		return 0, 0, 0, 0, false
+	}
+	return float64(minX) / float64(w), float64(minY) / float64(h), float64(maxX+1) / float64(w), float64(maxY+1) / float64(h), true
+}
+
+// buildLocalizedEditPrompt 根据遮罩选区自动构建精确定位与周边锁死指令，避免局部重绘扩散或产生灰块。
+func buildLocalizedEditPrompt(cleanPrompt string, maskRaw []byte) string {
+	trimmed := strings.TrimSpace(cleanPrompt)
+	if trimmed == "" || strings.Contains(trimmed, "仅精确修改图中指定局部区域") {
+		return trimmed
+	}
+	x0, y0, x1, y1, ok := computeMaskBoundingBox(maskRaw)
+	if !ok {
+		return trimmed
+	}
+	clampPct := func(v float64) int {
+		p := int(math.Round(v * 100.0))
+		if p < 0 {
+			return 0
+		}
+		if p > 100 {
+			return 100
+		}
+		return p
+	}
+	px0, px1 := clampPct(x0), clampPct(x1)
+	py0, py1 := clampPct(y0), clampPct(y1)
+	return fmt.Sprintf("仅精确修改图中指定局部区域（约位于画面左起 %d%%–%d%%、顶起 %d%%–%d%% 范围）：%s。严格保持画面其余所有区域的主体、背景、构图视角、光影色调和物体位置与原图完全一致，边缘自然无缝衔接。", px0, px1, py0, py1, trimmed)
+}
+
+// computePreserveAspectSize 读取参考图精确宽高比并做 32 像素对齐，避免局部重绘被外层默认画幅压扁拉伸。
+func computePreserveAspectSize(origRaw []byte) string {
+	rw, rh, err := decodeImageDimensionsBytes(origRaw)
+	if err != nil || rw <= 0 || rh <= 0 {
+		return "auto"
+	}
+	maxSide := rw
+	if rh > maxSide {
+		maxSide = rh
+	}
+	scale := 1.0
+	if maxSide < 1024 {
+		scale = 1024.0 / float64(maxSide)
+	} else if maxSide > 1536 {
+		scale = 1536.0 / float64(maxSide)
+	}
+	align32 := func(v float64) int {
+		n := int(math.Round(v/32.0)) * 32
+		if n < 256 {
+			return 256
+		}
+		if n > 1536 {
+			return 1536
+		}
+		return n
+	}
+	return fmt.Sprintf("%dx%d", align32(float64(rw)*scale), align32(float64(rh)*scale))
+}
+
+func isSameAspectSize(explicitSize string, origRaw []byte) bool {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(explicitSize)), "x")
+	if len(parts) != 2 {
+		return false
+	}
+	var ew, eh int
+	if _, err := fmt.Sscanf(parts[0], "%d", &ew); err != nil || ew <= 0 {
+		return false
+	}
+	if _, err := fmt.Sscanf(parts[1], "%d", &eh); err != nil || eh <= 0 {
+		return false
+	}
+	rw, rh, err := decodeImageDimensionsBytes(origRaw)
+	if err != nil || rw <= 0 || rh <= 0 {
+		return true
+	}
+	ratioDiff := math.Abs(float64(ew)/float64(eh) - float64(rw)/float64(rh))
+	return ratioDiff <= 0.08
+}
+
 // lowChangeInpaintError 表示局部重绘在遮罩区域内变化率过低（MAD < min_mad），被安全拦截。
 type lowChangeInpaintError struct {
 	MAD    float64
@@ -221,7 +359,6 @@ func newLocalInpaintSession(
 	}
 	origPath := filepath.Join(tmpDir, "original.png")
 	maskPath := filepath.Join(tmpDir, "mask.png")
-	prepPath := filepath.Join(tmpDir, "prepared.png")
 	if err := os.WriteFile(origPath, firstRef.Data, 0o600); err != nil {
 		_ = os.RemoveAll(tmpDir)
 		return nil, err
@@ -230,22 +367,14 @@ func newLocalInpaintSession(
 		_ = os.RemoveAll(tmpDir)
 		return nil, err
 	}
-	if _, err := d.Media.InpaintPrepare(ctx, map[string]any{
-		"original_path": origPath,
-		"mask_path":     maskPath,
-		"output_path":   prepPath,
-		"fill_mode":     "gray",
-	}); err != nil {
-		_ = os.RemoveAll(tmpDir)
-		return nil, fmt.Errorf("局部重绘遮罩擦除预处理失败: %w", err)
-	}
-	prepBytes, err := os.ReadFile(prepPath)
-	if err != nil || len(prepBytes) == 0 {
-		_ = os.RemoveAll(tmpDir)
-		return nil, fmt.Errorf("读取预处理待重绘图像失败: %w", err)
+	// Qwen-Image-Edit-2511 属自然语言指令编辑模型，不再先对原图涂灰掩码避免模型把灰块当实体绘制；
+	// 完整无损原图直接送入模型重绘，随后仍通过 /internal/v1/media/inpaint-composite 严格保原图周边像素与羽化融合。
+	origName := firstRef.Filename
+	if strings.TrimSpace(origName) == "" {
+		origName = "original.png"
 	}
 	if featherPX < 0 || featherPX > 64 {
-		featherPX = 6.0
+		featherPX = 10.0
 	}
 	if minMAD <= 0 {
 		minMAD = 2.5
@@ -254,7 +383,7 @@ func newLocalInpaintSession(
 		tmpDir:       tmpDir,
 		origPath:     origPath,
 		maskPath:     maskPath,
-		preparedPart: srvor.FilePart{Filename: "prepared.png", Data: prepBytes},
+		preparedPart: srvor.FilePart{Filename: origName, Data: firstRef.Data},
 		featherPX:    featherPX,
 		minMAD:       minMAD,
 	}, nil

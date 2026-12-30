@@ -167,12 +167,13 @@ func TestImageRepairPlanReviewAndMaskAlphaV2(t *testing.T) {
 		t.Fatalf("超过 8192 的 Mask 必须报错，实际: %v", err)
 	}
 
-	// 3. 本地 Qwen-Edit 局部重绘全链路：inpaint-prepare -> Qwen-Edit -> inpaint-composite；再测 low_change 拦截
+	// 3. 本地 Qwen-Edit 局部重绘全链路：无损原图+精确定位提示词+原比例锁定 -> inpaint-composite；再测 low_change 拦截
 	env.mu.Lock()
 	env.mCalls = nil
+	env.qEditLogs = nil
 	env.mu.Unlock()
 	recOK, envOK := env.doJSON(t, http.MethodPost, "/api/v1/images/edit", map[string]any{
-		"prompt": "将涂抹区域改为玻璃咖啡杯", "reference_asset_ids": []string{origAsset.ID}, "mask": goodMaskB64, "sync": true,
+		"prompt": "将涂抹区域改为玻璃咖啡杯", "reference_asset_ids": []string{origAsset.ID}, "mask": goodMaskB64, "aspect_ratio": "1:1", "sync": true,
 	})
 	if recOK.Code != http.StatusOK || envOK.Data.(map[string]any)["has_mask"] != true {
 		t.Fatalf("本地 Mask 局部重绘失败: %d %s", recOK.Code, recOK.Body.String())
@@ -182,9 +183,16 @@ func TestImageRepairPlanReviewAndMaskAlphaV2(t *testing.T) {
 	for _, mc := range env.mCalls {
 		mPaths = append(mPaths, mc.Path)
 	}
+	qLogs := append([]map[string]any(nil), env.qEditLogs...)
 	env.mu.Unlock()
-	if strings.Join(mPaths, ",") != "/internal/v1/media/inpaint-prepare,/internal/v1/media/inpaint-composite" {
-		t.Fatalf("未按序执行 prepare -> composite，实际调用: %v", mPaths)
+	if strings.Join(mPaths, ",") != "/internal/v1/media/inpaint-composite" {
+		t.Fatalf("本地局部重绘应保持无损原图直连并仅调用 inpaint-composite，实际调用: %v", mPaths)
+	}
+	if len(qLogs) != 1 || qLogs[0]["size"] != "1024x768" {
+		t.Fatalf("局部重绘应忽略外层 1:1 锁定原图 4:3 (1024x768)，实际请求: %+v", qLogs)
+	}
+	if qPrompt, _ := qLogs[0]["prompt"].(string); !strings.Contains(qPrompt, "仅精确修改图中指定局部区域") || !strings.Contains(qPrompt, "玻璃咖啡杯") {
+		t.Fatalf("局部重绘提示词未注入遮罩边界坐标约束: %q", qPrompt)
 	}
 
 	env.onComposite = func(req map[string]any, origBytes, editedBytes []byte) (map[string]any, int) {

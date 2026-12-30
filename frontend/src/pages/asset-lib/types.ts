@@ -66,6 +66,7 @@ export const VIDEO_FILTERS = [
 
 export const IMAGE_FILTERS = [
   { id: 'all', label: '全部图片' },
+  { id: 'grid_storyboard', label: '宫格分镜图' },
   { id: 'gen_image', label: '智能图片' },
   { id: 'ecommerce', label: '电商子图' },
   { id: 'upload', label: '本地上传' },

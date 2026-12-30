@@ -469,7 +469,7 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
   );
 
   const hasPopoverItems = uploadedFiltered.length + librariesFiltered.length + optionsFiltered.length > 0;
-  const minHeightPx = Math.max(2, rows) * 22 + 18;
+  const fixedHeightPx = Math.max(2, rows) * 22 + 18;
 
   return (
     <div className={`relative min-w-0 ${className}`}>
@@ -482,7 +482,7 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
         aria-disabled={disabled}
         aria-multiline="true"
         data-placeholder={placeholder}
-        style={{ minHeight: `${minHeightPx}px` }}
+        style={{ height: `${fixedHeightPx}px`, minHeight: `${fixedHeightPx}px`, maxHeight: `${fixedHeightPx}px` }}
         onCompositionStart={() => {
           composingRef.current = true;
         }}

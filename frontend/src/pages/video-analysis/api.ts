@@ -4,6 +4,7 @@ import {
   BUILTIN_OPEN_DATASETS,
   BUILTIN_OPEN_MODELS,
   type ExtractType,
+  type HardwareCapabilityItem,
   type LongSideOption,
   type MotionTemplateItem,
   type OpenDatasetItem,
@@ -12,6 +13,7 @@ import {
   type ReviewChecklist,
   type WindowSecOption,
 } from './types';
+import { DEFAULT_HARDWARE_CAPABILITIES } from './fourDimHelper';
 
 export async function fetchAnalysisTasks(): Promise<TaskRecord[]> {
   const res = await api.get<PaginatedData<TaskRecord> | TaskRecord[]>('/api/v1/tasks', {
@@ -39,6 +41,7 @@ export interface SubmitExtractPayload {
   source_asset_id?: string;
   source_name: string;
   extract_type: ExtractType;
+  mode?: 'clay_white_model' | 'subject_clay';
   long_side: LongSideOption;
   window_sec: WindowSecOption;
 }
@@ -96,6 +99,7 @@ export interface SubmitMotionReplicaPayload {
   algorithm: ReplicaAlgo;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   steps: number;
+  lora_id?: string;
 }
 
 export async function submitMotionReplica(payload: SubmitMotionReplicaPayload): Promise<TaskRecord> {
@@ -132,17 +136,26 @@ function resolveCommercialFlag(rawFlag: unknown, legacyFlag: unknown, license?: 
   return /cc-by-4\.0|apache-2\.0|\bmit\b|bsd/.test(lic);
 }
 
+interface OpenLicensesResponse {
+  models?: RawOpenModel[];
+  related_models?: RawOpenModel[];
+  datasets?: RawOpenDataset[];
+  hardware_capabilities?: HardwareCapabilityItem[];
+}
+
 export async function fetchOpenDatasets(): Promise<{
   models: OpenModelItem[];
   datasets: OpenDatasetItem[];
+  hardwareCapabilities: HardwareCapabilityItem[];
   fallback: boolean;
 }> {
   try {
-    const res = await api.get<{
-      models?: RawOpenModel[];
-      related_models?: RawOpenModel[];
-      datasets?: RawOpenDataset[];
-    }>('/api/v1/motion-templates/open-datasets');
+    let res: OpenLicensesResponse | null = null;
+    try {
+      res = await api.get<OpenLicensesResponse>('/api/v1/analysis/open-licenses');
+    } catch {
+      res = await api.get<OpenLicensesResponse>('/api/v1/motion-templates/open-datasets');
+    }
     const rawModels = res?.models?.length ? res.models : res?.related_models ?? [];
     const normalizedModels: OpenModelItem[] = rawModels.length
       ? rawModels.map((m, idx) => {
@@ -188,8 +201,16 @@ export async function fetchOpenDatasets(): Promise<{
           };
         })
       : BUILTIN_OPEN_DATASETS;
-    return { models: normalizedModels, datasets: normalizedDatasets, fallback: false };
+    const caps = Array.isArray(res?.hardware_capabilities) && res.hardware_capabilities.length > 0
+      ? res.hardware_capabilities
+      : DEFAULT_HARDWARE_CAPABILITIES;
+    return { models: normalizedModels, datasets: normalizedDatasets, hardwareCapabilities: caps, fallback: false };
   } catch {
-    return { models: BUILTIN_OPEN_MODELS, datasets: BUILTIN_OPEN_DATASETS, fallback: true };
+    return {
+      models: BUILTIN_OPEN_MODELS,
+      datasets: BUILTIN_OPEN_DATASETS,
+      hardwareCapabilities: DEFAULT_HARDWARE_CAPABILITIES,
+      fallback: true,
+    };
   }
 }

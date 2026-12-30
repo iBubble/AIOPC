@@ -2,6 +2,164 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.1] - 2026-12-30
+
+### SPA 防缓存策略修复与「v2.0 成品验收展厅」全链路交付
+- **[Backend] SPA 入口禁缓存与受鉴权成品展厅接口（`router.go`, `handlers_core/showcase.go`, `handlers_core/showcase_files.go`, `handlers_core/routes.go`）**：
+  - 改造 `mountSPA` 静态托管策略：对 `index.html` 与所有 SPA 历史路由回退通过 `http.ServeContent` 直接输出 `200` 并强制写入 `Cache-Control: no-cache, no-store, must-revalidate`、`Pragma: no-cache` 与 `Expires: 0`；对 `/assets/*` 哈希分包写入 `public, max-age=31536000, immutable`；
+  - 新增 `GET /api/v1/showcase/manifest` 与 `GET/HEAD /api/v1/showcase/files/*` 受鉴权只读接口，读取服务器 `/mnt/data/opc/storage/e2e_showcase/`（及本地 `output/e2e_showcase/`）32 项 / 48 文件端到端真实成品，支持 `?thumb=1` 缩略图、MP4/MP3 `206` 拖拽、防路径穿越与 `?download=1` 原文件下载；新增 `TestMountSPACacheControlHeaders` 与 `TestShowcaseManifestAndFilesSecurity` 单测。
+- **[Frontend] 新增「v2.0 成品验收展厅」页与全员直达入口（`pages/showcase/`, `App.tsx`, `Sidebar.tsx`, `TopBar.tsx`, `history-projects/`）**：
+  - 交付 `/showcase` 页面，按 Wave A/B/C 与视频/图片/音频/报告工程包分组检索 32 项成品，支持页内视频/音频播放、大图灯箱预览、JSON/MD/OTIO 格式化预览及一键下载，严格使用语义主题变量（0 硬编码色值）；
+  - 在 `Sidebar` 底部新增全员常驻「v2.0 成品展厅」入口，并在 `TopBar` 面包屑与 `/history-projects` 顶部添加直达跳转。
+- **[Release & Repo] 公网热更新、忽略规则规范与 Git 全量同步**：
+  - 本地 `go test -race` 15/15、`tsc` + `vite build`（1992 modules）、`pytest` 34/34 全绿后原子更新 `opc-server` 与 `frontend-dist` 软链；公网实测 `/` `/showcase` `/smart-clip` 均 `no-cache, no-store, must-revalidate`，`/api/v1/showcase/manifest` 鉴权与 `32 项 / 48 文件`、`Range 206`、`thumb=1` 全部通过。
+  - 更新 `.gitignore` 过滤 `docs/*.pptx`、`output/templates/previews_v2/`、`output/e2e_showcase/*`（保留 `manifest.json`）及大体积 `.ttf` 字体，同步更新远程 `CHANGELOG.md` 并推送 `main` 分支。
+
+## [2.0.0] - 2026-12-30
+
+### Wave C（M4 v1.9.3 + M5 v2.0.0）：智能剪辑 v2、AI 助手工具调用、四维/粘土白模/Ref2VA、短剧 URL 与系统能力矩阵
+- **[Database] 增量迁移 `006_v2_clip_ranges_revisions.sql`（自动落库 PostgreSQL 16）**：
+  - 幂等扩展 `clip_candidates`（`ranges_json`/`face_track_meta`/`review_notes`/`version_tag`）、`clip_projects`（`project_meta`/`export_history`）、`clip_versions`（`diff_summary`）、`publish_analytics`（`ctr_rate`/`completion_rate`/`conversion_count`/`diagnosis_json`）、`wechat_kf_channels`（`sync_error_count`）与 `media_assets`（`compliance_meta`）；
+  - 新建 `kf_sync_dead_letters`、`social_token_refresh_jobs`、`director_pack_revisions`、`asset_lineage_edges` 及 `points_ledger` 复合覆盖索引 `idx_points_ledger_ws_created_type`。
+- **[Media-Worker] FFmpeg 4.2.4 精准剪辑、OpenCV 5.1 显著性追踪、粘土白模与安全下载（`edit_render.py`, `face_follow.py`, `depth_ops.py`, `ytdlp_ops.py`, `doc_extract.py`, `scene_upscale.py`, `exporters/{jianying,otio}.py`）**：
+  - 重构 `edit_render.py` 输入级 `-ss/-t` 精准定位修复 FFmpeg 4.2.4 时长溢出；`face_follow.py` 兼容 `opencv-python-headless 5.1.0` 无 `CascadeClassifier` 场景平滑切换 `cv2.Sobel` 显著性追踪，支持 `face_track`/`portrait_follow`/`dual_split`、`ranges_json` 与 `atempo`；
+  - 新增 `POST /internal/v1/white-model`（优先 `:29196` `Depth-Anything-V2-Small`，离线降级 `cpu_clay_normal_ao` 粘土白模）与 `POST /internal/v1/video/download-url`（`yt-dlp` SSRF/禁 `--exec`/时长/体积熔断）；强化 `doc_extract.py` 防 Zip Bomb/XML 实体拦截、多轨剪映/OTIO 导出及 `scene_upscale.py` 2K 元数据。
+- **[Backend] 智能剪辑 v2、AI 工具流、Ref2VA 规范与血缘/v2.0.0 矩阵（`handlers_clip_ops/`, `handlers_core/`, `internal/srvor/`, `internal/media/client_clip_v2.go`）**：
+  - 落地 100 素材/3 模式/多机位同步、`Qwen3.8-27B` Local-First 语义高光与风险词标黄、多区间审片拆段合并、版本 `diff_summary` 回滚、`bundle_media` 剪映/OTIO/洁净版/SRT 导出（修复多段导出归零与补齐 `Speed`/`Keyframes` 透传）、`publish_analytics` AI 复盘诊断与短剧 `yt-dlp`/三视图入库；
+  - 严格对齐 SRVOR `:29102` Ref2VA（`input_references` + `<Picture i><Video 1><Audio 1>` + 单路 `lora`，禁发无效字段）；升级 AI 助手 SSE `chat.tool_call`/`chat.handoff`、原片分段替换消费 `chr_*` 角色与血缘防穿越、历史血缘与 `v2.0.0` 系统矩阵 `/system/matrix`。
+- **[Frontend] 智能剪辑 v2 与 8 大中枢/分析/复刻/短剧/高清/系统矩阵页面全面升级（`smart-clip/`, `ai-assistant/`, `video-analysis/`, `video-replica/`, `drama-workshop/`, `history-projects/`, `video-hd/`, `system-center/`, `api-config/`）**：
+  - 落地帧级多区间与 5 构图审片台、AI 工具进度与 Handoff 卡片、四维拆解（粘土白模/深度/曲线/分镜）、双页 `@角色+@白模` 六大库集成、短剧 `yt-dlp` 与三视图、血缘图谱、`v2.0.0` 算力面板与双主题零硬编码色值。
+- **[QA & Release] 全量回归、线上 3 项热点缺陷热修与生产机 34/34 `pytest` 原子发布 `v2.0.0_20261230_013305` 通过**：
+  - 修复 Wave C 实测检出的 3 项跨端缺陷并完成热部署：`rmbg_client.py` 遇 `transparent` 400 自动双纯色无损还原 RGBA；`depth_ops.py` `/depth` 改传 `:29196` `mode="full_clay"`；`clip_project_render.go` 与 `edit_render.py` 实现多区间/相对字幕隔离去重与竖屏 9:16 避头点折行（`FontSize=13`, `<=12` 字符）；`srvor/image.go` `UpscaleImage2K` 按长边 `2048` 32px 对齐换算（失败自动降档 `1536` 重试）；
+  - `backend` `go vet ./...`、15/15 可测包 `go test -race -count=1 ./...` 与 ARM64 编译（16M）全 PASS；`frontend` `npx tsc --noEmit` 0 错、`npm run build`（1986 modules）PASS；`media-worker` 本地 **34/34** 与生产机 openEuler ARM64（FFmpeg 4.2.4 + OpenCV 5.1.0）全套 4 文件 **34/34 PASS**（`35.70s`）；
+  - 公网 `/healthz` 与 `/api/v1/public/bootstrap` 确认 `v2.0.0` 在线（`11/11` 模型、`6` 张 NPU），全部前端路由、新版分块及 17 个鉴权新/升级路由均实测通过。
+
+## [1.9.2] - 2026-12-30
+
+### Wave B（M2 v1.9.1 + M3 v1.9.2）：口播 19 套 4 引擎质变、电商超长图、企微/抖音/微信闭环、4,070 角色库与数字人/音色升级
+- **[Infra & Assets] 宿主机纯 CPU 基建与 4,070 参考图库（`reference_gallery_index.json`）**：
+  - 生产 `/mnt/data/opc/media-venv` 安装纯 CPU `opencv-python-headless==5.1.0.95` 与 `yt-dlp==2026.12.12`，系统就绪 `NotoSansCJKsc`/`wqy-zenhei`/`wqy-microhei` 中文字体；落盘 `assets/catalog/reference_gallery_index.json`（1,499 人像 + 1,164 姿态 + 1,407 服饰 = 4,070 项，标注 `nsfw_flag`），并将 1,499 CC0 人像（2,998 文件 / 4.6G）并发落盘至服务器。
+- **[Media-Worker] 19 套口播 4 引擎渲染器、译中与电商排版（`ecommerce_compose.py`, `templates/*`, `translate_ops.py`, `chromium_motion.py`, `routes.py`）**：
+  - 新增 `POST /internal/v1/media/ecommerce-long-image`（微信暗金 `#071522/#C8FF36`、小红书暖粉 `#FFF4ED/#FF4F68` `1080×auto` PNG）与 `/ecommerce-delivery-pad`（`1080×1440` `3:4` 高斯模糊无裁边延展）；
+  - 解耦 19 套原版口播 + 6 套基线（共 25 套），实现 `glass-orbit`（SDF 毛玻璃 + Farneback 光流遮罩）、信息图 4 引擎（声波/频谱/流程图/数字点阵，已修复 FFmpeg 4.2.4 `showfreqs` 兼容）、`translate-zh` 译中烧录及 Chromium/13 套独立矢量双轨渲染。
+- **[Backend] P0 企微/抖音/微信闭环、电商/360°、4,070 方案 A 与数字人/音乐/语音全本地细节**：
+  - **企微 & 微信 & 抖音**：落地 `kf_wecom_client.go` 令牌缓存/`sync_msg`/`send_msg`、`reply_delay_ms` 防抖合并与严格加密回调防明文旁路（403）；微信扫码 OAuth2 公开回调/解绑/同步昵称；抖音两阶段 OAuth2、`io.Pipe` 流式上传、`/api/douyin/v1/video/{upload_video,create_video}/`、`social_publish_ledger` 防搬运与日限 75 条、1080×1920 成片；
+  - **电商/360°/口播/角色治理**：9 平台（含 `xiaohongshu`）、8 节防幻觉文案白名单、SHA-256/`client_request_id` 幂等、错误分级熔断与单槽重绘；360° 24fps 帧校验与背面确认；19 套口播零手填 ASR+LLM 提炼；4,070 参考图库安全代理（禁重定向/≤12MB/魔数/`nosniff`/磁盘缓存）与后台开关/审计；
+  - **数字人/音乐/语音**：全驱默认走本机 `Wan2.2-S2V-14B`/Ditto、`chuangxiang_v2` 协议与 `POST /api/v1/digital-human/full-drive/match-actions`；经典 5 模式补齐 11 语种/6 预设/辅助侧脸/24fps 对齐；民乐防错译二次自纠与 `actual_style`；94 条火山目录双鉴权及 SSRF/重定向拦截。
+- **[Frontend] 口播零手填、电商/企微/抖音/引导流、数字人 6 模式与 4,070 角色全量升级**：
+  - 升级 `smart-clip/`（19 套+51 样片双画幅播放）、`image-gen/Ecommerce*.tsx`（9 平台/`11=3+3+3+2` 等拆分/超长图预览/单槽重绘）、`wechat-kf/`（3 栏联调/转人工规则/抖音两阶段 OAuth）、`member-center/` & `CreatorSpaceMenu`（微信弹窗闭环与 9 大任务引导流）、`digital-human/`（多语种混排 WAV 拼接/直录克隆/防闪屏）、`character-lib/`（4,070 筛选与 5 大 Handoff）、`music-studio/`、`voice-lab/` 与 `admin/assets/`。
+- **[QA & Release] 全量回归与原子发布 `v1.9.2_20261230_002747` + 生产 FFmpeg 4.2.4 复测通过**：
+  - `backend` `go vet ./...` 与 14 包 `go test -race -count=1 ./...` 100% PASS，ARM64 编译通过；`frontend` `npx tsc --noEmit` 0 错、`npm run build`（1972 modules）通过；`media-worker` 本地 `pytest -v` 26/26 PASS、生产机 FFmpeg 4.2.4 实测新增 `test_inpaint_grid.py` + `test_waveb_ecom_talking.py` 13/13 PASS；
+  - 公网 `/healthz` 与 `/api/v1/public/bootstrap` 确认 `v1.9.2` 在线（`11/11` 模型、`6` 张 NPU），全部前端路由、新版分包、样片、3 个公开回调（`400` 参数校验）与 21 个鉴权新路由（`401` 拦截）核验通过。
+
+## [1.9.0] - 2026-12-29
+
+### Wave A（M1）：H3 5模式导演引擎、视频提速、宫格分镜闭环与局部 Mask 重绘（Backend, Media-Worker, Frontend & Assets）
+- **[Database & Assets] 增量迁移 `005_v2_protocol_director_assets.sql` 与 4 大全量资产包**：
+  - 幂等扩展 `wechat_kf_channels`、`kf_messages`、`social_accounts`、`ecommerce_projects`、`director_scripts`、`character_catalog` 及新建 `social_publish_ledger`（自动迁移执行完毕）；
+  - 落盘 `director_library_v2.json`（5 原则/7 创意策略/9 生产母版/8 标杆作品/15 毫秒模板/49 合规来源）、`volc_voices_94.json`（94 音色）、`ecommerce_variants.json`（9 平台及超长图规范）、`output/templates/previews_v2/`（178 个 jpg+mp4 样片）与 `media-worker/assets/motion-packs/`（49 套动效包）；同步落盘 `docs/整改优化方案_v2.0.md`。
+- **[Backend & Media] Local-First 全本地算力全链路升级（`handlers_visual/`, `media/client.go`, `media-worker/src/image_inpaint_ops.py`）**：
+  - **H3 5 模式与导演分镜**：新增 `h3_prompt_engine.go`/`h3_prompt_validator.go` 与 `POST /api/v1/prompts/h3-rewrite`（支持 `t2va`/`i2va`/`fl2va`/`l2va`/`ref2va`、对齐首句、对白标签与确定性修复）；升级 `director_catalog.go`/`director_storyboard.go`/`director_validator.go`，实现 `NormalizeShotTimeline` 0.000 覆盖校验、偏移归零与二轮自修；
+  - **极速文生与导演台**：新增 `fast_t2v` 模式（Z-Image-Turbo 首帧联动 SSE 预览 + H3 `fl2va` 4 步极速）、导演台 `selected_segment_indices` + `reuse_task_id` 局部重跑、9 图+3 视频+3 音频与分段直链即刻可播；
+  - **宫格与局部 Mask 闭环**：新增 `media-worker` `/internal/v1/media/{grid-split,inpaint-prepare,inpaint-composite}`（含纯 NumPy 降级连通域去圆镜号与 `low_change` MAD 拦截）及后端 `POST /api/v1/director/{storyboard-shots,image-repair-plan,image-repair-review}` 与局部重绘掩码校验。
+- **[Frontend] 富文本 `@` 芯片、局部涂抹重绘弹窗与三大核心工坊升级**：
+  - 升级 `AtMentionComposer` 行内芯片、中文零空格 `/@([^\s@<]*)$/` 触发、六大资产库 `AtMentionPickerModal`；新建 `ImageMaskCanvasModal` 打通框选涂抹、AI 诊断、局部重绘与解剖复审；
+  - 全面升级 `/image-gen`、`/director-storyboard`（4 Tab 与 5 教学区块、Z-Image 首帧与带首帧送入导演台自动升档 `i2v`）与 `/video-gen`（极速文生推荐、宫格裁边/去镜号/逐镜 AI/保留生成、导演台局部重跑与高级参数透传）。
+- **[QA & Release] 全量回归与原子发布 `v1.9.0_20261229_232340` 通过**：
+  - 后端 `go vet ./...`、`go test -race -count=1 ./...`（14 包全 PASS）及 `ARM64` 交叉编译通过；前端 `npx tsc --noEmit && npm run build`（1945 modules）通过；媒体侧车本地 `pytest -v` 19/19 通过（远端纯 NumPy 路径新增 `test_inpaint_grid.py` 6/6 通过）；
+  - 原子发布并仅重启 `opc-media.service` 与 `opc-backend.service`，公网 `/healthz` 与 `/api/v1/public/bootstrap` 确认 `v1.9.0` 在线（`11/11` 模型、`6` 张 NPU），核心页面、新版 JS 分包与 `previews_v2` 样片 `HTTP 200`，新版鉴权接口均正确返回 `401` 拦截。
+
+## [1.8.3] - 2026-12-26
+
+### 修复前台图片生成大图预览弹窗关闭按钮位置（Frontend Hotfix）
+- **[Frontend] 调整 `GalleryPreviewModal.tsx` 关闭「X」按钮至弹窗整体右上角**：
+  - 为弹窗外层容器增加 `relative` 定位，将关闭按钮（附 `title="关闭 (Esc)"`）从左侧预览区移至弹窗整体右上角（`z-20`），同时为右侧参数栏顶部标题区域增加 `pr-10` 防遮挡间距。
+- **[QA & Release] 构建与原子发布 `v1.8.3_20261226_182752` 通过**：
+  - 前端 `npx tsc --noEmit` 与 `npm run build`（1926 modules，产出 `assets/index-Dp_57Sua.js`、`image-gen-uDWlZaXo.js`）通过；原子发布并仅重启 `opc-backend.service`，公网 `/healthz`、`/api/v1/public/bootstrap`（`v1.8.3`、`11/11` 模型、`6` 张 NPU）与 `/image-gen` 均 `HTTP 200`。
+
+## [1.8.2] - 2026-12-26
+
+### 后台「AI 成品库」精简为单一删除按钮并支持级联清理前台生成物（Backend & Frontend）
+- **[Backend] 公共输出裁剪能力与后台生成品级联清理事务（`internal/api/common/task_output_prune.go`, `handlers_admin/assets_output_cascade.go`）**：
+  - 将 `PruneTaskOutputAsset` 与新增的 `PruneEcommerceProjectSlots` 下沉至 `internal/api/common` 供前后台统一复用；
+  - 新增 `resDeleteMediaAssetCascade` 事务引擎并接入 `DELETE /api/v1/admin/assets/media/{id}?cascade_output=1`（`handlers_admin/assets_media.go`）及 `POST /api/v1/admin/assets/media/batch-delete`（`cascade_outputs: true`，`handlers_admin/assets_batch_media.go`）；
+  - 确认删除后台生成成品时，自动在同一行锁事务内级联清理所属用户前台对应的 `generation_tasks` / `task_segments`（多图批量任务逐张裁剪并推进 `output_asset_id`/`output_url`，末张清空再删任务行）、`ecommerce_projects` 对应槽位（末个有效槽位清空再删项目）、`clip_candidates` / `clip_projects` / `publish_tasks` / `motion_templates` 引用、`media_assets` 及磁盘文件与工作空间存储配额。
+- **[Frontend] 后台成品库单卡与批量栏精简为唯一删除按钮（`admin/outputs/`, `admin/api/assetsMediaApi.ts`, `admin/assets/mediaBatchHelper.ts`）**：
+  - 移除 `OutputAssetCard.tsx` 原有的「引用保护删」「强制清理」双按钮及 `outputs/index.tsx` 的双批量删除分支，仅保留单一「删除 / 批量删除」按钮与明确二次确认文案；确认后同步清理所属用户前台对应生成物并汇总反馈清理数量。
+- **[QA & Release] 全量测试、原子发布 `v1.8.2_20261226_182053` 与公网验收通过**：
+  - 新增 `common/task_output_prune_test.go` 与级联接口 RBAC 测试，执行 `gofmt`、`go vet ./...`、全量 14 包 `go test -count=1 -race ./...`、`ARM64` 交叉编译及前端 `npx tsc --noEmit && npm run build`（1926 modules，产出 `assets/index-C1VIHLZc.js`、`outputs-CuvjCY4_.js`）全通过；
+  - 已原子发布并仅重启 `opc-backend.service`，公网 `/healthz` 与 `/api/v1/public/bootstrap` 确认 `v1.8.2` 在线（`11/11` 模型、`6` 张 NPU），`/admin/outputs`、`/admin/assets`、`/image-gen`、`/asset-lib` 与新版分块资源均 `HTTP 200`。
+
+## [1.8.1] - 2026-12-25
+
+### 修复前台批量生图删除单张时误删整批问题（Backend & Frontend）
+- **[Backend] 任务单张输出精准删除与行锁事务（`handlers_core/tasks.go`, `handlers_core/tasks_output_delete.go`）**：
+  - 扩展 `DELETE /api/v1/tasks/{id}` 支持可选参数 `asset_id` 与 `asset_index`（校验非负整数，非法传参返回 `400`）；
+  - 在数据库事务中通过 `SELECT ... FOR UPDATE` 行锁锁定任务并裁剪 `result_payload.assets[]` / `images[]` 中匹配的单张图片：
+    - 若同批仍有剩余图片，仅更新 `result_payload`、自动推进 `output_asset_id` 与顶层 `output_url`（校验目标资产存在且未软删以防外键违例），并在事务提交后仅清理被删那张资产记录与物理文件；
+    - 若为同批最后 1 张（或历史单图任务），先安全避开队列取消死锁再清理整条任务记录与该资产；若列表含 ID 且指定 `asset_id` 未命中则严格拒绝按索引回退误删。
+- **[Frontend] 图片生成作品轨道与大图预览支持单张删除（`pages/image-gen/`）**：
+  - `types.ts` 与 `helpers.ts` 为 `GeneratedImageItem` 补充 `assetId`、`assetIndex` 与 `batchTotal`，并以 `${taskId}:${assetId}` 保持剩余同批图片卡片稳定的 React `key`；
+  - `index.tsx` 与 `SmartImageTab.tsx` 新增 `onDeleteImageItem`，请求单张删除接口后就地更新对应任务的 `result_payload`、`output_asset_id` 与 `output_url`，删除大图预览中的某张图片时自动切换至相邻剩余图片；`SmartImageGallery.tsx` 与 `GalleryPreviewModal.tsx` 同步优化提示文案为「仅删除此图片（保留同批其他图片）」。
+- **[QA & Release] 本地全量回归、原子发布 `v1.8.1_20261225_212126` 与公网验收通过**：
+  - 新增 `tasks_output_delete_test.go`（`TestPruneTaskOutputAssetBatchCases`、`TestPruneTaskOutputAssetGuardAndCompat`、`TestHandleTaskDeleteAssetIndexValidation`），执行 `gofmt`、`go vet ./...`、全量 14 包 `go test -count=1 -race ./...`、`ARM64` 交叉编译及前端 `npx tsc --noEmit && npm run build`（1926 modules，产出 `assets/index-B25otEkh.js`、`image-gen-BBfBD9z3.js`）均零报错通过；
+  - 原子发布并仅重启 `opc-backend.service`，公网 `/healthz` 与 `/api/v1/public/bootstrap` 确认 `v1.8.1` 在线（`11/11` 模型、`6` 张 NPU、`points_billing_enabled: true`），`/image-gen`、`/asset-lib`、`/admin/outputs` 及新版分块资源均返回 `HTTP 200`。
+
+## [1.8.0] - 2026-12-25
+
+### 全站完整用户积分计费体系与实时配额拦截（Backend & Frontend）
+- **[Database & Pricing] 迁移 `004_points_system_full.sql` 与 37 项阶梯定价（`internal/points/pricing_defaults.go`, `internal/db/seed_admin.go`）**：
+  - 落地 `points_pricing_rules` 全站 37 条定价规则（视觉创作、声音/数字人、剪辑/复刻/短剧工坊三大分类），默认开启全局自动计费策略 `points_billing.enabled = true`（`nil` 数据库测试态降级保持兼容），并新增部分退还幂等索引 `uidx_points_ledger_partial_refund`；
+  - 图片生成/编辑与电商套图固定 `5 分/张`（按请求张数预扣，部分成功按失败张数自动部分退还），全功能导演台（`30 分/段`）与宫格合成（`10 分/镜`）按实际启用单元数计费，其余全站 AI 与音视频算力接口按 Token/算力消耗分档计费；智能助手对话与微信客服外部消息自动回调明确免扣费。
+- **[Backend] 积分事务引擎、不成功不扣分闭环与实时余额推送（`internal/points/`, `internal/queue/`, `internal/api/`）**：
+  - 新增 `ChargeForTaskWithQty`、`PrecheckPoints`、`ChargeSyncSuccess`（`sync_charge`）与 `RefundPartialForTask`（`task_partial_refund`），余额不足 `< 0` 严格返回 `HTTP 402` + `code: 40201` 与缺口明细（`WriteTaskCreateError`），并在余额变化时推送 `points.updated` SSE；
+  - `queue.Manager` 记录 `_billing` 快照与 `charge_ref_id`，覆盖全部 40+ 异步与同步业务接口，任务失败/取消/重试二次扣费或入库失败均支持自动全额或按量退还；`/public/bootstrap` 下发全站 `points_pricing`，新增 `GET /api/v1/member/points-ledger` 个人流水接口并升级后台概览与个人中心消费统计 SQL。
+- **[Frontend] 后台概览计费开关、全站按钮积分标注与 402 余额不足弹窗**：
+  - 后台「全站积分总余额」KPI 卡片（`OverviewKpiGrid.tsx`）新增支持 `admin:points:manage` 权限的交互式「计费已开启/已关闭」一键切换按钮（`role="switch"`），定价策略页新增分类筛选标签，积分流水页支持 `sync_charge` 与 `task_partial_refund` 类型筛选；
+  - 顶栏实时展示当前用户积分余额胶囊，挂载全局 `InsufficientPointsModal`（响应 `402/40201` 与前端提交前预检，提供跳转充值/核销入口），并在全站 23 个业务组件的操作按钮旁挂载实时缩放的 `<PointsCostBadge />`（计费关闭时自动切换为「限免 · 原 X 分」）。
+- **[QA & Release] 本地全量校验、原子发布 `v1.8.0_20261225_211608` 与线上真机验收通过**：
+  - 后端新增 `TestPointsQtyPartialRefundAndSyncCharge`、`TestQtyPointsHookContractLookupFallbackAndDispatchRetry` 与 `points_helper_test.go` 等用例，执行 `go vet ./...`、全量 14 个含测试包 `go test -count=1 -race ./...` 与 `ARM64` 交叉编译通过；前端执行 `npx tsc --noEmit && npm run build`（1926 modules，产出 `assets/index-B0NwFIj9.js`、`overview-Do21ib4_.js`、`points-DG3j7ebR.js`）通过；
+  - 已原子发布 `v1.8.0_20261225_211608` 并仅重启 `opc-backend.service`，公网 `/healthz`（`version: "v1.8.0"`）与 `/api/v1/public/bootstrap` 实测 `points_billing_enabled: true`、`points_pricing: 37` 项（`image: 5`、`ecommerce: 5`）、`compute_status` 显示 `11/11` 模型就绪与 `6` 张 NPU 在线；`/`、`/admin/overview`、`/admin/points`、`/image-gen`、`/member-center` 全 `HTTP 200`；PostgreSQL 16 核验 `004_points_system_full.sql`、`37` 条规则、`{"enabled": true}` 与 `uidx_points_ledger_partial_refund` 全部就位。
+
+## [1.7.6] - 2026-12-25
+
+### 全站上下双分页对齐与翻页自动回到页首（Frontend）
+- **[Frontend] 全站 17 处分页视图统一支持「上下双分页」（`PaginationBar.tsx`, `admin/shared/AdminPagination.tsx`, `admin/api/AdminPagination.tsx`）**：
+  - 将全站所有分页控件统一收敛至 `PaginationBar`（含补齐 `MemberPointsLedgerCard.tsx` 个人积分收支明细表），新增 `position?: 'top' | 'bottom'`，在后台卡片/网格 9 处（成品库、媒体素材库、角色/白模/音色主播/口播、提示词/导演包/分镜剧本）、后台表格 5 处（审计日志、用户管理、积分用户/流水/卡密）、前台 `/asset-lib` 2 处（媒体网格、电商套图包）及会员中心个人积分流水表均同步挂载顶部分页栏与底部分页栏，上下均支持切换每页条数与下拉跳页。
+- **[Frontend] 翻页/切换每页条数自动精准滚回页首（`PaginationBar.tsx`）**：
+  - 实现 `scrollToPageTop` 沿父级 DOM 链路识别 `AppShell` / `AdminLayout` 实际纵向滚动容器（`<main className="overflow-y-auto">` 及窗口），点击「上一页 / 下一页」、下拉直达指定页或切换每页显示数量后自动平滑回到页首。
+- **[QA & Release] 全量本地验证与原子发布上线（`v1.7.6_20261225_210739`）**：
+  - 前端 `npx tsc --noEmit` 零报错、Vite 构建（1926 modules）产出 `assets/index-B0NwFIj9.js`；后端 `go vet ./...` 与全量 14 个测试包 `go test -count=1 -race ./...` 全绿、Linux ARM64 二进制编译通过；
+  - 已随同工作区当前后端构建产物一并原子发布并仅重启 `opc-backend.service`，公网 `/healthz` 与 `/api/v1/public/bootstrap` 核验 `v1.7.6` 在线（`11/11` 模型、`npu_count: 6`），`/admin/outputs`、`/admin/assets`、`/asset-lib`、`/member-center` 均 `HTTP 200` 且精准命中新版静态资源。
+
+## [1.7.5] - 2026-12-25
+
+### 成品库/素材库毫秒级查询优化与全站分页增强（Backend & Frontend）
+- **[Performance] 彻底消除 `media_assets` 慢查询（`handlers_admin/assets_media.go`, `handlers_admin/assets_media_meta.go`）**：
+  - 针对 `clip_output`（最大 7MB）与 `white_model`（最大 2.6MB）大 `meta` 字段在 `LEFT JOIN LATERAL` 下被重复 TOAST 解压导致单次分页耗时 >3–6s 的瓶颈：新增 `source_tag` 短路过滤，移除 `LEFT JOIN LATERAL` 与外层相关子查询，拆分「先分页后关联」快路径与无嵌套循环 Hash Join 搜索路径，并在数据库侧通过 `jsonb_strip_nulls(jsonb_build_object(...))` 仅投影轻量提示词/来源字段；
+  - 线上 PostgreSQL 16 实测：第 9 页完整分页 SQL 执行耗时从 3,174ms+ 降至 **5.25ms**（搜索路径 **6.86ms**）。
+- **[Frontend] 全站统一分页栏升级（`components/common/PaginationBar.tsx`, `admin/shared/AdminPagination.tsx`, `admin/api/AdminPagination.tsx`）**：
+  - 新增通用 `PaginationBar` 支持 **每页数量选择**（`10/12/15/18/24/36/50/100` 等动态适配）与 **下拉直达指定页**（`第 1 页` .. `第 N 页`），并接入全部 14 个后台分页视图（成品库、用户素材库、角色/白模/音色主播/口播、提示词/导演包/分镜剧本、审计日志、用户管理、积分用户/流水/卡密）及前台 `/asset-lib`（视频/图片/音频与电商套图包）；
+  - 为后台成品库与用户素材库新增 250ms 输入防抖与翻页平滑透明过渡（不再整屏闪白卸载）。
+- **[Release] 已原子发布 `v1.7.5_20261225_205824` 上线并完成实测验证**：
+  - 后端 `go vet ./...`、全量 14 个含测试包 `go test -count=1 -race ./...`、`ARM64` 交叉编译与前端 `tsc`/`vite build`（1922 modules）全通过；公网 `/healthz` 与 `/api/v1/public/bootstrap` 核验 `v1.7.5` 在线（11/11 模型、6 张 NPU），`/admin/outputs`、`/admin/assets`、`/asset-lib` 均为 `HTTP 200`。
+
+## [1.7.4] - 2026-12-25
+
+### 前后台素材管理全量批量选择操作与后台「素材库 / 成品库」分离（Backend & Frontend）
+- **[Backend] 前后台媒体与五大公共资产库批量接口（`handlers_core/assets_batch.go`, `handlers_visual/ecommerce_http.go`, `handlers_admin/assets_batch_*.go`）**：
+  - 新增前台 `POST /api/v1/assets/batch-delete`（≤200 项、租户隔离与无水印门禁、`force=false` 引用保护跳过并回传明细、一次性扣减工作空间配额与磁盘物理清理）与 `POST /api/v1/ecommerce/projects/batch-delete`（兼容 PG 与内存态租户防 IDOR）；
+  - 新增后台 7 个 RBAC 授权批量端点：`POST /api/v1/admin/assets/media/batch-delete`、`POST /api/v1/admin/assets/media/batch-zip`（`admin:assets:view` 跨空间打包），以及角色、动作白模（含驳回备注）、音色、数字人主播、口播模板的批量操作端点，均附汇总审计日志。
+- **[Backend] 后台用户素材库与 AI 成品库分离及溯源查询（`handlers_admin/assets_media.go`, `handlers_admin/assets_media_meta.go`）**：
+  - `GET /api/v1/admin/assets/media` 新增 `library_scope`（`material`/`output` 互补拆分）与 `module` 筛选，联表 `generation_tasks` 与 `ecommerce_projects` 自动提取 `module_label`、`sub_mode_label`、`prompt`、`negative_prompt` 及用户名并支持提示词检索。
+- **[Frontend] 通用多选基础设施、前台素材库与后台独立「成品库」（`hooks/useBatchSelection.ts`, `components/common/Batch*`, `pages/asset-lib/`, `pages/admin/outputs/`, `pages/admin/assets/`）**：
+  - 抽象 `useBatchSelection`（Shift 区间连选、当页全选/反选、条件变更自动清空与跳过项回填）及 `BatchSelectionToolbar`、`BatchFloatingBar`、`BatchConfirmModal`；
+  - 前台 `/asset-lib`（视频/图片/音频/电商套图包）与后台 `/admin/assets` 5 大治理区全量接入批量选择与操作；
+  - 后台新增独立「成品库」（`/admin/outputs`），卡片与预览弹窗展示用户名、生成时间、来源功能模块、提示词摘要与一键复制；`/admin/assets` Tab 1 收敛为「用户上传素材库」并提供快捷跳转。
+- **[QA & Release] 本地全量校验、原子发布上线与真机端到端实测通过**：
+  - 新增 `assets_batch_test.go`、`ecommerce_batch_test.go`、`admin_assets_batch_test.go`；后端 `go vet ./...`、全量 14 个含测试包 `go test -count=1 -race ./...`、`GOOS=linux GOARCH=arm64 go build` 与前端 `npx tsc --noEmit`、`vite build`（1921 modules）全量通过；
+  - 原子发布 `v1.7.4_20261225_204912` 至线上并仅重启 `opc-backend.service`（其余服务零中断），实测公网 `/healthz` 与 `/api/v1/public/bootstrap` 返回 `version: "v1.7.4"`（`11/11` 模型与 `npu_count: 6` 在线）、`/admin/assets` 与 `/admin/outputs` 及 `/asset-lib` 返回 `HTTP 200`，生产 PostgreSQL 16 实测 732 条活跃资产严格拆分为 140 条素材与 592 条成品且联表提取正常。
+
 ## [1.7.3] - 2026-12-24
 
 ### 修复管理后台素材库跨空间预览报错与媒体 URL 治理（Backend & Frontend Hotfix）

@@ -213,3 +213,52 @@ func TestPointsHookOnFailedAndCancelled(t *testing.T) {
 		t.Fatalf("期望触发 2 次退款钩子，实际 %d: %v", len(hook.refundCalls), hook.refundCalls)
 	}
 }
+
+type mockQtyPointsHook struct {
+	mockPointsHook
+	qtyCalls []string
+}
+
+func (m *mockQtyPointsHook) ChargeForTaskWithQty(_ context.Context, userID, workspaceID, pricingKey, chargeRefID, title string, qty int) (int64, int64, error) {
+	m.qtyCalls = append(m.qtyCalls, userID+":"+workspaceID+":"+pricingKey+":"+chargeRefID+":"+title)
+	return int64(5 * qty), 5, nil
+}
+
+func TestQtyPointsHookContractLookupFallbackAndDispatchRetry(t *testing.T) {
+	mgr := NewManager(nil, nil)
+	qtyHook := &mockQtyPointsHook{}
+	var baseHook PointsHook = qtyHook
+	mgr.SetPointsHook(baseHook)
+
+	if qh, ok := mgr.getPointsHook().(QtyPointsHook); !ok {
+		t.Fatalf("期望实现 QtyPointsHook 接口")
+	} else if charged, unit, err := qh.ChargeForTaskWithQty(context.Background(), "u1", "ws1", "image", "ref_img_1", "电商套图", 4); err != nil || charged != 20 || unit != 5 {
+		t.Fatalf("按量计费钩子返回异常: charged=%d unit=%d err=%v", charged, unit, err)
+	}
+
+	if got := mgr.lookupChargeRefID(context.Background(), "ws1", "tsk_q1"); got != "tsk_q1" {
+		t.Fatalf("无库时 lookupChargeRefID 期望回退 tsk_q1，实际 %q", got)
+	}
+
+	var retried bool
+	mgr.RegisterRetryHandler("image", func(task *Task) error {
+		retried = task != nil && task.ID == "tsk_q2" && task.PricingKey == "image" && task.PricingQuantity == 2
+		return nil
+	})
+	dispatched, err := mgr.DispatchRetry(&Task{
+		ID:              "tsk_q2",
+		WorkspaceID:     "ws1",
+		Module:          "image",
+		PricingKey:      "image",
+		PricingQuantity: 2,
+	})
+	if err != nil || !dispatched || !retried {
+		t.Fatalf("DispatchRetry 异常: dispatched=%v retried=%v err=%v", dispatched, retried, err)
+	}
+	if err := mgr.Cancel(context.Background(), "ws1", "tsk_q2"); err != nil {
+		t.Fatalf("重试后取消失败: %v", err)
+	}
+	if len(qtyHook.refundCalls) != 1 || qtyHook.refundCalls[0] != "ws1:tsk_q2:任务已取消自动退还积分" {
+		t.Fatalf("取消退款参数异常: %v", qtyHook.refundCalls)
+	}
+}

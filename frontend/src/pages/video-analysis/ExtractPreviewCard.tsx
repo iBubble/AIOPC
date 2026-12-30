@@ -25,7 +25,16 @@ export const ExtractPreviewCard: React.FC<ExtractPreviewCardProps> = ({
   hasResult,
 }) => {
   const [splitPos, setSplitPos] = useState<number>(52);
-  const modeLabel = extractType === 'white_model' ? '人体白模序列' : '时序黑白深度图';
+  const modeLabel =
+    extractType === 'white_model'
+      ? '粘土白模 MP4 (clay_white_model)'
+      : extractType === 'depth'
+        ? '时序黑白深度 MP4'
+        : extractType === 'camera_motion'
+          ? '运镜与动作曲线'
+          : extractType === 'audio_storyboard'
+            ? '声音与分镜拆解'
+            : '四维结构联合拆解';
 
   return (
     <div className="studio-card rounded-2xl p-5">
@@ -114,7 +123,9 @@ export const ExtractPreviewCard: React.FC<ExtractPreviewCardProps> = ({
           aria-label="提取结果对比滑块"
           className="h-1.5 flex-1 cursor-pointer accent-[var(--accent)]"
         />
-        <span className="text-[11px] text-[var(--text-muted)]">{extractType === 'white_model' ? '白模' : '深度'}</span>
+        <span className="text-[11px] text-[var(--text-muted)]">
+          {extractType === 'depth' ? '深度' : '白模/结构'}
+        </span>
         <span className="w-10 text-right font-mono text-[11px] text-[var(--text-secondary)]">{splitPos}%</span>
       </div>
     </div>

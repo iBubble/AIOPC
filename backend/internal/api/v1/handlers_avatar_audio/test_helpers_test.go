@@ -31,6 +31,8 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T, srvorURL, mediaURL string) *testEnv {
 	t.Helper()
+	prevInsecure := allowInsecureVolcBaseURLForTest.Swap(true)
+	t.Cleanup(func() { allowInsecureVolcBaseURLForTest.Store(prevInsecure) })
 	aesKey := bytes.Repeat([]byte("a"), 32)
 	cipher, err := security.NewCipher(aesKey)
 	if err != nil {

@@ -2,6 +2,7 @@ package handlers_visual
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -17,6 +18,11 @@ type imageEditReq struct {
 	Channel           string   `json:"channel"`
 	ReferenceAssetIDs []string `json:"reference_asset_ids"`
 	ImagesBase64      []string `json:"images_base64"`
+	Mask              string   `json:"mask"`
+	MaskAssetID       string   `json:"mask_asset_id"`
+	FeatherPX         *float64 `json:"feather_px"`
+	MinMAD            *float64 `json:"min_mad"`
+	PreserveOutside   *bool    `json:"preserve_outside"`
 	N                 int      `json:"n"`
 	Size              string   `json:"size"`
 	AspectRatio       string   `json:"aspect_ratio"`
@@ -144,6 +150,42 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 		if len(selectedParts) > 4 {
 			selectedParts = selectedParts[:4]
 		}
+		maskBytes, mErr := resolveMaskBytes(r.Context(), d, claims.WorkspaceID, req.MaskAssetID, req.Mask)
+		if mErr != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, mErr.Error())
+			return
+		}
+		featherPX := 6.0
+		if req.FeatherPX != nil {
+			featherPX = *req.FeatherPX
+		}
+		minMAD := 2.5
+		if req.MinMAD != nil {
+			minMAD = *req.MinMAD
+		}
+		preserveOutside := true
+		if req.PreserveOutside != nil {
+			preserveOutside = *req.PreserveOutside
+		}
+		if len(maskBytes) > 0 {
+			if channel == "image_async" {
+				common.Error(w, http.StatusUnprocessableEntity, common.CodeBadRequest, "当前异步图片渠道未接入蒙版字段，请选择同步图片服务或使用本机 Qwen-Image-Edit")
+				return
+			}
+			if len(allParts) == 0 {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "使用局部遮罩重绘必须提供第一张参考图")
+				return
+			}
+			if _, _, vErr := validateImageEditMask(maskBytes, allParts[0].Data); vErr != nil {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, vErr.Error())
+				return
+			}
+			if extProv == nil && preserveOutside && d.Media == nil {
+				common.Error(w, http.StatusServiceUnavailable, common.CodeInternal, "媒体处理服务未初始化，无法执行局部遮罩预处理与合成")
+				return
+			}
+		}
+
 		size := strings.TrimSpace(req.Size)
 		if size == "" && strings.TrimSpace(req.AspectRatio) != "" {
 			size = aspectRatioToPixels(req.AspectRatio, "")
@@ -154,22 +196,29 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 
 		engineName := "srvor_local"
 		subMode := "i2i_qwen_edit"
+		if len(maskBytes) > 0 && extProv == nil {
+			subMode = "i2i_qwen_mask"
+		}
 		if extProv != nil {
 			engineName = "cloud_api"
 			subMode = "i2i_" + channel
 		}
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
-			WorkspaceID: claims.WorkspaceID,
-			UserID:      claims.UserID,
-			Module:      "image",
-			SubMode:     subMode,
-			Engine:      engineName,
-			Title:       "图生图 · " + truncateRunes(cleanPrompt, 40),
-			SegTotal:    req.N,
-			Stage:       "排队等待多图参考编辑",
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "image",
+			SubMode:         subMode,
+			Engine:          engineName,
+			PricingKey:      "image",
+			PricingQuantity: req.N,
+			Title:           "图生图 · " + truncateRunes(cleanPrompt, 40),
+			SegTotal:        req.N,
+			Stage:           "排队等待多图参考编辑",
 			ParamsSnapshot: map[string]any{
 				"prompt": req.Prompt, "channel": channel, "reference_asset_ids": req.ReferenceAssetIDs,
 				"ref_count": len(allParts), "model_ref_count": len(selectedParts),
+				"has_mask": len(maskBytes) > 0, "mask_asset_id": req.MaskAssetID,
+				"feather_px": featherPX, "preserve_outside": preserveOutside,
 				"size": size, "aspect_ratio": req.AspectRatio, "n": req.N,
 				"negative_prompt": req.NegativePrompt, "num_inference_steps": req.NumInferenceSteps,
 				"guidance_scale": req.GuidanceScale, "lora_id": loraKey, "lora_scale": req.LoRAScale,
@@ -177,29 +226,43 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
 
 		runFn := func(ctx context.Context) ([]*savedAsset, error) {
-			return executeImageEdit(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, req.NumInferenceSteps, req.GuidanceScale, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, len(allParts), refs)
+			return executeImageEditWithMask(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, req.NumInferenceSteps, req.GuidanceScale, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, len(allParts), refs, maskBytes, featherPX, minMAD, preserveOutside)
 		}
 
 		if req.Sync {
 			assets, err := runFn(r.Context())
 			if err != nil {
 				updateTaskProgress(r.Context(), d, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 0, req.N, "图像编辑失败", err.Error(), "", nil)
+				var lowErr *lowChangeInpaintError
+				if errors.As(err, &lowErr) {
+					common.WriteJSON(w, http.StatusUnprocessableEntity, common.Envelope{
+						Code:    common.CodeBadRequest,
+						Message: lowErr.Error(),
+						Data: map[string]any{
+							"code":       "IMAGE_INPAINT_LOW_CHANGE",
+							"low_change": true,
+							"mad":        lowErr.MAD,
+							"min_mad":    lowErr.MinMAD,
+						},
+					})
+					return
+				}
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 				return
 			}
-			common.OK(w, map[string]any{"task_id": task.ID, "status": queue.StatusCompleted, "ref_total": len(allParts), "model_ref_used": len(selectedParts), "mentions": refs, "assets": assets})
+			common.OK(w, map[string]any{"task_id": task.ID, "status": queue.StatusCompleted, "ref_total": len(allParts), "model_ref_used": len(selectedParts), "has_mask": len(maskBytes) > 0, "mentions": refs, "assets": assets})
 			return
 		}
 		launchTaskRunner(d, claims.WorkspaceID, task.ID, 20*time.Minute, func(ctx context.Context) error {
 			_, err := runFn(ctx)
 			return err
 		})
-		common.OK(w, map[string]any{"task_id": task.ID, "status": task.Status, "ref_total": len(allParts), "model_ref_used": len(selectedParts), "mentions": refs})
+		common.OK(w, map[string]any{"task_id": task.ID, "status": task.Status, "ref_total": len(allParts), "model_ref_used": len(selectedParts), "has_mask": len(maskBytes) > 0, "mentions": refs})
 	}
 }
 
@@ -208,12 +271,39 @@ func executeImageEdit(
 	n int, baseSeed *int64, numSteps *int, guidance *float64, negPrompt, loraKey string,
 	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, totalRefs int, refs []mentionRef,
 ) ([]*savedAsset, error) {
+	return executeImageEditWithMask(ctx, d, wsID, userID, taskID, cleanPrompt, size, channel, n, baseSeed, numSteps, guidance, negPrompt, loraKey, loraCfg, extProv, selectedParts, totalRefs, refs, nil, 6.0, 2.5, true)
+}
+
+func executeImageEditWithMask(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, cleanPrompt, size, channel string,
+	n int, baseSeed *int64, numSteps *int, guidance *float64, negPrompt, loraKey string,
+	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, totalRefs int, refs []mentionRef,
+	maskBytes []byte, featherPX, minMAD float64, preserveOutside bool,
+) ([]*savedAsset, error) {
 	assets := make([]*savedAsset, 0, n)
 	stageMsg := "Qwen-Image-Edit-2511 推理中"
-	if extProv != nil {
+	if len(maskBytes) > 0 && extProv == nil {
+		stageMsg = "Qwen-Image-Edit-2511 局部遮罩重绘中"
+	} else if extProv != nil {
 		stageMsg = fmt.Sprintf("外部图像渠道 (%s) 参考编辑推理中", channel)
 	}
 	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10, 0, n, stageMsg, "", "", nil)
+
+	modelParts := selectedParts
+	var inpaintSess *localInpaintSession
+	if len(maskBytes) > 0 && extProv == nil {
+		sess, sErr := newLocalInpaintSession(ctx, d, wsID, taskID, selectedParts[0], maskBytes, featherPX, minMAD)
+		if sErr != nil {
+			return nil, sErr
+		}
+		inpaintSess = sess
+		defer inpaintSess.cleanup()
+		copied := make([]srvor.FilePart, len(selectedParts))
+		copy(copied, selectedParts)
+		copied[0] = inpaintSess.preparedPart
+		modelParts = copied
+	}
+
 	for i := 0; i < n; i++ {
 		var seedPtr *int64
 		if baseSeed != nil {
@@ -223,11 +313,11 @@ func executeImageEdit(
 		var rawBytes []byte
 		var err error
 		if extProv != nil {
-			rawBytes, err = callExternalImageWithRefs(ctx, d, extProv, channel, cleanPrompt, size, selectedParts)
+			rawBytes, err = callExternalImageWithMask(ctx, d, extProv, channel, cleanPrompt, size, selectedParts, maskBytes)
 		} else {
 			resp, rErr := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
 				Prompt:            cleanPrompt,
-				Images:            selectedParts,
+				Images:            modelParts,
 				Size:              size,
 				N:                 1,
 				Seed:              seedPtr,
@@ -240,16 +330,39 @@ func executeImageEdit(
 				err = rErr
 			} else {
 				rawBytes, err = extractFirstImageBytes(ctx, resp)
+				if err == nil && inpaintSess != nil && preserveOutside {
+					rawBytes, err = inpaintSess.compositeAndCheck(ctx, d, i, rawBytes)
+				}
 			}
 		}
 		if err != nil {
+			if len(assets) > 0 {
+				if d != nil && d.Points != nil {
+					_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, n-len(assets), fmt.Sprintf("批量图生图部分失败退还 %d 张积分", n-len(assets)))
+				}
+				updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, len(assets), n,
+					fmt.Sprintf("已编辑 %d/%d 张图像（其余 %d 张失败已退还积分）", len(assets), n, n-len(assets)), err.Error(), assets[0].ID, map[string]any{
+						"assets": assets, "mentions": refs, "failed_count": n - len(assets),
+					})
+				return assets, nil
+			}
 			return nil, err
 		}
 		fname := fmt.Sprintf("edit_%s_%02d.png", taskID[len(taskID)-6:], i+1)
 		saved, err := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "gen_image", fname, "image/png", taskID, "i2i", rawBytes, map[string]any{
-			"task_id": taskID, "prompt": cleanPrompt, "channel": channel, "ref_count": totalRefs, "lora": loraKey,
+			"task_id": taskID, "prompt": cleanPrompt, "channel": channel, "ref_count": totalRefs, "lora": loraKey, "has_mask": len(maskBytes) > 0,
 		})
 		if err != nil {
+			if len(assets) > 0 {
+				if d != nil && d.Points != nil {
+					_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, n-len(assets), fmt.Sprintf("批量图生图入库失败退还 %d 张积分", n-len(assets)))
+				}
+				updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, len(assets), n,
+					fmt.Sprintf("已编辑 %d/%d 张图像（其余 %d 张失败已退还积分）", len(assets), n, n-len(assets)), err.Error(), assets[0].ID, map[string]any{
+						"assets": assets, "mentions": refs, "failed_count": n - len(assets),
+					})
+				return assets, nil
+			}
 			return nil, err
 		}
 		assets = append(assets, saved)
@@ -259,6 +372,6 @@ func executeImageEdit(
 	if len(assets) > 0 {
 		firstID = assets[0].ID
 	}
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, n, n, "图像编辑完成", "", firstID, map[string]any{"assets": assets, "mentions": refs})
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, n, n, "图像编辑完成", "", firstID, map[string]any{"assets": assets, "mentions": refs, "has_mask": len(maskBytes) > 0})
 	return assets, nil
 }

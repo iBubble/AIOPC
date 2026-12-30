@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Clock, Eye, Film, Import, Loader2, Play, RefreshCw, Wand2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Eye, Film, Globe, Import, Layers, Loader2, Play, RefreshCw, Search, Wand2 } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -8,10 +8,11 @@ import { api } from '@/lib/api';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { TaskProgressEvent, TaskRecord, TaskStatus } from '@/types/api';
+import { MotionCreateInlinePanel } from './MotionCreateInlinePanel';
 import { MotionCreateModal } from './MotionCreateModals';
 import { MotionPreviewModal } from './MotionPreviewModal';
+import { MotionPublicSubView } from './MotionPublicSubView';
 import { MotionReviewModal } from './MotionReviewModal';
-import { OpenDatasetsPanel } from './OpenDatasetsPanel';
 import {
   normalizeMotionTemplates,
   normalizeOpenDatasets,
@@ -29,9 +30,12 @@ function unwrapTaskList(res: unknown): TaskRecord[] {
   return [];
 }
 
-/** 12 角色资源库 - 视频模板库（白模提取、导入、人工验收与开源动作数据集许可） */
+/** 12 角色资源库 - 视频模板库（我的模板 / 从视频制作 / 公开资源（深度视频库+白模视频库）） */
 export const MotionTemplateView: React.FC = () => {
   const navigate = useNavigate();
+  const [subTab, setSubTab] = useState<'library' | 'create' | 'public'>('library');
+  const [libKeyword, setLibKeyword] = useState('');
+  const [libCategory, setLibCategory] = useState('全部');
   const [templates, setTemplates] = useState<MotionTemplateItem[]>([]);
   const [datasets, setDatasets] = useState<OpenDatasetItem[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
@@ -41,6 +45,21 @@ export const MotionTemplateView: React.FC = () => {
   const [reviewTarget, setReviewTarget] = useState<MotionTemplateItem | null>(null);
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
   const prevStatusRef = useRef<Map<string, TaskStatus>>(new Map());
+
+  const myTemplates = useMemo(() => {
+    const q = libKeyword.trim().toLowerCase();
+    return templates.filter((t) => {
+      if (libCategory !== '全部' && (t.category || t.template_type || '未分类') !== libCategory) return false;
+      if (q && !`${t.name} ${t.category || ''} ${t.description || ''}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [templates, libKeyword, libCategory]);
+
+  const libCategories = useMemo(() => {
+    const cats = new Set<string>();
+    templates.forEach((t) => cats.add(t.category || t.template_type || '未分类'));
+    return ['全部', ...Array.from(cats)];
+  }, [templates]);
 
   const openInReplica = (tpl: MotionTemplateItem) => {
     navigate(`/video-replica?tab=white-model&motion=${encodeURIComponent(tpl.id)}`, {
@@ -145,16 +164,31 @@ export const MotionTemplateView: React.FC = () => {
   return (
     <div className="space-y-5">
       <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-        <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">人体白模与动作视频模板库</h2>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            支持从彩色原片按 512/768 长边与 5s/8s 窗口提取白模，或直接导入已有白模并执行人工验收。
-          </p>
+        <div role="tablist" aria-label="视频模板来源" className="inline-flex flex-wrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1">
+          {([
+            ['library', '我的模板', Layers],
+            ['create', '从视频制作', Wand2],
+            ['public', '公开资源（深度+白模）', Globe],
+          ] as const).map(([id, label, Icon]) => {
+            const active = subTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  active ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setCreateMode('from-video')} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]">
-            <Wand2 className="h-3.5 w-3.5" /> 从彩色原片制白模
-          </button>
           <button type="button" onClick={() => setCreateMode('import')} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]">
             <Import className="h-3.5 w-3.5" /> 导入已有白模
           </button>
@@ -167,7 +201,11 @@ export const MotionTemplateView: React.FC = () => {
         </div>
       )}
 
-      {tasks.length > 0 && (
+      {subTab === 'create' && (
+        <MotionCreateInlinePanel onCreated={() => { void loadAll(true); void fetchTasks(); }} />
+      )}
+
+      {subTab !== 'public' && tasks.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -216,17 +254,30 @@ export const MotionTemplateView: React.FC = () => {
         </section>
       )}
 
-      {loading ? (
-        <div className="flex items-center justify-center py-14 text-xs text-[var(--text-muted)]">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载视频动作模板...
-        </div>
-      ) : templates.length === 0 ? (
-        <div className="studio-card rounded-2xl py-16 text-center text-xs text-[var(--text-muted)]">
-          暂无白模视频模板，点击上方按钮即可从彩色原片制作或直接导入。
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((tpl) => {
+      {subTab === 'library' && (
+        <div className="space-y-4">
+          <div className="studio-card flex flex-wrap items-center gap-2.5 rounded-2xl p-3.5">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <input value={libKeyword} onChange={(e) => setLibKeyword(e.target.value)} placeholder="搜索模板名称或分类..." className="studio-input w-full rounded-xl py-1.5 pr-3 pl-8 text-xs" />
+            </div>
+            <select value={libCategory} onChange={(e) => setLibCategory(e.target.value)} className="studio-input rounded-xl px-3 py-1.5 text-xs">
+              {libCategories.map((c) => <option key={c} value={c}>{c === '全部' ? '全部分类' : c}</option>)}
+            </select>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">共 {myTemplates.length} 个模板</span>
+          </div>
+
+          {loading ? (
+            <div className="flex items-center justify-center py-14 text-xs text-[var(--text-muted)]">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载视频动作模板...
+            </div>
+          ) : myTemplates.length === 0 ? (
+            <div className="studio-card rounded-2xl py-16 text-center text-xs text-[var(--text-muted)]">
+              暂无匹配的视频动作模板，可切换「从视频制作」提取或点击右上角「导入已有白模」。
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {myTemplates.map((tpl) => {
             const pending = tpl.review_status === 'pending_review';
             const isPrivate =
               Boolean(tpl.workspace_id) &&
@@ -319,9 +370,14 @@ export const MotionTemplateView: React.FC = () => {
             );
           })}
         </div>
+          )}
+        </div>
       )}
 
-      <OpenDatasetsPanel datasets={datasets} />
+      {subTab === 'public' && (
+        <MotionPublicSubView templates={templates} datasets={datasets} onPreview={setPreviewTarget} onUseInReplica={openInReplica} />
+      )}
+
       <MotionCreateModal
         mode={createMode}
         onClose={() => setCreateMode(null)}

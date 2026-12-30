@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FolderOpen, Link2, Sparkles, Upload } from 'lucide-react';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { uploadFileChunked } from '@/lib/uploader';
 import type { DramaInputType, DramaProjectDetail } from './types';
 import { submitDramaDecompose } from './api';
@@ -117,7 +118,7 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
             }`}
           >
             <Link2 className="h-3.5 w-3.5" />
-            <span>短剧视频链接</span>
+            <span>视频 URL (yt-dlp)</span>
           </button>
         </div>
       </div>
@@ -157,6 +158,22 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
               <span>{targetSegSec <= 10 ? '✓ 适配本地 H3 导演台单段直出' : '适合长镜叙事分段'}</span>
               <span>30s 长镜</span>
             </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[3, 5, 8, 10, 15, 30].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setTargetSegSec(sec)}
+                  className={`rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                    targetSegSec === sec
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {sec}s
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -189,17 +206,25 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
               />
             )
           ) : (
-            <div className="flex flex-1 flex-col justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
-              <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                粘贴短剧视频链接（支持抖音 / 红果 / 公网 MP4 直链）
-              </label>
+            <div className="flex flex-1 flex-col justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-medium text-[var(--text-secondary)]">
+                  粘贴视频 URL（yt-dlp 安全解析：抖音 / 小红书 / B站 / YouTube / MP4 直链）
+                </label>
+                <span className="rounded-md bg-[var(--status-ok-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--status-ok)]">
+                  HTTP/HTTPS · 防 SSRF · ≤3600s · ≤500MB
+                </span>
+              </div>
               <input
                 type="url"
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="https://..."
+                placeholder="https://v.douyin.com/... 或 https://example.com/drama.mp4"
                 className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs"
               />
+              <p className="text-[11px] text-[var(--text-muted)]">
+                后端通过 media-worker <code className="font-mono">yt-dlp</code> 安全下载抽帧（屏蔽内网与保留地址），并自动提取 ASR 台词与导演分镜。
+              </p>
             </div>
           )}
 
@@ -214,6 +239,7 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>{submitting ? 'AI 导演拆解中...' : '开始短剧智能拆解'}</span>
+              <PointsCostBadge pricingKey="drama" variant="on-accent" />
             </button>
           </div>
         </div>

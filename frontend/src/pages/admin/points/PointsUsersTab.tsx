@@ -28,7 +28,7 @@ export const PointsUsersTab: React.FC<PointsUsersTabProps> = ({
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [adjusting, setAdjusting] = useState<PointsUserAccount | null>(null);
-  const pageSize = 15;
+  const [pageSize, setPageSize] = useState(15);
 
   const loadUsers = useCallback(async (targetPage: number) => {
     setLoading(true);
@@ -41,7 +41,7 @@ export const PointsUsersTab: React.FC<PointsUsersTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [q, onFeedback]);
+  }, [pageSize, q, onFeedback]);
 
   useEffect(() => {
     void loadUsers(page);
@@ -68,6 +68,15 @@ export const PointsUsersTab: React.FC<PointsUsersTabProps> = ({
       </form>
 
       <div className="studio-card rounded-2xl overflow-hidden">
+        <AdminPagination
+          position="top"
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+        />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-left text-xs">
             <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-semibold text-[var(--text-muted)]">
@@ -131,7 +140,14 @@ export const PointsUsersTab: React.FC<PointsUsersTabProps> = ({
             </tbody>
           </table>
         </div>
-        <AdminPagination page={page} pageSize={pageSize} total={total} loading={loading} onPageChange={setPage} />
+        <AdminPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+        />
       </div>
 
       <AdjustPointsModal

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CheckSquare, Download, Eye, Film, Image as ImageIcon, Music, Play, Sparkles, Square, Trash2 } from 'lucide-react';
+import { Download, Eye, Film, Image as ImageIcon, Music, Play, Sparkles, Trash2 } from 'lucide-react';
+import { BatchSelectCheckbox } from '@/components/common/BatchSelectionToolbar';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { formatBytes, formatDuration, type AssetItem } from './types';
 
@@ -7,7 +8,7 @@ interface MediaAssetGridProps {
   mode: 'video' | 'image' | 'audio';
   items: AssetItem[];
   selectedIds: Set<string>;
-  onToggleSelect: (id: string) => void;
+  onToggleSelect: (id: string, shiftKey?: boolean) => void;
   onPreview: (item: AssetItem) => void;
   onDownload: (item: AssetItem) => void;
   onDelete: (item: AssetItem) => void;
@@ -68,17 +69,12 @@ export const MediaAssetGrid: React.FC<MediaAssetGridProps> = ({
           >
             {mode === 'audio' ? (
               <div className="relative flex flex-col justify-between gap-3 bg-[var(--bg-elevated)] p-3.5 pt-10">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleSelect(item.id);
-                  }}
-                  aria-label={`选择 ${item.filename}`}
-                  className="absolute left-2.5 top-2.5 rounded-lg bg-[var(--bg-overlay)] p-1 text-[var(--accent-fg)]"
-                >
-                  {checked ? <CheckSquare className="h-4 w-4 text-[var(--accent-hover)]" /> : <Square className="h-4 w-4" />}
-                </button>
+                <BatchSelectCheckbox
+                  checked={checked}
+                  label={`选择 ${item.filename}`}
+                  onToggle={(shiftKey) => onToggleSelect(item.id, shiftKey)}
+                  className="absolute left-2.5 top-2.5 z-10"
+                />
                 <div className="absolute right-2.5 top-2.5 flex items-center gap-1">
                   <span className="rounded-md bg-[var(--bg-overlay)] px-1.5 py-0.5 text-[10px] text-[var(--accent-fg)]">
                     {SOURCE_LABELS[item.source_tag] || item.source_tag}
@@ -125,17 +121,12 @@ export const MediaAssetGrid: React.FC<MediaAssetGridProps> = ({
                     {mode === 'video' ? <Film className="h-7 w-7 opacity-60" /> : <ImageIcon className="h-7 w-7 opacity-60" />}
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleSelect(item.id);
-                  }}
-                  aria-label={`选择 ${item.filename}`}
-                  className="absolute left-2.5 top-2.5 rounded-lg bg-[var(--bg-overlay)] p-1 text-[var(--accent-fg)]"
-                >
-                  {checked ? <CheckSquare className="h-4 w-4 text-[var(--accent-hover)]" /> : <Square className="h-4 w-4" />}
-                </button>
+                <BatchSelectCheckbox
+                  checked={checked}
+                  label={`选择 ${item.filename}`}
+                  onToggle={(shiftKey) => onToggleSelect(item.id, shiftKey)}
+                  className="absolute left-2.5 top-2.5 z-10"
+                />
                 <div className="absolute right-2.5 top-2.5 flex items-center gap-1">
                   {isHd && (
                     <span className="inline-flex items-center gap-0.5 rounded-md bg-[var(--status-ok)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent-fg)]">

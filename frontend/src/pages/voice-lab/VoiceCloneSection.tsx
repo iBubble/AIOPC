@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Mic, ShieldCheck, Square, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { useAudioRecorder } from './useAudioRecorder';
 
@@ -164,6 +165,7 @@ export const VoiceCloneSection: React.FC<VoiceCloneSectionProps> = ({ onCloned, 
       >
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
         <span>{submitting ? '正在提取声纹并入库...' : '提交声音克隆并同步共享库'}</span>
+        <PointsCostBadge pricingKey="voice_clone" variant="on-accent" />
       </button>
     </form>
   );

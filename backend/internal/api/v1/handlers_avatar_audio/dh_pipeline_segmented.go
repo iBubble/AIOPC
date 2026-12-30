@@ -361,11 +361,8 @@ func parseAudioSegments(resp map[string]any) []audioSegSlice {
 
 func buildStylePrompt(style, custom string) string {
 	base := "Silent closed-mouth studio portrait, natural calm posture, steady lighting, strictly NO text, NO subtitles, NO captions"
-	switch strings.ToLower(strings.TrimSpace(style)) {
-	case "passionate", "热情观点讲解", "enthusiastic":
-		base = "Silent closed-mouth expressive studio portrait, lively attentive gaze and subtle confident posture, steady lighting, strictly NO text, NO subtitles, NO captions"
-	case "calm", "自然沉稳口播":
-		base = "Silent closed-mouth composed studio portrait, calm confident posture with subtle gentle head poise, steady lighting, strictly NO text, NO subtitles, NO captions"
+	if preset, ok := resolveExpressionStylePreset(style); ok && preset.SafeEnglish != "" {
+		base = "Silent closed-mouth studio portrait, " + preset.SafeEnglish + ", steady lighting, strictly NO text, NO subtitles, NO captions"
 	}
 	if cleaned := sanitizeH3PromptExtra(custom); cleaned != "" {
 		return base + ". " + cleaned

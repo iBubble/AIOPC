@@ -3,6 +3,7 @@ import { FolderOpen, ImagePlus, X } from 'lucide-react';
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { uploadFileDirect } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
+import { appendAssetAuthToken } from './helpers';
 import type { SmartVideoMode, UploadedMediaSlot } from './types';
 
 interface SmartVideoFramePickerProps {
@@ -30,13 +31,13 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
   const multiRef = useRef<HTMLInputElement | null>(null);
   const [pickerTarget, setPickerTarget] = useState<'first' | 'last' | 'multi' | null>(null);
 
-  if (mode === 't2va') return null;
+  if (mode === 't2va' || mode === 'fast_t2v') return null;
 
   const assetToSlot = (asset: MediaAsset): UploadedMediaSlot => ({
     id: `lib_${asset.id}_${Date.now()}`,
     assetId: asset.id,
     name: asset.filename || asset.id,
-    url: asset.thumbnail_url || asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`,
+    url: appendAssetAuthToken(asset.thumbnail_url || asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`),
     kind: 'image',
     uploading: false,
   });
@@ -60,7 +61,7 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
   };
 
   const uploadMulti = async (files: FileList) => {
-    const batch = Array.from(files).slice(0, Math.max(0, 6 - refImages.length));
+    const batch = Array.from(files).slice(0, Math.max(0, 9 - refImages.length));
     let current = [...refImages];
     for (const file of batch) {
       const slot: UploadedMediaSlot = {
@@ -162,8 +163,8 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px]">
-        <span className="font-medium text-[var(--text-secondary)]">多图参考主体 / 场景（最多 6 张）</span>
-        <span className="font-mono text-[var(--text-muted)]">{refImages.length}/6</span>
+        <span className="font-medium text-[var(--text-secondary)]">多图参考主体 / 场景（2–9 张）</span>
+        <span className="font-mono text-[var(--text-muted)]">{refImages.length}/9</span>
       </div>
       <input
         ref={multiRef}
@@ -187,16 +188,19 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
         </button>
         <button
           type="button"
-          disabled={refImages.length >= 6}
+          disabled={refImages.length >= 9}
           onClick={() => setPickerTarget('multi')}
           className="flex h-16 w-20 flex-col items-center justify-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] text-[var(--accent)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
         >
           <FolderOpen className="h-4 w-4" />
           <span>素材库</span>
         </button>
-        {refImages.map((img) => (
+        {refImages.map((img, idx) => (
           <div key={img.id} className="relative h-16 w-16 overflow-hidden rounded-xl border border-[var(--border-subtle)]">
             <img src={img.url} alt={img.name} className="h-full w-full object-cover" />
+            <span className="absolute left-1 top-1 rounded bg-[var(--bg-overlay)] px-1 font-mono text-[9px] font-semibold text-[var(--accent-fg)]">
+              图{idx + 1}
+            </span>
             <button
               type="button"
               onClick={() => onRefImages(refImages.filter((r) => r.id !== img.id))}
@@ -209,11 +213,11 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
       </div>
       <AssetLibraryPickerModal
         open={pickerTarget === 'multi'}
-        title="从素材库选择参考图片（最多 6 张）"
+        title="从素材库选择参考图片（最多 9 张）"
         category="image"
         onClose={() => setPickerTarget(null)}
         onSelect={(asset) => {
-          if (refImages.length >= 6 || refImages.some((r) => r.assetId === asset.id)) return;
+          if (refImages.length >= 9 || refImages.some((r) => r.assetId === asset.id)) return;
           onRefImages([...refImages, assetToSlot(asset)]);
         }}
       />

@@ -2,6 +2,8 @@ package handlers_clip_ops
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -14,6 +16,137 @@ import (
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
 )
+
+func resolveOpsVoiceText(voiceText, subtitleText string, cues []SubtitleCueItem, title string) (string, string) {
+	if s := strings.TrimSpace(voiceText); s != "" {
+		return s, "voice_text"
+	}
+	if len(cues) > 0 {
+		parts := make([]string, 0, len(cues))
+		for _, c := range cues {
+			if t := strings.TrimSpace(c.Text); t != "" {
+				parts = append(parts, t)
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, "。"), "subtitles"
+		}
+	}
+	if s := strings.TrimSpace(subtitleText); s != "" {
+		return s, "subtitle_text"
+	}
+	if s := strings.TrimSpace(title); s != "" {
+		return s, "title"
+	}
+	return "", ""
+}
+
+func resolveOpsRemoteVoice(ctx context.Context, d *common.Deps, workspaceID, voiceID, dialect string) (string, string) {
+	vid := strings.TrimSpace(voiceID)
+	effDialect := strings.TrimSpace(dialect)
+	if vid != "" && d != nil && d.DB != nil && d.DB.Pool != nil {
+		var rid, dbDialect string
+		if err := d.DB.Pool.QueryRow(ctx, `
+			SELECT COALESCE(remote_voice_id,''), COALESCE(dialect,'')
+			FROM voice_profiles
+			WHERE id=$1 AND (workspace_id IS NULL OR workspace_id=$2)
+		`, vid, workspaceID).Scan(&rid, &dbDialect); err == nil {
+			if effDialect == "" {
+				effDialect = dbDialect
+			}
+			if strings.TrimSpace(rid) != "" {
+				return strings.TrimSpace(rid), effDialect
+			}
+		}
+	}
+	if vid != "" {
+		p := resolveAssetFilePath(d, "catalog", "preset_voices.json")
+		if raw, err := os.ReadFile(p); err == nil {
+			var wrap struct {
+				Items []struct {
+					ID            string `json:"id"`
+					RemoteVoiceID string `json:"remote_voice_id"`
+					Dialect       string `json:"dialect"`
+				} `json:"items"`
+			}
+			if json.Unmarshal(raw, &wrap) == nil {
+				for _, it := range wrap.Items {
+					if strings.EqualFold(it.ID, vid) && strings.TrimSpace(it.RemoteVoiceID) != "" {
+						if effDialect == "" {
+							effDialect = it.Dialect
+						}
+						return strings.TrimSpace(it.RemoteVoiceID), effDialect
+					}
+				}
+			}
+		}
+		if vid != "auto" && vid != "default" {
+			return vid, effDialect
+		}
+	}
+	if d != nil && d.SRVOR != nil {
+		if list, err := d.SRVOR.ListVoices(ctx); err == nil {
+			if voices, ok := list["voices"].([]any); ok && len(voices) > 0 {
+				if first, ok := voices[0].(map[string]any); ok {
+					if id := strFromAny(first["id"]); id != "" {
+						return id, effDialect
+					}
+				}
+			}
+		}
+	}
+	if effDialect == "" {
+		effDialect = "standard"
+	}
+	return "default", effDialect
+}
+
+func synthesizeAndSaveOpsVoice(
+	ctx context.Context, d *common.Deps, workspaceID, userID, voiceID, dialect, rate, outFmt, scriptText, textSource string,
+) (*assetRecord, string, error) {
+	if strings.TrimSpace(scriptText) == "" {
+		return nil, "", errors.New("配音文案、字幕与主题均为空，无法生成配音")
+	}
+	if d == nil || d.SRVOR == nil {
+		return nil, "", errors.New("本地 SRVOR 语音引擎未初始化")
+	}
+	remoteID, effDialect := resolveOpsRemoteVoice(ctx, d, workspaceID, voiceID, dialect)
+	if effDialect == "" {
+		effDialect = "standard"
+	}
+	if strings.TrimSpace(rate) == "" {
+		rate = "+0%"
+	}
+	ext := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(outFmt), "."))
+	if ext != "wav" && ext != "mp3" && ext != "flac" {
+		ext = "mp3"
+	}
+	res, err := d.SRVOR.TTSClone(ctx, strings.TrimSpace(scriptText), remoteID, effDialect, rate, ext, true, 12)
+	if err != nil {
+		return nil, remoteID, fmt.Errorf("本地语音合成失败: %w", err)
+	}
+	if !res.IsBinary || len(res.BinaryData) == 0 {
+		return nil, remoteID, errors.New("本地语音引擎未返回有效音频数据")
+	}
+	mime := "audio/mpeg"
+	if ext == "wav" {
+		mime = "audio/wav"
+	} else if ext == "flac" {
+		mime = "audio/flac"
+	}
+	ast, err := registerAssetFromBytes(
+		ctx, d, workspaceID, userID, "audio", "short_ops_voice",
+		fmt.Sprintf("ops_voice_%d.%s", time.Now().Unix(), ext), mime, "",
+		res.BinaryData, map[string]any{
+			"short_ops": true, "voice_id": voiceID, "remote_voice_id": remoteID,
+			"dialect": effDialect, "text_source": textSource, "script_text": scriptText,
+		},
+	)
+	if err != nil {
+		return nil, remoteID, err
+	}
+	return ast, remoteID, nil
+}
 
 func buildCuesFromPlainSubtitleText(text string, totalDur float64) []SubtitleCueItem {
 	trimmed := strings.TrimSpace(text)
@@ -48,6 +181,190 @@ func buildCuesFromPlainSubtitleText(text string, totalDur float64) []SubtitleCue
 	return out
 }
 
+// handleOpsGenerateVoice POST /ops/voices/generate：为短视频制作台生成配音并入库，文案留空时自动取字幕或主题。
+func handleOpsGenerateVoice(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok {
+			return
+		}
+		if d == nil || d.Storage == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "存储组件未初始化")
+			return
+		}
+		var req struct {
+			VoiceID      string            `json:"voice_id"`
+			VoiceText    string            `json:"voice_text"`
+			Text         string            `json:"text"`
+			SubtitleText string            `json:"subtitle_text"`
+			Subtitles    []SubtitleCueItem `json:"subtitles"`
+			Title        string            `json:"title"`
+			Topic        string            `json:"topic"`
+			Dialect      string            `json:"dialect"`
+			Rate         string            `json:"rate"`
+			OutputFormat string            `json:"output_format"`
+		}
+		if err := common.DecodeJSON(r, &req); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
+			return
+		}
+		rawVoiceText := strings.TrimSpace(req.VoiceText)
+		if rawVoiceText == "" {
+			rawVoiceText = strings.TrimSpace(req.Text)
+		}
+		topicTitle := strings.TrimSpace(req.Title)
+		if topicTitle == "" {
+			topicTitle = strings.TrimSpace(req.Topic)
+		}
+		scriptText, textSource := resolveOpsVoiceText(rawVoiceText, req.SubtitleText, req.Subtitles, topicTitle)
+		if scriptText == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "配音文案、字幕与主题均为空，请至少填写一项")
+			return
+		}
+		if !common.PrecheckSyncPoints(w, r, d, claims, "voice_tts", 1) {
+			return
+		}
+		ast, remoteID, err := synthesizeAndSaveOpsVoice(
+			r.Context(), d, claims.WorkspaceID, claims.UserID,
+			req.VoiceID, req.Dialect, req.Rate, req.OutputFormat, scriptText, textSource,
+		)
+		if err != nil {
+			common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
+			return
+		}
+		_ = common.CommitSyncPoints(r.Context(), d, claims, "voice_tts", "短视频运营配音合成入库", 1)
+		dlURL := assetDownloadURL(ast.ID)
+		common.OK(w, map[string]any{
+			"asset_id":        ast.ID,
+			"id":              ast.ID,
+			"filename":        ast.Filename,
+			"download_url":    dlURL,
+			"preview_url":     dlURL + "?inline=1",
+			"script_text":     scriptText,
+			"text_source":     textSource,
+			"voice_id":        req.VoiceID,
+			"remote_voice_id": remoteID,
+		})
+	}
+}
+
+// handleGetLatestOpsVideo GET /ops/videos/latest：返回工作空间内最近完成的模板成片供一键加载。
+func handleGetLatestOpsVideo(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok || !requireDB(w, d) {
+			return
+		}
+		var taskID, assetID, title, filename, mimeType string
+		var snapRaw, metaRaw []byte
+		var width, height int
+		var durSec float64
+		var createdAt time.Time
+
+		err := d.DB.Pool.QueryRow(r.Context(), `
+			SELECT t.id, a.id, COALESCE(t.title,''), a.filename, a.mime_type,
+			       a.width, a.height, a.duration_sec, t.params_snapshot, a.meta, a.created_at
+			FROM generation_tasks t
+			JOIN media_assets a ON a.id = t.output_asset_id AND a.workspace_id = t.workspace_id AND a.deleted_at IS NULL
+			WHERE t.workspace_id=$1
+			  AND t.module='clip'
+			  AND t.sub_mode IN ('short_ops_render', 'talking_render')
+			  AND t.status='completed'
+			  AND COALESCE(t.output_asset_id,'') <> ''
+			ORDER BY t.updated_at DESC
+			LIMIT 1
+		`, claims.WorkspaceID).Scan(
+			&taskID, &assetID, &title, &filename, &mimeType,
+			&width, &height, &durSec, &snapRaw, &metaRaw, &createdAt,
+		)
+		if err != nil {
+			err = d.DB.Pool.QueryRow(r.Context(), `
+				SELECT id, filename, mime_type, width, height, duration_sec, meta, created_at
+				FROM media_assets
+				WHERE workspace_id=$1 AND asset_type='video' AND source_tag='clip_output' AND deleted_at IS NULL
+				  AND (meta->>'short_ops' = 'true' OR meta ? 'template_id')
+				ORDER BY created_at DESC
+				LIMIT 1
+			`, claims.WorkspaceID).Scan(&assetID, &filename, &mimeType, &width, &height, &durSec, &metaRaw, &createdAt)
+		}
+		if err != nil || assetID == "" {
+			common.OK(w, map[string]any{"found": false, "item": nil})
+			return
+		}
+		snap := unmarshalJSONOr(snapRaw, map[string]any{})
+		meta := unmarshalJSONOr(metaRaw, map[string]any{})
+		tplID := strFromAny(meta["template_id"])
+		if tplID == "" {
+			tplID = strFromAny(snap["template_id"])
+		}
+		mixMode := strFromAny(meta["audio_mix_mode"])
+		if mixMode == "" {
+			mixMode = strFromAny(snap["audio_mix_mode"])
+		}
+		if width <= 0 {
+			width = 1080
+		}
+		if height <= 0 {
+			height = 1920
+		}
+		dlURL := assetDownloadURL(assetID)
+		item := map[string]any{
+			"task_id":        taskID,
+			"asset_id":       assetID,
+			"filename":       filename,
+			"title":          strings.TrimPrefix(title, "短视频 9:16 模板合成: "),
+			"template_id":    tplID,
+			"audio_mix_mode": mixMode,
+			"width":          width,
+			"height":         height,
+			"duration_sec":   durSec,
+			"mime_type":      mimeType,
+			"download_url":   dlURL,
+			"preview_url":    dlURL + "?inline=1",
+			"created_at":     createdAt,
+		}
+		resp := make(map[string]any, len(item)+2)
+		for k, v := range item {
+			resp[k] = v
+		}
+		resp["found"] = true
+		resp["item"] = item
+		common.OK(w, resp)
+	}
+}
+
+func buildOpsRenderMediaRequest(
+	title, templateID, outAbs, srcAssetType, srcAbs, voicePath, audioMixMode string,
+	durationSec float64, width, height int, cues []SubtitleCueItem,
+) map[string]any {
+	if width <= 0 || height <= 0 {
+		width, height = 1080, 1920
+	}
+	preset := resolveShortOpsPreset(templateID)
+	safeCues := sanitizeSubtitleCues(cues)
+	mwReq := map[string]any{
+		"template_id": preset,
+		"output_path": outAbs,
+		"width":       width,
+		"height":      height,
+		"fps":         30.0,
+		"enable_rmbg": preset == "glass_star_orbit" || preset == "beauty_fast",
+		"config":      map[string]any{"hero_title": title, "topic": title, "subtitles": safeCues},
+	}
+	if srcAssetType == "image" {
+		mwReq["image_path"] = srcAbs
+	} else {
+		mwReq["video_path"] = srcAbs
+	}
+	if voicePath != "" && audioMixMode == "replace_original" {
+		mwReq["audio_path"] = voicePath
+	}
+	if durationSec > 0 {
+		mwReq["duration_sec"] = durationSec
+	}
+	return mwReq
+}
+
 func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := requireClaims(w, r)
@@ -59,6 +376,10 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			VoiceAssetID  string            `json:"voice_asset_id"`
 			DubAssetID    string            `json:"dub_asset_id"`
 			AudioAssetID  string            `json:"audio_asset_id"`
+			VoiceID       string            `json:"voice_id"`
+			VoiceText     string            `json:"voice_text"`
+			Dialect       string            `json:"dialect"`
+			AutoVoiceover bool              `json:"auto_voiceover"`
 			TemplateID    string            `json:"template_id"`
 			Title         string            `json:"title"`
 			AudioMixMode  string            `json:"audio_mix_mode"` // keep_original | duck_original | replace_original
@@ -67,6 +388,8 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			BurnSubtitles *bool             `json:"burn_subtitles"`
 			AutoSubtitles bool              `json:"auto_subtitles"`
 			DurationSec   float64           `json:"duration_sec"`
+			Width         int               `json:"width"`
+			Height        int               `json:"height"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -80,6 +403,9 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "短视频标题不能超过 500 字")
 			return
 		}
+		if req.AudioMixMode == "" {
+			req.AudioMixMode = "duck_original"
+		}
 		voiceAssetID := strings.TrimSpace(req.VoiceAssetID)
 		if voiceAssetID == "" {
 			voiceAssetID = strings.TrimSpace(req.DubAssetID)
@@ -87,27 +413,34 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 		if voiceAssetID == "" {
 			voiceAssetID = strings.TrimSpace(req.AudioAssetID)
 		}
+		if req.AudioMixMode == "keep_original" {
+			voiceAssetID = ""
+		}
 		req.VoiceAssetID = voiceAssetID
 		burnSubs := req.BurnSubtitles == nil || *req.BurnSubtitles
 		if req.TemplateID == "" {
 			req.TemplateID = "ops_knowledge_blue"
 		}
-		if req.AudioMixMode == "" {
-			req.AudioMixMode = "duck_original"
+		width, height := req.Width, req.Height
+		if width <= 0 || height <= 0 {
+			width, height = 1080, 1920
 		}
 		task, err := d.Queue.Create(r.Context(), &queue.Task{
 			WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 			Module: "clip", SubMode: "short_ops_render", Engine: "media_worker",
+			PricingKey: "short_ops_render", PricingQuantity: 1,
 			Title: "短视频 9:16 模板合成: " + req.Title, Stage: "准备素材与音频混音策略",
 			ParamsSnapshot: map[string]any{
 				"source_asset_id": req.SourceAssetID, "voice_asset_id": req.VoiceAssetID,
-				"template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode,
+				"voice_id": req.VoiceID, "voice_text": req.VoiceText, "dialect": req.Dialect,
+				"auto_voiceover": req.AutoVoiceover, "template_id": req.TemplateID,
+				"audio_mix_mode": req.AudioMixMode, "width": width, "height": height,
 				"burn_subtitles": burnSubs, "auto_subtitles": req.AutoSubtitles,
 				"subtitle_text": req.SubtitleText, "subtitles": req.Subtitles,
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
 		go func() {
@@ -122,9 +455,10 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
 				return
 			}
-			var voicePath string
-			if req.VoiceAssetID != "" {
-				if va, err := loadAsset(ctx, d, claims.WorkspaceID, req.VoiceAssetID); err == nil {
+			var voicePath, generatedVoiceAssetID, voiceScriptSource string
+			effVoiceAssetID := req.VoiceAssetID
+			if effVoiceAssetID != "" {
+				if va, err := loadAsset(ctx, d, claims.WorkspaceID, effVoiceAssetID); err == nil {
 					voicePath = va.AbsPath
 				}
 			}
@@ -151,34 +485,30 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			} else {
 				cues = []SubtitleCueItem{}
 			}
+			if voicePath == "" && req.AudioMixMode != "keep_original" && (req.AutoVoiceover || strings.TrimSpace(req.VoiceID) != "" || strings.TrimSpace(req.VoiceText) != "") {
+				if scriptText, textSrc := resolveOpsVoiceText(req.VoiceText, req.SubtitleText, cues, req.Title); scriptText != "" {
+					if vAst, _, vErr := synthesizeAndSaveOpsVoice(ctx, d, claims.WorkspaceID, claims.UserID, req.VoiceID, req.Dialect, "+0%", "mp3", scriptText, textSrc); vErr == nil && vAst != nil {
+						effVoiceAssetID = vAst.ID
+						generatedVoiceAssetID = vAst.ID
+						voiceScriptSource = textSrc
+						voicePath = vAst.AbsPath
+					}
+				}
+			}
 
 			outRel := filepath.Join("assets", claims.WorkspaceID, "clip_output", fmt.Sprintf("ops_%s.mp4", task.ID))
 			outAbs, _ := d.Storage.SafePath(outRel)
 			_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
-			preset := resolveShortOpsPreset(req.TemplateID)
 			safeCues := sanitizeSubtitleCues(cues)
-			mwReq := map[string]any{
-				"template_id": preset, "output_path": outAbs, "width": 720, "height": 1280, "fps": 30.0,
-				"enable_rmbg": preset == "glass_star_orbit" || preset == "beauty_fast",
-				"config":      map[string]any{"hero_title": req.Title, "topic": req.Title, "subtitles": safeCues},
-			}
-			if src.AssetType == "image" {
-				mwReq["image_path"] = src.AbsPath
-			} else {
-				mwReq["video_path"] = src.AbsPath
-			}
-			if voicePath != "" && req.AudioMixMode == "replace_original" {
-				mwReq["audio_path"] = voicePath
-			}
-			if req.DurationSec > 0 {
-				mwReq["duration_sec"] = req.DurationSec
-			}
+			mwReq := buildOpsRenderMediaRequest(
+				req.Title, req.TemplateID, outAbs, src.AssetType, src.AbsPath,
+				voicePath, req.AudioMixMode, req.DurationSec, width, height, safeCues,
+			)
 			_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusRunning, 40, 1, 2, "调用 Media Worker 合成 9:16 竖屏成片", "", "", nil)
 			if _, err := d.Media.RenderTemplate(ctx, mwReq); err != nil {
 				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
 				return
 			}
-			// 若配置配音资产与 duck_original / keep_original 混音，调用 :29196/v1/media/replace-audio 混音回写
 			voiceApplied := voicePath != "" && req.AudioMixMode == "replace_original"
 			if voicePath != "" && (req.AudioMixMode == "duck_original" || req.AudioMixMode == "keep_original") && d.SRVOR != nil {
 				ambient := 0.2
@@ -196,8 +526,10 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 				}
 			}
 			ast, err := registerAssetAtPath(ctx, d, claims.WorkspaceID, claims.UserID, "video", "clip_output", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", map[string]any{
-				"template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode, "voice_asset_id": req.VoiceAssetID,
-				"voice_applied": voiceApplied, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues), "short_ops": true,
+				"template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode, "voice_asset_id": effVoiceAssetID,
+				"generated_voice_asset_id": generatedVoiceAssetID, "voice_script_source": voiceScriptSource,
+				"voice_applied": voiceApplied, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
+				"width": width, "height": height, "short_ops": true,
 			})
 			if err != nil {
 				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
@@ -206,13 +538,14 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			outURL := assetDownloadURL(ast.ID)
 			_ = d.Queue.UpdateProgress(context.Background(), claims.WorkspaceID, task.ID, queue.StatusCompleted, 100, 2, 2, "竖屏短视频合成完成", "", ast.ID, map[string]any{
 				"output_asset_id": ast.ID, "output_url": outURL, "video_url": outURL,
-				"voice_asset_id": req.VoiceAssetID, "voice_applied": voiceApplied,
-				"burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
+				"voice_asset_id": effVoiceAssetID, "generated_voice_asset_id": generatedVoiceAssetID,
+				"voice_script_source": voiceScriptSource, "voice_applied": voiceApplied,
+				"width": width, "height": height, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
 			})
 		}()
 		common.OK(w, map[string]any{
 			"task_id": task.ID, "template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode,
-			"voice_asset_id": req.VoiceAssetID, "burn_subtitles": burnSubs,
+			"voice_asset_id": req.VoiceAssetID, "burn_subtitles": burnSubs, "width": width, "height": height,
 		})
 	}
 }
@@ -228,10 +561,12 @@ func handleListOpsPublishTasks(d *common.Deps) http.HandlerFunc {
 		var total int64
 		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM publish_tasks WHERE workspace_id=$1`, claims.WorkspaceID).Scan(&total)
 		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT id, COALESCE(account_id,''), platform, title, tags, COALESCE(source_asset_id,''),
-			       COALESCE(rendered_asset_id,''), template_id, audio_mix_mode, schedule_at, status,
-			       remote_item_id, error_message, meta, created_at
-			FROM publish_tasks WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3
+			SELECT p.id, COALESCE(p.account_id,''), COALESCE(sa.account_name,''), p.platform, p.title, p.tags,
+			       COALESCE(p.source_asset_id,''), COALESCE(p.rendered_asset_id,''), p.template_id,
+			       p.audio_mix_mode, p.schedule_at, p.status, p.remote_item_id, p.error_message, p.meta, p.created_at
+			FROM publish_tasks p
+			LEFT JOIN social_accounts sa ON sa.id = p.account_id AND sa.workspace_id = p.workspace_id
+			WHERE p.workspace_id=$1 ORDER BY p.created_at DESC LIMIT $2 OFFSET $3
 		`, claims.WorkspaceID, size, offset)
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询发布任务失败")
@@ -240,11 +575,11 @@ func handleListOpsPublishTasks(d *common.Deps) http.HandlerFunc {
 		defer rows.Close()
 		items := make([]map[string]any, 0)
 		for rows.Next() {
-			var id, accID, plat, title, srcID, renID, tplID, mix, status, remoteID, errMsg string
+			var id, accID, accName, plat, title, srcID, renID, tplID, mix, status, remoteID, errMsg string
 			var tagsRaw, metaRaw []byte
 			var schedAt *time.Time
 			var createdAt time.Time
-			if rows.Scan(&id, &accID, &plat, &title, &tagsRaw, &srcID, &renID, &tplID, &mix, &schedAt, &status, &remoteID, &errMsg, &metaRaw, &createdAt) == nil {
+			if rows.Scan(&id, &accID, &accName, &plat, &title, &tagsRaw, &srcID, &renID, &tplID, &mix, &schedAt, &status, &remoteID, &errMsg, &metaRaw, &createdAt) == nil {
 				metaMap := unmarshalJSONOr(metaRaw, map[string]any{})
 				pkgID := strFromAny(metaMap["package_asset_id"])
 				if pkgID == "" {
@@ -258,17 +593,47 @@ func handleListOpsPublishTasks(d *common.Deps) http.HandlerFunc {
 					pkgURL = "/api/v1/assets/" + pkgID + "/download"
 				}
 				items = append(items, map[string]any{
-					"id": id, "account_id": accID, "platform": plat, "title": title,
+					"id": id, "account_id": accID, "account_name": accName, "platform": plat, "title": title,
 					"tags": unmarshalJSONOr(tagsRaw, []string{}), "source_asset_id": srcID, "rendered_asset_id": renID,
 					"template_id": tplID, "audio_mix_mode": mix, "schedule_at": schedAt, "status": status,
 					"remote_item_id": remoteID, "error_message": errMsg,
-					"package_asset_id": pkgID, "package_download_url": pkgURL,
+					"source_content_sha256": strFromAny(metaMap["source_content_sha256"]),
+					"package_asset_id":      pkgID, "package_download_url": pkgURL,
 					"meta": metaMap, "created_at": createdAt,
 				})
 			}
 		}
 		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: size})
 	}
+}
+
+func validateDouyinAccountForPublish(ctx context.Context, d *common.Deps, workspaceID, accountID string) (int, string) {
+	var plat, status, authStatus, oauthScope string
+	var scopesRaw []byte
+	err := d.DB.Pool.QueryRow(ctx, `
+		SELECT platform, COALESCE(status,''), COALESCE(auth_status,''), COALESCE(oauth_scope,''), scopes
+		FROM social_accounts WHERE id=$1 AND workspace_id=$2
+	`, accountID, workspaceID).Scan(&plat, &status, &authStatus, &oauthScope, &scopesRaw)
+	if err != nil {
+		return http.StatusNotFound, "指定的发布账号不存在"
+	}
+	if !strings.EqualFold(plat, "douyin") {
+		return 0, ""
+	}
+	if status == "reauthorization_required" || authStatus == "reauthorization_required" {
+		return http.StatusConflict, "抖音账号授权已失效（reauthorization_required），请重新扫码授权"
+	}
+	if status == "pending_auth" || authStatus == "pending_auth" {
+		return http.StatusConflict, "请先完成抖音账号官方扫码登录与发布授权"
+	}
+	scopes := unmarshalJSONOr(scopesRaw, []string{})
+	if (oauthScope != "" || len(scopes) > 0) && !hasDouyinScope(scopes, oauthScope, douyinScopeVideoCreateBind) {
+		return http.StatusForbidden, "该抖音账号尚未获得 video.create.bind 发布能力授权，请先在账号矩阵升级发布权限"
+	}
+	if err := checkDouyinDailyPublishLimit(ctx, d, workspaceID, accountID, ""); err != nil {
+		return http.StatusTooManyRequests, err.Error()
+	}
+	return 0, ""
 }
 
 func handleCreateOpsPublishTask(d *common.Deps) http.HandlerFunc {
@@ -279,6 +644,7 @@ func handleCreateOpsPublishTask(d *common.Deps) http.HandlerFunc {
 		}
 		var req struct {
 			AccountID       string   `json:"account_id"`
+			AccountIDs      []string `json:"account_ids"`
 			Platform        string   `json:"platform"` // douyin | wechat_channels
 			Title           string   `json:"title"`
 			Tags            []string `json:"tags"`
@@ -296,6 +662,30 @@ func handleCreateOpsPublishTask(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "发布文案不能超过 500 字")
 			return
 		}
+		seenAcc := map[string]bool{}
+		var accList []string
+		for _, id := range append([]string{req.AccountID}, req.AccountIDs...) {
+			if s := strings.TrimSpace(id); s != "" && !seenAcc[s] {
+				seenAcc[s] = true
+				accList = append(accList, s)
+			}
+		}
+		if len(accList) > 1 {
+			douyinCnt := 0
+			for _, id := range accList {
+				var p string
+				if d.DB.Pool.QueryRow(r.Context(), `SELECT platform FROM social_accounts WHERE id=$1 AND workspace_id=$2`, id, claims.WorkspaceID).Scan(&p) == nil && strings.EqualFold(p, "douyin") {
+					douyinCnt++
+				}
+			}
+			if douyinCnt > 1 {
+				common.Error(w, http.StatusConflict, http.StatusConflict, "抖音规范禁止将同一视频同时跨多个账号发布，请为每个账号生成差异化版本后分别发布")
+				return
+			}
+		}
+		if req.AccountID == "" && len(accList) > 0 {
+			req.AccountID = accList[0]
+		}
 		plat := strings.ToLower(strings.TrimSpace(req.Platform))
 		if plat == "" {
 			plat = "douyin"
@@ -312,15 +702,40 @@ func handleCreateOpsPublishTask(d *common.Deps) http.HandlerFunc {
 			status = "scheduled"
 		}
 
-		taskID := newID("pub")
+		vidID := strings.TrimSpace(req.RenderedAssetID)
+		if vidID == "" {
+			vidID = strings.TrimSpace(req.SourceAssetID)
+		}
 		meta := map[string]any{}
-		// 视频号立即生成标准化可下载发布包 ZIP（含成片 MP4 + 文案话题 + 封面图 + 指引）
+		var sourceSHA string
+		if strings.EqualFold(plat, "douyin") && req.AccountID != "" {
+			if code, msg := validateDouyinAccountForPublish(r.Context(), d, claims.WorkspaceID, req.AccountID); code != 0 {
+				common.Error(w, code, code, msg)
+				return
+			}
+			if vidID != "" {
+				_, actualSHA, _, vErr := validateAndHashDouyinVideo(r.Context(), d, claims.WorkspaceID, vidID, "")
+				if vErr != nil {
+					common.Error(w, http.StatusBadRequest, common.CodeBadRequest, vErr.Error())
+					return
+				}
+				var prevAcc string
+				if qErr := d.DB.Pool.QueryRow(r.Context(), `
+					SELECT account_id FROM social_publish_ledger
+					WHERE workspace_id=$1 AND platform='douyin' AND content_sha256=$2 AND account_id <> $3
+					ORDER BY created_at DESC LIMIT 1
+				`, claims.WorkspaceID, actualSHA, req.AccountID).Scan(&prevAcc); qErr == nil && prevAcc != "" {
+					common.Error(w, http.StatusConflict, http.StatusConflict, fmt.Sprintf("防搬运校验拦截：同视频内容已在工作空间内由另一抖音账号（%s）发布，请先生成差异化版本", prevAcc))
+					return
+				}
+				sourceSHA = actualSHA
+				meta["source_content_sha256"] = actualSHA
+			}
+		}
+
+		taskID := newID("pub")
 		if plat == "wechat_channels" {
 			status = "ready_to_publish"
-			vidID := req.RenderedAssetID
-			if vidID == "" {
-				vidID = req.SourceAssetID
-			}
 			if pkgAsset, err := buildStandardPublishPackageZIP(r.Context(), d, claims.WorkspaceID, claims.UserID, taskID, plat, req.Title, req.Tags, vidID); err == nil && pkgAsset != nil {
 				meta["package_asset_id"] = pkgAsset.ID
 				meta["package_download_url"] = "/api/v1/assets/" + pkgAsset.ID + "/download"
@@ -354,7 +769,9 @@ func handleCreateOpsPublishTask(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "创建发布任务失败")
 			return
 		}
-		// 非定时立即发布任务直接异步触发执行（抖音 OAuth 直发或生成标准发布包 ZIP），绝不写库即止
+		if strings.EqualFold(plat, "douyin") && req.AccountID != "" && sourceSHA != "" {
+			_ = checkAndRecordPublishLedger(r.Context(), d, claims.WorkspaceID, "douyin", req.AccountID, sourceSHA, taskID)
+		}
 		if status == "queued" || (status == "scheduled" && schedPtr != nil && !schedPtr.After(time.Now())) {
 			go func(id string) {
 				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -364,7 +781,8 @@ func handleCreateOpsPublishTask(d *common.Deps) http.HandlerFunc {
 		}
 		common.OK(w, map[string]any{
 			"id": taskID, "platform": plat, "status": status, "schedule_at": schedPtr,
-			"package_asset_id": meta["package_asset_id"], "package_download_url": meta["package_download_url"],
+			"source_content_sha256": sourceSHA,
+			"package_asset_id":      meta["package_asset_id"], "package_download_url": meta["package_download_url"],
 			"meta": meta,
 		})
 	}

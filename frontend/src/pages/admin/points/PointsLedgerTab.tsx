@@ -27,7 +27,7 @@ export const PointsLedgerTab: React.FC<PointsLedgerTabProps> = ({
   const [q, setQ] = useState('');
   const [changeType, setChangeType] = useState('');
   const [loading, setLoading] = useState(true);
-  const pageSize = 15;
+  const [pageSize, setPageSize] = useState(15);
 
   const loadLedger = useCallback(async (targetPage: number) => {
     setLoading(true);
@@ -46,7 +46,7 @@ export const PointsLedgerTab: React.FC<PointsLedgerTabProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [filterUser?.userId, changeType, q, onFeedback]);
+  }, [pageSize, filterUser?.userId, changeType, q, onFeedback]);
 
   useEffect(() => {
     void loadLedger(page);
@@ -84,6 +84,15 @@ export const PointsLedgerTab: React.FC<PointsLedgerTabProps> = ({
       </form>
 
       <div className="studio-card rounded-2xl overflow-hidden">
+        <AdminPagination
+          position="top"
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+        />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-semibold text-[var(--text-muted)]">
@@ -138,7 +147,14 @@ export const PointsLedgerTab: React.FC<PointsLedgerTabProps> = ({
             </tbody>
           </table>
         </div>
-        <AdminPagination page={page} pageSize={pageSize} total={total} loading={loading} onPageChange={setPage} />
+        <AdminPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+        />
       </div>
     </div>
   );

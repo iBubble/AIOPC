@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, getAuthToken, onUnauthorized, setAuthToken, subscribeAuthChanged } from '@/lib/api';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, getAuthToken, onUnauthorized, setAuthToken, subscribeAuthChanged, subscribePointsChanged } from '@/lib/api';
 import type { AuthLoginResult, AuthUser, BootstrapData } from '@/types/api';
 
 export type AuthModalTab = 'login' | 'register';
@@ -89,6 +89,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const refreshMeSilent = useCallback(async () => {
+    if (!getAuthToken()) return;
+    try {
+      const me = await api.get<AuthUser>('/api/v1/auth/me');
+      setUser(me);
+    } catch {
+      // 静默刷新失败时保留现有登录状态
+    }
+  }, []);
+
+  const pointsTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     const name = bootstrap.brand_name?.trim() || 'OPC工作站';
     const sub = bootstrap.brand_subtitle?.trim();
@@ -107,11 +119,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(null);
       }
     });
+    const unsubPoints = subscribePointsChanged(() => {
+      if (pointsTimerRef.current !== null) {
+        window.clearTimeout(pointsTimerRef.current);
+      }
+      pointsTimerRef.current = window.setTimeout(() => {
+        pointsTimerRef.current = null;
+        void refreshMeSilent();
+      }, 300);
+    });
     return () => {
       unsubUnauth();
       unsubStorage();
+      unsubPoints();
+      if (pointsTimerRef.current !== null) {
+        window.clearTimeout(pointsTimerRef.current);
+      }
     };
-  }, [refreshBootstrap, refreshMe]);
+  }, [refreshBootstrap, refreshMe, refreshMeSilent]);
 
   const login = useCallback(async (username: string, password: string): Promise<AuthUser> => {
     const res = await api.post<AuthLoginResult>(

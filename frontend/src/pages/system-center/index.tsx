@@ -13,10 +13,11 @@ import {
   DEFAULT_WORKFLOWS,
   SYSTEM_TABS,
 } from './constants';
-import { adaptServiceComponents, adaptTelemetryPayload, adaptWorkflowItems } from './adapters';
+import { adaptServiceComponents, adaptTelemetryPayload, adaptWorkflowItems, buildSystemSummary } from './adapters';
 import { TelemetryTab } from './TelemetryTab';
 import { PluginsTab, WorkflowsTab } from './WorkflowsPluginsTab';
 import { BrandVersionTab } from './BrandVersionTab';
+import { VersionMatrixCard } from './VersionMatrixCard';
 import type {
   HostTelemetry,
   LoraPluginItem,
@@ -47,6 +48,8 @@ const SystemCenterPage: React.FC = () => {
   const [loras, setLoras] = useState<LoraPluginItem[]>(DEFAULT_LORAS);
   const [services, setServices] = useState<ServiceComponentItem[]>(DEFAULT_SERVICES);
   const [versionInfo, setVersionInfo] = useState<VersionInfo>(DEFAULT_VERSION);
+  const [pluginsRaw, setPluginsRaw] = useState<Record<string, unknown> | null>(null);
+  const [matrixRaw, setMatrixRaw] = useState<Record<string, unknown> | null>(null);
 
   const switchTab = (tab: SystemTabId) => {
     setSearchParams({ tab }, { replace: true });
@@ -73,13 +76,17 @@ const SystemCenterPage: React.FC = () => {
         if (list.length > 0) setWorkflows(adaptWorkflowItems(list));
       })
       .catch(() => undefined);
-    void api.get<{ peft_loras?: LoraPluginItem[]; loras?: LoraPluginItem[]; components?: Record<string, unknown>[]; services?: ServiceComponentItem[] }>('/api/v1/system/plugins')
+    void api.get<Record<string, unknown> & { peft_loras?: LoraPluginItem[]; loras?: LoraPluginItem[]; components?: Record<string, unknown>[]; services?: ServiceComponentItem[] }>('/api/v1/system/plugins')
       .then((res) => {
+        setPluginsRaw(res);
         const nextLoras = res.peft_loras ?? res.loras;
         if (nextLoras && nextLoras.length > 0) setLoras(nextLoras);
         if (res.components && res.components.length > 0) setServices(adaptServiceComponents(res.components));
         else if (res.services && res.services.length > 0) setServices(res.services);
       })
+      .catch(() => undefined);
+    void api.get<Record<string, unknown>>('/api/v1/system/matrix')
+      .then((res) => setMatrixRaw(res))
       .catch(() => undefined);
     void api.get<Record<string, unknown>>('/api/v1/system/version')
       .then((res) => {
@@ -132,12 +139,17 @@ const SystemCenterPage: React.FC = () => {
       <PageHeader
         eyebrow="20 · TELEMETRY & INFRASTRUCTURE"
         title="系统中心与算力遥测"
-        subtitle="实时监控 192 核 CPU、1TB 内存、/mnt/data 存储与 8×昇腾 910B4-1 NPU 显存温度功耗，管理工作流、LoRA 插件与动态品牌。"
+        subtitle="实时监控 192 核 CPU、1TB 内存、/mnt/data 存储、6×昇腾 910B4-1 NPU (NPU 2–7)、11 个 SRVOR 模型与 19+ LoRA 合规/血缘矩阵。"
         badge={
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-ok-soft)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--status-ok)]">
-            <Activity className="h-3 w-3" />8×Ascend 910B4-1
+            <Activity className="h-3 w-3" />{versionInfo.version || 'v2.0.0'} · 6×NPU (2–7)
           </span>
         }
+      />
+
+      <VersionMatrixCard
+        summary={buildSystemSummary(pluginsRaw, matrixRaw, versionInfo.version, loras.length)}
+        telemetry={telemetry}
       />
 
       <div role="tablist" aria-label="系统中心子视图" className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3">
@@ -167,7 +179,13 @@ const SystemCenterPage: React.FC = () => {
         <TelemetryTab telemetry={telemetry} loaded={telemetryLoaded} sseConnected={sseConnected} refreshing={refreshing} onRefresh={() => void fetchTelemetry()} />
       )}
       {activeTab === 'workflows' && <WorkflowsTab workflows={workflows} />}
-      {activeTab === 'plugins' && <PluginsTab loras={loras} services={services} />}
+      {activeTab === 'plugins' && (
+        <PluginsTab
+          loras={loras}
+          services={services}
+          summary={buildSystemSummary(pluginsRaw, matrixRaw, versionInfo.version, loras.length)}
+        />
+      )}
       {activeTab === 'brand-version' && <BrandVersionTab versionInfo={versionInfo} />}
     </div>
   );

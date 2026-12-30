@@ -15,6 +15,7 @@ const AdminSettingsPage = lazy(() => import('@/pages/admin/settings'));
 const AdminModelsPage = lazy(() => import('@/pages/admin/models'));
 const AdminPromptsPage = lazy(() => import('@/pages/admin/prompts'));
 const AdminAssetsPage = lazy(() => import('@/pages/admin/assets'));
+const AdminOutputsPage = lazy(() => import('@/pages/admin/outputs'));
 const AdminSystemCenterPage = lazy(() => import('@/pages/admin/system-center'));
 
 // 按 21 个独立模块拆包懒加载，后续业务工蜂零冲突独立开发
@@ -39,6 +40,7 @@ const PromptLibraryPage = lazy(() => import('@/pages/prompt-library'));
 const DramaWorkshopPage = lazy(() => import('@/pages/drama-workshop'));
 const SystemCenterPage = lazy(() => import('@/pages/system-center'));
 const MemberCenterPage = lazy(() => import('@/pages/member-center'));
+const ShowcasePage = lazy(() => import('@/pages/showcase'));
 
 const PageLoadingFallback: React.FC = () => (
   <div className="flex min-h-[280px] items-center justify-center">
@@ -130,6 +132,14 @@ export const App: React.FC = () => (
                 }
               />
               <Route
+                path="outputs"
+                element={
+                  <AdminGuard requiredPermission="admin:assets:view">
+                    <AdminOutputsPage />
+                  </AdminGuard>
+                }
+              />
+              <Route
                 path="system-center"
                 element={
                   <AdminGuard requiredPermission="admin:system:view">
@@ -164,6 +174,7 @@ export const App: React.FC = () => (
               <Route path="/drama-workshop" element={<DramaWorkshopPage />} />
               <Route path="/system-center" element={<SystemCenterPage />} />
               <Route path="/member-center" element={<MemberCenterPage />} />
+              <Route path="/showcase" element={<ShowcasePage />} />
               <Route path="*" element={<Navigate to="/ai-assistant" replace />} />
             </Route>
           </Routes>

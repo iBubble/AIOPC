@@ -30,8 +30,13 @@ type Handler struct {
 // NewHandler 初始化数字人与音视频业务处理器。
 func NewHandler(d *common.Deps) *Handler {
 	return &Handler{
-		d:       d,
-		extHTTP: &http.Client{Timeout: 90 * time.Second},
+		d: d,
+		extHTTP: &http.Client{
+			Timeout: 90 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}
 }
 

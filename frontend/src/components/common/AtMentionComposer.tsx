@@ -1,191 +1,511 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { measureTextareaCaretViewportRect, type CaretViewportRect } from '@/lib/textareaCaret';
+import { AtSign } from 'lucide-react';
 import type { MentionOption } from '@/types/api';
-import { AtMentionPopover, MENTION_TYPE_LABEL } from './AtMentionPopover';
+import { AtMentionPickerModal } from './AtMentionPickerModal';
+import { AtMentionPopover } from './AtMentionPopover';
+import {
+  DEFAULT_MENTIONS,
+  extractStructuredMentions,
+  formatAngleTag,
+  getEditorCaretOffsets,
+  LIBRARY_ENTRIES,
+  measureEditorCaretRect,
+  MENTION_TYPE_LABEL,
+  normalizeUploadedMediaList,
+  parseValueToSegments,
+  resolveMediaThumbUrl,
+  serializeEditorDom,
+  setEditorCaretOffset,
+  type AtMentionLibraryKind,
+  type NormalizedUploadedMedia,
+  type ParsedMentionToken,
+  type PickedLibraryAsset,
+  type ResolvedMentionRef,
+  type UploadedMediaSlotItem,
+} from './atMentionUtils';
 
-const DEFAULT_MENTIONS: MentionOption[] = [
-  { id: 'chr_studio_01', type: 'character', label: '主理人形象·林夏', subtitle: '角色库 · 正面半身' },
-  { id: 'chr_studio_02', type: 'character', label: '商务讲师·陈墨', subtitle: '角色库 · 3/4 视角' },
-  { id: 'mot_orbit_01', type: 'motion', label: '标准口播手势白模', subtitle: '动作库 · 12s 已验收' },
-  { id: 'ast_prod_01', type: 'asset', label: '旗舰礼盒主图', subtitle: '素材库 · 2048×2048' },
-  { id: 'voc_shared_01', type: 'voice', label: '磁性解说男声', subtitle: '共享音色库' },
-];
+export type { AtMentionLibraryKind, PickedLibraryAsset, ResolvedMentionRef, UploadedMediaSlotItem };
 
-const TOKEN_REGEX = /@\[(character|asset|motion|voice):([^|\]]+)\|([^\]]+)\]/g;
-
-interface AtMentionComposerProps {
+export interface AtMentionComposerProps {
   value: string;
-  onChange: (nextValue: string) => void;
+  onChange: (nextValue: string, mentions?: ResolvedMentionRef[]) => void;
   options?: MentionOption[];
   placeholder?: string;
   rows?: number;
   disabled?: boolean;
+  className?: string;
+  ariaLabel?: string;
+  uploadedMedia?: UploadedMediaSlotItem[];
+  preferAngleTags?: boolean;
+  onAttachMedia?: (picked: PickedLibraryAsset) => UploadedMediaSlotItem | void | Promise<UploadedMediaSlotItem | void>;
+  onOpenLibraryPicker?: (
+    library: AtMentionLibraryKind,
+    insertCallback: (pickedOrToken: PickedLibraryAsset | string) => void,
+  ) => void;
+  enabledLibraries?: AtMentionLibraryKind[];
+  showChips?: boolean;
+}
+
+function appendTextWithBreaks(container: HTMLElement, text: string): void {
+  const lines = String(text).split('\n');
+  lines.forEach((line, idx) => {
+    if (line) container.appendChild(document.createTextNode(line));
+    if (idx < lines.length - 1) container.appendChild(document.createElement('br'));
+  });
+}
+
+function buildMentionChipElement(token: ParsedMentionToken): HTMLSpanElement {
+  const chip = document.createElement('span');
+  chip.contentEditable = 'false';
+  chip.dataset.mentionTag = token.rawToken;
+  chip.dataset.mentionKind = token.kind;
+  const baseCls =
+    'prompt-mention-chip mx-0.5 inline-flex max-w-[210px] select-none items-center gap-1 rounded-full border px-2 py-0.5 align-baseline text-xs font-medium leading-tight whitespace-nowrap';
+  const toneCls = token.missing
+    ? 'missing border-dashed border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+    : token.kind === 'video'
+      ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+      : token.kind === 'audio'
+        ? 'border-[var(--status-ok)]/40 bg-[var(--status-ok-soft)] text-[var(--text-primary)]'
+        : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]';
+  chip.className = `${baseCls} ${toneCls}`;
+  chip.title = token.missing ? `引用素材已移除：${token.label}` : token.label;
+
+  if (token.thumbnailUrl && token.kind !== 'audio') {
+    const img = document.createElement('img');
+    img.src = token.thumbnailUrl;
+    img.alt = '';
+    img.className = 'h-4 w-4 shrink-0 rounded object-cover bg-[var(--bg-input)]';
+    img.onerror = () => {
+      img.style.display = 'none';
+    };
+    chip.appendChild(img);
+  }
+  const badgeText = token.missing ? '已失效' : token.slotBadge || MENTION_TYPE_LABEL[token.type] || '引用';
+  const badge = document.createElement('span');
+  badge.className = token.missing
+    ? 'font-mono text-[10px] font-semibold text-[var(--status-err)]'
+    : 'font-mono text-[10px] font-semibold text-[var(--accent)]';
+  badge.textContent = `@${badgeText}`;
+  chip.appendChild(badge);
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'truncate';
+  labelEl.textContent = token.label;
+  chip.appendChild(labelEl);
+  return chip;
 }
 
 /**
- * 结构化 @ 资产引用编辑器：在 @ 光标处向上浮出 Portal 选单，插入 @[type:id|label] 令牌
+ * 富文本 @ 提示词编辑器：contentEditable 行内原子芯片（缩略图+名称）、中文句中零空格触发、三区融合浮层
  */
 export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
   value,
   onChange,
-  options = DEFAULT_MENTIONS,
-  placeholder = '输入提示词，键入 @ 可快速引入角色库、素材库或白模动作资产...',
+  options,
+  placeholder = '输入提示词，在任意位置键入 @ 可引用本页素材、六大资产库或角色（支持中文句中零空格触发）...',
   rows = 4,
   disabled = false,
+  className = '',
+  ariaLabel = '提示词编辑器',
+  uploadedMedia,
+  preferAngleTags = false,
+  onAttachMedia,
+  onOpenLibraryPicker,
+  enabledLibraries,
+  showChips = false,
 }) => {
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const composingRef = useRef(false);
+  const triggerPosRef = useRef<{ start: number; end: number }>({ start: -1, end: -1 });
+  const pickedThumbMapRef = useRef<Map<string, string>>(new Map());
+  const lastRenderSigRef = useRef('');
+
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [triggerIndex, setTriggerIndex] = useState<number>(-1);
-  const [activeIndex, setActiveIndex] = useState<number>(0);
-  const [anchor, setAnchor] = useState<CaretViewportRect | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [anchor, setAnchor] = useState<{ left: number; top: number; bottom: number; width: number } | null>(null);
+  const [pickerLibrary, setPickerLibrary] = useState<AtMentionLibraryKind | null>(null);
 
-  const filtered = useMemo(() => {
-    if (mentionQuery === null) return [];
-    const q = mentionQuery.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((o) =>
-      `${o.label} ${o.subtitle ?? ''} ${MENTION_TYPE_LABEL[o.type]}`.toLowerCase().includes(q),
-    );
-  }, [mentionQuery, options]);
+  const effectiveOptions = options ?? DEFAULT_MENTIONS;
+  const hasUploadedContext = uploadedMedia !== undefined;
+  const normalizedUploaded = useMemo(() => normalizeUploadedMediaList(uploadedMedia ?? []), [uploadedMedia]);
+  const mediaSignature = useMemo(
+    () => normalizedUploaded.map((m) => `${m.kind}:${m.index}:${m.assetId ?? m.id ?? ''}:${m.label}:${m.resolvedThumb}`).join('|'),
+    [normalizedUploaded],
+  );
 
-  const parsedTokens = useMemo(() => {
-    const found: { type: MentionOption['type']; id: string; label: string }[] = [];
-    for (const match of value.matchAll(TOKEN_REGEX)) {
-      found.push({ type: match[1] as MentionOption['type'], id: match[2], label: match[3] });
-    }
-    return found;
-  }, [value]);
-
-  const updateAnchor = useCallback((atPos: number) => {
-    const el = textareaRef.current;
-    if (!el || atPos < 0) return;
-    setAnchor(measureTextareaCaretViewportRect(el, atPos));
-  }, []);
-
-  const detectMention = useCallback(
-    (text: string, caret: number) => {
-      const before = text.slice(0, caret);
-      const atPos = before.lastIndexOf('@');
-      if (atPos < 0) {
-        setMentionQuery(null);
-        return;
-      }
-      const prevChar = atPos > 0 ? before[atPos - 1] : ' ';
-      const fragment = before.slice(atPos + 1);
-      if ((!/\s/.test(prevChar) && atPos !== 0) || /[\s[\]]/.test(fragment)) {
-        setMentionQuery(null);
-        return;
-      }
-      setTriggerIndex(atPos);
-      setMentionQuery(fragment);
-      setActiveIndex(0);
-      window.requestAnimationFrame(() => updateAnchor(atPos));
+  const emitChange = useCallback(
+    (nextVal: string) => {
+      const refs = extractStructuredMentions(nextVal, normalizedUploaded, effectiveOptions, hasUploadedContext);
+      onChange(nextVal, refs);
     },
-    [updateAnchor],
+    [effectiveOptions, hasUploadedContext, normalizedUploaded, onChange],
+  );
+
+  const renderDomFromValue = useCallback(
+    (rawVal: string, restoreCaret: number | null = null) => {
+      const el = editorRef.current;
+      if (!el) return;
+      el.textContent = '';
+      const segments = parseValueToSegments(rawVal, normalizedUploaded, effectiveOptions, hasUploadedContext);
+      for (const seg of segments) {
+        if (seg.kind === 'text') {
+          appendTextWithBreaks(el, seg.text);
+        } else {
+          const thumb =
+            seg.token.thumbnailUrl ||
+            (!seg.token.missing ? pickedThumbMapRef.current.get(seg.token.id) || '' : '');
+          el.appendChild(buildMentionChipElement({ ...seg.token, thumbnailUrl: thumb }));
+        }
+      }
+      if (restoreCaret !== null) {
+        setEditorCaretOffset(el, restoreCaret);
+      }
+    },
+    [effectiveOptions, hasUploadedContext, normalizedUploaded],
   );
 
   useEffect(() => {
-    if (mentionQuery === null || triggerIndex < 0) return;
-    const sync = () => updateAnchor(triggerIndex);
-    const onMouseDown = (ev: MouseEvent) => {
-      const target = ev.target as Node | null;
-      if (textareaRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
-      setMentionQuery(null);
-    };
-    window.addEventListener('resize', sync);
-    window.addEventListener('scroll', sync, true);
-    document.addEventListener('mousedown', onMouseDown);
-    return () => {
-      window.removeEventListener('resize', sync);
-      window.removeEventListener('scroll', sync, true);
-      document.removeEventListener('mousedown', onMouseDown);
-    };
-  }, [mentionQuery, triggerIndex, updateAnchor]);
+    const el = editorRef.current;
+    if (!el || composingRef.current) return;
+    const normalizedVal = String(value ?? '');
+    if (serializeEditorDom(el) !== normalizedVal || lastRenderSigRef.current !== mediaSignature) {
+      const focused = document.activeElement === el;
+      const caret = focused ? getEditorCaretOffsets(el).start : null;
+      renderDomFromValue(normalizedVal, caret);
+    }
+    lastRenderSigRef.current = mediaSignature;
+  }, [value, mediaSignature, renderDomFromValue]);
 
-  const insertOption = (opt: MentionOption) => {
-    const el = textareaRef.current;
-    const caret = el?.selectionStart ?? value.length;
-    const token = `@[${opt.type}:${opt.id}|${opt.label}] `;
-    const start = triggerIndex >= 0 ? triggerIndex : caret;
-    const next = `${value.slice(0, start)}${token}${value.slice(caret)}`;
-    onChange(next);
+  const queryLower = (mentionQuery ?? '').trim().toLowerCase();
+
+  const uploadedFiltered = useMemo(() => {
+    if (mentionQuery === null) return [];
+    if (!queryLower) return normalizedUploaded;
+    return normalizedUploaded.filter((m) =>
+      [m.label, m.tag, m.slotCode, ...m.aliases].join(' ').toLowerCase().includes(queryLower),
+    );
+  }, [mentionQuery, queryLower, normalizedUploaded]);
+
+  const librariesFiltered = useMemo(() => {
+    if (mentionQuery === null) return [];
+    const base =
+      enabledLibraries && enabledLibraries.length > 0
+        ? LIBRARY_ENTRIES.filter((l) => enabledLibraries.includes(l.library))
+        : LIBRARY_ENTRIES;
+    const cleanQ = queryLower.replace(/^角色(?:资源)?库$/, '库');
+    if (!cleanQ) return base;
+    return base.filter((l) => `${l.label} ${l.badge} ${l.description} ${l.aliases}`.toLowerCase().includes(cleanQ));
+  }, [mentionQuery, queryLower, enabledLibraries]);
+
+  const optionsFiltered = useMemo(() => {
+    if (mentionQuery === null) return [];
+    const uploadedIds = new Set(normalizedUploaded.map((m) => m.assetId || m.id).filter(Boolean));
+    const base = effectiveOptions.filter((o) => !uploadedIds.has(o.id));
+    if (!queryLower) return base;
+    return base.filter((o) =>
+      `${o.label} ${o.subtitle ?? ''} ${MENTION_TYPE_LABEL[o.type] ?? ''}`.toLowerCase().includes(queryLower),
+    );
+  }, [mentionQuery, queryLower, effectiveOptions, normalizedUploaded]);
+
+  const closePopover = useCallback(() => {
     setMentionQuery(null);
-    window.setTimeout(() => {
-      if (!el) return;
-      const pos = start + token.length;
-      el.focus();
-      el.setSelectionRange(pos, pos);
-    }, 0);
+    setActiveIndex(0);
+    triggerPosRef.current = { start: -1, end: -1 };
+  }, []);
+
+  const syncAnchor = useCallback(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    setAnchor(measureEditorCaretRect(el));
+  }, []);
+
+  const detectMention = useCallback(() => {
+    const el = editorRef.current;
+    if (!el || composingRef.current) return;
+    const { start } = getEditorCaretOffsets(el);
+    const beforeText = serializeEditorDom(el).slice(0, start);
+    const match = beforeText.match(/@([^\s@<]*)$/);
+    if (!match) {
+      closePopover();
+      return;
+    }
+    triggerPosRef.current = { start: start - match[0].length, end: start };
+    setMentionQuery(match[1]);
+    setActiveIndex(0);
+    window.requestAnimationFrame(syncAnchor);
+  }, [closePopover, syncAnchor]);
+
+  const pendingRangeRef = useRef<{ start: number; end: number }>({ start: -1, end: -1 });
+
+  const insertTokenAt = useCallback(
+    (token: string, range?: { start: number; end: number }) => {
+      const el = editorRef.current;
+      const current = el ? serializeEditorDom(el) : String(value ?? '');
+      const fallbackPos = el ? getEditorCaretOffsets(el) : { start: current.length, end: current.length };
+      const start = range && range.start >= 0 ? Math.min(range.start, current.length) : fallbackPos.start;
+      const end = range && range.end >= start ? Math.min(range.end, current.length) : fallbackPos.end;
+      const next = `${current.slice(0, start)}${token} ${current.slice(end)}`;
+      const nextCaret = start + token.length + 1;
+      emitChange(next);
+      if (el) {
+        renderDomFromValue(next, nextCaret);
+        window.requestAnimationFrame(() => {
+          if (el.isConnected) {
+            el.focus();
+            setEditorCaretOffset(el, nextCaret);
+          }
+        });
+      }
+      closePopover();
+    },
+    [value, emitChange, renderDomFromValue, closePopover],
+  );
+
+  const handleSelectUploaded = (media: NormalizedUploadedMedia) => {
+    const token = preferAngleTags ? formatAngleTag(media.kind, media.index) : media.tag;
+    insertTokenAt(token, triggerPosRef.current);
   };
 
-  const handleKeyDown = (ev: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (mentionQuery === null || filtered.length === 0) return;
-    if (ev.key === 'ArrowDown') {
-      ev.preventDefault();
-      setActiveIndex((i) => (i + 1) % filtered.length);
-    } else if (ev.key === 'ArrowUp') {
-      ev.preventDefault();
-      setActiveIndex((i) => (i - 1 + filtered.length) % filtered.length);
-    } else if (ev.key === 'Enter' || ev.key === 'Tab') {
-      ev.preventDefault();
-      insertOption(filtered[activeIndex]);
-    } else if (ev.key === 'Escape') {
-      ev.preventDefault();
-      setMentionQuery(null);
+  const handleSelectOption = (opt: MentionOption) => {
+    insertTokenAt(`@[${opt.type}:${opt.id}|${opt.label}]`, triggerPosRef.current);
+  };
+
+  const applyPickedAsset = async (picked: PickedLibraryAsset) => {
+    const saved = { ...pendingRangeRef.current };
+    pendingRangeRef.current = { start: -1, end: -1 };
+    const thumb = resolveMediaThumbUrl(picked.thumbnailUrl || picked.url);
+    if (thumb) {
+      pickedThumbMapRef.current.set(picked.id, thumb);
+      if (picked.assetId) pickedThumbMapRef.current.set(picked.assetId, thumb);
+    }
+    let token = `@[${picked.type}:${picked.id}|${picked.label}]`;
+    if (onAttachMedia) {
+      const attached = await onAttachMedia(picked);
+      if (attached) {
+        const idx = Math.max(0, Number(attached.index) || 0);
+        const refId = (attached.assetId || attached.id || picked.assetId || picked.id).trim();
+        const label = attached.label || `图${idx + 1}·${picked.label}`;
+        const attachedThumb = resolveMediaThumbUrl(attached.thumbnailUrl || attached.url || thumb);
+        if (attachedThumb && refId) pickedThumbMapRef.current.set(refId, attachedThumb);
+        token = preferAngleTags
+          ? formatAngleTag(attached.kind || picked.kind, idx)
+          : attached.tag || (refId ? `@[${attached.kind || picked.kind}:${refId}|${label}]` : formatAngleTag(picked.kind, idx));
+      }
+    }
+    insertTokenAt(token, saved);
+  };
+
+  const handleSelectLibrary = (lib: AtMentionLibraryKind) => {
+    const el = editorRef.current;
+    const fallback = el ? getEditorCaretOffsets(el) : { start: 0, end: 0 };
+    const saved = triggerPosRef.current.start >= 0 ? { ...triggerPosRef.current } : fallback;
+    pendingRangeRef.current = saved;
+    closePopover();
+    if (onOpenLibraryPicker) {
+      onOpenLibraryPicker(lib, (res) => {
+        if (typeof res === 'string') {
+          insertTokenAt(res, pendingRangeRef.current);
+          pendingRangeRef.current = { start: -1, end: -1 };
+        } else {
+          void applyPickedAsset(res);
+        }
+      });
+      return;
+    }
+    setPickerLibrary(lib);
+  };
+
+  const handleKeyDown = (ev: React.KeyboardEvent<HTMLDivElement>) => {
+    if (composingRef.current) return;
+    const total = uploadedFiltered.length + librariesFiltered.length + optionsFiltered.length;
+    if (mentionQuery !== null && total > 0) {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        setActiveIndex((i) => (i + (ev.key === 'ArrowDown' ? 1 : -1) + total) % total);
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === 'Tab') {
+        ev.preventDefault();
+        if (activeIndex < uploadedFiltered.length) {
+          handleSelectUploaded(uploadedFiltered[activeIndex]);
+        } else if (activeIndex < uploadedFiltered.length + librariesFiltered.length) {
+          handleSelectLibrary(librariesFiltered[activeIndex - uploadedFiltered.length].library);
+        } else {
+          const opt = optionsFiltered[activeIndex - uploadedFiltered.length - librariesFiltered.length];
+          if (opt) handleSelectOption(opt);
+        }
+        return;
+      }
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        closePopover();
+        return;
+      }
+    }
+    if ((ev.key === 'Backspace' || ev.key === 'Delete') && editorRef.current) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
+        const { anchorNode, anchorOffset } = sel;
+        let targetChip: HTMLElement | null = null;
+        if (ev.key === 'Backspace') {
+          if (anchorNode === editorRef.current && anchorOffset > 0) {
+            const prev = editorRef.current.childNodes[anchorOffset - 1] as HTMLElement | undefined;
+            if (prev?.dataset?.mentionTag) targetChip = prev;
+          } else if (anchorNode?.nodeType === Node.TEXT_NODE && anchorOffset === 0) {
+            const prev = anchorNode.previousSibling as HTMLElement | null;
+            if (prev?.dataset?.mentionTag) targetChip = prev;
+          }
+        } else {
+          if (anchorNode === editorRef.current && anchorOffset < editorRef.current.childNodes.length) {
+            const next = editorRef.current.childNodes[anchorOffset] as HTMLElement | undefined;
+            if (next?.dataset?.mentionTag) targetChip = next;
+          } else if (
+            anchorNode?.nodeType === Node.TEXT_NODE &&
+            anchorOffset === (anchorNode.textContent || '').length
+          ) {
+            const next = anchorNode.nextSibling as HTMLElement | null;
+            if (next?.dataset?.mentionTag) targetChip = next;
+          }
+        }
+        if (targetChip) {
+          ev.preventDefault();
+          targetChip.remove();
+          const next = serializeEditorDom(editorRef.current);
+          emitChange(next);
+          detectMention();
+          return;
+        }
+      }
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ['v', 'c', 'x'].includes(ev.key.toLowerCase())) {
+      ev.stopPropagation();
     }
   };
 
+  const handlePaste = (ev: React.ClipboardEvent<HTMLDivElement>) => {
+    ev.preventDefault();
+    const el = editorRef.current;
+    if (!el) return;
+    const plain = ev.clipboardData.getData('text/plain').replace(/\r\n/g, '\n');
+    const { start, end } = getEditorCaretOffsets(el);
+    const current = serializeEditorDom(el);
+    const next = `${current.slice(0, start)}${plain}${current.slice(end)}`;
+    emitChange(next);
+    renderDomFromValue(next, start + plain.length);
+    detectMention();
+  };
+
+  const parsedRefs = useMemo(
+    () => (showChips ? extractStructuredMentions(value, normalizedUploaded, effectiveOptions, hasUploadedContext) : []),
+    [showChips, value, normalizedUploaded, effectiveOptions, hasUploadedContext],
+  );
+
+  const hasPopoverItems = uploadedFiltered.length + librariesFiltered.length + optionsFiltered.length > 0;
+  const minHeightPx = Math.max(2, rows) * 22 + 18;
+
   return (
-    <div className="relative">
-      <textarea
-        ref={textareaRef}
-        rows={rows}
-        disabled={disabled}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          onChange(e.target.value);
-          detectMention(e.target.value, e.target.selectionStart ?? e.target.value.length);
+    <div className={`relative min-w-0 ${className}`}>
+      <div
+        ref={editorRef}
+        contentEditable={!disabled}
+        suppressContentEditableWarning
+        role="textbox"
+        aria-label={ariaLabel}
+        aria-disabled={disabled}
+        aria-multiline="true"
+        data-placeholder={placeholder}
+        style={{ minHeight: `${minHeightPx}px` }}
+        onCompositionStart={() => {
+          composingRef.current = true;
         }}
-        onClick={(e) => {
-          detectMention(e.currentTarget.value, e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+        onCompositionEnd={() => {
+          composingRef.current = false;
+          const el = editorRef.current;
+          if (!el) return;
+          const next = serializeEditorDom(el);
+          emitChange(next);
+          detectMention();
         }}
-        onKeyUp={(e) => {
-          if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
-          detectMention(e.currentTarget.value, e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+        onInput={() => {
+          const el = editorRef.current;
+          if (!el || composingRef.current) return;
+          const next = serializeEditorDom(el);
+          if (!next && el.childNodes.length > 0) {
+            el.textContent = '';
+          }
+          emitChange(next);
+          detectMention();
         }}
+        onClick={() => !disabled && detectMention()}
+        onKeyUp={(ev) => {
+          if (!disabled && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) detectMention();
+        }}
+        onKeyDown={(ev) => !disabled && handleKeyDown(ev)}
+        onPaste={(ev) => !disabled && handlePaste(ev)}
         onScroll={() => {
-          if (mentionQuery !== null && triggerIndex >= 0) updateAnchor(triggerIndex);
+          if (mentionQuery !== null) syncAnchor();
         }}
-        onKeyDown={handleKeyDown}
-        className="studio-input w-full resize-y rounded-xl px-3.5 py-2.5 text-sm leading-relaxed placeholder:text-[var(--text-muted)]"
+        className={`studio-input w-full overflow-y-auto rounded-xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words outline-none [&:empty]:before:pointer-events-none [&:empty]:before:text-[var(--text-muted)] [&:empty]:before:content-[attr(data-placeholder)] ${
+          disabled ? 'cursor-not-allowed opacity-60' : ''
+        }`}
       />
 
-      {mentionQuery !== null && filtered.length > 0 && anchor && (
+      <div className="mt-1 flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+        <AtSign className="h-3 w-3 shrink-0 text-[var(--accent)]" />
+        <span className="truncate">输入 @ 随时插入本页参考素材、六大资产库（姿态/服饰/人像/白模/深度/素材库）或常用角色，芯片支持退格整块删除</span>
+      </div>
+
+      {mentionQuery !== null && anchor && (hasPopoverItems || queryLower.length > 0) && (
         <AtMentionPopover
           anchor={anchor}
-          options={filtered}
+          uploadedItems={uploadedFiltered}
+          libraryEntries={librariesFiltered}
+          optionItems={optionsFiltered}
           activeIndex={activeIndex}
-          onSelect={insertOption}
+          query={mentionQuery}
+          onSelectUploaded={handleSelectUploaded}
+          onSelectLibrary={handleSelectLibrary}
+          onSelectOption={handleSelectOption}
           onHoverIndex={setActiveIndex}
           popoverRef={popoverRef}
         />
       )}
 
-      {parsedTokens.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {parsedTokens.map((tok, i) => (
+      {showChips && parsedRefs.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {parsedRefs.map((tok, i) => (
             <span
               key={`${tok.id}-${i}`}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]"
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                tok.missing
+                  ? 'border-dashed border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+                  : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              }`}
             >
-              <span>@{MENTION_TYPE_LABEL[tok.type]}</span>
+              <span>@{tok.missing ? '已失效' : MENTION_TYPE_LABEL[tok.type] ?? tok.type}</span>
               <span className="text-[var(--text-primary)]">{tok.label}</span>
             </span>
           ))}
         </div>
       )}
+
+      <AtMentionPickerModal
+        open={pickerLibrary !== null}
+        initialLibrary={pickerLibrary ?? 'pose'}
+        allowedLibraries={enabledLibraries}
+        onClose={() => {
+          setPickerLibrary(null);
+          window.requestAnimationFrame(() => editorRef.current?.focus());
+        }}
+        onSelect={(picked) => {
+          setPickerLibrary(null);
+          void applyPickedAsset(picked);
+        }}
+      />
     </div>
   );
 };
+
+

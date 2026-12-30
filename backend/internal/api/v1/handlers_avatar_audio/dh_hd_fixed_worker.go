@@ -80,9 +80,11 @@ func (h *Handler) runHDFixedWorker(
 	// 若输入为台词，先合成 3-12s 音频并重算 24fps 对齐
 	if audioAsset == nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 12, 0, 0, "正在合成高清固定镜头口播配音", "", "", nil)
+		langNorm := strings.ToLower(strings.TrimSpace(req.Language))
 		synth, err := h.synthesizeVoiceAudio(ctx, claims, synthAudioParams{
 			VoiceSource: defaultStr(req.VoiceSource, "system"), VoiceID: req.VoiceID,
-			Dialect: req.Dialect, Text: req.Script, OutputFormat: "wav",
+			Dialect: req.Dialect, Language: req.Language, Text: req.Script, OutputFormat: "wav",
+			AutoTranslate: langNorm != "" && langNorm != "zh" && langNorm != "zh-cn" && langNorm != "chinese",
 		})
 		if err != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 15, 0, 0, "配音合成失败", err.Error(), "", nil)
@@ -111,7 +113,14 @@ func (h *Handler) runHDFixedWorker(
 		hdRes, upscaleTarget := resolveLivingAvatarResolution(defaultStr(req.Resolution, "720p"))
 		framing := normalizeLivingFraming(req.Framing, "upper_body", h.resolveAvatarFraming(ctx, req.AvatarID))
 		posePart := h.resolveMotionTemplatePoseVideo(ctx, claims.WorkspaceID, req.MotionTemplateID)
-		hdPrompt := buildLivingAvatarPrompt(framing, req.ExpressionStyle, "locked tripod fixed studio camera framing, zero camera drift, crisp 720p facial clarity", nil)
+		customHD := "locked tripod fixed studio camera framing, zero camera drift, crisp 720p facial clarity"
+		if p := strings.TrimSpace(req.PerformancePrompt); p != "" {
+			customHD = customHD + ", " + p
+		}
+		if len(sideBytes) > 0 {
+			customHD += ", consistent 3D facial identity and side profile geometry"
+		}
+		hdPrompt := buildLivingAvatarPrompt(framing, req.ExpressionStyle, customHD, nil)
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 40, 0, 0, fmt.Sprintf("正在调用 %s 渲染高清固定镜头活体数字人（%s）", livingAvatarEngineLabel(reqEngine), hdRes), "", "", nil)
 		livRes, livErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
 			ImagePart:  srvor.FilePart{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
@@ -149,25 +158,26 @@ func (h *Handler) runHDFixedWorker(
 		}
 		engLabel := livingAvatarEngineLabel(livRes.EffectiveEngine)
 		asset, err := h.saveMediaAsset(context.Background(), claims, "video", "digital_human", "hd_fixed_"+taskID+".mp4", "video/mp4", finalBytes, map[string]any{
-			"mode": "hd_fixed", "fps": 16, "aligned_frames": alignedFrames,
+			"mode": "hd_fixed", "fps": 24, "aligned_frames": alignedFrames,
 			"aligned_duration_sec": alignedSec, "sampling_mode": req.SamplingMode,
 			"driver_engine": livRes.EffectiveEngine, "engine": livRes.EffectiveEngine,
 			"engine_label": engLabel, "resolution": outRes, "framing": framing,
 			"detected_framing": livRes.DetectedFraming, "effective_framing": livRes.EffectiveFraming, "framing_action": livRes.FramingAction,
 			"motion_template_id": req.MotionTemplateID, "elapsed_ms": livRes.ElapsedMS,
-			"has_side_profile": len(sideBytes) > 0,
+			"has_side_profile": len(sideBytes) > 0, "has_aux_face": len(sideBytes) > 0, "aux_face_asset_id": req.AuxFaceAssetID,
 		})
 		if err != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 94, 0, 0, "归档成片失败", err.Error(), "", nil)
 			return
 		}
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "高清固定镜头数字人生成完成", "", asset.ID, map[string]any{
-			"asset_id": asset.ID, "video_url": asset.PublicURL, "fps": 16,
+			"asset_id": asset.ID, "video_url": asset.PublicURL, "fps": 24,
 			"aligned_frames": alignedFrames, "aligned_duration_sec": alignedSec, "duration_sec": asset.DurationSec,
 			"sampling_mode": req.SamplingMode, "driver_engine": livRes.EffectiveEngine,
 			"engine_label": engLabel, "resolution": outRes, "framing": framing,
 			"detected_framing": livRes.DetectedFraming, "effective_framing": livRes.EffectiveFraming, "framing_action": livRes.FramingAction,
 			"motion_template_id": req.MotionTemplateID, "elapsed_ms": livRes.ElapsedMS,
+			"has_aux_face": len(sideBytes) > 0, "aux_face_asset_id": req.AuxFaceAssetID,
 		})
 		return
 	}
@@ -200,8 +210,8 @@ func (h *Handler) runHDFixedWorker(
 			{Filename: "end_" + ensureExt(mainFn, ".png"), Data: mainBytes}, // 首尾同图强锁定固定构图
 		}
 	}
-	prompt := buildSafeH3PortraitPrompt(fmt.Sprintf("Locked tripod fixed camera framing, high definition portrait, %s, crisp facial details, zero camera drift",
-		buildStylePrompt(req.ExpressionStyle, "")))
+	prompt := buildSafeH3PortraitPrompt(fmt.Sprintf("Locked tripod fixed camera framing, high definition portrait, %s, %s, crisp facial details, zero camera drift",
+		buildStylePrompt(req.ExpressionStyle, req.PerformancePrompt), ""))
 	if hasSide {
 		prompt += ", consistent 3D facial identity and jawline geometry matching both front portrait and side profile reference images"
 	}

@@ -1,14 +1,23 @@
 import React from 'react';
-import { Activity, Coins, Cpu, FolderKanban, Users } from 'lucide-react';
+import { Activity, Coins, Cpu, FolderKanban, Loader2, Power, Users } from 'lucide-react';
 import { formatBytes, type AdminOverviewData } from '../api/coreApi';
 
 interface OverviewKpiGridProps {
   data: AdminOverviewData | null;
   loading: boolean;
+  canManagePoints?: boolean;
+  togglingBilling?: boolean;
+  onToggleBilling?: () => void;
 }
 
 /** 总览页核心 KPI 五联卡：用户、任务、素材存储、积分计费与 NPU 算力概览 */
-export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({ data, loading }) => {
+export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({
+  data,
+  loading,
+  canManagePoints = false,
+  togglingBilling = false,
+  onToggleBilling,
+}) => {
   const npuCount = data?.npu_count ?? 6;
   const srvorOnline = data?.srvor_online;
   const billingEnabled = Boolean(data?.points_billing_enabled);
@@ -81,9 +90,32 @@ export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({ data, loading 
                 </span>
                 <span>{card.label}</span>
               </div>
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${card.badgeClass}`}>
-                {card.badge}
-              </span>
+              {card.key === 'points' && canManagePoints && onToggleBilling ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={billingEnabled}
+                  disabled={togglingBilling || (loading && !data)}
+                  onClick={onToggleBilling}
+                  title={billingEnabled ? '点击关闭全站积分计费（切换为限免模式）' : '点击开启全站积分计费'}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition-all cursor-pointer disabled:opacity-50 ${
+                    billingEnabled
+                      ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)] hover:brightness-95'
+                      : 'border-[var(--status-warn)] bg-[var(--status-warn-soft)] text-[var(--status-warn)] hover:brightness-95'
+                  }`}
+                >
+                  {togglingBilling ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Power className="h-3 w-3" />
+                  )}
+                  <span>{billingEnabled ? '计费已开启 · 关闭' : '计费已关闭 · 开启'}</span>
+                </button>
+              ) : (
+                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${card.badgeClass}`}>
+                  {card.badge}
+                </span>
+              )}
             </div>
 
             <div>

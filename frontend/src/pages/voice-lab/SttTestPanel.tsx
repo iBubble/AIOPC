@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileAudio, History, Keyboard, Loader2, Mic, Square, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
 import { useAudioRecorder } from './useAudioRecorder';
 
@@ -192,6 +193,7 @@ export const SttTestPanel: React.FC = () => {
           >
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
             <span>{running ? '正在识别中文语音...' : '开始中文 STT 识别'}</span>
+            <PointsCostBadge pricingKey="audio_stt" variant="on-accent" />
           </button>
         </div>
 

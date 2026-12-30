@@ -1,4 +1,4 @@
-export type MemberTabId = 'profile' | 'security' | 'overview' | 'plans' | 'wechat';
+export type MemberTabId = 'profile' | 'security' | 'overview' | 'plans' | 'wechat' | 'guides';
 
 export interface DailyConsumptionPoint {
   date: string;
@@ -98,10 +98,11 @@ export function formatBytes(bytes: number): string {
 }
 
 export function resolveMemberTab(raw: string | null): MemberTabId {
-  if (raw === 'profile' || raw === 'security' || raw === 'overview' || raw === 'plans' || raw === 'wechat') {
+  if (raw === 'profile' || raw === 'security' || raw === 'overview' || raw === 'plans' || raw === 'wechat' || raw === 'guides') {
     return raw;
   }
   if (raw === 'profile-security') return 'profile';
   if (raw === 'plans-redeem') return 'plans';
+  if (raw === 'workflow-guides') return 'guides';
   return 'profile';
 }

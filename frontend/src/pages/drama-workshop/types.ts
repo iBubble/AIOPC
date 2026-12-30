@@ -37,12 +37,22 @@ export interface StoryboardShot {
   h3_prompt: string;
 }
 
+export interface DramaSourceMeta {
+  extractor?: string;
+  platform?: string;
+  title?: string;
+  duration_sec?: number;
+  resolution?: string;
+  webpage_url?: string;
+}
+
 export interface DramaProjectDetail {
   id: string;
   title: string;
   input_type: DramaInputType;
   source_asset_id?: string;
   source_url?: string;
+  source_meta?: DramaSourceMeta;
   target_segment_sec: number;
   status: 'queued' | 'running' | 'completed' | 'failed';
   error_message?: string;

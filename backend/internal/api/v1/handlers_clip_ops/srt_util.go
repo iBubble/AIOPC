@@ -7,12 +7,52 @@ import (
 	"strings"
 )
 
+// RiskWordHighlight 表示风险词标黄定位条目。
+type RiskWordHighlight struct {
+	Word       string  `json:"word"`
+	Category   string  `json:"category,omitempty"`
+	Severity   string  `json:"severity,omitempty"` // yellow | warn
+	Suggestion string  `json:"suggestion,omitempty"`
+	CueIndex   int     `json:"cue_index,omitempty"`
+	StartSec   float64 `json:"start_sec,omitempty"`
+	EndSec     float64 `json:"end_sec,omitempty"`
+}
+
+// WordTimestamp 表示词级 ASR 时间戳与高光/风险标注。
+type WordTimestamp struct {
+	Word        string  `json:"word"`
+	StartSec    float64 `json:"start_sec"`
+	EndSec      float64 `json:"end_sec"`
+	Confidence  float64 `json:"confidence,omitempty"`
+	IsHighlight bool    `json:"is_highlight,omitempty"`
+	RiskLevel   string  `json:"risk_level,omitempty"` // "" | "yellow"
+	RiskReason  string  `json:"risk_reason,omitempty"`
+}
+
+// CandidateRangeItem 表示候选切片内的多区间帧级剪辑段（落库 ranges_json）。
+type CandidateRangeItem struct {
+	ID          string  `json:"id"`
+	AssetID     string  `json:"asset_id,omitempty"`
+	StartFrame  int     `json:"start_frame"`
+	EndFrame    int     `json:"end_frame"`
+	StartSec    float64 `json:"start_sec"`
+	EndSec      float64 `json:"end_sec"`
+	FPS         float64 `json:"fps,omitempty"`
+	FramingMode string  `json:"framing_mode,omitempty"`
+	Volume      float64 `json:"volume,omitempty"`
+	Label       string  `json:"label,omitempty"`
+}
+
 // SubtitleCueItem 表示单条字幕时间轴，兼容 media-worker 与前端审片结构。
 type SubtitleCueItem struct {
-	Index    int     `json:"index,omitempty"`
-	StartSec float64 `json:"start_sec"`
-	EndSec   float64 `json:"end_sec"`
-	Text     string  `json:"text"`
+	Index          int                 `json:"index,omitempty"`
+	StartSec       float64             `json:"start_sec"`
+	EndSec         float64             `json:"end_sec"`
+	Text           string              `json:"text"`
+	Words          []WordTimestamp     `json:"words,omitempty"`
+	RiskWords      []RiskWordHighlight `json:"risk_words,omitempty"`
+	HasRisk        bool                `json:"has_risk,omitempty"`
+	HighlightColor string              `json:"highlight_color,omitempty"`
 }
 
 // parseSRT 解析标准 SRT 字幕文本为结构化字幕时间轴。
@@ -139,9 +179,130 @@ func normalizeFramingMode(s string) (string, bool) {
 	switch strings.TrimSpace(s) {
 	case "", "keep_full":
 		return "keep_full", true
-	case "crop_fill", "face_track", "dual_split":
+	case "crop_fill", "face_track", "portrait_follow", "dual_split":
 		return strings.TrimSpace(s), true
 	default:
 		return "", false
 	}
+}
+
+var builtinRiskLexicon = []struct {
+	word       string
+	category   string
+	suggestion string
+}{
+	{"最", "绝对化极限词", "建议改为「更」或「优质」"},
+	{"第一", "绝对化极限词", "建议改为「行业前列」"},
+	{"唯一", "绝对化极限词", "建议改为「特色」"},
+	{"绝对", "绝对化承诺", "建议改为「力求」"},
+	{"100%", "绝对化承诺", "建议补充实测条件或改为「高比例」"},
+	{"全网最低", "价格夸大词", "建议改为「限时优惠价」"},
+	{"根治", "医疗功效违禁词", "建议改为「改善/缓解」"},
+	{"包治", "医疗功效违禁词", "建议移除功效承诺"},
+	{"保本", "金融收益承诺", "建议提示投资风险"},
+	{"稳赚", "金融收益承诺", "建议改为「理性评估」"},
+	{"国家级", "资质夸大词", "建议改为「专业标准」"},
+}
+
+// scanRiskWordsForCues 结合内置词库与大模型风险词对字幕条目做黄色风险标定，并返回全量风险词列表。
+func scanRiskWordsForCues(cues []SubtitleCueItem, extraRisks []RiskWordHighlight) ([]SubtitleCueItem, []RiskWordHighlight) {
+	out := make([]SubtitleCueItem, len(cues))
+	allRisks := make([]RiskWordHighlight, 0)
+	for i, c := range cues {
+		item := c
+		var hits []RiskWordHighlight
+		seenWord := map[string]bool{}
+		for _, r := range extraRisks {
+			w := strings.TrimSpace(r.Word)
+			if w == "" || !strings.Contains(item.Text, w) || seenWord[w] {
+				continue
+			}
+			seenWord[w] = true
+			hits = append(hits, RiskWordHighlight{
+				Word: w, Category: defaultClipStr(r.Category, "语义风险词"),
+				Severity: "yellow", Suggestion: r.Suggestion,
+				CueIndex: item.Index, StartSec: item.StartSec, EndSec: item.EndSec,
+			})
+		}
+		for _, lex := range builtinRiskLexicon {
+			if strings.Contains(item.Text, lex.word) && !seenWord[lex.word] {
+				seenWord[lex.word] = true
+				hits = append(hits, RiskWordHighlight{
+					Word: lex.word, Category: lex.category, Severity: "yellow", Suggestion: lex.suggestion,
+					CueIndex: item.Index, StartSec: item.StartSec, EndSec: item.EndSec,
+				})
+			}
+		}
+		if len(hits) > 0 {
+			item.RiskWords = hits
+			item.HasRisk = true
+			item.HighlightColor = "yellow"
+			allRisks = append(allRisks, hits...)
+		}
+		out[i] = item
+	}
+	return out, allRisks
+}
+
+// normalizeCandidateRanges 规范化并校验候选切片多区间 ranges_json（单段兜底保底）。
+func normalizeCandidateRanges(in []CandidateRangeItem, defaultFPS float64, defaultFraming, defaultAssetID string, fallbackStartF, fallbackEndF int) ([]CandidateRangeItem, int, int, error) {
+	if defaultFPS <= 0 {
+		defaultFPS = 30.0
+	}
+	if defaultFraming == "" {
+		defaultFraming = "keep_full"
+	}
+	if len(in) == 0 {
+		if fallbackEndF <= fallbackStartF {
+			return nil, 0, 0, fmt.Errorf("出点帧号必须大于入点帧号")
+		}
+		in = []CandidateRangeItem{{
+			ID: "rng_1", AssetID: defaultAssetID, StartFrame: fallbackStartF, EndFrame: fallbackEndF,
+			FPS: defaultFPS, FramingMode: defaultFraming, Volume: 1.0, Label: "主片段",
+		}}
+	}
+	out := make([]CandidateRangeItem, 0, len(in))
+	minStart, maxEnd := -1, 0
+	for i, r := range in {
+		fps := r.FPS
+		if fps <= 0 {
+			fps = defaultFPS
+		}
+		sf, ef := r.StartFrame, r.EndFrame
+		if sf == 0 && r.StartSec > 0 {
+			sf = int(math.Round(r.StartSec * fps))
+		}
+		if ef == 0 && r.EndSec > 0 {
+			ef = int(math.Round(r.EndSec * fps))
+		}
+		if sf < 0 || ef <= sf {
+			return nil, 0, 0, fmt.Errorf("第 %d 段区间帧范围无效（start_frame=%d, end_frame=%d）", i+1, sf, ef)
+		}
+		fm, okFM := normalizeFramingMode(defaultClipStr(r.FramingMode, defaultFraming))
+		if !okFM {
+			return nil, 0, 0, fmt.Errorf("第 %d 段不支持的构图策略: %s", i+1, r.FramingMode)
+		}
+		vol := r.Volume
+		if vol <= 0 {
+			vol = 1.0
+		} else if vol > 4.0 {
+			vol = 4.0
+		}
+		rid := strings.TrimSpace(r.ID)
+		if rid == "" {
+			rid = fmt.Sprintf("rng_%d", i+1)
+		}
+		out = append(out, CandidateRangeItem{
+			ID: rid, AssetID: defaultClipStr(r.AssetID, defaultAssetID),
+			StartFrame: sf, EndFrame: ef, StartSec: round3(float64(sf) / fps), EndSec: round3(float64(ef) / fps),
+			FPS: fps, FramingMode: fm, Volume: round3(vol), Label: strings.TrimSpace(r.Label),
+		})
+		if minStart < 0 || sf < minStart {
+			minStart = sf
+		}
+		if ef > maxEnd {
+			maxEnd = ef
+		}
+	}
+	return out, minStart, maxEnd, nil
 }

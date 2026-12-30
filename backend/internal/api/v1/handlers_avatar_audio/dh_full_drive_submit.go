@@ -17,29 +17,29 @@ type timelineActionItem struct {
 }
 
 type fullDriveSubmitReq struct {
-	AvatarID        string               `json:"avatar_id"`
-	RoleID          string               `json:"role_id"`
-	ImageAssetID    string               `json:"image_asset_id"`
-	ImageURL        string               `json:"image_url"`
-	AudioSource     string               `json:"audio_source"` // tts | upload | url | tts_task
-	Script          string               `json:"script"`
-	VoiceID         string               `json:"voice_id"`
-	VoiceSource     string               `json:"voice_source"`
-	Dialect         string               `json:"dialect"`
-	Languages       []string             `json:"languages"` // zh|en|ja|ko|fr|ru|th|ar
-	AudioAssetID    string               `json:"audio_asset_id"`
-	AudioURL        string               `json:"audio_url"`
-	TTSTaskID       string               `json:"tts_task_id"`
-	Resolution      string               `json:"resolution"`   // 720p | 1080p | 2k
-	MotionMode      string               `json:"motion_mode"`  // auto | timeline
+	AvatarID          string               `json:"avatar_id"`
+	RoleID            string               `json:"role_id"`
+	ImageAssetID      string               `json:"image_asset_id"`
+	ImageURL          string               `json:"image_url"`
+	AudioSource       string               `json:"audio_source"` // tts | upload | url | tts_task
+	Script            string               `json:"script"`
+	VoiceID           string               `json:"voice_id"`
+	VoiceSource       string               `json:"voice_source"`
+	Dialect           string               `json:"dialect"`
+	Languages         []string             `json:"languages"` // zh|en|ja|ko|fr|ru|th|ar
+	AudioAssetID      string               `json:"audio_asset_id"`
+	AudioURL          string               `json:"audio_url"`
+	TTSTaskID         string               `json:"tts_task_id"`
+	Resolution        string               `json:"resolution"`   // 720p | 1080p | 2k
+	MotionMode        string               `json:"motion_mode"`  // auto | timeline
 	VisibleBody       string               `json:"visible_body"` // full_body | head_shoulders | upper_body | upper_body_hands
 	Framing           string               `json:"framing"`      // full_body | half_body | portrait
 	MotionTemplateID  string               `json:"motion_template_id"`
 	PerformancePrompt string               `json:"performance_prompt"`
-	AIAutoMotion     bool                 `json:"ai_auto_motion"`
-	TimelineActions  []timelineActionItem `json:"timeline_actions"`
-	ChannelType      string               `json:"channel_type"`  // auto | main | relay | local
-	DriverEngine     string               `json:"driver_engine"` // wan22_s2v (默认) | ditto_fullhead
+	AIAutoMotion      bool                 `json:"ai_auto_motion"`
+	TimelineActions   []timelineActionItem `json:"timeline_actions"`
+	ChannelType       string               `json:"channel_type"`  // auto | main | relay | local
+	DriverEngine      string               `json:"driver_engine"` // wan22_s2v (默认) | ditto_fullhead
 }
 
 var allowedFullDriveLangs = map[string]bool{
@@ -81,16 +81,28 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		for idx, item := range req.TimelineActions {
-			if item.StartSec < 0 || item.EndSec <= item.StartSec || strings.TrimSpace(item.Action) == "" {
-				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("时间轴第 %d 条非法：要求 0 <= start_sec < end_sec 且动作描述非空", idx+1))
+			if item.StartSec < 0 || item.EndSec <= item.StartSec || item.EndSec > 3600 || strings.TrimSpace(item.Action) == "" {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("时间轴第 %d 条非法：要求 0 <= start_sec < end_sec <= 3600 且动作描述非空", idx+1))
 				return
 			}
 		}
+		sorted := normalizeTimelineActions(req.TimelineActions)
+		prevEnd := 0
+		for idx, item := range sorted {
+			if item.StartSec < prevEnd {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("时间轴第 %d 条时间区间重叠：要求后一条 start_sec >= 前一条 end_sec", idx+1))
+				return
+			}
+			prevEnd = item.EndSec
+		}
+		req.TimelineActions = sorted
 	}
 
 	req.VisibleBody = strings.ToLower(defaultStr(req.VisibleBody, "upper_body_hands"))
-	if req.VisibleBody != "full_body" && req.VisibleBody != "head_shoulders" && req.VisibleBody != "upper_body" && req.VisibleBody != "upper_body_hands" {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "visible_body 仅支持 full_body / head_shoulders / upper_body / upper_body_hands")
+	switch req.VisibleBody {
+	case "full_body", "head_shoulders", "upper_body", "upper_body_hands", "upper_no_hands", "upper_with_hands":
+	default:
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "visible_body 仅支持 full_body / head_shoulders / upper_body / upper_body_hands / upper_no_hands / upper_with_hands")
 		return
 	}
 	req.Framing = normalizeLivingFraming(req.Framing, req.VisibleBody, h.resolveAvatarFraming(r.Context(), req.AvatarID))
@@ -124,19 +136,32 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// 3. 决策路由：配置了外部全驱渠道 Key 走外部代理；否则路由至本地 Wan2.2-S2V-14B 全身活体引擎（支持切换 Ditto 6DoF）
+	// 3. Local-First 默认决策路由：默认或指定 local 时 100% 走本机 Wan2.2-S2V-14B / Ditto；仅当显式选定外部渠道或 auto 且已配置时代理云端。
 	req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
 	if req.DriverEngine == livingEngineH3Ref2VA {
 		req.DriverEngine = livingEngineWan22S2V
 	}
-	extChan, hasExternal := h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, req.ChannelType)
+	chChoice := normalizeAvatarChannelType(req.ChannelType)
+	if chChoice != "" && chChoice != "local" && chChoice != "auto" && chChoice != "main" && chChoice != "relay" {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "channel_type 仅支持 local / main / relay / auto")
+		return
+	}
+	var extChan *channelSecret
+	var hasExternal bool
+	if chChoice == "main" || chChoice == "relay" || chChoice == "auto" {
+		extChan, hasExternal = h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, chChoice)
+		if !hasExternal && (chChoice == "main" || chChoice == "relay") {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "所选外部全驱渠道尚未配置 API Key，请先在全驱渠道设置中填写或切换回本地免费引擎")
+			return
+		}
+	}
 	engine := "local_full_drive"
 	engineLabel := livingAvatarEngineLabel(req.DriverEngine)
 	remoteID := "fd_local_" + uuid.NewString()[:12]
 	routedChannel := "local"
 	if hasExternal {
 		engine = "avatar_api"
-		engineLabel = fmt.Sprintf("全驱数字人云端 API（%s: %s）", channelDisplayName(extChan.ChannelType), extChan.BaseURL)
+		engineLabel = fmt.Sprintf("全驱数字人云端 API（%s·%s: %s）", channelDisplayName(extChan.ChannelType), extChan.Protocol, extChan.BaseURL)
 		routedChannel = extChan.ChannelType
 		remoteID = ""
 	}
@@ -155,11 +180,12 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 		Module: "digital_human", SubMode: "full_drive", Engine: engine,
+		PricingKey: "digital_human_fulldrive", PricingQuantity: 1,
 		Title: "全驱数字人 · " + strings.ToUpper(req.Resolution), Status: queue.StatusQueued,
 		Stage: "已提交全驱数字人任务", ParamsSnapshot: snapshot,
 	})
 	if err != nil {
-		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+		common.WriteTaskCreateError(w, err)
 		return
 	}
 

@@ -49,12 +49,17 @@ export async function deleteReplicaTask(taskId: string): Promise<void> {
 
 export interface WhiteModelReplicaPayload {
   prompt: string;
+  prompt_normalized?: string;
   character_id?: string;
+  character_asset_ids?: string[];
   motion_template_id?: string;
+  white_model_asset_id?: string;
   keep_motion_audio: boolean;
   aspect_policy: AspectLockPolicy;
   consistency_strength: number;
   seed: number;
+  lora_id?: string;
+  lora?: { name: string; local_path: string; scale: number };
 }
 
 export async function submitWhiteModelReplica(payload: WhiteModelReplicaPayload): Promise<TaskRecord> {
@@ -92,10 +97,15 @@ export interface StartOriginalReplicaPayload {
   source_asset_id?: string;
   source_name: string;
   portrait_asset_id?: string;
+  character_id?: string;
+  motion_template_id?: string;
+  prompt?: string;
+  prompt_normalized?: string;
   crop_ratio: CropRatio;
   cut_points: CutPointCandidate[];
   resume_from_task_id?: string;
   completed_segments?: number[];
+  lora?: { name: string; local_path: string; scale: number };
 }
 
 export async function startOriginalReplica(payload: StartOriginalReplicaPayload): Promise<TaskRecord> {

@@ -25,7 +25,7 @@ export const PointsCardsTab: React.FC<PointsCardsTabProps> = ({ canManageCards, 
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [batchOpen, setBatchOpen] = useState(false);
-  const pageSize = 15;
+  const [pageSize, setPageSize] = useState(15);
 
   const loadCards = useCallback(async (targetPage: number) => {
     setLoading(true);
@@ -43,7 +43,7 @@ export const PointsCardsTab: React.FC<PointsCardsTabProps> = ({ canManageCards, 
     } finally {
       setLoading(false);
     }
-  }, [status, q, onFeedback]);
+  }, [pageSize, status, q, onFeedback]);
 
   useEffect(() => {
     void loadCards(page);
@@ -89,6 +89,7 @@ export const PointsCardsTab: React.FC<PointsCardsTabProps> = ({ canManageCards, 
       <PointsCardsTable
         items={items} total={total} page={page} pageSize={pageSize} loading={loading}
         canManageCards={canManageCards} onPageChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
         onCopyError={(text) => onFeedback({ ok: false, text })} onRevoke={handleRevoke}
       />
 

@@ -87,7 +87,8 @@ func (h *Handler) synthesizeVoiceAudio(ctx context.Context, claims *security.Cla
 	}
 	finalText := strings.TrimSpace(p.Text)
 	translated := false
-	if p.AutoTranslate || (p.Language != "" && strings.ToLower(p.Language) != "zh" && strings.ToLower(p.Language) != "zh-cn") {
+	langNorm := strings.ToLower(strings.TrimSpace(p.Language))
+	if p.AutoTranslate || (langNorm != "" && langNorm != "zh" && langNorm != "zh-cn" && langNorm != "chinese") {
 		tr, did, err := h.translateIfForeign(ctx, finalText, p.Language)
 		if err != nil {
 			return nil, err
@@ -96,7 +97,11 @@ func (h *Handler) synthesizeVoiceAudio(ctx context.Context, claims *security.Cla
 	}
 	dialect := strings.TrimSpace(p.Dialect)
 	if dialect == "" {
-		dialect = "standard"
+		if langNorm == "yue" || langNorm == "cantonese" || langNorm == "粤语" {
+			dialect = "cantonese"
+		} else {
+			dialect = "standard"
+		}
 	}
 	outFmt := strings.TrimSpace(p.OutputFormat)
 	if outFmt == "" {
@@ -192,11 +197,11 @@ func (h *Handler) synthesizeVoiceAudio(ctx context.Context, claims *security.Cla
 
 func extractVoiceIDFromLearn(m map[string]any) string {
 	if v, ok := m["voice"].(map[string]any); ok {
-		if id := toString(v["id"]); id != "" {
+		if id := defaultStr(toString(v["id"]), toString(v["voice_id"])); id != "" {
 			return id
 		}
 	}
-	return toString(m["id"])
+	return defaultStr(toString(m["id"]), toString(m["voice_id"]))
 }
 
 func mimeForAudioExt(ext string) string {

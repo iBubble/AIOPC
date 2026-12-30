@@ -1,4 +1,4 @@
-"""数据驱动动效模板渲染主引擎：支持视频或人像图+音频叠加透明动效输出 H.264+AAC MP4。"""
+"""数据驱动动效模板渲染总调度引擎：统一分发 4 大引擎与 6 套经典预设，输出 H.264+AAC MP4。"""
 
 from __future__ import annotations
 
@@ -9,12 +9,17 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+from src.chromium_motion import render_chromium_motion_video
 from src.config import MediaWorkerError, load_settings
-from src.media_env import resolve_cjk_font, resolve_ffmpeg
+from src.media_env import resolve_ffmpeg
 from src.probe import ensure_input_file, ensure_output_parent, probe_media, run_ffmpeg
 from src.rmbg_client import RmbgResult, fetch_foreground_mask
+from src.templates.draw_utils import resolve_best_cjk_font
+from src.templates.glass_orbit import render_glass_orbit_video
+from src.templates.infographic import render_infographic_video
 from src.templates.overlays import render_overlay_frame
-from src.templates.presets import TEMPLATE_PRESETS
+from src.templates.presets import resolve_template_spec
+from src.translate_ops import render_translate_zh
 
 
 def _even(v: int) -> int:
@@ -36,8 +41,9 @@ def _extract_first_frame_for_rmbg(video_path: str, width: int, height: int) -> I
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp_png = Path(tmp.name)
     try:
-        run_ffmpeg(["-ss", "0.1", "-i", video_path, "-frames:v", "1", str(tmp_png)])
-        if not tmp_png.is_file() or tmp_png.stat().st_size == 0:
+        try:
+            run_ffmpeg(["-ss", "0.1", "-i", video_path, "-frames:v", "1", str(tmp_png)])
+        except MediaWorkerError:
             run_ffmpeg(["-i", video_path, "-frames:v", "1", str(tmp_png)])
         with Image.open(tmp_png) as img:
             return ImageOps.fit(img.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS)
@@ -47,37 +53,27 @@ def _extract_first_frame_for_rmbg(video_path: str, width: int, height: int) -> I
         tmp_png.unlink(missing_ok=True)
 
 
-def render_template_video(
+def _render_pillow_overlay_legacy(
     template_id: str,
+    preset: dict[str, Any],
     output_path: str,
-    video_path: str | None = None,
-    image_path: str | None = None,
-    audio_path: str | None = None,
-    width: int | None = None,
-    height: int | None = None,
-    fps: float | None = None,
-    duration_sec: float | None = None,
-    enable_rmbg: bool = True,
-    rmbg_endpoint: str | None = None,
-    config: dict[str, Any] | None = None,
-    crf: int = 20,
+    video_path: str | None,
+    image_path: str | None,
+    audio_path: str | None,
+    width: int | None,
+    height: int | None,
+    fps: float | None,
+    duration_sec: float | None,
+    enable_rmbg: bool,
+    rmbg_endpoint: str | None,
+    cfg: dict[str, Any],
+    crf: int,
 ) -> dict[str, Any]:
-    """渲染指定动效模板并合成真实可播放的 H.264 + AAC MP4 文件。"""
-    if template_id not in TEMPLATE_PRESETS:
-        raise MediaWorkerError(
-            f"未知动效模板: {template_id}，支持: {', '.join(TEMPLATE_PRESETS.keys())}",
-            status_code=400,
-            error_code="UNKNOWN_TEMPLATE",
-        )
-    if not video_path and not image_path:
-        raise MediaWorkerError("必须提供 video_path 或 image_path 之一作为画面底源", status_code=400)
-
-    cfg = dict(config or {})
+    """渲染兼容基线 Pillow 叠层模板（talking_notes/knowledge_blue_card/beauty_fast/minimal_subtitle/cinema_margin）。"""
     out = ensure_output_parent(output_path)
     tmp_files: list[Path] = []
     has_orig_audio = False
     audio_dur = 0.0
-
     if audio_path:
         a_meta = probe_media(audio_path)
         if not a_meta["has_audio"]:
@@ -115,10 +111,7 @@ def render_template_video(
         out_fps = max(10.0, min(60.0, out_fps))
         final_dur = max(0.5, final_dur)
         total_frames = max(1, int(round(final_dur * out_fps)))
-
-        # 按需请求 RMBG 获取开场人物前景遮罩（失败自动无损降级）
-        preset = TEMPLATE_PRESETS[template_id]
-        if enable_rmbg and preset["supports_rmbg"] and rmbg_frame is not None:
+        if enable_rmbg and preset.get("supports_rmbg") and rmbg_frame is not None:
             rmbg_res = fetch_foreground_mask(rmbg_frame, (out_w, out_h), endpoint_override=rmbg_endpoint)
         else:
             rmbg_res = RmbgResult(applied=False, foreground=None, reason="模板或参数未启用 RMBG")
@@ -128,7 +121,6 @@ def render_template_video(
         cmd.extend(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{out_w}x{out_h}", "-r", f"{out_fps:.3f}", "-i", "pipe:0"])
         if audio_path:
             cmd.extend(["-i", audio_path])
-
         fc = (
             f"[0:v]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,"
             f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={out_fps:.3f}[bg];"
@@ -141,7 +133,6 @@ def render_template_video(
             cmd.extend(["-map", "0:a:0", "-c:a", "aac", "-b:a", "192k", "-shortest"])
         else:
             cmd.append("-an")
-
         cmd.extend(["-t", f"{final_dur:.4f}", "-c:v", "libx264", "-preset", "fast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)])
 
         with tempfile.NamedTemporaryFile(mode="w+b", suffix=".log", delete=False) as err_f:
@@ -149,34 +140,144 @@ def render_template_video(
             tmp_files.append(err_log)
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_f)
             assert proc.stdin is not None
-            # 流式逐帧生成透明 RGBA 叠层并写入 FFmpeg 管道，峰值内存恒定 < 25MB
             try:
                 for frame_i in range(total_frames):
                     t_sec = frame_i / out_fps
-                    overlay = render_overlay_frame(
-                        template_id, out_w, out_h, t_sec, final_dur, cfg, foreground_mask=rmbg_res.foreground
-                    )
+                    overlay = render_overlay_frame(template_id, out_w, out_h, t_sec, final_dur, cfg, foreground_mask=rmbg_res.foreground)
                     proc.stdin.write(overlay.tobytes())
             except BrokenPipeError:
                 pass
             finally:
                 proc.stdin.close()
             ret = proc.wait(timeout=load_settings().ffmpeg_timeout_sec)
-
         if ret != 0:
-            err_msg = err_log.read_text(encoding="utf-8", errors="ignore")[-800:]
-            raise MediaWorkerError(f"动效模板合成失败 (code={ret}): {err_msg}", status_code=500)
-
-        out_meta = probe_media(str(out))
+            raise MediaWorkerError(f"动效模板合成失败 (code={ret}): {err_log.read_text('utf-8', 'ignore')[-600:]}", status_code=500)
         return {
             "template_id": template_id,
             "template_name": preset["name"],
             "output_path": str(out),
             "rendered_frames": total_frames,
-            "font_path": resolve_cjk_font() or "PIL_DEFAULT",
+            "font_path": resolve_best_cjk_font() or "PIL_DEFAULT",
+            "render_engine": "pillow_overlay",
             "rmbg": {"applied": rmbg_res.applied, "reason": rmbg_res.reason, "elapsed_ms": rmbg_res.elapsed_ms},
-            "media": out_meta,
+            "meta": {"render_engine": "pillow_overlay"},
+            "media": probe_media(str(out)),
         }
     finally:
         for p in tmp_files:
             p.unlink(missing_ok=True)
+
+
+def render_template_video(
+    template_id: str,
+    output_path: str,
+    video_path: str | None = None,
+    image_path: str | None = None,
+    audio_path: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    fps: float | None = None,
+    duration_sec: float | None = None,
+    enable_rmbg: bool = True,
+    rmbg_endpoint: str | None = None,
+    config: dict[str, Any] | None = None,
+    crf: int = 20,
+) -> dict[str, Any]:
+    """统一分发 4 大引擎与 19+6 套口播模板，输出可播放 H.264 + AAC MP4 文件。"""
+    cfg = dict(config or {})
+    canonical_id, preset = resolve_template_spec(
+        template_id,
+        renderer_override=cfg.get("renderer"),
+        pack_override=cfg.get("pack"),
+        scene_override=cfg.get("scene"),
+        base_preset=cfg.get("base_preset"),
+    )
+    engine = str(preset.get("renderer") or "pillow_overlay")
+
+    if engine == "translate-zh" or canonical_id == "translate-zh":
+        res = render_translate_zh(
+            output_path=output_path,
+            video_path=video_path,
+            image_path=image_path,
+            audio_path=audio_path,
+            subtitles=list(cfg.get("subtitles") or []),
+            source_language=cfg.get("source_language"),
+            target_language=str(cfg.get("target_language") or "zh"),
+            bilingual=bool(cfg.get("bilingual", False)),
+            width=width,
+            height=height,
+            fps=fps,
+            duration_sec=duration_sec,
+            crf=crf,
+            config=cfg,
+        )
+        res["template_id"] = template_id if template_id in {"translate_zh", "translate-zh"} else canonical_id
+        return res
+
+    if engine == "glass_orbit":
+        return render_glass_orbit_video(
+            template_id=canonical_id,
+            preset=preset,
+            output_path=output_path,
+            video_path=video_path,
+            image_path=image_path,
+            audio_path=audio_path,
+            width=width,
+            height=height,
+            fps=fps,
+            duration_sec=duration_sec,
+            enable_rmbg=enable_rmbg,
+            rmbg_endpoint=rmbg_endpoint,
+            config=cfg,
+            crf=crf,
+            rmbg_fetcher=fetch_foreground_mask,
+        )
+
+    if engine == "infographic":
+        return render_infographic_video(
+            template_id=canonical_id,
+            preset=preset,
+            output_path=output_path,
+            video_path=video_path,
+            image_path=image_path,
+            audio_path=audio_path,
+            width=width,
+            height=height,
+            fps=fps,
+            duration_sec=duration_sec,
+            config=cfg,
+            crf=crf,
+        )
+
+    if engine in {"chromium_motion", "liquid_glass"}:
+        return render_chromium_motion_video(
+            template_id=canonical_id,
+            preset=preset,
+            output_path=output_path,
+            video_path=video_path,
+            image_path=image_path,
+            audio_path=audio_path,
+            width=width,
+            height=height,
+            fps=fps,
+            duration_sec=duration_sec,
+            config=cfg,
+            crf=crf,
+        )
+
+    return _render_pillow_overlay_legacy(
+        template_id=canonical_id,
+        preset=preset,
+        output_path=output_path,
+        video_path=video_path,
+        image_path=image_path,
+        audio_path=audio_path,
+        width=width,
+        height=height,
+        fps=fps,
+        duration_sec=duration_sec,
+        enable_rmbg=enable_rmbg,
+        rmbg_endpoint=rmbg_endpoint,
+        cfg=cfg,
+        crf=crf,
+    )

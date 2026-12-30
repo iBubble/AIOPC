@@ -1,22 +1,37 @@
 export type CharacterKind = 'pose' | 'outfit' | 'portrait';
 export type CharacterLibTab = CharacterKind | 'motion';
 
+export interface CharacterVariantItem {
+  angle: string;
+  label: string;
+  thumbUrl: string;
+  imageUrl: string;
+}
+
 export interface CharacterItem {
   id: string;
+  rawId?: string;
   kind: CharacterKind;
+  source?: 'gallery' | 'workspace';
   code?: string;
   name: string;
   category?: string;
+  series?: string;
+  group?: string;
+  section?: string;
   view_angle?: string;
   color_tone?: string;
   region?: string;
   hairstyle?: string;
   gender?: string;
+  thumbUrl?: string;
   imageUrl: string;
   promptZh: string;
   promptEn?: string;
   skeletonSummary?: string;
   isPublic: boolean;
+  nsfw_flag?: boolean;
+  variants?: CharacterVariantItem[];
   tags: string[];
 }
 
@@ -62,18 +77,18 @@ export interface OpenDatasetItem {
 }
 
 export const POSE_ANGLES = ['全部', '正面', '斜侧', '侧面', '俯视', '仰视'] as const;
-export const OUTFIT_CATEGORIES = ['全部', '商务正装', '新中式', '通勤风衣', '运动健身', '户外机能', '晚礼服', '街头潮牌'] as const;
-export const OUTFIT_COLORS = ['全部', '黑白灰', '大地暖棕', '藏蓝青靛', '莫兰迪', '正红金纹', '清新撞色'] as const;
-export const PORTRAIT_REGIONS = ['全部', '华东都市', '日韩风尚', '街头潮流', '新国风', '欧美商业'] as const;
-export const PORTRAIT_HAIRSTYLES = ['全部', '长直发', '丸子头', '微卷波浪', '短发干练', '古风发髻', '背头短发'] as const;
+export const OUTFIT_CATEGORIES = ['全部', '春', '夏', '秋', '冬', '商务正装', '新中式', '运动健身'] as const;
+export const OUTFIT_COLORS = ['全部', '黑色', '白色', '象牙白', '奶油色', '米色', '棕色', '灰色', '红色', '酒红', '粉色', '淡紫', '紫色', '蓝色', '藏蓝', '薄荷色', '绿色', '橄榄绿', '卡其', '黄色', '橙色', '金色', '银色'] as const;
+export const PORTRAIT_REGIONS = ['全部', '脸部', '造型', '华东都市', '日韩风尚', '新国风'] as const;
+export const PORTRAIT_HAIRSTYLES = ['全部', '短发', '中发', '中长发', '长发'] as const;
 export const PORTRAIT_GENDERS = ['全部', '女性', '男性'] as const;
 
 export function normalizeTabFromState(raw?: string): CharacterLibTab | null {
   if (!raw) return null;
   const v = raw.toLowerCase();
   if (v === 'pose' || v === 'poses' || v === '姿态库') return 'pose';
-  if (v === 'outfit' || v === 'outfits' || v === '服饰库') return 'outfit';
-  if (v === 'portrait' || v === 'portraits' || v === '人像库') return 'portrait';
+  if (v === 'outfit' || v === 'outfits' || v === 'costume' || v === 'costumes' || v === '服饰库') return 'outfit';
+  if (v === 'portrait' || v === 'portraits' || v === 'face' || v === 'faces' || v === '人像库') return 'portrait';
   if (v === 'motion' || v === 'motion-templates' || v === 'video-templates' || v === '视频模板库') return 'motion';
   return null;
 }

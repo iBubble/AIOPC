@@ -1,9 +1,12 @@
-import React from 'react';
-import { Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Loader2, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { api } from '@/lib/api';
 import {
   LOCAL_LIVING_ENGINES,
   MOTION_PROMPT_PRESETS,
   type FramingMode,
+  type FullDriveChannelChoice,
   type LocalLivingEngine,
   type TimelineCue,
 } from './types';
@@ -12,6 +15,8 @@ import { MotionTemplatePicker } from './MotionTemplatePicker';
 export type FullDriveVisibleBody = 'full_body' | 'head_shoulders' | 'upper_body' | 'upper_body_hands';
 
 interface FullDriveStep3Props {
+  channelChoice: FullDriveChannelChoice;
+  onChannelChoiceChange: (c: FullDriveChannelChoice) => void;
   driverEngine: LocalLivingEngine;
   onDriverEngineChange: (e: LocalLivingEngine) => void;
   resolution: '720p' | '1080p' | '2k';
@@ -28,6 +33,8 @@ interface FullDriveStep3Props {
   onMotionModeChange: (m: 'auto' | 'timeline') => void;
   timeline: TimelineCue[];
   onTimelineChange: (next: TimelineCue[]) => void;
+  matchAudioAssetId?: string;
+  matchScriptFallback?: string;
   summary?: {
     avatarName: string;
     voiceLabel: string;
@@ -39,6 +46,8 @@ interface FullDriveStep3Props {
 }
 
 export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
+  channelChoice,
+  onChannelChoiceChange,
   driverEngine,
   onDriverEngineChange,
   resolution,
@@ -55,11 +64,67 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
   onMotionModeChange,
   timeline,
   onTimelineChange,
+  matchAudioAssetId,
+  matchScriptFallback,
   summary,
   submitting,
   error,
   onSubmit,
 }) => {
+  const [matching, setMatching] = useState(false);
+  const [matchMsg, setMatchMsg] = useState<string | null>(null);
+
+  const handleAiMatchActions = async () => {
+    if (!matchAudioAssetId && !matchScriptFallback?.trim()) {
+      setMatchMsg('请先在第 2 步合成试听音频或上传本地音频后再匹配动作');
+      return;
+    }
+    setMatching(true);
+    setMatchMsg(null);
+    try {
+      const visibilityParam =
+        visibleBody === 'head_shoulders'
+          ? 'head_shoulders'
+          : visibleBody === 'upper_body'
+            ? 'upper_no_hands'
+            : 'upper_with_hands';
+      interface MatchActionItem {
+        start_sec?: number;
+        end_sec?: number;
+        start?: number;
+        stop?: number;
+        action?: string;
+        text?: string;
+      }
+      const res = await api.post<{
+        actions?: MatchActionItem[];
+        timeline_actions?: MatchActionItem[];
+      }>('/api/v1/digital-human/full-drive/match-actions', {
+        audio_asset_id: matchAudioAssetId || undefined,
+        script: matchScriptFallback?.trim() || undefined,
+        visibility: visibilityParam,
+        visible_body: visibleBody,
+      });
+      const raw = res.actions ?? res.timeline_actions ?? [];
+      if (raw.length === 0) {
+        setMatchMsg('当前口播暂未匹配到显著动作落点，可保留自动动作或手动新增片段');
+        return;
+      }
+      const mapped: TimelineCue[] = raw.map((it, idx) => ({
+        id: `ai_${Date.now()}_${idx}`,
+        start_sec: Math.max(0, Math.round(Number(it.start_sec ?? it.start ?? 0))),
+        end_sec: Math.max(1, Math.round(Number(it.end_sec ?? it.stop ?? 2))),
+        action: String(it.action ?? it.text ?? '').trim() || '自然微笑并配合手势讲解',
+      }));
+      onTimelineChange(mapped);
+      onMotionModeChange('timeline');
+      setMatchMsg(`已自动匹配 ${mapped.length} 条整秒动作时间轴，可微调后提交`);
+    } catch (e) {
+      setMatchMsg(e instanceof Error ? e.message : 'AI 匹配动作失败，请先确认已生成/上传音频');
+    } finally {
+      setMatching(false);
+    }
+  };
   const addCue = () => {
     const lastEnd = timeline.length > 0 ? timeline[timeline.length - 1].end_sec : 0;
     onTimelineChange([
@@ -85,30 +150,56 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
   return (
     <div className="space-y-5">
       <div>
-        <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">本地活体驱动引擎</label>
-        <div className="grid grid-cols-1 gap-2">
-          {LOCAL_LIVING_ENGINES.map((eng) => {
-            const active = driverEngine === eng.id;
-            return (
-              <button
-                key={eng.id}
-                type="button"
-                onClick={() => onDriverEngineChange(eng.id)}
-                className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
-                  active
-                    ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--avatar-border)]'
-                }`}
-              >
-                <div className={`text-xs font-semibold ${active ? 'text-[var(--avatar-accent)]' : 'text-[var(--text-primary)]'}`}>
-                  {eng.label}
-                </div>
-                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{eng.desc}</div>
-              </button>
-            );
-          })}
+        <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">生成引擎与运行通道（默认本地免费引擎）</label>
+        <div className="grid grid-cols-3 gap-1.5">
+          {([
+            ['local', '本地免费引擎'],
+            ['main', '创想主站 (API)'],
+            ['relay', '创想中转 (API)'],
+          ] as const).map(([ch, lbl]) => (
+            <button
+              key={ch}
+              type="button"
+              onClick={() => onChannelChoiceChange(ch)}
+              className={`rounded-xl border px-2 py-2 text-[11px] font-semibold transition-colors ${
+                channelChoice === ch
+                  ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] text-[var(--avatar-accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
       </div>
+
+      {channelChoice === 'local' && (
+        <div>
+          <label className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">本地活体驱动引擎</label>
+          <div className="grid grid-cols-1 gap-2">
+            {LOCAL_LIVING_ENGINES.map((eng) => {
+              const active = driverEngine === eng.id;
+              return (
+                <button
+                  key={eng.id}
+                  type="button"
+                  onClick={() => onDriverEngineChange(eng.id)}
+                  className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    active
+                      ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--avatar-border)]'
+                  }`}
+                >
+                  <div className={`text-xs font-semibold ${active ? 'text-[var(--avatar-accent)]' : 'text-[var(--text-primary)]'}`}>
+                    {eng.label}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{eng.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3">
         <div>
@@ -163,25 +254,37 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
       </div>
 
       <div>
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs font-medium text-[var(--text-secondary)]">动作驱动编排</label>
-          <div className="inline-flex rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] p-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onMotionModeChange('auto')}
-              className={`rounded-lg px-3 py-1 text-xs font-medium ${motionMode === 'auto' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+              disabled={matching}
+              onClick={() => void handleAiMatchActions()}
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--avatar-accent)] hover:opacity-90 disabled:opacity-45"
             >
-              自动智能动作
+              {matching ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
+              <span>{matching ? '识别匹配中...' : 'AI 自动匹配动作'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onMotionModeChange('timeline')}
-              className={`rounded-lg px-3 py-1 text-xs font-medium ${motionMode === 'timeline' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
-            >
-              自定义整秒时间轴
-            </button>
+            <div className="inline-flex rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] p-0.5">
+              <button
+                type="button"
+                onClick={() => onMotionModeChange('auto')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${motionMode === 'auto' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+              >
+                自动智能动作
+              </button>
+              <button
+                type="button"
+                onClick={() => onMotionModeChange('timeline')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium ${motionMode === 'timeline' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
+              >
+                自定义整秒时间轴
+              </button>
+            </div>
           </div>
         </div>
+        {matchMsg && <p className="mb-2 text-xs text-[var(--avatar-accent)]">{matchMsg}</p>}
 
         {motionMode === 'auto' ? (
           <div className="space-y-3 rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3 text-xs leading-relaxed text-[var(--text-secondary)]">
@@ -290,6 +393,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
       >
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
         <span>{submitting ? '正在提交全驱数字人渲染任务...' : '立即提交全驱数字人生产任务'}</span>
+        <PointsCostBadge pricingKey="digital_human_fulldrive" variant="on-accent" />
       </button>
     </div>
   );

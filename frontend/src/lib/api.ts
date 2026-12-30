@@ -8,6 +8,54 @@ export const AUTH_CHANGED_EVENT = 'opc:auth-changed';
 /** 全局异步任务变更事件名，供右上角 GlobalTaskCenter 在任意 POST 提交后 0ms 立即同步 */
 export const TASKS_CHANGED_EVENT = 'opc:tasks-changed';
 
+/** 全局积分不足拦截事件（HTTP 402 / code=40201） */
+export const POINTS_INSUFFICIENT_EVENT = 'opc:points-insufficient';
+
+/** 全局积分余额变动事件，供 AuthContext 无感刷新顶栏余额 */
+export const POINTS_CHANGED_EVENT = 'opc:points-changed';
+
+export interface InsufficientPointsDetail {
+  message: string;
+  required_points?: number;
+  current_balance?: number;
+  shortfall?: number;
+  pricing_key?: string;
+  quantity?: number;
+}
+
+export function notifyPointsInsufficient(detail: InsufficientPointsDetail): void {
+  try {
+    window.dispatchEvent(new CustomEvent<InsufficientPointsDetail>(POINTS_INSUFFICIENT_EVENT, { detail }));
+  } catch {
+    // 非浏览器环境静默忽略
+  }
+}
+
+export function subscribePointsInsufficient(
+  listener: (detail: InsufficientPointsDetail) => void,
+): () => void {
+  const handler = (ev: Event) => {
+    const detail = (ev as CustomEvent<InsufficientPointsDetail>).detail;
+    if (detail) listener(detail);
+  };
+  window.addEventListener(POINTS_INSUFFICIENT_EVENT, handler);
+  return () => window.removeEventListener(POINTS_INSUFFICIENT_EVENT, handler);
+}
+
+export function notifyPointsChanged(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(POINTS_CHANGED_EVENT));
+  } catch {
+    // 非浏览器环境静默忽略
+  }
+}
+
+export function subscribePointsChanged(listener: () => void): () => void {
+  const handler = () => listener();
+  window.addEventListener(POINTS_CHANGED_EVENT, handler);
+  return () => window.removeEventListener(POINTS_CHANGED_EVENT, handler);
+}
+
 export function notifyTasksChanged(): void {
   try {
     window.dispatchEvent(new CustomEvent(TASKS_CHANGED_EVENT));
@@ -170,6 +218,18 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   const payload = (await response.json()) as ApiEnvelope<T>;
   if (!response.ok || (typeof payload.code === 'number' && payload.code !== 0)) {
+    if (payload.code === 40201 || response.status === 402) {
+      const dataObj =
+        payload.data && typeof payload.data === 'object' ? (payload.data as Record<string, unknown>) : {};
+      notifyPointsInsufficient({
+        message: payload.message || '当前账号积分不足，请先充值或兑换会员卡密',
+        required_points: typeof dataObj.required_points === 'number' ? dataObj.required_points : undefined,
+        current_balance: typeof dataObj.current_balance === 'number' ? dataObj.current_balance : undefined,
+        shortfall: typeof dataObj.shortfall === 'number' ? dataObj.shortfall : undefined,
+        pricing_key: typeof dataObj.pricing_key === 'string' ? dataObj.pricing_key : undefined,
+        quantity: typeof dataObj.quantity === 'number' ? dataObj.quantity : undefined,
+      });
+    }
     throw new ApiError(
       payload.message || `服务返回异常（HTTP ${response.status}）`,
       payload.code ?? response.status,
@@ -186,6 +246,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       /\/(tasks|generate|submit|upscale|render|edit|from-video|decompose|cancel|retry)/i.test(path);
     if (hasTaskHint) {
       notifyTasksChanged();
+    }
+    if (method === 'POST' && !skipAuth) {
+      notifyPointsChanged();
     }
   }
 

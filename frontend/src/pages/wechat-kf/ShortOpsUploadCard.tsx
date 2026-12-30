@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Download, ExternalLink, FolderOpen, Loader2, Mic, Plus, Subtitles, Trash2, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen, Loader2, Mic, Subtitles, Trash2, Upload } from 'lucide-react';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { getAuthToken } from '@/lib/api';
 import type { UploadProgress } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
+import { ShortOpsTagEditor } from './ShortOpsTagEditor';
+import { ShortOpsVoiceGenBox } from './ShortOpsVoiceGenBox';
 
 interface ShortOpsUploadCardProps {
   sourceAssetId: string;
@@ -22,7 +24,6 @@ interface ShortOpsUploadCardProps {
   renderStage: string;
   title: string;
   tags: string[];
-  tagInput: string;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSelectSourceAsset: (asset: MediaAsset) => void;
   onVoiceChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -31,20 +32,20 @@ interface ShortOpsUploadCardProps {
   onAutoSubtitlesChange: (val: boolean) => void;
   onSubtitlesTextChange: (val: string) => void;
   onTitleChange: (val: string) => void;
-  onTagInputChange: (val: string) => void;
-  onAddTag: () => void;
-  onRemoveTag: (tag: string) => void;
+  onTagsChange: (next: string[]) => void;
+  onVoiceGenerated?: (assetId: string, filename: string) => void;
+  onErrorNotice?: (msg: string) => void;
 }
 
-/** 制作与发布左侧栏：主素材/配音分片上传与素材库选取、烧录字幕、发布标题与话题标签编辑 */
+/** 制作与发布左侧栏：主素材/配音分片上传与素材库选取、烧录字幕、发布标题与自动解析话题标签 */
 export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
   sourceAssetId, renderedAssetId, sourceFilename, uploading, uploadProgress,
   voiceAssetId, voiceFilename, uploadingVoice, autoSubtitles, subtitlesText,
   rendering, renderTaskId, renderProgress, renderStage,
-  title, tags, tagInput,
+  title, tags,
   onFileChange, onSelectSourceAsset, onVoiceChange, onSelectVoiceAsset, onClearVoice,
   onAutoSubtitlesChange, onSubtitlesTextChange,
-  onTitleChange, onTagInputChange, onAddTag, onRemoveTag,
+  onTitleChange, onTagsChange, onVoiceGenerated, onErrorNotice,
 }) => {
   const [libraryPicker, setLibraryPicker] = useState<'source' | 'voice' | null>(null);
   const [downloadingRendered, setDownloadingRendered] = useState(false);
@@ -167,6 +168,13 @@ export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
       />
     )}
 
+    <ShortOpsVoiceGenBox
+      title={title}
+      subtitleText={subtitlesText}
+      onVoiceGenerated={(aid, fname) => onVoiceGenerated?.(aid, fname)}
+      onError={(msg) => onErrorNotice?.(msg)}
+    />
+
     {uploading && uploadProgress && (
       <div className="space-y-1">
         <div className="flex justify-between text-[11px] text-[var(--text-secondary)]">
@@ -253,36 +261,21 @@ export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
     </div>
 
     <div>
-      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">发布标题</label>
+      <div className="mb-1.5 flex items-center justify-between text-xs">
+        <label className="font-medium text-[var(--text-secondary)]">短视频主题 / 发布标题</label>
+        <span className="font-mono text-[11px] text-[var(--text-muted)]">{title.length} / 500</span>
+      </div>
       <input
-        type="text" value={title} onChange={(e) => onTitleChange(e.target.value)}
+        type="text"
+        maxLength={500}
+        value={title}
+        onChange={(e) => onTitleChange(e.target.value)}
         placeholder="例如：企业微信 AI 客服 3 分钟极速部署指南"
         className="studio-input w-full rounded-xl px-3 py-2 text-xs"
       />
     </div>
 
-    <div>
-      <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">话题标签（Hashtags）</label>
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        {tags.map((tag) => (
-          <span key={tag} className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs text-[var(--accent)]">
-            <span>#{tag}</span>
-            <button type="button" onClick={() => onRemoveTag(tag)} aria-label={`移除 ${tag}`}><X className="h-3 w-3" /></button>
-          </span>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <input
-          type="text" value={tagInput} onChange={(e) => onTagInputChange(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), onAddTag())}
-          placeholder="输入话题后按回车添加..."
-          className="studio-input flex-1 rounded-xl px-3 py-1.5 text-xs"
-        />
-        <button type="button" onClick={onAddTag} className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs text-[var(--text-primary)]">
-          <Plus className="h-3.5 w-3.5" />添加
-        </button>
-      </div>
-    </div>
+    <ShortOpsTagEditor tags={tags} onChangeTags={onTagsChange} />
   </div>
   );
 };

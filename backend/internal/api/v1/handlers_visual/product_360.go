@@ -27,6 +27,45 @@ var memOrbitTasks = struct {
 	items []map[string]any
 }{}
 
+var product360FrameMap = map[int]int{
+	5: 124,
+	6: 158,
+	7: 175,
+	8: 192,
+}
+
+type product360FrameSpec struct {
+	DurationSec      int     `json:"duration_sec"`
+	TargetFrames     int     `json:"target_frames"`
+	Strict24FPSFrame int     `json:"strict_24fps_frames"`
+	ModelFPS         int     `json:"model_fps"`
+	EffectiveFPS     float64 `json:"effective_fps"`
+	Notice           string  `json:"frame_validation_notice"`
+}
+
+func resolveProduct360FrameSpec(durationSec int, requestedFrames int) (product360FrameSpec, error) {
+	target, ok := product360FrameMap[durationSec]
+	if !ok {
+		return product360FrameSpec{}, fmt.Errorf("360° 展示视频时长仅支持 5/6/7/8 秒（对应 24fps 规范帧数 124/158/175/192）")
+	}
+	strictFrames := durationSec * 24
+	if requestedFrames > 0 && requestedFrames != target && requestedFrames != strictFrames {
+		return product360FrameSpec{}, fmt.Errorf("24fps 帧数校验不匹配：%d 秒应为 %d 帧（严格 24fps 为 %d 帧，完整对照：5s→124帧, 6s→158帧, 7s→175帧, 8s→192帧），实际传入 %d 帧",
+			durationSec, target, strictFrames, requestedFrames)
+	}
+	effFPS := float64(target) / float64(durationSec)
+	notice := fmt.Sprintf("24fps 严格帧数校验：%d秒对应 %d 帧（严格 24fps=%d 帧，导出约 %.2ffps；全档位：5s=124/6s=158/7s=175/8s=192）。6–8 秒请重点复核闭环、结构与商标花纹。",
+		durationSec, target, strictFrames, effFPS)
+	return product360FrameSpec{
+		DurationSec:      durationSec,
+		TargetFrames:     target,
+		Strict24FPSFrame: strictFrames,
+		ModelFPS:         24,
+		EffectiveFPS:     effFPS,
+		Notice:           notice,
+	}, nil
+}
+
 // decodeProductImage 支持原生 PNG/JPEG/GIF 解码，遇到 WebP/AVIF/BMP 等格式自动经 media-worker 或本机 ffmpeg 转 PNG，彻底消除 WebP 400。
 func decodeProductImage(ctx context.Context, d *common.Deps, srcBytes []byte, targetSize int) (image.Image, error) {
 	if src, _, err := image.Decode(bytes.NewReader(srcBytes)); err == nil {
@@ -152,15 +191,19 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			AssetID     string `json:"asset_id"`
-			ProductName string `json:"product_name"`
-			Steps       int    `json:"steps"`        // 4 | 8 | 28
-			DurationSec int    `json:"duration_sec"` // 5..8
-			OutputSize  int    `json:"output_size"`  // 512 | 768
-			Lighting    string `json:"lighting"`     // studio_white | warm_luxury | cool_tech | natural_daylight
-			Direction   string `json:"direction"`    // clockwise | counterclockwise
-			Seed        *int64 `json:"seed"`
-			Sync        bool   `json:"sync"`
+			AssetID            string `json:"asset_id"`
+			BackAssetID        string `json:"back_asset_id"`
+			ProductName        string `json:"product_name"`
+			Steps              int    `json:"steps"`        // 4 | 8 | 28
+			DurationSec        int    `json:"duration_sec"` // 5..8
+			FrameCount         int    `json:"frame_count"`
+			ExpectedFrames     int    `json:"expected_frames"`
+			OutputSize         int    `json:"output_size"` // 512 | 768
+			Lighting           string `json:"lighting"`    // studio_white | warm_luxury | cool_tech | natural_daylight
+			Direction          string `json:"direction"`   // clockwise | counterclockwise
+			Seed               *int64 `json:"seed"`
+			RequireBackConfirm bool   `json:"require_back_confirm"`
+			Sync               bool   `json:"sync"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
@@ -187,8 +230,13 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 		if req.DurationSec <= 0 {
 			req.DurationSec = 5
 		}
-		if req.DurationSec < 5 || req.DurationSec > 8 {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "360° 展示视频时长需在 5–8 秒之间")
+		reqFrames := req.FrameCount
+		if reqFrames <= 0 {
+			reqFrames = req.ExpectedFrames
+		}
+		frameSpec, fErr := resolveProduct360FrameSpec(req.DurationSec, reqFrames)
+		if fErr != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fErr.Error())
 			return
 		}
 		rawPart, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, req.AssetID)
@@ -205,27 +253,72 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 		direction := strings.TrimSpace(req.Direction)
 
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
-			WorkspaceID: claims.WorkspaceID,
-			UserID:      claims.UserID,
-			Module:      "orbit_360",
-			SubMode:     fmt.Sprintf("orbit_%d_%dstep", req.OutputSize, req.Steps),
-			Engine:      "srvor_local",
-			Title:       fmt.Sprintf("360°商品展示 · %s (%d×%d)", req.ProductName, req.OutputSize, req.OutputSize),
-			SegTotal:    3,
-			Stage:       "已完成白底正方形补白，排队生成多视角与环绕短片",
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "orbit_360",
+			SubMode:         fmt.Sprintf("orbit_%d_%dstep", req.OutputSize, req.Steps),
+			Engine:          "srvor_local",
+			PricingKey:      "orbit_360",
+			PricingQuantity: 1,
+			Title:           fmt.Sprintf("360°商品展示 · %s (%d×%d)", req.ProductName, req.OutputSize, req.OutputSize),
+			SegTotal:        3,
+			Stage:           "已完成白底正方形补白，排队生成多视角与环绕短片",
 			ParamsSnapshot: map[string]any{
-				"asset_id": req.AssetID, "product_name": req.ProductName, "steps": req.Steps,
+				"asset_id": req.AssetID, "back_asset_id": strings.TrimSpace(req.BackAssetID),
+				"product_name": req.ProductName, "steps": req.Steps,
 				"duration_sec": req.DurationSec, "output_size": req.OutputSize,
 				"lighting": lighting, "direction": direction, "seed": req.Seed,
+				"fps": frameSpec.ModelFPS, "target_frames": frameSpec.TargetFrames,
+				"strict_24fps_frames": frameSpec.Strict24FPSFrame, "frame_validation_notice": frameSpec.Notice,
+				"require_back_confirm": req.RequireBackConfirm,
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
+			return
+		}
+		if !hasDB(d) {
+			upsertMemOrbitTask(map[string]any{
+				"task_id": task.ID, "workspace_id": claims.WorkspaceID, "status": task.Status,
+				"product_name": req.ProductName, "params_snapshot": task.ParamsSnapshot,
+				"fps": frameSpec.ModelFPS, "target_frames": frameSpec.TargetFrames,
+				"strict_24fps_frames": frameSpec.Strict24FPSFrame, "frame_validation_notice": frameSpec.Notice,
+				"created_at": time.Now(),
+			})
+		}
+
+		if req.RequireBackConfirm {
+			runBackPreviewFn := func(ctx context.Context) (*savedAsset, error) {
+				return prepareProduct360BackPreview(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, req.OutputSize, lighting, "", req.Seed, frameSpec)
+			}
+			if req.Sync {
+				backAsset, bErr := runBackPreviewFn(r.Context())
+				if bErr != nil {
+					updateTaskProgress(r.Context(), d, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 1, 3, "180° 背面预测失败", bErr.Error(), "", nil)
+					common.Error(w, http.StatusBadGateway, common.CodeUpstream, bErr.Error())
+					return
+				}
+				common.OK(w, map[string]any{
+					"task_id": task.ID, "status": queue.StatusPendingReview, "back_view_status": "pending_confirm",
+					"back_view_preview": backAsset, "fps": frameSpec.ModelFPS, "target_frames": frameSpec.TargetFrames,
+					"strict_24fps_frames": frameSpec.Strict24FPSFrame, "frame_validation_notice": frameSpec.Notice,
+				})
+				return
+			}
+			launchTaskRunner(d, claims.WorkspaceID, task.ID, 15*time.Minute, func(ctx context.Context) error {
+				_, bErr := runBackPreviewFn(ctx)
+				return bErr
+			})
+			common.OK(w, map[string]any{
+				"task_id": task.ID, "status": task.Status, "output_size": req.OutputSize, "steps": req.Steps,
+				"require_back_confirm": true, "fps": frameSpec.ModelFPS, "target_frames": frameSpec.TargetFrames,
+				"strict_24fps_frames": frameSpec.Strict24FPSFrame, "frame_validation_notice": frameSpec.Notice,
+			})
 			return
 		}
 
 		runFn := func(ctx context.Context) (*savedAsset, *savedAsset, error) {
-			return executeProduct360(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, req.Steps, req.DurationSec, req.OutputSize, lighting, direction, req.Seed)
+			return executeProduct360WithConfirm(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, strings.TrimSpace(req.BackAssetID), req.Steps, req.DurationSec, req.OutputSize, lighting, direction, req.Seed, frameSpec)
 		}
 		if req.Sync {
 			videoAsset, backAsset, err := runFn(r.Context())
@@ -234,13 +327,85 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 				return
 			}
-			common.OK(w, map[string]any{"task_id": task.ID, "status": queue.StatusCompleted, "video": videoAsset, "back_view_preview": backAsset})
+			common.OK(w, map[string]any{
+				"task_id": task.ID, "status": queue.StatusCompleted, "video": videoAsset, "back_view_preview": backAsset,
+				"fps": frameSpec.ModelFPS, "target_frames": frameSpec.TargetFrames,
+				"strict_24fps_frames": frameSpec.Strict24FPSFrame, "frame_validation_notice": frameSpec.Notice,
+			})
 			return
 		}
 		launchTaskRunner(d, claims.WorkspaceID, task.ID, 35*time.Minute, func(ctx context.Context) error {
 			_, _, err := runFn(ctx)
 			return err
 		})
-		common.OK(w, map[string]any{"task_id": task.ID, "status": task.Status, "output_size": req.OutputSize, "steps": req.Steps})
+		common.OK(w, map[string]any{
+			"task_id": task.ID, "status": task.Status, "output_size": req.OutputSize, "steps": req.Steps,
+			"fps": frameSpec.ModelFPS, "target_frames": frameSpec.TargetFrames,
+			"strict_24fps_frames": frameSpec.Strict24FPSFrame, "frame_validation_notice": frameSpec.Notice,
+		})
+	}
+}
+
+func handleProduct360Capabilities(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := mustClaims(w, r); !ok {
+			return
+		}
+		q := r.URL.Query()
+		profile := strings.ToLower(strings.TrimSpace(q.Get("profile")))
+		steps := 8
+		switch profile {
+		case "turbo4", "4":
+			steps = 4
+		case "original", "28":
+			steps = 28
+		case "turbo8", "8":
+			steps = 8
+		default:
+			if s := toInt(q.Get("steps")); s == 4 || s == 8 || s == 28 {
+				steps = s
+			}
+			if profile == "" {
+				profile = "turbo8"
+			}
+		}
+		seconds := toInt(q.Get("seconds"))
+		if seconds == 0 {
+			seconds = toInt(q.Get("duration_sec"))
+		}
+		if seconds == 0 {
+			seconds = 5
+		}
+		spec, err := resolveProduct360FrameSpec(seconds, 0)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+			return
+		}
+		res := toInt(q.Get("resolution"))
+		if res == 0 {
+			res = 768
+		}
+		ready := d != nil && d.SRVOR != nil
+		common.OK(w, map[string]any{
+			"ready":                   ready,
+			"exact_duration":          true,
+			"fps":                     spec.EffectiveFPS,
+			"model_fps":               spec.ModelFPS,
+			"duration":                spec.DurationSec,
+			"frames":                  spec.TargetFrames,
+			"strict_24fps_frames":     spec.Strict24FPSFrame,
+			"steps":                   steps,
+			"resolution":              res,
+			"seconds_options":         []int{5, 6, 7, 8},
+			"resolutions":             []int{512, 768},
+			"frame_map":               product360FrameMap,
+			"frame_validation_notice": spec.Notice,
+			"back_view_notice":        "AI 会推测看不见的背面，无法保证商标、结构或几何完全准确，生成环绕视频前可先人工确认或重生成 180° 背面预测图。",
+			"profiles": []map[string]any{
+				{"id": "turbo4", "label": "4步快速 · 已实测", "steps": 4},
+				{"id": "turbo8", "label": "8步均衡 · 已实测", "steps": 8},
+				{"id": "original", "label": "28步精绘对照", "steps": 28},
+			},
+		})
 	}
 }

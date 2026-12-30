@@ -172,7 +172,7 @@ func (h *Handler) runTextAvatarWorker(
 		"resolution": genRes, "framing": framing,
 		"detected_framing": detectedFraming, "effective_framing": effectiveFraming, "framing_action": framingAction,
 		"motion_template_id": req.MotionTemplateID,
-		"elapsed_ms": elapsedMS, "translated": synth.Translated, "audio_asset_id": synth.Asset.ID,
+		"elapsed_ms":         elapsedMS, "translated": synth.Translated, "audio_asset_id": synth.Asset.ID,
 	})
 	if err != nil {
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 95, 0, 0, "归档成片失败", err.Error(), "", nil)
@@ -184,6 +184,6 @@ func (h *Handler) runTextAvatarWorker(
 		"driver_engine": engineUsed, "engine_label": engLabel, "resolution": genRes,
 		"framing": framing, "detected_framing": detectedFraming, "effective_framing": effectiveFraming, "framing_action": framingAction,
 		"motion_template_id": req.MotionTemplateID,
-		"elapsed_ms": elapsedMS, "duration_sec": asset.DurationSec,
+		"elapsed_ms":         elapsedMS, "duration_sec": asset.DurationSec,
 	})
 }

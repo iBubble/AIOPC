@@ -2,6 +2,7 @@ package handlers_avatar_audio
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,12 +50,48 @@ func (h *Handler) submitExternalFullDrive(ctx context.Context, claims *security.
 		}
 	}
 	audioURL := strings.TrimSpace(req.AudioURL)
+	var audioAssetAbs, audioAssetMime string
 	if audioURL == "" && req.AudioAssetID != "" {
 		if a, err := h.loadAsset(ctx, claims.WorkspaceID, req.AudioAssetID); err == nil {
 			audioURL = a.PublicURL
+			audioAssetAbs = a.AbsPath
+			audioAssetMime = a.MimeType
 		}
 	}
 
+	// chuangxiang_v2 协议（默认）：POST /v1/videos (model="chuangxiang-Video-2.0")
+	if normalizeAvatarChannelProtocol(ch.Protocol) != "legacy_avatar" {
+		audioVal := audioURL
+		if !isPublicExternalURL(audioVal, true) {
+			audioVal = ""
+		}
+		if audioVal == "" && strings.TrimSpace(req.TTSTaskID) == "" {
+			if audioAssetAbs != "" {
+				if rawAudio, rErr := os.ReadFile(audioAssetAbs); rErr == nil && len(rawAudio) > 0 && len(rawAudio) <= 24<<20 {
+					mime := defaultStr(audioAssetMime, "audio/wav")
+					audioVal = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(rawAudio)
+				}
+			} else if strings.TrimSpace(req.Script) != "" {
+				primaryLang := "zh"
+				if len(req.Languages) > 0 && req.Languages[0] != "" {
+					primaryLang = req.Languages[0]
+				}
+				if synth, sErr := h.synthesizeVoiceAudio(ctx, claims, synthAudioParams{
+					VoiceSource: defaultStr(req.VoiceSource, "system"), VoiceID: req.VoiceID,
+					Dialect: req.Dialect, Language: primaryLang, Text: req.Script, OutputFormat: "wav",
+				}); sErr == nil && synth != nil && synth.Asset != nil {
+					if isPublicExternalURL(synth.Asset.PublicURL, true) {
+						audioVal = synth.Asset.PublicURL
+					} else if rawAudio, rErr := os.ReadFile(synth.Asset.AbsPath); rErr == nil && len(rawAudio) > 0 && len(rawAudio) <= 24<<20 {
+						audioVal = "data:audio/wav;base64," + base64.StdEncoding.EncodeToString(rawAudio)
+					}
+				}
+			}
+		}
+		return h.submitChuangxiangVideo(ctx, ch, req, imageURL, audioVal)
+	}
+
+	// legacy_avatar 兼容协议：POST /v1/avatar/tasks
 	payload := map[string]any{
 		"avatar_id":        req.AvatarID,
 		"image_url":        imageURL,
@@ -68,10 +105,10 @@ func (h *Handler) submitExternalFullDrive(ctx context.Context, claims *security.
 		"timeline_actions": req.TimelineActions,
 		"languages":        req.Languages,
 	}
-	endpoint := ch.BaseURL + "/v1/avatar/tasks"
+	endpoint := strings.TrimRight(ch.BaseURL, "/") + "/v1/avatar/tasks"
 	resp, err := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodPost, endpoint, ch.APIKey, nil, payload)
 	if err != nil {
-		return "", nil, err
+		return "", nil, errors.New(redactChannelSecret(err.Error(), ch.APIKey))
 	}
 	remoteID := defaultStr(toString(resp["task_id"]), toString(resp["id"]))
 	if remoteID == "" {
@@ -112,11 +149,11 @@ func (h *Handler) runExternalFullDrivePoller(claims *security.Claims, taskID, re
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, status, progress, 0, 0, stage, errMsg, "", map[string]any{"remote_task_id": remoteID})
 			return
 		case <-ticker.C:
-			extResp, err := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, ch.BaseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil)
+			extResp, err := h.queryExternalFullDriveTask(ctx, ch, remoteID)
 			if err != nil {
 				consecutiveErrs++
 				if consecutiveErrs >= 15 {
-					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, progress, 0, 0, "外部全驱状态轮询连续失败", err.Error(), "", map[string]any{"remote_task_id": remoteID})
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, progress, 0, 0, "外部全驱状态轮询连续失败", redactChannelSecret(err.Error(), ch.APIKey), "", map[string]any{"remote_task_id": remoteID})
 					return
 				}
 				continue
@@ -169,6 +206,34 @@ func (h *Handler) runExternalFullDrivePoller(claims *security.Claims, taskID, re
 	}
 }
 
+func (h *Handler) queryExternalFullDriveTask(ctx context.Context, ch *channelSecret, remoteID string) (map[string]any, error) {
+	if !isValidExternalTaskID(remoteID) {
+		return nil, errors.New("外部任务编号格式非法")
+	}
+	baseURL := strings.TrimRight(ch.BaseURL, "/")
+	proto := strings.ToLower(strings.TrimSpace(ch.Protocol))
+	if proto == "legacy_avatar" {
+		resp, err := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, baseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil)
+		if err != nil {
+			return nil, errors.New(redactChannelSecret(err.Error(), ch.APIKey))
+		}
+		return resp, nil
+	}
+	resp, err := h.queryChuangxiangVideoStatus(ctx, ch, remoteID)
+	if err == nil {
+		return resp, nil
+	}
+	var cxErr *chuangxiangHTTPError
+	if proto == "" && errors.As(err, &cxErr) && cxErr.StatusCode == http.StatusNotFound {
+		legacyResp, legacyErr := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, baseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil)
+		if legacyErr == nil {
+			return legacyResp, nil
+		}
+		return nil, errors.New(redactChannelSecret(legacyErr.Error(), ch.APIKey))
+	}
+	return nil, err
+}
+
 func parseExternalTaskState(resp map[string]any) (status, errMsg string, pct int) {
 	src := resp
 	if d, ok := resp["data"].(map[string]any); ok {
@@ -177,7 +242,12 @@ func parseExternalTaskState(resp map[string]any) (status, errMsg string, pct int
 		}
 	}
 	status = strings.ToLower(strings.TrimSpace(toString(src["status"])))
-	errMsg = defaultStr(toString(src["error"]), toString(src["error_message"]))
+	if eObj, ok := src["error"].(map[string]any); ok {
+		errMsg = defaultStr(toString(eObj["message"]), toString(eObj["msg"]))
+	}
+	if errMsg == "" {
+		errMsg = defaultStr(toString(src["error"]), toString(src["error_message"]))
+	}
 	if errMsg == "" {
 		errMsg = toString(src["message"])
 	}
@@ -192,6 +262,9 @@ func extractExternalVideoURL(resp map[string]any) string {
 	}
 	if r, ok := resp["result"].(map[string]any); ok {
 		candidates = append(candidates, r)
+	}
+	if o, ok := resp["output"].(map[string]any); ok {
+		candidates = append(candidates, o)
 	}
 	for _, m := range candidates {
 		for _, k := range []string{"video_url", "output_url", "result_url", "download_url", "url"} {
@@ -208,6 +281,11 @@ func (h *Handler) archiveExternalFullDriveResult(ctx context.Context, claims *se
 	if videoURL == "" {
 		return nil, "", errors.New("外部全驱任务已完成，但响应中未返回成片 video_url")
 	}
+	if !isPublicExternalURL(videoURL, false) {
+		if !allowInsecureVolcBaseURLForTest.Load() || isForbiddenMetadataURL(videoURL) {
+			return nil, videoURL, errors.New("外部全驱返回的成片下载地址非公网地址（SSRF 防护拦截）")
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, videoURL, nil)
 	if err != nil {
 		return nil, videoURL, fmt.Errorf("构造外部成片下载请求失败: %w", err)
@@ -217,8 +295,8 @@ func (h *Handler) archiveExternalFullDriveResult(ctx context.Context, claims *se
 		return nil, videoURL, fmt.Errorf("下载外部全驱成片失败: %w", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return nil, videoURL, fmt.Errorf("下载外部全驱成片返回 HTTP %d", resp.StatusCode)
+	if resp.StatusCode >= 300 {
+		return nil, videoURL, fmt.Errorf("下载外部全驱成片返回 HTTP %d（禁止重定向或异常状态）", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 512<<20))
 	if err != nil || len(data) == 0 {
@@ -267,7 +345,7 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 				audioPath = a.AbsPath
 			}
 		}
-	} else if u := strings.TrimSpace(req.AudioURL); u != "" {
+	} else if u := strings.TrimSpace(req.AudioURL); u != "" && isPublicExternalURL(u, false) {
 		if dir, dErr := h.allocTempWorkDir("fd_audio"); dErr == nil {
 			tmpAudioDir = dir
 			defer os.RemoveAll(tmpAudioDir)
@@ -275,7 +353,7 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 				if dlResp, doErr := h.extHTTP.Do(dlReq); doErr == nil {
 					raw, readErr := io.ReadAll(io.LimitReader(dlResp.Body, 100<<20))
 					_ = dlResp.Body.Close()
-					if readErr == nil && dlResp.StatusCode < 400 && len(raw) > 0 {
+					if readErr == nil && dlResp.StatusCode >= 200 && dlResp.StatusCode < 300 && len(raw) > 0 {
 						p := filepath.Join(tmpAudioDir, "source_audio.wav")
 						if os.WriteFile(p, raw, 0o600) == nil {
 							audioPath = p
@@ -345,11 +423,12 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	remoteID := strings.TrimSpace(chi.URLParam(r, "remote_id"))
-	if remoteID == "" {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请提供任务编号 remote_id")
+	if !isValidExternalTaskID(remoteID) {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请提供合法的任务编号 remote_id")
 		return
 	}
 	ctx := r.Context()
+	reqChannelType := normalizeAvatarChannelType(r.URL.Query().Get("channel_type"))
 	var taskID, engine, status, stage, errMsg, outAssetID string
 	var progress int
 	var snapRaw, resRaw []byte
@@ -363,12 +442,15 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 		`, claims.WorkspaceID, remoteID).Scan(&taskID, &engine, &status, &progress, &stage, &errMsg, &outAssetID, &snapRaw, &resRaw)
 		if err != nil {
 			// 若本地未记录，尝试用已配置外部渠道直接反查用户粘贴的历史云端任务号
-			if ch, ok := h.resolveActiveExternalChannel(ctx, claims.WorkspaceID, ""); ok {
-				extResp, extErr := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, ch.BaseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil)
+			if ch, ok := h.resolveActiveExternalChannel(ctx, claims.WorkspaceID, reqChannelType); ok {
+				extResp, extErr := h.queryExternalFullDriveTask(ctx, ch, remoteID)
 				if extErr == nil {
+					st, rErr, rPct := parseExternalTaskState(extResp)
 					common.OK(w, map[string]any{
 						"remote_task_id": remoteID, "engine": "avatar_api",
-						"channel_type": ch.ChannelType, "remote_data": extResp,
+						"channel_type": ch.ChannelType, "protocol": ch.Protocol,
+						"status": st, "progress": rPct, "error_message": rErr,
+						"video_url": extractExternalVideoURL(extResp), "remote_data": extResp,
 					})
 					return
 				}
@@ -377,6 +459,23 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	} else {
+		if reqChannelType == "main" || reqChannelType == "relay" {
+			if ch, ok := h.resolveActiveExternalChannel(ctx, claims.WorkspaceID, reqChannelType); ok {
+				extResp, extErr := h.queryExternalFullDriveTask(ctx, ch, remoteID)
+				if extErr != nil {
+					common.Error(w, http.StatusBadGateway, common.CodeUpstream, extErr.Error())
+					return
+				}
+				st, rErr, rPct := parseExternalTaskState(extResp)
+				common.OK(w, map[string]any{
+					"remote_task_id": remoteID, "engine": "avatar_api",
+					"channel_type": ch.ChannelType, "protocol": ch.Protocol,
+					"status": st, "progress": rPct, "error_message": rErr,
+					"video_url": extractExternalVideoURL(extResp), "remote_data": extResp,
+				})
+				return
+			}
+		}
 		common.OK(w, map[string]any{"remote_task_id": remoteID, "status": queue.StatusQueued, "engine": "local_full_drive"})
 		return
 	}
@@ -387,8 +486,9 @@ func (h *Handler) handleGetFullDriveTask(w http.ResponseWriter, r *http.Request)
 
 	// 外部云端未终态任务（或已完成但尚未归档 output_asset_id）实时同步远端进度并归档成片
 	if engine == "avatar_api" && ((status != queue.StatusCompleted && status != queue.StatusFailed && status != queue.StatusCancelled) || (status == queue.StatusCompleted && outAssetID == "")) {
-		if ch, ok := h.resolveActiveExternalChannel(ctx, claims.WorkspaceID, toString(snap["channel_type"])); ok {
-			if extResp, extErr := h.d.SRVOR.ExternalJSONCall(ctx, http.MethodGet, ch.BaseURL+"/v1/avatar/tasks/"+remoteID, ch.APIKey, nil, nil); extErr == nil {
+		pref := defaultStr(reqChannelType, toString(snap["channel_type"]))
+		if ch, ok := h.resolveActiveExternalChannel(ctx, claims.WorkspaceID, pref); ok {
+			if extResp, extErr := h.queryExternalFullDriveTask(ctx, ch, remoteID); extErr == nil {
 				if res == nil {
 					res = map[string]any{}
 				}

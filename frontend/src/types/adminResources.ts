@@ -79,6 +79,16 @@ export interface AdminMediaAssetItem {
   is_public?: boolean;
   ref_count?: number;
   created_at?: string;
+  library_scope?: 'material' | 'output' | string;
+  module?: string;
+  module_label?: string;
+  sub_mode?: string;
+  sub_mode_label?: string;
+  engine?: string;
+  task_id?: string;
+  task_title?: string;
+  prompt?: string;
+  negative_prompt?: string;
 }
 
 export interface AdminCharacterItem {

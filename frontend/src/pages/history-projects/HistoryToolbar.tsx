@@ -6,6 +6,7 @@ const FILTER_OPTIONS: Array<{ id: HistoryReportType; label: string }> = [
   { id: 'all', label: '全部报告' },
   { id: 'drama_decompose', label: '短剧拆解' },
   { id: 'video_analysis', label: '视频分析' },
+  { id: 'video_replica', label: '视频复刻' },
   { id: 'prompt_extract', label: '提示词提取' },
 ];
 

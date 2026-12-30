@@ -95,6 +95,24 @@ export interface ClipProject {
   updated_at?: string;
 }
 
+export type TalkingPreviewVariant = 'a' | 'b';
+
+export type TalkingTemplateFamily =
+  | 'glass_orbit'
+  | 'adu_scene'
+  | 'infographic'
+  | 'liquid_glass'
+  | 'translate_zh'
+  | 'gallery'
+  | 'custom';
+
+export type GalleryGroupId =
+  | 'live_talking'
+  | 'full_motion'
+  | 'basic_pack'
+  | 'candidate_motion'
+  | 'custom';
+
 export interface TalkingTemplateSamplePoint {
   side?: string;
   badge?: string;
@@ -109,16 +127,49 @@ export interface TalkingTemplate {
   code?: string;
   name: string;
   category: 'full_motion' | 'live_talking' | 'basic_pack' | 'short_ops' | string;
+  group?: string;
+  family?: TalkingTemplateFamily | string;
+  pack?: string;
+  scene?: number;
+  renderer?: string;
+  base_preset?: string;
+  aliases?: string[];
   aspect_ratio: string;
   description: string;
+  note?: string;
   supports_rmbg?: boolean;
   tags?: string[];
   sample_title?: string;
   sample_points?: Array<string | TalkingTemplateSamplePoint>;
   preview_image?: string;
   preview_url?: string;
+  cover_url?: string;
+  cover_horizontal_url?: string;
   demo_video?: string;
   demo_url?: string;
+  preview_vertical_url?: string;
+  preview_horizontal_url?: string;
+  preview_vertical_cover?: string;
+  preview_horizontal_cover?: string;
+  template_group?: string;
+  is_official?: boolean;
+  palette?: Record<string, unknown>;
+  render_spec?: Record<string, unknown>;
+  is_custom?: boolean;
+}
+
+export interface TalkingRenderFormSnapshot {
+  source_kind?: 'video' | 'image_audio';
+  video_asset_id?: string;
+  image_asset_id?: string;
+  audio_asset_id?: string;
+  template_id?: string;
+  aspect_ratio?: string;
+  enable_rmbg?: boolean;
+  title?: string;
+  eyebrow?: string;
+  stages?: string[];
+  points?: string[];
 }
 
 export interface PublishAnalytic {

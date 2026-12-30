@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/security"
 )
 
@@ -137,29 +138,12 @@ func (d *Database) backfillUserRoles(ctx context.Context) error {
 }
 
 func (d *Database) seedPointsPricingRules(ctx context.Context) error {
-	rules := []struct {
-		key, name, category, unit, desc string
-		cost                            int64
-	}{
-		{"image", "智能图片生成与编辑", "visual", "次", "文生图、图生图与商业视觉海报生成", 10},
-		{"ecommerce", "电商一键套图", "visual", "套", "一图生整套电商主图/详情/规格图", 30},
-		{"video", "AI 视频生成", "visual", "条", "音画同步文生/首尾帧/参考视频生成", 50},
-		{"director", "AI 影视导演分镜", "visual", "套", "结构化影视分镜策划与脚本生成", 20},
-		{"orbit_360", "360° 环绕立体", "visual", "套", "商品/角色 360 度环绕视角成片", 40},
-		{"digital_human", "全驱数字人生成", "avatar_audio", "条", "全驱数字人与口播视频合成渲染", 60},
-		{"music", "AI 音乐创作", "avatar_audio", "首", "纯音乐与人声歌曲生成合成", 20},
-		{"upscale", "高清画质增强", "visual", "次", "720P/1080P/4K 视频超分增强", 25},
-		{"analysis", "视频拆解与动作提取", "clip_ops", "次", "视频内容拆解与动作姿态结构提取", 15},
-		{"replica", "爆款动作复刻", "clip_ops", "条", "爆款镜头复刻、白模驱动与人物替换", 45},
-		{"clip", "智能剪辑与口播成片", "clip_ops", "条", "口播动效渲染与自动剪辑成片导出", 20},
-		{"drama", "短剧复刻工坊", "clip_ops", "套", "短剧拆解分析与角色分镜重建", 30},
-	}
-	for _, r := range rules {
+	for _, r := range points.BuiltinPricingRules() {
 		if _, err := d.Pool.Exec(ctx, `
 			INSERT INTO points_pricing_rules(module_key, display_name, category, cost_points, unit_desc, enabled, description)
-			VALUES($1, $2, $3, $4, $5, TRUE, $6)
+			VALUES($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (module_key) DO NOTHING
-		`, r.key, r.name, r.category, r.cost, r.unit, r.desc); err != nil {
+		`, r.ModuleKey, r.DisplayName, r.Category, r.CostPoints, r.UnitDesc, r.Enabled, r.Description); err != nil {
 			return err
 		}
 	}
@@ -174,8 +158,8 @@ func (d *Database) seedDefaultPolicies(ctx context.Context) error {
 	}{
 		{
 			key:  "points_billing",
-			desc: "积分扣费总开关（默认关闭以免影响无感开箱体验）",
-			val:  map[string]any{"enabled": false},
+			desc: "积分扣费总开关（默认开启，支持后台一键关闭切换限免）",
+			val:  map[string]any{"enabled": true},
 		},
 		{
 			key:  "llm_policy",

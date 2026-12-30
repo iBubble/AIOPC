@@ -1,7 +1,9 @@
 import { api, ApiError, getAuthToken } from '@/lib/api';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { MediaAsset, PaginatedData } from '@/types/api';
-import type { AgentView, ChatAttachment, ChatMessage, ChatSession, PresetMode } from './types';
+import type { AgentView, ChatAttachment, ChatHandoffCard, ChatMessage, ChatSession, ChatToolCall, PresetMode } from './types';
+import { normalizeHandoffCardItem, normalizeToolCallItem } from './handoffUtils';
+import { serializeAssistantPrompt } from './mentionsHelper';
 
 function unwrapList<T>(res: T[] | PaginatedData<T> | { items?: T[] } | null | undefined): T[] {
   if (!res) return [];
@@ -29,10 +31,19 @@ export async function deleteSession(id: string): Promise<void> {
 }
 
 export async function listMessages(sessionId: string): Promise<ChatMessage[]> {
-  const res = await api.get<ChatMessage[] | PaginatedData<ChatMessage>>(
+  const res = await api.get<Record<string, unknown>[] | PaginatedData<Record<string, unknown>>>(
     `/api/v1/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
   );
-  return unwrapList(res);
+  return unwrapList(res).map((raw) => {
+    const usage = (raw.token_usage && typeof raw.token_usage === 'object' ? raw.token_usage : {}) as Record<string, unknown>;
+    const rawTools = Array.isArray(raw.tool_calls) ? raw.tool_calls : Array.isArray(usage.tool_calls) ? usage.tool_calls : [];
+    const rawHandoffs = Array.isArray(raw.handoff_cards) ? raw.handoff_cards : Array.isArray(usage.handoff_cards) ? usage.handoff_cards : [];
+    return {
+      ...(raw as unknown as ChatMessage),
+      tool_calls: rawTools.map((t, i) => normalizeToolCallItem((t || {}) as Record<string, unknown>, i)),
+      handoff_cards: rawHandoffs.map((h, i) => normalizeHandoffCardItem((h || {}) as Record<string, unknown>, i)),
+    };
+  });
 }
 
 export async function uploadChatAttachment(
@@ -54,7 +65,9 @@ export async function uploadChatAttachment(
 
 export interface StreamHandlers {
   onDelta: (chunk: { content?: string; reasoning?: string; messageId?: string }) => void;
-  onDone?: () => void;
+  onToolCall?: (toolCall: ChatToolCall) => void;
+  onHandoff?: (card: ChatHandoffCard) => void;
+  onDone?: (meta?: { toolCalls?: ChatToolCall[]; handoffCards?: ChatHandoffCard[] }) => void;
 }
 
 async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Promise<void> {
@@ -86,6 +99,7 @@ async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Pro
   let buffer = '';
   let currentEvent = 'message';
   let streamErr: string | null = null;
+  let doneMeta: { toolCalls?: ChatToolCall[]; handoffCards?: ChatHandoffCard[] } | undefined;
 
   const parseLine = (raw: string) => {
     const line = raw.trim();
@@ -112,6 +126,30 @@ async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Pro
               : '';
       if (errText) {
         streamErr = errText;
+        return;
+      }
+      if (
+        currentEvent === 'chat.tool_call' ||
+        currentEvent === 'chat.tool_result' ||
+        currentEvent === 'chat.tool' ||
+        currentEvent === 'tool_call'
+      ) {
+        handlers.onToolCall?.(normalizeToolCallItem(obj));
+        return;
+      }
+      if (currentEvent === 'chat.handoff' || currentEvent === 'handoff') {
+        const rawCard = (obj.card && typeof obj.card === 'object' ? obj.card : obj) as Record<string, unknown>;
+        handlers.onHandoff?.(normalizeHandoffCardItem(rawCard));
+        return;
+      }
+      if (currentEvent === 'chat.done') {
+        const tcs = Array.isArray(obj.tool_calls)
+          ? obj.tool_calls.map((t, i) => normalizeToolCallItem((t || {}) as Record<string, unknown>, i))
+          : undefined;
+        const hcs = Array.isArray(obj.handoff_cards)
+          ? obj.handoff_cards.map((h, i) => normalizeHandoffCardItem((h || {}) as Record<string, unknown>, i))
+          : undefined;
+        if (tcs || hcs) doneMeta = { toolCalls: tcs, handoffCards: hcs };
         return;
       }
       const choices = obj.choices as Array<{ delta?: { content?: string; reasoning_content?: string } }> | undefined;
@@ -154,7 +192,7 @@ async function consumeSseResponse(resp: Response, handlers: StreamHandlers): Pro
   }
   if (buffer.trim()) parseLine(buffer);
   if (streamErr) throw new ApiError(streamErr, 500, 500);
-  handlers.onDone?.();
+  handlers.onDone?.(doneMeta);
 }
 
 export async function streamCompletion(
@@ -178,6 +216,7 @@ export async function streamCompletion(
     signal,
     body: JSON.stringify({
       ...payload,
+      content: serializeAssistantPrompt(payload.content),
       attachments: payload.attachments.map((a) => ({
         asset_id: a.asset_id || a.id,
         filename: a.filename,

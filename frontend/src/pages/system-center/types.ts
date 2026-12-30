@@ -60,6 +60,23 @@ export interface LoraPluginItem {
   size_mb: number;
   verified: boolean;
   description_zh: string;
+  local_path?: string;
+  verify_note?: string;
+}
+
+export interface SystemComplianceLineageSummary {
+  version: string;
+  peftLoraCount: number;
+  verifiedLoraCount: number;
+  turboCount: number;
+  testedH3LoraCount: number;
+  openModelsCount: number;
+  openDatasetsCount: number;
+  commercialModelsCount: number;
+  lineageEdgesTotal: number;
+  complianceMode: string;
+  hardwareBoundaries: string[];
+  capabilityHighlights: string[];
 }
 
 export interface ServiceComponentItem {

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ListChecks, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveTaskPolling } from '@/hooks/useActiveTaskPolling';
-import { api, getAuthToken, subscribeTasksChanged } from '@/lib/api';
+import { api, getAuthToken, notifyPointsChanged, subscribeTasksChanged } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { PaginatedData, TaskProgressEvent, TaskRecord, TaskStatus } from '@/types/api';
@@ -152,6 +152,10 @@ export const GlobalTaskCenter: React.FC = () => {
     if (!user) return;
     const client = subscribeWorkspaceEvents(
       (eventName, raw) => {
+        if (eventName === 'points.updated') {
+          notifyPointsChanged();
+          return;
+        }
         if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
         const ev = raw as TaskProgressEvent;
         if (!ev.task_id) return;
@@ -195,6 +199,7 @@ export const GlobalTaskCenter: React.FC = () => {
         }
         if (!matchedTask || eventName === 'task.created' || becameTerminal || eventName === 'task.cancelled') {
           void fetchTasks(true);
+          notifyPointsChanged();
         }
       },
       { onOpen: () => void fetchTasks(true) },

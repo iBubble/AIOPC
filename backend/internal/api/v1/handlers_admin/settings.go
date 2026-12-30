@@ -52,13 +52,14 @@ type coreLlmPolicyConfig struct {
 }
 
 type coreSystemSettingsPayload struct {
-	Branding           coreBrandingSettings    `json:"branding"`
-	RegistrationPolicy coreRegistrationPolicy  `json:"registration_policy"`
-	RateLimits         coreRateLimitsConfig    `json:"rate_limits"`
-	NavSwitches        map[string]bool         `json:"nav_switches"`
-	SecurityPolicy     coreSecurityPolicy      `json:"security_policy"`
-	PointsBilling      corePointsBillingConfig `json:"points_billing"`
-	LlmPolicy          coreLlmPolicyConfig     `json:"llm_policy"`
+	Branding           coreBrandingSettings            `json:"branding"`
+	RegistrationPolicy coreRegistrationPolicy          `json:"registration_policy"`
+	RateLimits         coreRateLimitsConfig            `json:"rate_limits"`
+	NavSwitches        map[string]bool                 `json:"nav_switches"`
+	SecurityPolicy     coreSecurityPolicy              `json:"security_policy"`
+	PointsBilling      corePointsBillingConfig         `json:"points_billing"`
+	LlmPolicy          coreLlmPolicyConfig             `json:"llm_policy"`
+	ReferenceGallery   common.ReferenceGallerySettings `json:"reference_gallery"`
 }
 
 type coreSettingsStore interface {
@@ -133,12 +134,13 @@ func coreDefaultSettingsPayload(d *common.Deps) coreSystemSettingsPayload {
 			DefaultRouteMode:  "user_first",
 			FallbackToSrvor:   true,
 		},
+		ReferenceGallery: common.DefaultReferenceGallerySettings(),
 	}
 }
 
 var coreSettingKeys = []string{
 	"branding", "registration_policy", "rate_limits",
-	"nav_switches", "security_policy", "points_billing", "llm_policy",
+	"nav_switches", "security_policy", "points_billing", "llm_policy", "reference_gallery",
 }
 
 func (s *corePgSettingsStore) LoadRawSettings(ctx context.Context, keys []string) (map[string]json.RawMessage, error) {
@@ -212,6 +214,9 @@ func coreLoadMergedSettings(ctx context.Context, d *common.Deps, store coreSetti
 	}
 	if raw, ok := rawMap["llm_policy"]; ok && len(raw) > 0 {
 		_ = json.Unmarshal(raw, &res.LlmPolicy)
+	}
+	if raw, ok := rawMap["reference_gallery"]; ok && len(raw) > 0 {
+		_ = json.Unmarshal(raw, &res.ReferenceGallery)
 	}
 	// 以 llm_policy.allow_user_override 为权威锚点回填安全策略显隐字段
 	res.SecurityPolicy.AllowUserProviderOverride = res.LlmPolicy.AllowUserOverride
@@ -295,6 +300,12 @@ func coreApplySettingsPatch(cur *coreSystemSettingsPayload, req map[string]json.
 			return nil, nil, "points_billing 配置格式错误"
 		}
 		addUpdate("points_billing", cur.PointsBilling, "积分扣费总开关")
+	}
+	if raw, ok := req["reference_gallery"]; ok {
+		if err := json.Unmarshal(raw, &cur.ReferenceGallery); err != nil {
+			return nil, nil, "reference_gallery 配置格式错误"
+		}
+		addUpdate("reference_gallery", cur.ReferenceGallery, "4,070 角色参考图库全局开关与敏感过滤策略")
 	}
 	return updates, changed, ""
 }
@@ -385,6 +396,9 @@ func coreHandleAdminSettingsUpdate(d *common.Deps, store coreSettingsStore, audi
 		if err := store.SaveRawSettings(r.Context(), updates); err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
+		}
+		if _, hasRG := updates[common.SettingKeyReferenceGallery]; hasRG && (d == nil || d.DB == nil || d.DB.Pool == nil) {
+			common.SaveReferenceGallerySettingsMem(cur.ReferenceGallery)
 		}
 		coreRecordAuditWithStore(r.Context(), audit, r, "settings.update", "system_settings", "global",
 			"更新系统全局配置",

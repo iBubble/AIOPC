@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, KeyRound, RefreshCw, Shield } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuth } from '@/contexts/AuthContext';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { LocalFirstPolicyBanner } from './LocalFirstPolicyBanner';
 import { LocalReferencePanel } from './LocalReferencePanel';
 import { ProviderCard } from './ProviderCard';
 import {
@@ -14,34 +16,48 @@ import {
 
 type ApiConfigTab = 'provider-cards' | 'local-reference';
 
-function normalizeProviders(data: unknown): Record<string, ProviderCardConfig> {
+function normalizeProviders(data: unknown): {
+  map: Record<string, ProviderCardConfig>;
+  allowOverride?: boolean;
+} {
+  const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
   const list: ProviderCardConfig[] = Array.isArray(data)
     ? (data as ProviderCardConfig[])
-    : data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items)
-      ? (data as { items: ProviderCardConfig[] }).items
-      : data && typeof data === 'object' && Array.isArray((data as { providers?: unknown }).providers)
-        ? (data as { providers: ProviderCardConfig[] }).providers
+    : obj && Array.isArray(obj.items)
+      ? (obj.items as ProviderCardConfig[])
+      : obj && Array.isArray(obj.providers)
+        ? (obj.providers as ProviderCardConfig[])
         : [];
   const map: Record<string, ProviderCardConfig> = {};
   list.forEach((item) => {
     if (item?.card_type) map[item.card_type] = item;
   });
-  return map;
+  const allowOverride =
+    typeof obj?.allow_user_override === 'boolean' ? obj.allow_user_override : undefined;
+  return { map, allowOverride };
 }
 
 const ApiConfigPage: React.FC = () => {
+  const { user, bootstrap } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab: ApiConfigTab =
     searchParams.get('tab') === 'local-reference' ? 'local-reference' : 'provider-cards';
 
   const [configMap, setConfigMap] = useState<Record<string, ProviderCardConfig>>({});
+  const [allowUserOverride, setAllowUserOverride] = useState<boolean>(
+    bootstrap.allow_user_provider_override !== false,
+  );
   const [loading, setLoading] = useState(true);
 
   const loadProviders = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get<unknown>('/api/v1/providers');
-      setConfigMap(normalizeProviders(res));
+      const parsed = normalizeProviders(res);
+      setConfigMap(parsed.map);
+      if (typeof parsed.allowOverride === 'boolean') {
+        setAllowUserOverride(parsed.allowOverride);
+      }
     } catch {
       // 未配置或服务暂离线时展示 8 张默认本机 SRVOR 卡片
     } finally {
@@ -57,11 +73,13 @@ const ApiConfigPage: React.FC = () => {
 
   const configuredCount = useMemo(
     () =>
-      PROVIDER_CARD_SPECS.filter(
-        (s) => Boolean(configMap[s.card_type]?.has_api_key || configMap[s.card_type]?.api_key_masked),
-      ).length,
+      PROVIDER_CARD_SPECS.filter((s) => {
+        const cfg = configMap[s.card_type];
+        return Boolean(cfg?.enabled && (cfg?.has_api_key || cfg?.api_key_masked || cfg?.base_url));
+      }).length,
     [configMap],
   );
+  const isAdmin = Boolean(user?.role === 'admin' || user?.can_access_admin);
 
   const switchTab = (tab: ApiConfigTab) => {
     setSearchParams({ tab }, { replace: true });
@@ -132,15 +150,24 @@ const ApiConfigPage: React.FC = () => {
       </div>
 
       {activeTab === 'provider-cards' ? (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          {PROVIDER_CARD_SPECS.map((spec) => (
-            <ProviderCard
-              key={spec.card_type}
-              spec={spec}
-              initialConfig={configMap[spec.card_type as ProviderCardType]}
-              onSaved={handleCardSaved}
-            />
-          ))}
+        <div className="space-y-5">
+          <LocalFirstPolicyBanner
+            externalActiveCount={configuredCount}
+            totalCards={PROVIDER_CARD_SPECS.length}
+            allowUserOverride={allowUserOverride}
+            isAdmin={isAdmin}
+          />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            {PROVIDER_CARD_SPECS.map((spec) => (
+              <ProviderCard
+                key={spec.card_type}
+                spec={spec}
+                initialConfig={configMap[spec.card_type as ProviderCardType]}
+                allowOverride={allowUserOverride || isAdmin}
+                onSaved={handleCardSaved}
+              />
+            ))}
+          </div>
         </div>
       ) : (
         <LocalReferencePanel />

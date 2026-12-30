@@ -3,6 +3,7 @@ package v1
 import (
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -93,10 +94,37 @@ func NewRouter(d *common.Deps) http.Handler {
 	return r
 }
 
+// setNoCacheHTMLHeaders 禁用 HTML 入口文档缓存，确保版本发版后浏览器第一时间拉取最新资产清单。
+func setNoCacheHTMLHeaders(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Expires", "0")
+}
+
+// serveNoCacheIndexHTML 使用 ServeContent 直接输出 200，避免 http.ServeFile 对 /index.html 触发 301 重定向。
+func serveNoCacheIndexHTML(w http.ResponseWriter, req *http.Request, indexPath string) bool {
+	f, err := os.Open(filepath.Clean(indexPath))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		return false
+	}
+	setNoCacheHTMLHeaders(w)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	http.ServeContent(w, req, "index.html", info.ModTime(), f)
+	return true
+}
+
 func mountSPA(r chi.Router, distDir string) {
 	absDist, err := filepath.Abs(distDir)
 	if err != nil {
 		return
+	}
+	if resolved, sErr := filepath.EvalSymlinks(absDist); sErr == nil {
+		absDist = resolved
 	}
 	fileServer := http.FileServer(http.Dir(absDist))
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
@@ -104,15 +132,34 @@ func mountSPA(r chi.Router, distDir string) {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "请求的接口或资源不存在")
 			return
 		}
-		cleanPath := filepath.Clean(strings.TrimPrefix(req.URL.Path, "/"))
-		candidate := filepath.Join(absDist, cleanPath)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			fileServer.ServeHTTP(w, req)
+		if strings.Contains(req.URL.Path, "\\") || strings.Contains(req.URL.Path, "..") {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, "非法静态资源路径")
 			return
 		}
+		cleaned := strings.TrimLeft(path.Clean("/"+req.URL.Path), "/")
+		if cleaned != "" && cleaned != "." {
+			candidate := filepath.Join(absDist, filepath.FromSlash(cleaned))
+			if strings.HasPrefix(candidate, absDist+string(filepath.Separator)) {
+				if resolved, rErr := filepath.EvalSymlinks(candidate); rErr == nil && strings.HasPrefix(resolved, absDist+string(filepath.Separator)) {
+					if info, sErr := os.Stat(resolved); sErr == nil && !info.IsDir() {
+						if strings.EqualFold(filepath.Base(resolved), "index.html") {
+							if serveNoCacheIndexHTML(w, req, resolved) {
+								return
+							}
+						}
+						if strings.HasPrefix(cleaned, "assets/") {
+							w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+						} else {
+							w.Header().Set("Cache-Control", "no-cache")
+						}
+						fileServer.ServeHTTP(w, req)
+						return
+					}
+				}
+			}
+		}
 		indexFile := filepath.Join(absDist, "index.html")
-		if _, err := os.Stat(indexFile); err == nil {
-			http.ServeFile(w, req, indexFile)
+		if serveNoCacheIndexHTML(w, req, indexFile) {
 			return
 		}
 		common.Error(w, http.StatusNotFound, common.CodeNotFound, "前端静态资源尚未构建或部署")

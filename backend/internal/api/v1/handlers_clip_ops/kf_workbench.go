@@ -1,6 +1,7 @@
 package handlers_clip_ops
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -61,7 +62,8 @@ func handleListKFConversations(d *common.Deps) http.HandlerFunc {
 			if rows.Scan(&id, &extUID, &name, &status, &unread, &note, &preview, &lastAt, &createdAt) == nil {
 				items = append(items, map[string]any{
 					"id": id, "external_user_id": extUID, "customer_name": name,
-					"status": status, "unread_count": unread, "handover_note": note,
+					"status": status, "unread_count": unread,
+					"handover_note": note, "handoff_note": note,
 					"last_message_preview": preview, "last_message_at": lastAt, "created_at": createdAt,
 				})
 			}
@@ -87,7 +89,7 @@ func handleListKFMessages(d *common.Deps) http.HandlerFunc {
 		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE kf_conversations SET unread_count=0, updated_at=NOW() WHERE id=$1`, convID)
 
 		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT id, direction, source, msg_type, content, created_at
+			SELECT id, direction, source, msg_type, content, COALESCE(raw_payload, '{}'::jsonb), COALESCE(external_msg_id, ''), created_at
 			FROM kf_messages WHERE conversation_id=$1 ORDER BY created_at ASC LIMIT 200
 		`, convID)
 		if err != nil {
@@ -98,16 +100,34 @@ func handleListKFMessages(d *common.Deps) http.HandlerFunc {
 
 		items := make([]map[string]any, 0)
 		for rows.Next() {
-			var id, dir, src, mtype, content string
+			var id, dir, src, mtype, content, extMsgID string
+			var rawBytes []byte
 			var createdAt time.Time
-			if rows.Scan(&id, &dir, &src, &mtype, &content, &createdAt) == nil {
+			if rows.Scan(&id, &dir, &src, &mtype, &content, &rawBytes, &extMsgID, &createdAt) == nil {
+				meta := map[string]any{}
+				if len(rawBytes) > 0 {
+					_ = json.Unmarshal(rawBytes, &meta)
+				}
+				msgStatus := strFromAny(meta["status"])
+				if msgStatus == "" {
+					if dir == "inbound" {
+						msgStatus = "received"
+					} else {
+						msgStatus = "accepted"
+					}
+				}
 				items = append(items, map[string]any{
 					"id": id, "direction": dir, "source": mapKFMessageSourceShort(src),
-					"db_source": src, "msg_type": mtype, "content": content, "created_at": createdAt,
+					"db_source": src, "msg_type": mtype, "content": content,
+					"status": msgStatus, "error": strFromAny(meta["error"]),
+					"external_msg_id": extMsgID, "created_at": createdAt,
 				})
 			}
 		}
-		common.OK(w, map[string]any{"conversation_id": convID, "status": status, "handover_note": note, "items": items})
+		common.OK(w, map[string]any{
+			"conversation_id": convID, "status": status,
+			"handover_note": note, "handoff_note": note, "items": items,
+		})
 	}
 }
 
@@ -118,9 +138,10 @@ func handleSendKFHumanReply(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		convID := chi.URLParam(r, "id")
-		var exists bool
-		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM kf_conversations WHERE id=$1 AND workspace_id=$2)`, convID, claims.WorkspaceID).Scan(&exists)
-		if !exists {
+		var extUID string
+		if err := d.DB.Pool.QueryRow(r.Context(), `
+			SELECT external_user_id FROM kf_conversations WHERE id=$1 AND workspace_id=$2
+		`, convID, claims.WorkspaceID).Scan(&extUID); err != nil {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "客户会话不存在")
 			return
 		}
@@ -135,23 +156,23 @@ func handleSendKFHumanReply(d *common.Deps) http.HandlerFunc {
 		if req.MsgType == "" {
 			req.MsgType = "text"
 		}
-		msgID := newID("kfm")
-		_, err := d.DB.Pool.Exec(r.Context(), `
-			INSERT INTO kf_messages(id, conversation_id, direction, source, msg_type, content, raw_payload)
-			VALUES($1,$2,'outbound','human_agent',$3,$4,$5::jsonb)
-		`, msgID, convID, req.MsgType, req.Content, marshalJSON(map[string]any{"operator_user_id": claims.UserID}, "{}"))
-		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "发送人工回复失败")
+		cfg, _ := loadKFChannel(r.Context(), d, claims.WorkspaceID)
+		payload, sendErr := deliverKFOutboundText(r.Context(), d, cfg, convID, extUID, "human_agent", "human", req.Content, map[string]any{
+			"operator_user_id": claims.UserID,
+			"msg_type":         req.MsgType,
+		})
+		if payload == nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "保存人工回复记录失败")
 			return
 		}
-		_, _ = d.DB.Pool.Exec(r.Context(), `
-			UPDATE kf_conversations SET last_message_preview=$2, last_message_at=NOW(), unread_count=0, updated_at=NOW() WHERE id=$1
-		`, convID, req.Content)
-		payload := map[string]any{
-			"id": msgID, "conversation_id": convID, "direction": "outbound",
-			"source": "human", "db_source": "human_agent", "content": req.Content, "created_at": time.Now(),
+		if sendErr != nil {
+			common.WriteJSON(w, http.StatusBadGateway, common.Envelope{
+				Code:    common.CodeUpstream,
+				Data:    payload,
+				Message: "发送至企业微信客服失败: " + sendErr.Error(),
+			})
+			return
 		}
-		publishKFMessageSSE(r.Context(), d, claims.WorkspaceID, payload)
 		common.OK(w, payload)
 	}
 }
@@ -164,9 +185,11 @@ func handleKFTakeover(d *common.Deps) http.HandlerFunc {
 		}
 		convID := chi.URLParam(r, "id")
 		var req struct {
-			Action       string `json:"action"` // takeover | release
-			Status       string `json:"status"` // 兼容直接传 human | ai
-			HandoverNote string `json:"handover_note"`
+			Action       string  `json:"action"` // takeover | release
+			Status       string  `json:"status"` // 兼容直接传 human | ai
+			HandoverNote *string `json:"handover_note"`
+			HandoffNote  *string `json:"handoff_note"`
+			Note         *string `json:"note"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
@@ -176,18 +199,41 @@ func handleKFTakeover(d *common.Deps) http.HandlerFunc {
 		if strings.ToLower(strings.TrimSpace(req.Action)) == "release" || strings.ToLower(strings.TrimSpace(req.Status)) == "ai" {
 			newStatus = "ai"
 		}
-		tag, err := d.DB.Pool.Exec(r.Context(), `
-			UPDATE kf_conversations SET status=$3, handover_note=$4, updated_at=NOW()
-			WHERE id=$1 AND workspace_id=$2
-		`, convID, claims.WorkspaceID, newStatus, strings.TrimSpace(req.HandoverNote))
-		if err != nil || tag.RowsAffected() == 0 {
+		var chosenNote *string
+		switch {
+		case req.HandoffNote != nil:
+			chosenNote = req.HandoffNote
+		case req.HandoverNote != nil:
+			chosenNote = req.HandoverNote
+		case req.Note != nil:
+			chosenNote = req.Note
+		}
+		var finalNote string
+		var err error
+		if chosenNote != nil {
+			err = d.DB.Pool.QueryRow(r.Context(), `
+				UPDATE kf_conversations SET status=$3, handover_note=$4, updated_at=NOW()
+				WHERE id=$1 AND workspace_id=$2
+				RETURNING handover_note
+			`, convID, claims.WorkspaceID, newStatus, strings.TrimSpace(*chosenNote)).Scan(&finalNote)
+		} else {
+			err = d.DB.Pool.QueryRow(r.Context(), `
+				UPDATE kf_conversations SET status=$3, updated_at=NOW()
+				WHERE id=$1 AND workspace_id=$2
+				RETURNING handover_note
+			`, convID, claims.WorkspaceID, newStatus).Scan(&finalNote)
+		}
+		if err != nil {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "客户会话不存在")
 			return
 		}
 		publishKFMessageSSE(r.Context(), d, claims.WorkspaceID, map[string]any{
 			"conversation_id": convID, "event": "takeover_changed",
-			"status": newStatus, "handover_note": req.HandoverNote,
+			"status": newStatus, "handover_note": finalNote, "handoff_note": finalNote,
 		})
-		common.OK(w, map[string]any{"conversation_id": convID, "status": newStatus, "handover_note": req.HandoverNote})
+		common.OK(w, map[string]any{
+			"conversation_id": convID, "status": newStatus,
+			"handover_note": finalNote, "handoff_note": finalNote,
+		})
 	}
 }

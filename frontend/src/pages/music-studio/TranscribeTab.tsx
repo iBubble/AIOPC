@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, FileAudio, History, Loader2, Music4, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { formatDuration, type MusicChordEvent, type TranscribeResult } from './types';
@@ -237,6 +238,7 @@ export const TranscribeTab: React.FC = () => {
         >
           {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileAudio className="h-4 w-4" />}
           <span>{running ? 'SheetSage2 扒谱解析中...' : '开始音频扒谱'}</span>
+          <PointsCostBadge pricingKey="music_transcribe" variant="on-accent" />
         </button>
 
         {history.length > 0 && (

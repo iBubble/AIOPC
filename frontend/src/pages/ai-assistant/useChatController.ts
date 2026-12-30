@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { getAuthToken } from '@/lib/api';
+import type { MentionOption } from '@/types/api';
 import {
   createSession,
   deleteSession,
@@ -11,7 +12,24 @@ import {
   streamCompletion,
   uploadChatAttachment,
 } from './api';
-import type { AgentView, ChatAttachment, ChatMessage, ChatSession, PresetMode } from './types';
+import { fetchAssistantMentions } from './mentionsHelper';
+import type { AgentView, ChatAttachment, ChatHandoffCard, ChatMessage, ChatSession, ChatToolCall, PresetMode } from './types';
+
+function mergeToolCalls(prev: ChatToolCall[] | undefined, next: ChatToolCall): ChatToolCall[] {
+  const list = [...(prev ?? [])];
+  const idx = list.findIndex((t) => t.id === next.id || (t.tool_name === next.tool_name && t.status === 'running'));
+  if (idx >= 0) {
+    list[idx] = { ...list[idx], ...next };
+    return list;
+  }
+  return [...list, next];
+}
+
+function mergeHandoffCards(prev: ChatHandoffCard[] | undefined, next: ChatHandoffCard): ChatHandoffCard[] {
+  const list = [...(prev ?? [])];
+  if (list.some((c) => c.id === next.id)) return list;
+  return [...list, next];
+}
 
 export function useChatController() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -26,6 +44,7 @@ export function useChatController() {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const skipLoadSessionIdRef = useRef<string | null>(null);
 
@@ -56,11 +75,17 @@ export function useChatController() {
 
   useEffect(() => {
     void refreshSessions();
+    if (getAuthToken()) {
+      void fetchAssistantMentions().then(setMentionOptions).catch(() => undefined);
+    }
   }, [refreshSessions]);
 
   useAuthRefresh(() => {
     setNotice(null);
     void refreshSessions();
+    if (getAuthToken()) {
+      void fetchAssistantMentions().then(setMentionOptions).catch(() => undefined);
+    }
   });
 
   useEffect(() => {
@@ -209,9 +234,34 @@ export function useChatController() {
               ),
             );
           },
-          onDone: () => {
+          onToolCall: (tc) => {
+            const targetId = currentAsstId;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === targetId ? { ...m, tool_calls: mergeToolCalls(m.tool_calls, tc) } : m)),
+            );
+          },
+          onHandoff: (card) => {
+            const targetId = currentAsstId;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === targetId ? { ...m, handoff_cards: mergeHandoffCards(m.handoff_cards, card) } : m,
+              ),
+            );
+          },
+          onDone: (finalMeta) => {
             const finalId = currentAsstId;
-            setMessages((prev) => prev.map((m) => (m.id === finalId ? { ...m, status: 'completed' } : m)));
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === finalId
+                  ? {
+                      ...m,
+                      status: 'completed',
+                      tool_calls: finalMeta?.toolCalls?.length ? finalMeta.toolCalls : m.tool_calls,
+                      handoff_cards: finalMeta?.handoffCards?.length ? finalMeta.handoffCards : m.handoff_cards,
+                    }
+                  : m,
+              ),
+            );
           },
         },
         ctrl.signal,
@@ -252,7 +302,31 @@ export function useChatController() {
               ),
             );
           },
-          onDone: () => setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, status: 'completed' } : m))),
+          onToolCall: (tc) => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === msg.id ? { ...m, tool_calls: mergeToolCalls(m.tool_calls, tc) } : m)),
+            );
+          },
+          onHandoff: (card) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === msg.id ? { ...m, handoff_cards: mergeHandoffCards(m.handoff_cards, card) } : m,
+              ),
+            );
+          },
+          onDone: (finalMeta) =>
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === msg.id
+                  ? {
+                      ...m,
+                      status: 'completed',
+                      tool_calls: finalMeta?.toolCalls?.length ? finalMeta.toolCalls : m.tool_calls,
+                      handoff_cards: finalMeta?.handoffCards?.length ? finalMeta.handoffCards : m.handoff_cards,
+                    }
+                  : m,
+              ),
+            ),
         },
         ctrl.signal,
       );
@@ -271,7 +345,7 @@ export function useChatController() {
 
   return {
     sessions, activeId, activeSession, messages, loadingSessions, loadingMsgs,
-    agentView, presetMode, modelId, input, attachments, streaming, notice,
+    agentView, presetMode, modelId, input, mentionOptions, attachments, streaming, notice,
     setActiveId, setPresetMode, setModelId, setInput, setNotice, switchAgentView,
     handleCreate, handleDelete, handleAddFiles,
     handleRemoveAttachment: (id: string) => setAttachments((prev) => prev.filter((a) => a.id !== id)),

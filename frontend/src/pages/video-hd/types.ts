@@ -26,9 +26,9 @@ export const RESOLUTION_OPTIONS: {
   spec: string;
   hint: string;
 }[] = [
-  { id: '720p', label: '720P', spec: '1280 × 720', hint: '快速轻量清晰化' },
-  { id: '1080p', label: '1080P', spec: '1920 × 1080', hint: '主流平台推荐交付' },
-  { id: '4k', label: '4K UHD', spec: '3840 × 2160', hint: '商业级高精超分' },
+  { id: '720p', label: '720P', spec: '1280 × 720', hint: 'FFmpeg 4.2.4 轻量超分降噪' },
+  { id: '1080p', label: '1080P', spec: '1920 × 1080', hint: 'FFmpeg 4.2.4 主流交付推荐' },
+  { id: '4k', label: '4K UHD', spec: '3840 × 2160', hint: 'FFmpeg 4.2.4 商业级高精超分' },
 ];
 
 export const ENHANCE_MODES: {
@@ -38,13 +38,13 @@ export const ENHANCE_MODES: {
 }[] = [
   {
     id: 'lanczos_denoise',
-    label: 'Lanczos + 降噪锐化',
-    desc: '经典高保真重采样结合时序降噪与细节锐化，速度均衡、色彩零偏移',
+    label: 'FFmpeg 4.2.4 多档超分降噪（Lanczos + hqdn3d + unsharp）',
+    desc: '纯 CPU media-worker 执行 Lanczos 重采样 + 时序降噪 + 细节锐化，全帧高速处理、色彩零偏移',
   },
   {
     id: 'keyframe_2k_sr',
-    label: '2K 超分放大与关键帧对比增强',
-    desc: '2K 超分放大与关键帧画质对比增强（支持原片/超分前后卷帘复核）',
+    label: 'FFmpeg 4.2.4 超分 + 可选 qwen2511-upscale-2k 关键帧精修',
+    desc: '在全帧超分降噪基础上，联动 NPU 5 (:29105) qwen2511-upscale-2k LoRA 生成 2K 关键帧高清对照精修',
   },
 ];
 
@@ -119,6 +119,9 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
     kfAssetId ? buildAssetDownloadUrl(kfAssetId, true) : '',
   );
   const rawRes = String(params.target_resolution ?? result.target_resolution ?? task.sub_mode ?? '1080p');
+  const upscaleDetail = (result.upscale_detail && typeof result.upscale_detail === 'object'
+    ? result.upscale_detail
+    : {}) as Record<string, unknown>;
   return {
     taskId: task.id || task.task_id || '',
     sourceAssetId,
@@ -130,6 +133,8 @@ export function resolveHdTaskMeta(task: VideoHdTask) {
     enhanceMode: params.keyframe_enhance ? 'keyframe_2k_sr' : String(params.enhance_mode ?? result.enhance_mode ?? 'lanczos_denoise'),
     keepFps: params.keep_fps !== false,
     confirmed,
+    upscaleEngine: String(upscaleDetail.engine ?? 'FFmpeg 4.2.4 Lanczos+hqdn3d+unsharp'),
+    keyframeLora: params.keyframe_enhance ? 'qwen2511-upscale-2k' : '',
   };
 }
 

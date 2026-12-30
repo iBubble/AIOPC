@@ -5,6 +5,7 @@ import { TopBar } from './TopBar';
 import { CommandPalette } from './CommandPalette';
 import { GlobalVoiceFab } from '@/components/common/GlobalVoiceFab';
 import { AuthModal } from '@/components/common/AuthModal';
+import { InsufficientPointsModal } from '@/components/common/InsufficientPointsModal';
 
 const SIDEBAR_COLLAPSE_KEY = 'opc-sidebar-collapsed';
 
@@ -73,6 +74,7 @@ export const AppShell: React.FC = () => {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <GlobalVoiceFab />
       <AuthModal />
+      <InsufficientPointsModal />
     </div>
   );
 };

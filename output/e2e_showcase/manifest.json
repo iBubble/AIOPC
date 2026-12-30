@@ -1,0 +1,735 @@
+{
+  "schema_version": "1.0",
+  "system": "AI-OPC Studio (https://opc.liukun.com)",
+  "generated_at": "2026-12-30T02:19:14+08:00",
+  "waves": {
+    "wave_a": {
+      "version": "v1.9.0",
+      "milestone": "M1",
+      "status": "completed",
+      "compute_mode": "local_first",
+      "artifacts_count": 6,
+      "files_count": 9
+    },
+    "wave_b": {
+      "version": "v1.9.2",
+      "milestone": "M2-M3",
+      "status": "completed",
+      "compute_mode": "local_first",
+      "artifacts_count": 14,
+      "files_count": 21
+    },
+    "wave_c": {
+      "version": "v2.0.0",
+      "milestone": "M4-M5",
+      "status": "completed",
+      "compute_mode": "local_first",
+      "artifacts_count": 12,
+      "files_count": 18,
+      "directory_aliases": {
+        "m4_clip_agent_analysis": "m4_clip_drama_agent (#177)",
+        "m5_depth_hd": "m5_depth_clay_hd (#177)"
+      }
+    }
+  },
+  "artifacts": [
+    {
+      "id": "wave_a_01_h3_rewrite",
+      "wave": "wave_a",
+      "module": "m1_visual_director",
+      "endpoint": "POST /api/v1/prompts/h3-rewrite",
+      "file": "m1_visual_director/h3_rewrite_sample.json",
+      "size_bytes": 7363,
+      "elapsed_s": 9.69,
+      "model": "qwen3.8-27b",
+      "verified": {
+        "ok": true,
+        "mode": "t2va",
+        "shot_count": 2,
+        "validation_valid": true
+      }
+    },
+    {
+      "id": "wave_a_02_director_storyboard",
+      "wave": "wave_a",
+      "module": "m1_visual_director",
+      "endpoint": "POST /api/v1/director/generate + POST /api/v1/images/generate",
+      "file": "m1_visual_director/director_storyboard_sample.json",
+      "related_files": [
+        "m1_visual_director/director_keyframe.png"
+      ],
+      "size_bytes": 26610,
+      "keyframe_size_bytes": 3098406,
+      "elapsed_s": {
+        "director_generate": 54.03,
+        "keyframe_zimage": 5.61
+      },
+      "models": [
+        "qwen3.8-27b",
+        "Z-Image-Turbo"
+      ],
+      "verified": {
+        "validation_valid": true,
+        "segments": 2,
+        "story_beats": 2,
+        "shot_coverage_ok": true,
+        "keyframe_format": "PNG",
+        "keyframe_resolution": "1344x768"
+      }
+    },
+    {
+      "id": "wave_a_03_fast_t2v",
+      "wave": "wave_a",
+      "module": "m1_visual_director",
+      "endpoint": "POST /api/v1/videos/generate (mode=fast_t2v)",
+      "file": "m1_visual_director/fast_t2v_sample.mp4",
+      "size_bytes": 3886464,
+      "e2e_elapsed_s": 42.25,
+      "inference_time_s": 37.669,
+      "models": [
+        "Z-Image-Turbo",
+        "MiniMax-H3 (fl2v_turbo4, 5 steps)"
+      ],
+      "ffprobe": {
+        "resolution": "960x544",
+        "fps": "24/1",
+        "duration_sec": 5.175,
+        "codec": "h264",
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_a_04_mask_inpaint",
+      "wave": "wave_a",
+      "module": "m1_visual_director",
+      "endpoint": "POST /api/v1/images/edit (PNG Alpha Mask)",
+      "file": "m1_visual_director/mask_inpaint_sample.png",
+      "related_files": [
+        "m1_visual_director/mask_inpaint_orig.png",
+        "m1_visual_director/mask_inpaint_mask.png"
+      ],
+      "size_bytes": 1095277,
+      "elapsed_s": 94.0,
+      "models": [
+        "Z-Image-Turbo",
+        "Qwen-Image-Edit-2511",
+        "OPC-Media-Worker"
+      ],
+      "verified": {
+        "format": "PNG",
+        "resolution": "1344x768",
+        "mask_mode": "RGBA",
+        "outside_max_pixel_diff": 0,
+        "inside_mad": 38.846
+      }
+    },
+    {
+      "id": "wave_a_05_grid_storyboard",
+      "wave": "wave_a",
+      "module": "m1_visual_director",
+      "endpoint": "POST /api/v1/videos/grid-storyboard/split + /director/storyboard-shots + /compose",
+      "file": "m1_visual_director/grid_storyboard_sample.mp4",
+      "size_bytes": 3271096,
+      "elapsed_s": 379.81,
+      "models": [
+        "Z-Image-Turbo",
+        "OPC-Media-Worker",
+        "qwen3.8-27b",
+        "MiniMax-H3"
+      ],
+      "verified": {
+        "grid_layout": "2x3 (3 cols x 2 rows)",
+        "badges_removed_count": 6,
+        "cell1_corner_pure_white_px": 0,
+        "shots_written_count": 6
+      },
+      "ffprobe": {
+        "resolution": "1344x768",
+        "fps": "24/1",
+        "duration_sec": 10.0,
+        "codec": "h264",
+        "has_audio": false
+      }
+    },
+    {
+      "id": "wave_a_06_director_console",
+      "wave": "wave_a",
+      "module": "m1_visual_director",
+      "endpoint": "POST /api/v1/videos/director/submit (2-seg + partial rerun)",
+      "file": "m1_visual_director/director_console_sample.mp4",
+      "size_bytes": 3883153,
+      "elapsed_s": 213.76,
+      "models": [
+        "MiniMax-H3 (DIRECTOR_TESTED8)"
+      ],
+      "verified": {
+        "segments_total": 2,
+        "partial_rerun_segment_indices": [
+          2
+        ],
+        "reused_segments_count": 1,
+        "seg1_reused": true
+      },
+      "ffprobe": {
+        "resolution": "1344x768",
+        "fps": "24/1",
+        "duration_sec": 10.392,
+        "codec": "h264",
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_01_talking_glass_orbit",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/talking_glass_orbit.mp4",
+      "elapsed_s": 69.07,
+      "renderer": "glass-orbit",
+      "ffprobe": {
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "avg_frame_rate": "24/1",
+        "duration_sec": 15.652,
+        "size_bytes": 1263378,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_02_talking_infographic",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/talking_infographic_spectrum.mp4",
+      "elapsed_s": 45.1,
+      "renderer": "source-scene",
+      "ffprobe": {
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "avg_frame_rate": "24/1",
+        "duration_sec": 15.652,
+        "size_bytes": 901644,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_03_talking_translate_zh",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/talking_translate_zh.mp4",
+      "elapsed_s": 29.39,
+      "renderer": "translate-zh",
+      "translated_to_zh": true,
+      "ffprobe": {
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "avg_frame_rate": "24/1",
+        "duration_sec": 9.142,
+        "size_bytes": 371374,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_04_talking_adu_vector",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/talking_adu_stage.mp4",
+      "elapsed_s": 47.1,
+      "renderer": "adu-scene",
+      "ffprobe": {
+        "width": 1280,
+        "height": 720,
+        "video_codec": "h264",
+        "avg_frame_rate": "24/1",
+        "duration_sec": 15.652,
+        "size_bytes": 568975,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_05_short_ops_1080x1920",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/short_ops_1080x1920.mp4",
+      "elapsed_s": 32.34,
+      "ffprobe": {
+        "width": 1080,
+        "height": 1920,
+        "video_codec": "h264",
+        "avg_frame_rate": "30/1",
+        "duration_sec": 5.434,
+        "size_bytes": 362629,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_06_ecom_master",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/ecom_master.png",
+      "pillow": {
+        "format": "PNG",
+        "mode": "RGB",
+        "width": 1024,
+        "height": 1024,
+        "size_bytes": 3147861
+      }
+    },
+    {
+      "id": "wave_b_07_ecom_detail_pad_and_regen",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/ecom_slot_regen_1080x1440.png",
+      "related_files": [
+        "m2_talking_ecom_ops/ecom_detail_1080x1440_pad.png"
+      ],
+      "platform": "xiaohongshu",
+      "tier": "v3_lite",
+      "copy_sections_count": 8,
+      "regen_slot_key": "DETAIL_01_OVERVIEW",
+      "pillow_before": {
+        "format": "PNG",
+        "mode": "RGB",
+        "width": 1080,
+        "height": 1440,
+        "size_bytes": 1619440
+      },
+      "pillow_after": {
+        "format": "PNG",
+        "mode": "RGB",
+        "width": 1080,
+        "height": 1440,
+        "size_bytes": 1262622
+      }
+    },
+    {
+      "id": "wave_b_08_ecom_wechat_dark_gold_long",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/ecom_wechat_dark_gold_long.png",
+      "theme": "wechat_dark_gold (#071522/#C8FF36)",
+      "pillow": {
+        "format": "PNG",
+        "mode": "RGB",
+        "width": 1080,
+        "height": 6833,
+        "size_bytes": 2575241
+      }
+    },
+    {
+      "id": "wave_b_09_ecom_xhs_warm_pink_long",
+      "wave": "wave_b",
+      "module": "m2_talking_ecom_ops",
+      "file": "m2_talking_ecom_ops/ecom_xhs_warm_pink_long.png",
+      "theme": "xiaohongshu_warm_pink (#FFF4ED/#FF4F68)",
+      "pillow": {
+        "format": "PNG",
+        "mode": "RGB",
+        "width": 1080,
+        "height": 6833,
+        "size_bytes": 2567484
+      }
+    },
+    {
+      "id": "wave_b_10_gallery_4070",
+      "wave": "wave_b",
+      "module": "m3_dh_audio_gallery",
+      "file": "m3_dh_audio_gallery/gallery_4070_sample.json",
+      "related_files": [
+        "m3_dh_audio_gallery/gallery_face_sample.png",
+        "m3_dh_audio_gallery/gallery_pose_saved.png",
+        "m3_dh_audio_gallery/gallery_costume_saved.webp"
+      ],
+      "counts": {
+        "costumes": 1407,
+        "faces": 1499,
+        "nsfw_costumes": 394,
+        "nsfw_faces": 0,
+        "nsfw_pose_groups": 135,
+        "nsfw_pose_variants": 674,
+        "pose_groups": 233,
+        "pose_variants": 1164,
+        "poses": 233,
+        "total": 4070,
+        "total_assets": 4070,
+        "total_entries": 3139
+      },
+      "pillow": {
+        "m3_dh_audio_gallery/gallery_face_sample.png": {
+          "format": "PNG",
+          "mode": "RGB",
+          "width": 1122,
+          "height": 1402,
+          "size_bytes": 1895954
+        },
+        "m3_dh_audio_gallery/gallery_pose_saved.png": {
+          "format": "PNG",
+          "mode": "RGB",
+          "width": 900,
+          "height": 1200,
+          "size_bytes": 273032
+        },
+        "m3_dh_audio_gallery/gallery_costume_saved.webp": {
+          "format": "WEBP",
+          "mode": "RGB",
+          "width": 1366,
+          "height": 2048,
+          "size_bytes": 93450
+        }
+      }
+    },
+    {
+      "id": "wave_b_11_full_drive_match_and_video",
+      "wave": "wave_b",
+      "module": "m3_dh_audio_gallery",
+      "file": "m3_dh_audio_gallery/full_drive_local_sample.mp4",
+      "related_files": [
+        "m3_dh_audio_gallery/full_drive_match_actions.json"
+      ],
+      "actions_count": 3,
+      "engine": "local_full_drive",
+      "elapsed_s": 671.42,
+      "ffprobe": {
+        "width": 720,
+        "height": 990,
+        "video_codec": "h264",
+        "avg_frame_rate": "16/1",
+        "duration_sec": 15.651,
+        "size_bytes": 2905543,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_12_living_avatar",
+      "wave": "wave_b",
+      "module": "m3_dh_audio_gallery",
+      "file": "m3_dh_audio_gallery/living_avatar_sample.mp4",
+      "elapsed_s": 227.44,
+      "ffprobe": {
+        "width": 512,
+        "height": 704,
+        "video_codec": "h264",
+        "avg_frame_rate": "16/1",
+        "duration_sec": 5.188,
+        "size_bytes": 955255,
+        "has_audio": true,
+        "audio_codec": "aac"
+      }
+    },
+    {
+      "id": "wave_b_13_folk_music",
+      "wave": "wave_b",
+      "module": "m3_dh_audio_gallery",
+      "file": "m3_dh_audio_gallery/music_folk_sample.mp3",
+      "related_files": [
+        "m3_dh_audio_gallery/music_folk_polish.json"
+      ],
+      "elapsed_s": 178.63,
+      "abc_vocal_stripped": true,
+      "polished_style": "instrumental, purely instrumental, no vocals, no singing, background music, Chinese traditional, epic, cinematic, 108 BPM, guzheng, erhu, Chinese tanggu barrel drum, orchestral strings, atmospheric, grand, beautiful",
+      "ffprobe": {
+        "width": null,
+        "height": null,
+        "video_codec": null,
+        "avg_frame_rate": null,
+        "duration_sec": 33.024,
+        "size_bytes": 1321005,
+        "has_audio": true,
+        "audio_codec": "mp3"
+      }
+    },
+    {
+      "id": "wave_b_14_volc_94_and_dialect_tts",
+      "wave": "wave_b",
+      "module": "m3_dh_audio_gallery",
+      "file": "m3_dh_audio_gallery/voice_dialect_sichuan_sample.mp3",
+      "related_files": [
+        "m3_dh_audio_gallery/volc_catalog_94_sample.json"
+      ],
+      "counts": {
+        "total": 94,
+        "tts1_dialect": 11,
+        "tts2": 79,
+        "tts2_sichuan_variants": 4
+      },
+      "engine": "srvor_voiceclone",
+      "ffprobe": {
+        "width": null,
+        "height": null,
+        "video_codec": null,
+        "avg_frame_rate": null,
+        "duration_sec": 6.456,
+        "size_bytes": 259245,
+        "has_audio": true,
+        "audio_codec": "mp3"
+      }
+    },
+    {
+      "id": "wave_c_01_clip_v2_face_track",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/clip_v2_face_track.mp4",
+      "elapsed_s": 30.31,
+      "ranges_count": 2,
+      "ffprobe": {
+        "size_bytes": 929356,
+        "duration_s": 5.375,
+        "width": 720,
+        "height": 1280,
+        "fps": "24/1",
+        "nb_frames": "129",
+        "has_audio": true
+      }
+    },
+    {
+      "id": "wave_c_02_clip_v2_clean_master",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/clip_v2_clean_master.mp4",
+      "ffprobe": {
+        "size_bytes": 919429,
+        "duration_s": 5.375,
+        "width": 720,
+        "height": 1280,
+        "fps": "24/1",
+        "nb_frames": "129",
+        "has_audio": true
+      }
+    },
+    {
+      "id": "wave_c_03_clip_v2_jianying_zip",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/clip_v2_jianying_draft.zip",
+      "archive": {
+        "size_bytes": 2881890,
+        "entries_count": 6,
+        "has_media_dir": true,
+        "media_files": [
+          "media/01_20261230_021205_449f8d80.mp4",
+          "media/02_20261230_021205_449f8d80.mp4",
+          "media/03_20261230_021207_ccee5583.mp3"
+        ],
+        "draft_files": [
+          "draft_content.json"
+        ],
+        "draft_tracks_count": 3
+      }
+    },
+    {
+      "id": "wave_c_04_clip_v2_otio",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/clip_v2_timeline.otio",
+      "otio": {
+        "size_bytes": 7487,
+        "schema": "Timeline.1",
+        "tracks_count": 2,
+        "track_kinds": [
+          "Video",
+          "Audio"
+        ]
+      }
+    },
+    {
+      "id": "wave_c_05_clip_analytics_diagnosis",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/clip_analytics_diagnosis.json",
+      "json": {
+        "size_bytes": 8916,
+        "top_keys": [
+          "analytic",
+          "diagnosis",
+          "asset_lineage"
+        ]
+      }
+    },
+    {
+      "id": "wave_c_06_drama_decompose",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/drama_decompose_sample.json",
+      "elapsed_s": 21.77,
+      "storyboard_count": 2,
+      "characters_count": 1,
+      "json": {
+        "size_bytes": 4549,
+        "top_keys": [
+          "character_bible",
+          "created_at",
+          "director_thinking",
+          "history_report_id",
+          "id",
+          "input_type",
+          "source_asset_id",
+          "source_url",
+          "status",
+          "storyboard"
+        ]
+      }
+    },
+    {
+      "id": "wave_c_07_history_lineage_and_exports",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/history_lineage_sample.json",
+      "related_files": [
+        "m4_clip_agent_analysis/history_export_sample.md",
+        "m4_clip_agent_analysis/history_export_sample.jsonl"
+      ],
+      "json": {
+        "size_bytes": 16977,
+        "top_keys": [
+          "report",
+          "lineage"
+        ]
+      },
+      "exports": {
+        "history_export_sample.md": {
+          "size_bytes": 7856,
+          "lines": 234
+        },
+        "history_export_sample.jsonl": {
+          "size_bytes": 6024,
+          "records": 1
+        }
+      }
+    },
+    {
+      "id": "wave_c_08_ai_assistant_tool_handoff",
+      "wave": "wave_c",
+      "module": "m4_clip_agent_analysis",
+      "file": "m4_clip_agent_analysis/ai_assistant_tool_handoff.json",
+      "elapsed_s": 42.42,
+      "tool_calls_count": 2,
+      "handoff_count": 1,
+      "json": {
+        "size_bytes": 8850,
+        "top_keys": [
+          "session_id",
+          "elapsed_s",
+          "model",
+          "at_mention_chip",
+          "tool_calls",
+          "handoff_cards",
+          "assistant_text",
+          "non_delta_events_count",
+          "events",
+          "persisted_messages_count"
+        ]
+      }
+    },
+    {
+      "id": "wave_c_09_analysis_clay_white_model",
+      "wave": "wave_c",
+      "module": "m5_depth_hd",
+      "file": "m5_depth_hd/analysis_clay_white_model.mp4",
+      "related_files": [
+        "m5_depth_hd/analysis_four_dim_report.json"
+      ],
+      "engine": "srvor_whitemodel_onnx",
+      "ffprobe": {
+        "size_bytes": 510331,
+        "duration_s": 5.0,
+        "width": 512,
+        "height": 704,
+        "fps": "24/1",
+        "nb_frames": "120",
+        "has_audio": false
+      }
+    },
+    {
+      "id": "wave_c_10_analysis_temporal_depth",
+      "wave": "wave_c",
+      "module": "m5_depth_hd",
+      "file": "m5_depth_hd/analysis_temporal_depth.mp4",
+      "elapsed_s": 290.01,
+      "engine": "srvor_whitemodel_onnx",
+      "ffprobe": {
+        "size_bytes": 542662,
+        "duration_s": 8.25,
+        "width": 512,
+        "height": 704,
+        "fps": "16/1",
+        "nb_frames": "132",
+        "has_audio": false
+      }
+    },
+    {
+      "id": "wave_c_11_open_licenses_and_matrix",
+      "wave": "wave_c",
+      "module": "m5_depth_hd",
+      "file": "m5_depth_hd/system_matrix_v2.json",
+      "related_files": [
+        "m5_depth_hd/open_licenses.json"
+      ],
+      "json": {
+        "system_matrix_v2": {
+          "size_bytes": 34913,
+          "top_keys": [
+            "app_version",
+            "capability_matrix",
+            "compliance_summary",
+            "hardware_boundaries",
+            "hardware_boundary_details",
+            "lineage_summary",
+            "local_first",
+            "media_worker",
+            "npu",
+            "peft_loras"
+          ]
+        },
+        "open_licenses": {
+          "size_bytes": 18175,
+          "top_keys": [
+            "datasets",
+            "datasets_total",
+            "hardware_capabilities",
+            "models",
+            "related_models",
+            "source_grounding"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wave_c_12_video_hd_1080p_and_2k",
+      "wave": "wave_c",
+      "module": "m5_depth_hd",
+      "file": "m5_depth_hd/video_hd_1080p.mp4",
+      "related_files": [
+        "m5_depth_hd/video_hd_2k_keyframe.png",
+        "m5_depth_hd/video_hd_report.json"
+      ],
+      "elapsed_s": 203.82,
+      "pre_confirm_status": 403,
+      "watermark_free": true,
+      "ffprobe": {
+        "size_bytes": 2288721,
+        "duration_s": 8.29,
+        "width": 1080,
+        "height": 1484,
+        "fps": "16/1",
+        "nb_frames": "132",
+        "has_audio": true
+      },
+      "pillow_2k": {
+        "width": 1504,
+        "height": 2048,
+        "format": "PNG",
+        "mode": "RGB",
+        "size_bytes": 9245679
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronRight,
+  Coins,
   Cpu,
   LogIn,
   Menu,
@@ -69,14 +70,19 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
         </button>
 
         <nav aria-label="页面面包屑" className="flex min-w-0 items-center gap-1.5 text-sm">
-          {currentGroup && (
+          {currentGroup ? (
             <>
               <span className="hidden sm:inline truncate text-[var(--text-muted)]">
                 {currentGroup.label}
               </span>
               <ChevronRight className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             </>
-          )}
+          ) : location.pathname === '/showcase' ? (
+            <>
+              <span className="hidden sm:inline truncate text-[var(--text-muted)]">成果验收</span>
+              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            </>
+          ) : null}
           {currentModule ? (
             <div className="flex min-w-0 items-center gap-2">
               <span className="rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
@@ -84,6 +90,15 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
               </span>
               <span className="truncate font-semibold text-[var(--text-primary)]">
                 {currentModule.name}
+              </span>
+            </div>
+          ) : location.pathname === '/showcase' ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--accent)]">
+                v2.0
+              </span>
+              <span className="truncate font-semibold text-[var(--text-primary)]">
+                成品验收展厅
               </span>
             </div>
           ) : (
@@ -187,6 +202,31 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu, onOpenCommandP
 
         {/* 全局系统任务中心（活跃任务计数 + 未读完成提醒 + 悬浮面板） */}
         <GlobalTaskCenter />
+
+        {/* 实时积分余额胶囊 */}
+        {user && (
+          <button
+            type="button"
+            onClick={() => navigate('/member-center?tab=overview')}
+            title="查看我的积分余额与收支明细"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              bootstrap.points_billing_enabled && Number(user.points_balance ?? user.credits ?? 0) <= 0
+                ? 'border-[var(--status-err)]/50 bg-[var(--status-err-soft)] text-[var(--status-err)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+            }`}
+          >
+            <Coins className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span className="font-mono font-semibold">
+              {Number(user.points_balance ?? user.credits ?? 0).toLocaleString()}
+            </span>
+            <span className="hidden sm:inline text-[11px] text-[var(--text-muted)]">分</span>
+            {!bootstrap.points_billing_enabled && (
+              <span className="hidden md:inline rounded bg-[var(--status-ok-soft)] px-1 py-0.2 text-[10px] font-medium text-[var(--status-ok)]">
+                限免
+              </span>
+            )}
+          </button>
+        )}
 
         {/* 登录 / 头像快捷按钮 */}
         {user ? (

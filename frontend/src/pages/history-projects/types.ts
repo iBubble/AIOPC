@@ -1,4 +1,28 @@
-export type HistoryReportType = 'all' | 'drama_decompose' | 'video_analysis' | 'prompt_extract';
+export type HistoryReportType =
+  | 'all'
+  | 'drama_decompose'
+  | 'video_analysis'
+  | 'video_replica'
+  | 'prompt_extract';
+
+export interface AssetLineageEdge {
+  id: string;
+  parent_asset_id: string;
+  child_asset_id: string;
+  edge_type: string;
+  task_id?: string;
+  meta?: Record<string, unknown>;
+  created_at?: string;
+}
+
+export interface AssetLineageNode {
+  id: string;
+  label?: string;
+  filename?: string;
+  asset_type?: string;
+  source_tag?: string;
+  url?: string;
+}
 
 export interface DirectorThinkingPayload {
   core_conflict?: string;
@@ -54,6 +78,8 @@ export interface HistoryReportItem {
   resolution?: string;
   summary?: string;
   report_payload?: HistoryReportPayload;
+  lineage_edges?: AssetLineageEdge[];
+  lineage_nodes?: AssetLineageNode[];
   created_at?: string;
 }
 
@@ -63,6 +89,7 @@ export const REPORT_TYPE_META: Record<
 > = {
   drama_decompose: { label: '短剧拆解', tone: 'accent' },
   video_analysis: { label: '视频分析', tone: 'ok' },
+  video_replica: { label: '视频复刻', tone: 'warn' },
   prompt_extract: { label: '提示词提取', tone: 'avatar' },
 };
 

@@ -15,11 +15,15 @@ import (
 
 type renderCandidateSpec struct {
 	ID             string
+	RangeID        string
+	AssetID        string
+	InputPath      string
 	Title          string
 	StartSec       float64
 	EndSec         float64
 	FramingMode    string
 	CropMode       string
+	FaceTrackMeta  map[string]any
 	Volume         float64
 	Denoise        bool
 	Loudnorm       bool
@@ -29,7 +33,7 @@ type renderCandidateSpec struct {
 
 func mapFramingToCropMode(framing string) string {
 	switch strings.ToLower(strings.TrimSpace(framing)) {
-	case "crop_fill", "face_track", "dual_split", "fill":
+	case "crop_fill", "face_track", "portrait_follow", "dual_split", "fill":
 		return "fill"
 	default:
 		return "fit"
@@ -67,7 +71,8 @@ func loadProjectCandidatesForRender(ctx context.Context, d *common.Deps, project
 		return nil
 	}
 	rows, err := d.DB.Pool.Query(ctx, `
-		SELECT id, title, start_frame, end_frame, fps, subtitle_cues, framing_mode, audio_config, approval_status
+		SELECT id, title, start_frame, end_frame, fps, subtitle_cues, framing_mode, audio_config, approval_status,
+		       COALESCE(ranges_json, '[]'::jsonb), COALESCE(face_track_meta, '{}'::jsonb)
 		FROM clip_candidates
 		WHERE project_id=$1
 		ORDER BY start_frame ASC, created_at ASC
@@ -89,45 +94,54 @@ func loadProjectCandidatesForRender(ctx context.Context, d *common.Deps, project
 		var id, title, framing, approval string
 		var startF, endF int
 		var fps float64
-		var subRaw, audRaw []byte
-		if rows.Scan(&id, &title, &startF, &endF, &fps, &subRaw, &framing, &audRaw, &approval) != nil {
+		var subRaw, audRaw, rangesRaw, faceRaw []byte
+		if rows.Scan(&id, &title, &startF, &endF, &fps, &subRaw, &framing, &audRaw, &approval, &rangesRaw, &faceRaw) != nil {
 			continue
 		}
 		if fps <= 0 {
 			fps = 30.0
 		}
-		startSec := round3(float64(startF) / fps)
-		endSec := round3(float64(endF) / fps)
-		if endSec <= startSec {
-			continue
-		}
 		aud := unmarshalJSONOr(audRaw, map[string]any{})
 		denoise, _ := aud["denoise"].(bool)
 		loudnorm, _ := aud["loudnorm"].(bool)
-		item := renderCandidateSpec{
-			ID:             id,
-			Title:          title,
-			StartSec:       startSec,
-			EndSec:         endSec,
-			FramingMode:    framing,
-			CropMode:       mapFramingToCropMode(framing),
-			Volume:         extractCandidateVolume(aud),
-			Denoise:        denoise,
-			Loudnorm:       loudnorm,
-			Subtitles:      sanitizeSubtitleCues(unmarshalJSONOr(subRaw, []SubtitleCueItem{})),
-			ApprovalStatus: strings.ToLower(strings.TrimSpace(approval)),
-		}
-		if len(wantSet) > 0 {
-			if wantSet[id] {
-				all = append(all, item)
-			}
+		faceMeta := unmarshalJSONOr(faceRaw, map[string]any{})
+		cues := sanitizeSubtitleCues(unmarshalJSONOr(subRaw, []SubtitleCueItem{}))
+		baseVol := extractCandidateVolume(aud)
+		appStatus := strings.ToLower(strings.TrimSpace(approval))
+		candStartSec, candEndSec := round3(float64(startF)/fps), round3(float64(endF)/fps)
+		ranges, _, _, rErr := normalizeCandidateRanges(unmarshalJSONOr(rangesRaw, []CandidateRangeItem{}), fps, framing, "", startF, endF)
+		if rErr != nil || len(ranges) == 0 {
 			continue
 		}
-		if item.ApprovalStatus == "approved" {
-			approved = append(approved, item)
-		}
-		if item.ApprovalStatus != "rejected" {
-			nonRejected = append(nonRejected, item)
+		for _, rg := range ranges {
+			rgFraming := defaultClipStr(rg.FramingMode, framing)
+			rgVol := rg.Volume
+			if rgVol <= 0 {
+				rgVol = baseVol
+			}
+			rgCues := cues
+			if len(ranges) > 1 {
+				rgCues = sliceCuesForCandidateRange(cues, candStartSec, candEndSec, rg.StartSec, rg.EndSec)
+			}
+			item := renderCandidateSpec{
+				ID: id, RangeID: rg.ID, AssetID: rg.AssetID, Title: title,
+				StartSec: rg.StartSec, EndSec: rg.EndSec, FramingMode: rgFraming,
+				CropMode: mapFramingToCropMode(rgFraming), FaceTrackMeta: faceMeta,
+				Volume: rgVol, Denoise: denoise, Loudnorm: loudnorm,
+				Subtitles: rgCues, ApprovalStatus: appStatus,
+			}
+			if len(wantSet) > 0 {
+				if wantSet[id] {
+					all = append(all, item)
+				}
+				continue
+			}
+			if item.ApprovalStatus == "approved" {
+				approved = append(approved, item)
+			}
+			if item.ApprovalStatus != "rejected" {
+				nonRejected = append(nonRejected, item)
+			}
 		}
 	}
 	if len(wantSet) > 0 {
@@ -137,6 +151,85 @@ func loadProjectCandidatesForRender(ctx context.Context, d *common.Deps, project
 		return approved
 	}
 	return nonRejected
+}
+
+func areCuesSourceAbsolute(startSec, endSec float64, cues []SubtitleCueItem) bool {
+	segDur := endSec - startSec
+	hasBeforeStart := false
+	hasOverlap := false
+	for _, cue := range cues {
+		if cue.EndSec <= cue.StartSec {
+			continue
+		}
+		if cue.EndSec > segDur+0.5 {
+			return true
+		}
+		if startSec > 0.25 && cue.EndSec <= startSec-0.05 {
+			hasBeforeStart = true
+		}
+		if startSec > 0.25 && cue.EndSec > startSec+0.02 && cue.StartSec < endSec-0.02 {
+			hasOverlap = true
+		}
+	}
+	if hasBeforeStart {
+		return false
+	}
+	return hasOverlap
+}
+
+func normalizeSegmentSubtitles(startSec, endSec, segDur float64, cues []SubtitleCueItem) []SubtitleCueItem {
+	if len(cues) == 0 || segDur <= 0.05 {
+		return nil
+	}
+	isAbs := areCuesSourceAbsolute(startSec, endSec, cues)
+	out := make([]SubtitleCueItem, 0, len(cues))
+	for _, cue := range cues {
+		txt := strings.TrimSpace(cue.Text)
+		if txt == "" || cue.EndSec <= cue.StartSec {
+			continue
+		}
+		var relStart, relEnd float64
+		if isAbs {
+			if cue.EndSec <= startSec+0.02 || cue.StartSec >= endSec-0.02 {
+				continue
+			}
+			relStart = math.Max(0, cue.StartSec-startSec)
+			relEnd = math.Min(segDur, cue.EndSec-startSec)
+		} else {
+			relStart = math.Max(0, cue.StartSec)
+			relEnd = math.Min(segDur, cue.EndSec)
+		}
+		if relEnd <= relStart+0.02 {
+			continue
+		}
+		out = append(out, SubtitleCueItem{Index: len(out) + 1, StartSec: round3(relStart), EndSec: round3(relEnd), Text: txt})
+	}
+	return out
+}
+
+func sliceCuesForCandidateRange(cues []SubtitleCueItem, candStartSec, candEndSec, rgStartSec, rgEndSec float64) []SubtitleCueItem {
+	if len(cues) == 0 || rgEndSec <= rgStartSec {
+		return nil
+	}
+	isCandAbs := areCuesSourceAbsolute(candStartSec, candEndSec, cues)
+	out := make([]SubtitleCueItem, 0, len(cues))
+	for _, cue := range cues {
+		s, e := cue.StartSec, cue.EndSec
+		if !isCandAbs && candStartSec > 0.25 {
+			s += candStartSec
+			e += candStartSec
+		}
+		if e <= rgStartSec+0.02 || s >= rgEndSec-0.02 {
+			continue
+		}
+		out = append(out, SubtitleCueItem{
+			Index:    len(out) + 1,
+			StartSec: round3(math.Max(rgStartSec, s)),
+			EndSec:   round3(math.Min(rgEndSec, e)),
+			Text:     cue.Text,
+		})
+	}
+	return out
 }
 
 // buildEditRenderRequest 构造 media-worker POST /internal/v1/video/edit-render 精确裁切、构图、音量与字幕烧录请求，
@@ -164,48 +257,61 @@ func buildEditRenderRequest(srcAbsPath, outAbs string, req talkingRenderPayload,
 		if c.Loudnorm {
 			anyLoudnorm = true
 		}
-		// 将候选纠错字幕转换为分段内相对时间（或全局时间），同时累计至全片字幕列表
 		segSubs := make([]map[string]any, 0, len(c.Subtitles))
-		for _, cue := range c.Subtitles {
-			relStart := cue.StartSec
-			relEnd := cue.EndSec
-			// 若字幕时间为原片绝对时间戳（位于 [c.StartSec, c.EndSec] 区间），自动平移为段内相对时间
-			if relStart >= c.StartSec-0.25 && relEnd <= c.EndSec+0.5 {
-				relStart = math.Max(0, relStart-c.StartSec)
-				relEnd = math.Min(segDur, relEnd-c.StartSec)
-			} else {
-				relStart = math.Max(0, relStart)
-				relEnd = math.Min(segDur, relEnd)
-			}
-			if relEnd <= relStart+0.02 {
-				continue
-			}
+		for _, cue := range normalizeSegmentSubtitles(c.StartSec, c.EndSec, segDur, c.Subtitles) {
 			if includeSubs {
 				segSubs = append(segSubs, map[string]any{
-					"start_sec": round3(relStart),
-					"end_sec":   round3(relEnd),
+					"start_sec": cue.StartSec,
+					"end_sec":   cue.EndSec,
 					"text":      cue.Text,
 				})
 			}
 			mergedSubs = append(mergedSubs, SubtitleCueItem{
 				Index:    len(mergedSubs) + 1,
-				StartSec: round3(cursorSec + relStart),
-				EndSec:   round3(cursorSec + relEnd),
+				StartSec: round3(cursorSec + cue.StartSec),
+				EndSec:   round3(cursorSec + cue.EndSec),
 				Text:     cue.Text,
 			})
 		}
+		clipPath := defaultClipStr(c.InputPath, srcAbsPath)
+		fm := defaultClipStr(c.FramingMode, "keep_full")
+		cm := c.CropMode
+		if fm == "face_track" || fm == "portrait_follow" || fm == "dual_split" {
+			cm = fm
+		}
 		clipItem := map[string]any{
-			"input_path": srcAbsPath,
-			"start_sec":  c.StartSec,
-			"end_sec":    c.EndSec,
-			"crop_mode":  c.CropMode,
-			"volume":     c.Volume,
-			"subtitles":  segSubs,
+			"input_path":   clipPath,
+			"start_sec":    c.StartSec,
+			"end_sec":      c.EndSec,
+			"crop_mode":    cm,
+			"framing_mode": fm,
+			"volume":       c.Volume,
+			"subtitles":    segSubs,
+		}
+		if len(c.FaceTrackMeta) > 0 {
+			clipItem["face_track_meta"] = c.FaceTrackMeta
 		}
 		clips = append(clips, clipItem)
 		cursorSec += segDur
 	}
 
+	crf := 20
+	if req.Config != nil {
+		if q := strings.ToLower(strFromAny(req.Config["quality"])); q == "high" || q == "lossless" {
+			crf = 17
+		} else if q == "draft" {
+			crf = 23
+		}
+		if c := intFromAny(req.Config["crf"]); c >= 10 && c <= 35 {
+			crf = c
+		}
+		if dn, ok := req.Config["denoise"].(bool); ok {
+			anyDenoise = dn
+		}
+		if ln, ok := req.Config["loudnorm"].(bool); ok {
+			anyLoudnorm = ln
+		}
+	}
 	payload := map[string]any{
 		"output_path":  outAbs,
 		"aspect_ratio": defaultClipStr(req.AspectRatio, "16:9"),
@@ -215,6 +321,7 @@ func buildEditRenderRequest(srcAbsPath, outAbs string, req talkingRenderPayload,
 		"volume":       1.0,
 		"denoise":      anyDenoise,
 		"loudnorm":     anyLoudnorm,
+		"crf":          crf,
 		"clips":        clips,
 	}
 	if bgmAbs != "" {
@@ -291,9 +398,39 @@ func executeProjectEditRender(d *common.Deps, workspaceID, userID, taskID string
 	if len(cands) == 0 {
 		cands = loadProjectCandidatesForRender(ctx, d, req.ProjectID, req.CandidateIDs)
 	}
+	if req.Config != nil {
+		if rawRIDs, ok := req.Config["range_ids"].([]any); ok && len(rawRIDs) > 0 {
+			wantR := map[string]bool{}
+			for _, v := range rawRIDs {
+				if s := strFromAny(v); s != "" {
+					wantR[s] = true
+				}
+			}
+			filtered := make([]renderCandidateSpec, 0, len(cands))
+			for _, c := range cands {
+				if wantR[c.RangeID] {
+					filtered = append(filtered, c)
+				}
+			}
+			if len(filtered) > 0 {
+				cands = filtered
+			}
+		}
+	}
 	if len(cands) == 0 {
 		fail("工程中没有可渲染的有效候选切片，请先执行分析或在审片中保留至少一条切片")
 		return
+	}
+	srcAssetSet := map[string]bool{srcAsset.ID: true}
+	for i := range cands {
+		if cands[i].AssetID != "" && cands[i].AssetID != srcAsset.ID {
+			if ast, aErr := loadAsset(ctx, d, workspaceID, cands[i].AssetID); aErr == nil && ast.AbsPath != "" {
+				cands[i].InputPath = ast.AbsPath
+				srcAssetSet[ast.ID] = true
+				continue
+			}
+		}
+		cands[i].InputPath = srcAsset.AbsPath
 	}
 
 	bgmAbs := ""
@@ -356,12 +493,28 @@ func executeProjectEditRender(d *common.Deps, workspaceID, userID, taskID string
 	}
 
 	if d.DB != nil && d.DB.Pool != nil {
+		var ftPatch []byte
+		if ft, ok := renderRes["face_track_meta"]; ok && ft != nil {
+			ftPatch = []byte(marshalJSON(ft, "{}"))
+		}
 		for _, c := range cands {
 			if c.ID != "" {
 				_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_candidates SET output_asset_id=$2, clean_asset_id=NULLIF($3,''), updated_at=NOW() WHERE id=$1`, c.ID, outAsset.ID, cleanAssetID)
+				if len(ftPatch) > 2 {
+					_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_candidates SET face_track_meta = COALESCE(face_track_meta,'{}'::jsonb) || $2::jsonb WHERE id=$1`, c.ID, string(ftPatch))
+				}
 			}
 		}
 		persistProjectOutputAssets(ctx, d, req.ProjectID, outAsset.ID, cleanAssetID, srtAssetID)
+		for srcID := range srcAssetSet {
+			recordAssetLineageEdge(ctx, d, workspaceID, srcID, outAsset.ID, "clip_edit_render", taskID, map[string]any{"clip_project_id": req.ProjectID})
+			if cleanAssetID != "" {
+				recordAssetLineageEdge(ctx, d, workspaceID, srcID, cleanAssetID, "clip_clean_master", taskID, map[string]any{"clip_project_id": req.ProjectID})
+			}
+			if srtAssetID != "" {
+				recordAssetLineageEdge(ctx, d, workspaceID, srcID, srtAssetID, "clip_subtitle_srt", taskID, map[string]any{"clip_project_id": req.ProjectID})
+			}
+		}
 	}
 
 	outURL := assetDownloadURL(outAsset.ID)

@@ -2,10 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Film, FolderOpen, Play, Trash2, Upload } from 'lucide-react';
 import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { MediaAsset, TaskRecord } from '@/types/api';
 import { submitExtractTask } from './api';
 import { ExtractPreviewCard } from './ExtractPreviewCard';
+import { FourDimBreakdownPanel } from './FourDimBreakdownPanel';
+import { resolveFourDimBreakdown } from './fourDimHelper';
 import type { ExtractType, LongSideOption, WindowSecOption } from './types';
 
 function resolveTaskVideoUrl(task?: TaskRecord): string | undefined {
@@ -39,20 +42,31 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
   const [uploadPct, setUploadPct] = useState(0);
   const [uploading, setUploading] = useState(false);
 
-  const [extractType, setExtractType] = useState<ExtractType>('white_model');
+  const [extractType, setExtractType] = useState<ExtractType>('four_dim');
   const [longSide, setLongSide] = useState<LongSideOption>(768);
   const [windowSec, setWindowSec] = useState<WindowSecOption>(5);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [overridePreview, setOverridePreview] = useState<{ url: string; mode: 'white_model' | 'depth' } | null>(null);
 
   const latestCompletedTask = useMemo(
-    () => tasks.find((t) => t.status === 'completed' && Boolean(resolveTaskVideoUrl(t))),
-    [tasks],
+    () =>
+      (selectedTaskId
+        ? tasks.find((t) => (t.id || t.task_id) === selectedTaskId && t.status === 'completed')
+        : undefined) ||
+      tasks.find((t) => t.status === 'completed' && (Boolean(resolveTaskVideoUrl(t)) || Boolean(t.result_payload))),
+    [selectedTaskId, tasks],
   );
-  const latestOutputUrl = resolveTaskVideoUrl(latestCompletedTask);
-  const hasResult = Boolean(latestOutputUrl);
+  const latestBreakdown = useMemo(() => resolveFourDimBreakdown(latestCompletedTask), [latestCompletedTask]);
+  const latestOutputUrl =
+    overridePreview?.url ||
+    latestBreakdown?.clay_white_model_url ||
+    latestBreakdown?.depth_video_url ||
+    resolveTaskVideoUrl(latestCompletedTask);
+  const hasResult = Boolean(latestOutputUrl || latestBreakdown);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -95,9 +109,11 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
         source_asset_id: selectedAssetId,
         source_name: sourceName || '源视频',
         extract_type: extractType,
+        mode: extractType === 'white_model' || extractType === 'four_dim' ? 'clay_white_model' : undefined,
         long_side: longSide,
         window_sec: windowSec,
       });
+      setOverridePreview(null);
       onTaskCreated(task);
       setNotice({ ok: true, text: `提取任务 ${task.id} 已加入算力队列，完成后将自动加载真实对比视频。` });
     } catch (err) {
@@ -109,9 +125,22 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
 
   const handleReuse = (task: TaskRecord) => {
     const snap = task.params_snapshot || {};
-    if (snap.extract_type === 'white_model' || snap.extract_type === 'depth') setExtractType(snap.extract_type);
+    const et = String(snap.extract_type ?? '');
+    if (
+      et === 'white_model' ||
+      et === 'depth' ||
+      et === 'camera_motion' ||
+      et === 'audio_storyboard' ||
+      et === 'four_dim'
+    ) {
+      setExtractType(et);
+    }
     if (snap.long_side === 512 || snap.long_side === 768) setLongSide(snap.long_side);
     if (snap.window_sec === 5 || snap.window_sec === 8) setWindowSec(snap.window_sec);
+    if (task.status === 'completed') {
+      setSelectedTaskId(task.id || task.task_id || null);
+      setOverridePreview(null);
+    }
     setNotice({ ok: true, text: `已从任务 ${task.id} 回填提取参数` });
   };
 
@@ -164,11 +193,14 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
           )}
 
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">提取通道类型</span>
+            <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">四维结构拆解通道</span>
             <div className="grid grid-cols-2 gap-2">
               {([
-                { id: 'white_model', title: '人体白模', desc: 'DWPose + 全身轮廓序列' },
-                { id: 'depth', title: '时序黑白深度', desc: '防闪烁视频深度估计' },
+                { id: 'four_dim', title: '四维联合拆解', desc: '深度 + 粘土白模 + 运镜 + 声分镜' },
+                { id: 'white_model', title: '粘土白模 MP4', desc: 'clay_white_model (:29196 / CPU AO)' },
+                { id: 'depth', title: '时序深度 MP4', desc: 'Depth-Anything-V2-Small 防闪烁' },
+                { id: 'camera_motion', title: '运镜与动作曲线', desc: '镜头运动轨迹 & 能量曲线' },
+                { id: 'audio_storyboard', title: '声音与分镜拆解', desc: 'ASR 节拍 & 镜头切点台账' },
               ] as const).map((opt) => (
                 <button
                   key={opt.id}
@@ -248,6 +280,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
           >
             <Play className="h-4 w-4" />
             <span>{submitting ? '正在提交提取任务...' : '启动深度 / 白模提取'}</span>
+            <PointsCostBadge pricingKey="analysis" variant="on-accent" />
           </button>
         </div>
       </section>
@@ -257,10 +290,15 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
           sourceName={sourceName}
           sourcePreviewUrl={sourcePreviewUrl}
           outputUrl={latestOutputUrl}
-          extractType={extractType}
+          extractType={overridePreview?.mode ?? extractType}
           longSide={longSide}
           windowSec={windowSec}
           hasResult={hasResult}
+        />
+
+        <FourDimBreakdownPanel
+          breakdown={latestBreakdown}
+          onSelectPreview={(url, mode) => setOverridePreview({ url, mode })}
         />
 
         <div className="space-y-3">
@@ -284,6 +322,22 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
                     onReuse={handleReuse}
                   />
                   <div className="flex justify-end gap-1.5">
+                    {task.status === 'completed' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTaskId(tid);
+                          setOverridePreview(null);
+                        }}
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                          (latestCompletedTask?.id || latestCompletedTask?.task_id) === tid
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-[var(--accent)] hover:underline'
+                        }`}
+                      >
+                        查看四维结果
+                      </button>
+                    )}
                     {confirmDeleteId === tid ? (
                       <>
                         <button

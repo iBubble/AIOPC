@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Cloud, Loader2, Play, RefreshCw, Search } from 'lucide-react';
+import { Cloud, KeyRound, Loader2, Play, RefreshCw, Search, ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { VolcSynthesizePanel } from './VolcSynthesizePanel';
@@ -10,34 +11,63 @@ interface VolcCatalogTabProps {
   onNotify: (msg: string) => void;
 }
 
-function normalizeVolcCatalog(raw: unknown): VolcVoiceItem[] {
+interface VolcCatalogMeta {
+  configured: boolean;
+  hasAppId: boolean;
+  maskedKey: string;
+  authMode?: string;
+  total: number;
+  counts?: { tts2?: number; tts2_sichuan_variants?: number; tts1_dialect?: number };
+}
+
+function normalizeVolcCatalog(raw: unknown): { items: VolcVoiceItem[]; meta: VolcCatalogMeta } {
+  const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const arr = Array.isArray(raw)
     ? raw
-    : raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).items)
-      ? ((raw as Record<string, unknown>).items as unknown[])
-      : raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).voices)
-        ? ((raw as Record<string, unknown>).voices as unknown[])
+    : Array.isArray(obj.items)
+      ? obj.items
+      : Array.isArray(obj.voices)
+        ? obj.voices
         : [];
-  return arr.map((item, idx) => {
+  const items: VolcVoiceItem[] = arr.map((item, idx) => {
     const o = (item || {}) as Record<string, unknown>;
-    const speakerId = String(o.speaker_id ?? o.voice_type ?? o.id ?? `volc_${idx}`);
+    const speakerId = String(o.speaker_id ?? o.voiceType ?? o.voice_type ?? o.id ?? `volc_${idx}`);
+    const verRaw = String(o.tts_version ?? o.modelVersion ?? o.version ?? '2.0').replace(/^TTS\s*/i, '');
     return {
       id: String(o.id ?? speakerId),
       speakerId,
       name: String(o.name ?? o.label ?? speakerId),
-      version: String(o.version ?? o.tts_version ?? 'TTS 2.0'),
-      usage: String(o.usage ?? o.scene ?? o.category ?? '通用播报'),
+      version: verRaw.includes('1.0') ? 'TTS 1.0' : 'TTS 2.0',
+      resourceId: typeof o.resourceId === 'string' ? o.resourceId : typeof o.resource_id === 'string' ? o.resource_id : undefined,
+      usage: String(o.use_case ?? o.usage ?? o.category ?? o.scene ?? '通用播报'),
       dialect: String(o.dialect ?? o.language ?? '普通话'),
+      language: typeof o.language === 'string' ? o.language : undefined,
       gender: typeof o.gender === 'string' ? o.gender : undefined,
+      recommended: Boolean(o.recommended),
+      tags: Array.isArray(o.tags) ? o.tags.map(String) : [],
+      sampleText: typeof o.sample_text === 'string' ? o.sample_text : undefined,
       previewUrl: typeof o.preview_url === 'string' ? o.preview_url : typeof o.sample_url === 'string' ? o.sample_url : undefined,
       description: typeof o.description === 'string' ? o.description : undefined,
     };
   });
+  const countsObj = (obj.counts && typeof obj.counts === 'object' ? obj.counts : undefined) as VolcCatalogMeta['counts'];
+  return {
+    items,
+    meta: {
+      configured: Boolean(obj.configured),
+      hasAppId: Boolean(obj.has_app_id),
+      maskedKey: typeof obj.api_key_masked === 'string' ? obj.api_key_masked : '',
+      authMode: typeof obj.auth_mode === 'string' ? obj.auth_mode : undefined,
+      total: Number(obj.total ?? items.length),
+      counts: countsObj,
+    },
+  };
 }
 
 /** 火山云音色 V3 目录：关键词 / 用途 / 方言 / 版本（TTS 1.0 & 2.0）检索 + 合成入库 */
 export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNotify }) => {
   const [items, setItems] = useState<VolcVoiceItem[]>([]);
+  const [meta, setMeta] = useState<VolcCatalogMeta>({ configured: false, hasAppId: false, maskedKey: '', total: 0 });
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -51,9 +81,10 @@ export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNoti
     setErrorMsg('');
     try {
       const res = await api.get<unknown>('/api/v1/voices/volc-catalog');
-      const list = normalizeVolcCatalog(res);
-      setItems(list);
-      setSelected((prev) => prev ?? list[0] ?? null);
+      const parsed = normalizeVolcCatalog(res);
+      setItems(parsed.items);
+      setMeta(parsed.meta);
+      setSelected((prev) => prev ?? parsed.items[0] ?? null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '加载火山豆包云音色 V3 目录失败');
     } finally {
@@ -77,13 +108,36 @@ export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNoti
       if (dialect !== '全部' && item.dialect !== dialect) return false;
       if (version !== 'all' && !item.version.toLowerCase().includes(version.replace('TTS ', '').toLowerCase())) return false;
       if (!q) return true;
-      return `${item.name} ${item.speakerId} ${item.usage} ${item.dialect} ${item.description || ''}`.toLowerCase().includes(q);
+      return `${item.name} ${item.speakerId} ${item.usage} ${item.dialect} ${(item.tags || []).join(' ')} ${item.description || ''}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [items, keyword, usage, dialect, version]);
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <section className="space-y-4 lg:col-span-8">
+        {/* 双鉴权状态与官方目录统计提示栏 */}
+        <div className="studio-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${meta.configured ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' : 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]'}`}>
+              {meta.configured ? <KeyRound className="h-3 w-3" /> : <ShieldAlert className="h-3 w-3" />}
+              <span>
+                {meta.configured
+                  ? `火山 V3 已配置（${meta.hasAppId ? '双字段 AppID + AccessKey' : '新版 x-api-key'} ${meta.maskedKey}）`
+                  : '尚未配置火山凭据（支持新版 x-api-key 或旧版 X-Api-App-Id + X-Api-Access-Key 双鉴权）'}
+              </span>
+            </span>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+              显示 {filtered.length} / {items.length} 条
+              {meta.counts ? `（2.0:${meta.counts.tts2 ?? 0} · 四川变体:${meta.counts.tts2_sichuan_variants ?? 0} · 1.0方言:${meta.counts.tts1_dialect ?? 0}）` : ''}
+            </span>
+          </div>
+          <Link to="/api-config" className="text-[11px] font-medium text-[var(--accent)] hover:underline">
+            前往 API 接入配置 →
+          </Link>
+        </div>
+
         <div className="studio-card space-y-3 rounded-2xl p-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[180px] flex-1">
@@ -164,11 +218,13 @@ export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNoti
                   <div className="flex flex-wrap gap-1.5 text-[11px] text-[var(--text-secondary)]">
                     <span className="rounded bg-[var(--bg-elevated)] px-2 py-0.5">{item.usage}</span>
                     <span className="rounded bg-[var(--bg-elevated)] px-2 py-0.5">{item.dialect}</span>
+                    {item.gender && <span className="rounded bg-[var(--bg-elevated)] px-2 py-0.5">{item.gender === 'female' || item.gender === '女' ? '女声' : '男声'}</span>}
                     <span className="inline-flex items-center gap-0.5 text-[var(--accent)]">
                       <Play className="h-3 w-3" />
                       <span>选中试听</span>
                     </span>
                   </div>
+                  <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">{item.speakerId}</div>
                 </button>
               );
             })}

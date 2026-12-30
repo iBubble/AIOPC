@@ -167,7 +167,7 @@ export const FullDriveStep1: React.FC<FullDriveStep1Props> = ({
                           {av.code}
                         </span>
                       )}
-                      <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                      <span className="absolute bottom-2 right-2 rounded-md bg-[var(--bg-overlay)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent-fg)]">
                         {framingBadgeLabel(avFraming)}
                       </span>
                     </div>

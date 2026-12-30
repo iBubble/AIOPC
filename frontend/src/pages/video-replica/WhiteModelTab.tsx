@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dices, Eye, Film, Play, Sparkles, Trash2, UserRound, Volume2, X } from 'lucide-react';
-import { AtMentionComposer } from '@/components/common/AtMentionComposer';
+import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
-import type { TaskRecord } from '@/types/api';
+import type { MentionOption, TaskRecord } from '@/types/api';
 import { fetchReplicaResources, submitWhiteModelReplica } from './api';
+import { RefMappingPreviewBar } from './RefMappingPreviewBar';
+import { buildReplicaUploadedMedia, mergeReplicaMentionOptions, normalizeReplicaPromptMapping, toPickedReplicaOption } from './refMappingUtils';
 import {
   buildMentionOptions,
   resolveCharacterThumb,
@@ -37,11 +40,15 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   const [motions, setMotions] = useState<MotionSummary[]>([]);
   const [selectedCharId, setSelectedCharId] = useState('');
   const [selectedMotionId, setSelectedMotionId] = useState(initialMotionId || '');
+  const [whiteModelAssetId, setWhiteModelAssetId] = useState('');
+  const [pickedOptions, setPickedOptions] = useState<MentionOption[]>([]);
+  const [pickedMedia, setPickedMedia] = useState<UploadedMediaSlotItem[]>([]);
   const [prompt, setPrompt] = useState('');
   const [keepMotionAudio, setKeepMotionAudio] = useState(true);
   const [aspectPolicy, setAspectPolicy] = useState<AspectLockPolicy>('follow_motion');
   const [consistency, setConsistency] = useState(0.85);
   const [seed, setSeed] = useState(20261216);
+  const [loraId, setLoraId] = useState('h3-turbo8-ref2v-v11');
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -85,7 +92,54 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
 
   useAuthRefresh(loadResources);
 
-  const mentionOptions = useMemo(() => buildMentionOptions(characters, motions), [characters, motions]);
+  const mentionOptions = useMemo(
+    () => mergeReplicaMentionOptions(buildMentionOptions(characters, motions), pickedOptions),
+    [characters, motions, pickedOptions],
+  );
+  const selectedCharacter = useMemo(
+    () => characters.find((c) => c.id === selectedCharId) ?? null,
+    [characters, selectedCharId],
+  );
+  const selectedMotion = useMemo(
+    () => motions.find((m) => m.id === selectedMotionId) ?? null,
+    [motions, selectedMotionId],
+  );
+  const uploadedMedia = useMemo(
+    () =>
+      buildReplicaUploadedMedia({
+        character: selectedCharacter,
+        motion: selectedMotion,
+        extraPicked: pickedMedia,
+      }),
+    [selectedCharacter, selectedMotion, pickedMedia],
+  );
+  const { promptNormalized, mappings } = useMemo(
+    () => normalizeReplicaPromptMapping(prompt, uploadedMedia),
+    [prompt, uploadedMedia],
+  );
+
+  const handleAttachLibraryAsset = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
+    const refId = (picked.assetId || picked.id || '').trim();
+    if (!refId || picked.kind === 'audio') return undefined;
+    const opt = toPickedReplicaOption(picked);
+    setPickedOptions((prev) => (prev.some((o) => o.id === opt.id) ? prev : [...prev, opt]));
+    const slot: UploadedMediaSlotItem = {
+      kind: picked.kind === 'video' ? 'video' : 'image',
+      index: uploadedMedia.filter((m) => m.kind === (picked.kind === 'video' ? 'video' : 'image')).length,
+      id: refId,
+      assetId: refId,
+      label: picked.label,
+      thumbnailUrl: picked.thumbnailUrl || picked.url,
+    };
+    setPickedMedia((prev) => (prev.some((m) => m.assetId === refId || m.id === refId) ? prev : [...prev, slot]));
+    if (picked.kind === 'video') {
+      if (motions.some((m) => m.id === refId)) setSelectedMotionId(refId);
+      else setWhiteModelAssetId(refId);
+    } else if (!selectedCharId) {
+      setSelectedCharId(refId);
+    }
+    return slot;
+  };
 
   const appendToken = (type: 'character' | 'motion', id: string, label: string) => {
     const token = `@[${type}:${id}|${label}]`;
@@ -100,14 +154,26 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
     setSubmitting(true);
     setNotice(null);
     try {
+      const extraCharIds = uploadedMedia.filter((m) => m.kind === 'image').map((m) => m.assetId || m.id || '').filter(Boolean);
       const task = await submitWhiteModelReplica({
         prompt: prompt.trim() || '按所选 @角色 与 @白模 执行全身动作迁移复刻',
-        character_id: selectedCharId || undefined,
+        prompt_normalized: promptNormalized || undefined,
+        character_id: selectedCharId || extraCharIds[0] || undefined,
+        character_asset_ids: extraCharIds.length > 0 ? extraCharIds : undefined,
         motion_template_id: selectedMotionId || undefined,
+        white_model_asset_id: whiteModelAssetId || undefined,
         keep_motion_audio: keepMotionAudio,
         aspect_policy: aspectPolicy,
         consistency_strength: consistency,
         seed,
+        lora_id: loraId || undefined,
+        lora: loraId
+          ? {
+              name: loraId,
+              local_path: `/mnt/data/srvor/weights/loras/minimax-h3/${loraId}`,
+              scale: 1.0,
+            }
+          : undefined,
       });
       onTaskCreated(task);
       setNotice({ ok: true, text: `白模动作迁移任务 ${task.id} 已成功提交` });
@@ -362,15 +428,40 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
           )}
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">迁移导演指令</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">迁移导演指令（@角色 + @白模 原子芯片）</label>
             <AtMentionComposer
               value={prompt}
-              onChange={setPrompt}
+              onChange={(next, refs) => {
+                setPrompt(next);
+                const charRef = refs?.find(
+                  (r) => !r.missing && (r.type === 'character' || r.type === 'image' || (r.type === 'asset' && r.kind !== 'video')),
+                );
+                const motRef = refs?.find((r) => !r.missing && (r.type === 'motion' || r.type === 'video'));
+                if (charRef && charRef.id !== selectedCharId) setSelectedCharId(charRef.id);
+                if (motRef) {
+                  if (motions.some((m) => m.id === motRef.id) && motRef.id !== selectedMotionId) setSelectedMotionId(motRef.id);
+                  else if (motRef.id !== whiteModelAssetId) setWhiteModelAssetId(motRef.id);
+                }
+              }}
               options={mentionOptions}
+              uploadedMedia={uploadedMedia}
+              onAttachMedia={handleAttachLibraryAsset}
               rows={3}
-              placeholder="键入 @ 快速引入角色或白模动作，描述光影环境、服装材质与镜头氛围..."
+              placeholder="键入 @ 快速引入角色或白模动作，系统自动规范化为 <Picture i><Video 1> 参考映射..."
             />
           </div>
+
+          <RefMappingPreviewBar
+            mappings={mappings}
+            promptNormalized={promptNormalized}
+            loraId={loraId}
+            onInsertNormalizedPrefix={() => {
+              const prefix = mappings.map((m) => m.placeholder).join('');
+              if (prefix && !prompt.includes(prefix)) {
+                setPrompt((prev) => `${prefix} ${prev.trim()}`.trim());
+              }
+            }}
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5">
@@ -397,6 +488,22 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
                 <option value="lock_9_16">锁定 9:16 竖屏输出</option>
                 <option value="lock_16_9">锁定 16:9 横屏输出</option>
                 <option value="lock_1_1">锁定 1:1 方形输出</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                单路 PEFT LoRA（:29102 仅支持单个 JSON 对象）
+              </label>
+              <select
+                value={loraId}
+                onChange={(e) => setLoraId(e.target.value)}
+                className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs"
+              >
+                <option value="h3-turbo8-ref2v-v11">h3-turbo8-ref2v-v11 · 8 步动作迁移加速</option>
+                <option value="h3-dance-motion">h3-dance-motion · 舞蹈/全身韵律迁移</option>
+                <option value="h3-fight-flow">h3-fight-flow · 高速格斗/武打动态</option>
+                <option value="">不使用 LoRA（标准 28 步）</option>
               </select>
             </div>
 
@@ -457,6 +564,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
           >
             <Play className="h-4 w-4" />
             <span>{submitting ? '正在提交白模迁移任务...' : '提交白模动作迁移'}</span>
+            <PointsCostBadge pricingKey="replica" variant="on-accent" />
           </button>
         </div>
       </section>

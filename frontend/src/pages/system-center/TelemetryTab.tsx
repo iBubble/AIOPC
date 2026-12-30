@@ -133,9 +133,9 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
             <Activity className="h-4 w-4 text-[var(--accent)]" />
             <span>{telemetry.npus.length}×昇腾 Ascend 910B4-1 NPU（NPU 2–7）显存 · 温度 · 功耗矩阵</span>
           </div>
-          <span className="font-mono text-xs text-[var(--text-muted)]">只读采集 `npu-smi info` · 总 HBM {totalHbmGb} GB</span>
+          <span className="font-mono text-xs text-[var(--text-muted)]">只读采集 `npu-smi info`（NPU 0–1 宿主机隔离）· 总 HBM {totalHbmGb} GB</span>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {telemetry.npus.map((npu) => {
             const hbmPct = Math.min(100, Math.round((npu.hbm_used_gb / Math.max(1, npu.hbm_total_gb)) * 100));
             const hot = npu.temp_c >= 70;
@@ -172,7 +172,7 @@ export const TelemetryTab: React.FC<TelemetryTabProps> = ({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Server className="h-4 w-4 text-[var(--status-ok)]" />
-            <span>SRVOR 核心大模型在线健康状态</span>
+            <span>11 个 SRVOR 核心大模型实时探活健康矩阵</span>
           </div>
           <span className="rounded-full bg-[var(--status-ok-soft)] px-2.5 py-0.5 font-mono text-xs font-medium text-[var(--status-ok)]">
             {onlineCount}/{telemetry.srvor_models.length} 在线 · MediaWorker {telemetry.media_worker_online ? '在线' : '离线'}

@@ -40,6 +40,20 @@ func (m *memPointsStore) GetModuleCost(_ context.Context, module string) (int64,
 	return m.rules[module], nil
 }
 
+func (m *memPointsStore) ListPricingRules(_ context.Context) ([]PricingRule, error) {
+	return BuiltinPricingRules(), nil
+}
+
+func (m *memPointsStore) GetUserBalance(_ context.Context, userID string) (int64, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mem, ok := m.memberships[userID]
+	if !ok {
+		return 0, false, nil
+	}
+	return mem.balance, true, nil
+}
+
 func (m *memPointsStore) WithTx(_ context.Context, fn func(tx txOps) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -95,6 +109,15 @@ func (t *memTxOps) FindTaskLedger(_ context.Context, refType, refID, changeType 
 		}
 	}
 	return false, "", "", 0, nil
+}
+
+func (t *memTxOps) FindTaskLedgerWithMeta(_ context.Context, refType, refID, changeType string) (bool, string, string, int64, map[string]any, error) {
+	for _, r := range t.store.ledgers {
+		if r.RefType == refType && r.RefID == refID && r.ChangeType == changeType {
+			return true, r.UserID, r.WorkspaceID, r.Delta, r.Meta, nil
+		}
+	}
+	return false, "", "", 0, nil, nil
 }
 
 func (t *memTxOps) InsertLedger(_ context.Context, row ledgerRow) (bool, error) {
@@ -185,5 +208,41 @@ func TestPointsChargeRefundIdempotencyAndAdjust(t *testing.T) {
 	}
 	if _, err := svc.AdjustPoints(ctx, AdjustParams{UserID: "u1", WorkspaceID: "ws1", ChangeType: "admin_deduct", Delta: -200}); !errors.Is(err, ErrInsufficientPoints) {
 		t.Fatalf("超额扣减期望 ErrInsufficientPoints，实际 %v", err)
+	}
+}
+
+func TestPointsQtyPartialRefundAndSyncCharge(t *testing.T) {
+	ctx := context.Background()
+	st := newMemPointsStore(true)
+	st.rules["image"] = 5
+	st.rules["director"] = 6
+	st.memberships["u1"] = &memMembership{balance: 30}
+	svc := &Service{store: st}
+
+	// 1. 批量生成 5 张图片（5 分/张 × 5 = 25 分）
+	charged, unit, err := svc.ChargeForTaskWithQty(ctx, "u1", "ws1", "image", "tsk_img1", "批量生图", 5)
+	if err != nil || charged != 25 || unit != 5 || st.memberships["u1"].balance != 5 {
+		t.Fatalf("批量扣费异常: charged=%d unit=%d bal=%d err=%v", charged, unit, st.memberships["u1"].balance, err)
+	}
+	// 2. 其中 2 张失败，仅退还 2 × 5 = 10 分（余额 5 -> 15，累计消耗 25 -> 15）
+	partial, err := svc.RefundPartialForTask(ctx, "u1", "ws1", "tsk_img1", 2, "2张生成失败退分")
+	if err != nil || partial != 10 || st.memberships["u1"].balance != 15 || st.memberships["u1"].used != 15 {
+		t.Fatalf("部分退还异常: partial=%d bal=%d used=%d err=%v", partial, st.memberships["u1"].balance, st.memberships["u1"].used, err)
+	}
+	// 3. 若之后任务被全额退还，只退剩余 15 分，绝不超额退还
+	rem, err := svc.RefundForTask(ctx, "u1", "ws1", "tsk_img1", "剩余退还")
+	if err != nil || rem != 15 || st.memberships["u1"].balance != 30 || st.memberships["u1"].used != 0 {
+		t.Fatalf("差额退还异常: rem=%d bal=%d used=%d err=%v", rem, st.memberships["u1"].balance, st.memberships["u1"].used, err)
+	}
+	// 4. 同步操作 Precheck + ChargeSyncSuccess + 余额不足拦截
+	if _, _, err := svc.PrecheckPoints(ctx, "u1", "director", 1); err != nil {
+		t.Fatalf("余额 30 预检 6 分应通过: %v", err)
+	}
+	sCharged, sBal, err := svc.ChargeSyncSuccess(ctx, "u1", "ws1", "director", "", "分镜策划", 1)
+	if err != nil || sCharged != 6 || sBal != 24 {
+		t.Fatalf("同步扣费异常: charged=%d bal=%d err=%v", sCharged, sBal, err)
+	}
+	if _, _, err := svc.PrecheckPoints(ctx, "u1", "video", 1); !errors.Is(err, ErrInsufficientPoints) {
+		t.Fatalf("余额 24 预检 50 分应触发 ErrInsufficientPoints，实际 %v", err)
 	}
 }

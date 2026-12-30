@@ -103,7 +103,11 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
                 {onDelete && (
                   <InlineDeleteConfirm
                     compact
-                    title="删除该生成图片及任务记录"
+                    title={
+                      (item.batchTotal ?? 1) > 1
+                        ? '仅删除此图片（保留同批其他图片）'
+                        : '删除该生成图片及任务记录'
+                    }
                     confirmLabel="确认删除"
                     onConfirm={() => onDelete(item)}
                   />

@@ -17,6 +17,7 @@ interface UserTableProps {
   loading: boolean;
   canManage: boolean;
   onPageChange: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
   onEdit: (user: AdminUserItem) => void;
   onResetPassword: (user: AdminUserItem) => void;
   onToggleStatus: (user: AdminUserItem) => Promise<void>;
@@ -32,6 +33,7 @@ export const UserTable: React.FC<UserTableProps> = ({
   loading,
   canManage,
   onPageChange,
+  onPageSizeChange,
   onEdit,
   onResetPassword,
   onToggleStatus,
@@ -39,6 +41,15 @@ export const UserTable: React.FC<UserTableProps> = ({
 }) => {
   return (
     <div className="studio-card rounded-2xl overflow-hidden">
+      <AdminPagination
+        position="top"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[980px] text-left text-xs">
           <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-semibold text-[var(--text-muted)]">
@@ -133,7 +144,14 @@ export const UserTable: React.FC<UserTableProps> = ({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} pageSize={pageSize} total={total} loading={loading} onPageChange={onPageChange} />
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
     </div>
   );
 };

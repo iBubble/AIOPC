@@ -1,11 +1,12 @@
-export type AssetsAdminTab = 'media' | 'characters' | 'motions' | 'voices-avatars' | 'talking';
+export type AssetsAdminTab = 'media' | 'characters' | 'motions' | 'voices-avatars' | 'talking' | 'director';
 
 export const ASSETS_ADMIN_TABS: { id: AssetsAdminTab; label: string; hint: string }[] = [
-  { id: 'media', label: '全站媒体素材审查', hint: '跨空间检索与清理' },
-  { id: 'characters', label: '角色姿态服饰库', hint: 'pose / outfit / portrait' },
+  { id: 'media', label: '用户上传素材库', hint: '原始上传与参考素材' },
+  { id: 'characters', label: '角色与 4,070 参考库', hint: 'pose / outfit / face & 敏感开关' },
   { id: 'motions', label: '动作白模库', hint: '审核通过/驳回' },
   { id: 'voices-avatars', label: '共享音色与公共主播', hint: '音色与数字人形象' },
-  { id: 'talking', label: '口播动效模板', hint: '剪辑与口播预设' },
+  { id: 'talking', label: '19+ 口播动效模板', hint: '19 套官方与扩展口播' },
+  { id: 'director', label: '导演策略与母版', hint: '7 策略 · 9 母版 · 5 原则' },
 ];
 
 export const MEDIA_TYPE_OPTIONS = [
@@ -13,6 +14,31 @@ export const MEDIA_TYPE_OPTIONS = [
   { value: 'video', label: '视频 (video)' },
   { value: 'image', label: '图片 (image)' },
   { value: 'audio', label: '音频 (audio)' },
+] as const;
+
+export const MATERIAL_SOURCE_OPTIONS = [
+  { value: 'all', label: '全部素材来源' },
+  { value: 'upload', label: '用户手动上传' },
+  { value: 'digital_human', label: '数字人参考底图/干声' },
+  { value: 'motion_source', label: '动作提取原片' },
+  { value: 'ecommerce_master', label: '电商商品母图' },
+  { value: 'voice', label: '声音克隆样音' },
+] as const;
+
+export const OUTPUT_MODULE_OPTIONS = [
+  { value: 'all', label: '全部来源模块' },
+  { value: 'image', label: '图片生成' },
+  { value: 'ecommerce', label: '电商制图' },
+  { value: 'video', label: '视频生成 / 导演台' },
+  { value: 'orbit_360', label: '360°商品展示' },
+  { value: 'digital_human', label: '数字人' },
+  { value: 'music', label: '音乐创作' },
+  { value: 'voice', label: '语音实验室' },
+  { value: 'upscale', label: '视频高清处理' },
+  { value: 'clip', label: '智能剪辑 / 短视频' },
+  { value: 'analysis', label: '视频分析与白模' },
+  { value: 'replica', label: '视频复刻' },
+  { value: 'drama', label: '短剧复刻工坊' },
 ] as const;
 
 export const MEDIA_SOURCE_OPTIONS = [

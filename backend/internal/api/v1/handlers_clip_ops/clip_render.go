@@ -2,41 +2,53 @@ package handlers_clip_ops
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/media"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
 )
 
 type talkingRenderPayload struct {
-	ProjectID    string            `json:"project_id"`
-	CandidateID  string            `json:"candidate_id"`
-	CandidateIDs []string          `json:"candidate_ids"`
-	TemplateID   string            `json:"template_id"`
-	Title        string            `json:"title"`
-	HeroEyebrow  string            `json:"hero_eyebrow"`
-	Eyebrow      string            `json:"eyebrow"`
-	VideoAssetID string            `json:"video_asset_id"`
-	ImageAssetID string            `json:"image_asset_id"`
-	AudioAssetID string            `json:"audio_asset_id"`
-	AspectRatio  string            `json:"aspect_ratio"`
-	Resolution   string            `json:"resolution"`
-	FPS          float64           `json:"fps"`
-	DurationSec  float64           `json:"duration_sec"`
-	EnableRMBG   *bool             `json:"enable_rmbg"`
-	Stages       []string          `json:"stages"`
-	OrbitTags    []string          `json:"orbit_tags"`
-	Points       []string          `json:"points"`
-	Cards        []map[string]any  `json:"cards"`
-	Subtitles    []SubtitleCueItem `json:"subtitles"`
-	Config       map[string]any    `json:"config"`
+	ProjectID           string            `json:"project_id"`
+	CandidateID         string            `json:"candidate_id"`
+	CandidateIDs        []string          `json:"candidate_ids"`
+	TemplateID          string            `json:"template_id"`
+	Title               string            `json:"title"`
+	HeroEyebrow         string            `json:"hero_eyebrow"`
+	Eyebrow             string            `json:"eyebrow"`
+	SourceKind          string            `json:"source_kind"`
+	SourceLang          string            `json:"source_lang"`
+	TranslateZH         *bool             `json:"translate_zh"`
+	IsPureMusic         bool              `json:"is_pure_music"`
+	RequireTitleOnMusic bool              `json:"require_title_on_music"`
+	ReuseTaskID         string            `json:"reuse_task_id"`
+	ReuseLast           bool              `json:"reuse_last"`
+	VideoAssetID        string            `json:"video_asset_id"`
+	ImageAssetID        string            `json:"image_asset_id"`
+	AudioAssetID        string            `json:"audio_asset_id"`
+	AspectRatio         string            `json:"aspect_ratio"`
+	Resolution          string            `json:"resolution"`
+	FPS                 float64           `json:"fps"`
+	DurationSec         float64           `json:"duration_sec"`
+	EnableRMBG          *bool             `json:"enable_rmbg"`
+	Stages              []string          `json:"stages"`
+	OrbitTags           []string          `json:"orbit_tags"`
+	Points              []string          `json:"points"`
+	Cards               []map[string]any  `json:"cards"`
+	Subtitles           []SubtitleCueItem `json:"subtitles"`
+	Palette             map[string]any    `json:"palette"`
+	RenderSpec          map[string]any    `json:"render_spec"`
+	Config              map[string]any    `json:"config"`
 }
 
 func buildFloatingCardsFromPoints(points []string) []map[string]any {
@@ -155,7 +167,6 @@ func handleRenderClipProject(d *common.Deps) http.HandlerFunc {
 		if req.Config == nil {
 			req.Config = unmarshalJSONOr(cfgRaw, map[string]any{})
 		}
-		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', updated_at=NOW() WHERE id=$1`, projID)
 
 		// 优先查询该项目已批准（或请求显式选定）的 clip_candidates，走真实多段精准裁剪+构图+音量+字幕烧录拼接管线
 		explicitIDs := req.CandidateIDs
@@ -178,8 +189,9 @@ func handleRenderClipProject(d *common.Deps) http.HandlerFunc {
 				Module:      "clip",
 				SubMode:     "project_render",
 				Engine:      "media_worker",
-				Title:       "智能剪辑整工程渲染: " + req.Title,
-				Stage:       fmt.Sprintf("准备渲染 %d 段审片切片", len(cands)),
+				PricingKey:  "clip", PricingQuantity: 1,
+				Title: "智能剪辑整工程渲染: " + req.Title,
+				Stage: fmt.Sprintf("准备渲染 %d 段审片切片", len(cands)),
 				ParamsSnapshot: map[string]any{
 					"project_id": projID, "candidate_ids": candIDs,
 					"video_asset_id": req.VideoAssetID, "aspect_ratio": req.AspectRatio,
@@ -187,9 +199,10 @@ func handleRenderClipProject(d *common.Deps) http.HandlerFunc {
 				},
 			})
 			if tErr != nil {
-				common.Error(w, http.StatusInternalServerError, common.CodeInternal, tErr.Error())
+				common.WriteTaskCreateError(w, tErr)
 				return
 			}
+			_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', updated_at=NOW() WHERE id=$1`, projID)
 			go executeProjectEditRender(d, claims.WorkspaceID, claims.UserID, task.ID, req, cands)
 			common.OK(w, map[string]any{
 				"task_id": task.ID, "project_id": projID, "mode": "edit_render",
@@ -212,8 +225,19 @@ func handleTalkingRender(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
 		}
-		if len([]rune(strings.TrimSpace(req.Title))) > 24 {
+		if req.ReuseLast || strings.TrimSpace(req.ReuseTaskID) != "" {
+			if err := applyTalkingRenderReuse(r.Context(), d, claims.WorkspaceID, &req); err != nil && req.VideoAssetID == "" && req.ImageAssetID == "" {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+				return
+			}
+		}
+		req.Title = strings.TrimSpace(req.Title)
+		if len([]rune(req.Title)) > 24 {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "口播片名不能超过 24 字")
+			return
+		}
+		if req.IsPureMusic && req.Title == "" && req.RequireTitleOnMusic {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "纯音乐素材请填写片名（最多 24 个字符）后再提交")
 			return
 		}
 		if req.VideoAssetID == "" && req.ImageAssetID == "" {
@@ -225,11 +249,10 @@ func handleTalkingRender(d *common.Deps) http.HandlerFunc {
 }
 
 func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.Deps, workspaceID, userID string, req talkingRenderPayload) {
-	if req.TemplateID == "" {
-		req.TemplateID = "glass_star_orbit"
-	}
+	tpl := resolveTalkingTemplateSpec(r.Context(), d, req.TemplateID)
+	req.TemplateID = tpl.TemplateID
 	if req.FPS <= 0 {
-		req.FPS = 30
+		req.FPS = 24
 	}
 	if req.HeroEyebrow == "" && strings.TrimSpace(req.Eyebrow) != "" {
 		req.HeroEyebrow = strings.TrimSpace(req.Eyebrow)
@@ -238,29 +261,56 @@ func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.D
 		req.Cards = buildFloatingCardsFromPoints(req.Points)
 	}
 	req.Subtitles = sanitizeSubtitleCues(req.Subtitles)
+	taskLabel := strings.TrimSpace(req.Title)
+	if taskLabel == "" {
+		taskLabel = tpl.Name
+		if taskLabel == "" {
+			taskLabel = req.TemplateID
+		}
+	}
+	autoEnrichPending := req.Title == "" || (len(req.Stages) == 0 && len(req.Cards) == 0)
 	task, err := d.Queue.Create(r.Context(), &queue.Task{
 		WorkspaceID: workspaceID,
 		UserID:      userID,
 		Module:      "clip",
 		SubMode:     "talking_render",
 		Engine:      "media_worker",
-		Title:       "口播动效合成: " + req.Title,
-		Stage:       "准备渲染参数",
+		PricingKey:  "clip", PricingQuantity: 1,
+		Title: "口播动效合成: " + taskLabel,
+		Stage: "准备渲染参数",
 		ParamsSnapshot: map[string]any{
-			"project_id": req.ProjectID, "candidate_id": req.CandidateID,
-			"template_id": req.TemplateID, "title": req.Title, "hero_eyebrow": req.HeroEyebrow,
+			"project_id": req.ProjectID, "candidate_id": req.CandidateID, "source_kind": req.SourceKind,
+			"template_id": req.TemplateID, "base_preset": tpl.BasePreset, "renderer": tpl.Renderer,
+			"pack": tpl.Pack, "scene": tpl.Scene, "title": req.Title, "hero_eyebrow": req.HeroEyebrow,
 			"video_asset_id": req.VideoAssetID, "image_asset_id": req.ImageAssetID, "audio_asset_id": req.AudioAssetID,
 			"aspect_ratio": req.AspectRatio, "resolution": req.Resolution, "fps": req.FPS,
 			"duration_sec": req.DurationSec, "enable_rmbg": req.EnableRMBG,
-			"stages": req.Stages, "orbit_tags": req.OrbitTags, "cards": req.Cards, "subtitles": req.Subtitles, "config": req.Config,
+			"source_lang": req.SourceLang, "translate_zh": req.TranslateZH, "is_pure_music": req.IsPureMusic,
+			"stages": req.Stages, "orbit_tags": req.OrbitTags, "points": req.Points,
+			"cards": req.Cards, "subtitles": req.Subtitles, "palette": req.Palette,
+			"render_spec": req.RenderSpec, "config": req.Config,
 		},
 	})
 	if err != nil {
-		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+		common.WriteTaskCreateError(w, err)
 		return
 	}
+	if req.ProjectID != "" {
+		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', updated_at=NOW() WHERE id=$1`, req.ProjectID)
+	}
 	go executeTalkingTemplateRender(d, workspaceID, userID, task.ID, req)
-	common.OK(w, map[string]any{"task_id": task.ID, "template_id": req.TemplateID, "status": queue.StatusQueued})
+	resp := map[string]any{
+		"task_id":             task.ID,
+		"template_id":         req.TemplateID,
+		"base_preset":         tpl.BasePreset,
+		"renderer":            tpl.Renderer,
+		"status":              queue.StatusQueued,
+		"auto_enrich_pending": autoEnrichPending,
+	}
+	if req.IsPureMusic && req.Title == "" {
+		resp["suggestion"] = "纯音乐模式建议填写片名（最多 24 个字符），以展示更完整的开场大字效果"
+	}
+	common.OK(w, resp)
 }
 
 func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID string, req talkingRenderPayload) {
@@ -282,9 +332,12 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		fCancel()
 	}
 
-	var videoPath, imagePath, audioPath string
+	var videoPath, imagePath, audioPath, fallbackName string
+	var srcW, srcH int
 	if req.VideoAssetID != "" {
 		if ast, err := loadAsset(ctx, d, workspaceID, req.VideoAssetID); err == nil {
+			fallbackName = ast.Filename
+			srcW, srcH = ast.Width, ast.Height
 			if ast.AssetType == "image" {
 				imagePath = ast.AbsPath
 			} else {
@@ -294,11 +347,18 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 	}
 	if req.ImageAssetID != "" {
 		if ast, err := loadAsset(ctx, d, workspaceID, req.ImageAssetID); err == nil {
+			if fallbackName == "" {
+				fallbackName = ast.Filename
+			}
+			if srcW == 0 || srcH == 0 {
+				srcW, srcH = ast.Width, ast.Height
+			}
 			imagePath = ast.AbsPath
 		}
 	}
 	if req.AudioAssetID != "" {
 		if ast, err := loadAsset(ctx, d, workspaceID, req.AudioAssetID); err == nil {
+			fallbackName = ast.Filename
 			audioPath = ast.AbsPath
 		}
 	}
@@ -307,8 +367,15 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		return
 	}
 
-	// 当用户上传有声视频/音频且未手填 subtitles 时，自动先调用 :29196/v1/subtitles/extract 抽取真实词级中文字幕再渲染
+	tpl := resolveTalkingTemplateSpec(ctx, d, req.TemplateID)
+	isTranslateZH := tpl.IsTranslateZH || (req.TranslateZH != nil && *req.TranslateZH)
+	if req.TranslateZH != nil && !*req.TranslateZH {
+		isTranslateZH = false
+	}
+
+	// 1. 缺省字幕时，自动调用本机 Faster-Whisper (:29196/v1/subtitles/extract) 抽词级字幕
 	autoSubtitlesExtracted := false
+	detectedLang := strings.TrimSpace(req.SourceLang)
 	if len(req.Subtitles) == 0 && d.SRVOR != nil {
 		asrSrcPath := audioPath
 		if asrSrcPath == "" {
@@ -316,9 +383,22 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		}
 		if asrSrcPath != "" {
 			if st, sErr := os.Stat(asrSrcPath); sErr == nil && st.Size() > 0 && st.Size() <= 200<<20 {
-				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 12, 1, 3, "自动抽取有声素材带时间戳词级字幕", "", "", nil)
+				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 12, 1, 4, "Faster-Whisper 自动识别口播字幕", "", "", nil)
+				asrLangs := detectedLang
+				if asrLangs == "" {
+					if isTranslateZH {
+						asrLangs = "auto"
+					} else {
+						asrLangs = "zh"
+					}
+				}
 				if raw, rErr := os.ReadFile(asrSrcPath); rErr == nil {
-					if extracted, extErr := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(asrSrcPath), Data: raw}, "zh", req.Title, true); extErr == nil {
+					if extracted, extErr := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(asrSrcPath), Data: raw}, asrLangs, req.Title, true); extErr == nil {
+						if l := strFromAny(extracted["language"]); l != "" {
+							detectedLang = l
+						} else if l := strFromAny(extracted["detected_language"]); l != "" {
+							detectedLang = l
+						}
 						if cues := sanitizeSubtitleCues(extractCuesFromMap(extracted)); len(cues) > 0 {
 							req.Subtitles = cues
 							autoSubtitlesExtracted = true
@@ -329,53 +409,58 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		}
 	}
 
-	// 将扩展模板 ID 映射为 media-worker 支持的基础预设，同时合并默认配置
-	preset := resolveMediaWorkerPreset(req.TemplateID, "")
-	for _, tpl := range loadMergedTalkingTemplates(ctx, d) {
-		if strFromAny(tpl["code"]) == req.TemplateID || strFromAny(tpl["id"]) == req.TemplateID {
-			if bp := strFromAny(tpl["base_preset"]); bp != "" {
-				preset = resolveMediaWorkerPreset(bp, strFromAny(tpl["category"]))
-			}
-			break
+	// 2. 多语言译中 (translate-zh)：自动将英/日/韩/粤/繁译为简体中文字幕
+	var originalSubtitles []SubtitleCueItem
+	translatedToZH := false
+	if isTranslateZH && len(req.Subtitles) > 0 {
+		originalSubtitles = append([]SubtitleCueItem(nil), req.Subtitles...)
+		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 22, 1, 4, "Qwen3.8-27B 多语言译中为简体字幕", "", "", nil)
+		if zhCues, ok := translateCuesToSimplifiedChinese(ctx, d, workspaceID, detectedLang, req.Subtitles); ok {
+			req.Subtitles = zhCues
+			translatedToZH = true
 		}
 	}
 
-	wDim, hDim := resolveCanvasDims(req.AspectRatio, req.Resolution)
-	enableRMBG := true
+	// 3. 零手填自动提炼：若片名/眉标/阶段/要点为空，调本机 Qwen3.8-27B（含规则兜底）提炼
+	autoAIEnriched, pureMusicWarning := enrichTalkingElements(ctx, d, workspaceID, taskID, tpl, &req, fallbackName)
+
+	var wDim, hDim int
+	ar := strings.ToLower(strings.TrimSpace(req.AspectRatio))
+	if ar != "" && ar != "auto" && ar != "original" {
+		wDim, hDim = resolveCanvasDims(req.AspectRatio, req.Resolution)
+	} else if strings.TrimSpace(req.Resolution) != "" {
+		inferred := "16:9"
+		if srcH > srcW && srcW > 0 {
+			inferred = "9:16"
+		} else if srcW > 0 && srcW == srcH {
+			inferred = "1:1"
+		}
+		wDim, hDim = resolveCanvasDims(inferred, req.Resolution)
+	}
+	enableRMBG := tpl.SupportsRMBG
 	if req.EnableRMBG != nil {
 		enableRMBG = *req.EnableRMBG
 	}
-	cfg := map[string]any{}
-	for k, v := range req.Config {
-		cfg[k] = v
+	cfg := buildMergedTalkingConfig(tpl, &req)
+	ptsAny := make([]any, 0, len(req.Points))
+	for _, p := range req.Points {
+		ptsAny = append(ptsAny, p)
 	}
-	if req.Title != "" && cfg["hero_title"] == nil {
-		cfg["hero_title"] = req.Title
-		cfg["topic"] = req.Title
+	mwReq := media.TalkingRenderRequest{
+		TemplateID: tpl.TemplateID, BasePreset: tpl.BasePreset, Renderer: tpl.Renderer,
+		Pack: tpl.Pack, Scene: tpl.Scene,
+		Palette:     mergeTalkingMaps(tpl.Palette, req.Palette),
+		RenderSpec:  mergeTalkingMaps(tpl.RenderSpec, req.RenderSpec),
+		TranslateZH: isTranslateZH, SourceLang: detectedLang,
+		Title: req.Title, Eyebrow: defaultClipStr(req.HeroEyebrow, req.Eyebrow),
+		Stages: req.Stages, Points: ptsAny, AspectRatio: req.AspectRatio,
+		VideoPath: videoPath, ImagePath: imagePath, AudioPath: audioPath,
+		OutputPath: "", Width: wDim, Height: hDim, FPS: req.FPS,
+		DurationSec: req.DurationSec, EnableRMBG: enableRMBG, Config: cfg,
 	}
-	eyebrow := strings.TrimSpace(req.HeroEyebrow)
-	if eyebrow == "" {
-		eyebrow = strings.TrimSpace(req.Eyebrow)
+	if d.Config != nil && d.Config.SRVOR.SubtitleURL != "" {
+		mwReq.RmbgEndpoint = strings.TrimRight(d.Config.SRVOR.SubtitleURL, "/")
 	}
-	if eyebrow != "" {
-		cfg["hero_eyebrow"] = eyebrow
-		cfg["eyebrow"] = eyebrow
-	}
-	if len(req.Stages) > 0 {
-		cfg["stages"] = req.Stages
-	}
-	if len(req.OrbitTags) > 0 {
-		cfg["orbit_tags"] = req.OrbitTags
-	}
-	cards := req.Cards
-	if len(cards) == 0 && len(req.Points) > 0 {
-		cards = buildFloatingCardsFromPoints(req.Points)
-	}
-	if len(cards) > 0 {
-		cfg["cards"] = cards
-	}
-	// 严禁传 nil slice 序列化为 JSON null，否则 media-worker Pydantic list[SubtitleCue] 直接拒收 422
-	cfg["subtitles"] = sanitizeSubtitleCues(req.Subtitles)
 
 	outRel := filepath.Join("assets", workspaceID, "clip_output", fmt.Sprintf("render_%s.mp4", taskID))
 	outAbs, err := d.Storage.SafePath(outRel)
@@ -384,41 +469,16 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		return
 	}
 	_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
+	mwReq.OutputPath = outAbs
 
-	mwReq := map[string]any{
-		"template_id": preset,
-		"output_path": outAbs,
-		"width":       wDim,
-		"height":      hDim,
-		"fps":         req.FPS,
-		"enable_rmbg": enableRMBG,
-		"config":      cfg,
-	}
-	if d.Config != nil && d.Config.SRVOR.SubtitleURL != "" {
-		// media-worker rmbg_client.py 内部会自动拼接 /v1/image/rmbg，此处仅传基地址避免重复双路径
-		mwReq["rmbg_endpoint"] = strings.TrimRight(d.Config.SRVOR.SubtitleURL, "/")
-	}
-	if videoPath != "" {
-		mwReq["video_path"] = videoPath
-	}
-	if imagePath != "" {
-		mwReq["image_path"] = imagePath
-	}
-	if audioPath != "" {
-		mwReq["audio_path"] = audioPath
-	}
-	if req.DurationSec > 0 {
-		mwReq["duration_sec"] = req.DurationSec
-	}
-
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 25, 1, 3, "渲染带硬字幕动效成片", "", "", nil)
-	renderRes, err := d.Media.RenderTemplate(ctx, mwReq)
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 38, 2, 4, "渲染口播动效与硬字幕成片", "", "", nil)
+	renderRes, err := d.Media.RenderTalkingTemplate(ctx, mwReq)
 	if err != nil {
 		fail("媒体侧车模板渲染失败: " + err.Error())
 		return
 	}
 	outAsset, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "clip_output", filepath.Base(outAbs), "video/mp4", req.ProjectID, outRel, outAbs, 0, "", map[string]any{
-		"template_id": req.TemplateID, "preset": preset, "variant": "packaged", "render_meta": renderRes,
+		"template_id": tpl.TemplateID, "preset": tpl.BasePreset, "renderer": tpl.Renderer, "pack": tpl.Pack, "variant": "packaged", "render_meta": renderRes,
 	})
 	if err != nil {
 		fail(err.Error())
@@ -426,13 +486,17 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 	}
 
 	// 同时生成无字幕干净母版 MP4 与标准 SRT 字幕文件入库
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 68, 2, 3, "生成无字幕干净母版与 SRT 字幕", "", outAsset.ID, nil)
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 75, 3, 4, "生成无字幕干净母版与 SRT 字幕", "", outAsset.ID, nil)
 	cleanRel := filepath.Join("assets", workspaceID, "clip_output", fmt.Sprintf("clean_%s.mp4", taskID))
 	cleanAbs, _ := d.Storage.SafePath(cleanRel)
 	cleanCfg := map[string]any{"subtitles": []SubtitleCueItem{}, "enable_orbit": false}
 	cleanReq := map[string]any{
 		"template_id": "minimal_subtitle", "output_path": cleanAbs,
-		"width": wDim, "height": hDim, "fps": req.FPS, "enable_rmbg": false, "config": cleanCfg,
+		"fps": req.FPS, "enable_rmbg": false, "config": cleanCfg,
+	}
+	if wDim > 0 && hDim > 0 {
+		cleanReq["width"] = wDim
+		cleanReq["height"] = hDim
 	}
 	if videoPath != "" {
 		cleanReq["video_path"] = videoPath
@@ -448,7 +512,7 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 	var cleanAssetID, srtAssetID string
 	if _, err := d.Media.RenderTemplate(ctx, cleanReq); err == nil {
 		if ca, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "clip_output", filepath.Base(cleanAbs), "video/mp4", req.ProjectID, cleanRel, cleanAbs, 0, "", map[string]any{
-			"template_id": req.TemplateID, "variant": "clean_master",
+			"template_id": tpl.TemplateID, "variant": "clean_master",
 		}); err == nil {
 			cleanAssetID = ca.ID
 		}
@@ -472,11 +536,496 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		}
 	}
 	videoURL := assetDownloadURL(outAsset.ID)
-	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "渲染交付完成", "", outAsset.ID, map[string]any{
+	payload := map[string]any{
 		"output_asset_id": outAsset.ID, "output_url": videoURL, "video_url": videoURL,
 		"clean_asset_id": cleanAssetID, "clean_url": assetDownloadURL(cleanAssetID),
 		"srt_asset_id": srtAssetID, "srt_url": assetDownloadURL(srtAssetID),
-		"auto_subtitles_extracted": autoSubtitlesExtracted, "subtitle_count": len(req.Subtitles),
-		"template_id": req.TemplateID, "preset": preset, "rmbg": renderRes["rmbg"],
-	})
+		"auto_subtitles_extracted": autoSubtitlesExtracted, "auto_ai_enriched": autoAIEnriched,
+		"translated_to_zh": translatedToZH, "detected_language": detectedLang,
+		"subtitle_count": len(req.Subtitles), "subtitles": req.Subtitles,
+		"template_id": tpl.TemplateID, "preset": tpl.BasePreset, "base_preset": tpl.BasePreset,
+		"renderer": tpl.Renderer, "pack": tpl.Pack, "scene": tpl.Scene,
+		"resolved_title": req.Title, "resolved_eyebrow": cfg["hero_eyebrow"],
+		"resolved_stages": req.Stages, "resolved_points": req.Points,
+		"rmbg": renderRes["rmbg"], "render_engine": renderRes["render_engine"],
+	}
+	if len(originalSubtitles) > 0 {
+		payload["original_subtitles"] = originalSubtitles
+	}
+	if pureMusicWarning != "" {
+		payload["pure_music_warning"] = pureMusicWarning
+	}
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 4, 4, "渲染交付完成", "", outAsset.ID, payload)
+}
+
+func mergeTalkingMaps(base, override map[string]any) map[string]any {
+	if len(base) == 0 && len(override) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(base)+len(override))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range override {
+		if v != nil {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func buildMergedTalkingConfig(tpl resolvedTalkingTemplate, req *talkingRenderPayload) map[string]any {
+	cfg := map[string]any{}
+	if tpl.RenderSpec != nil {
+		if mwCfg, ok := tpl.RenderSpec["media_worker_config"].(map[string]any); ok {
+			for k, v := range mwCfg {
+				switch k {
+				case "hero_title", "topic", "hero_eyebrow", "eyebrow", "cards", "subtitles", "stages", "orbit_tags":
+					continue
+				}
+				cfg[k] = v
+			}
+		}
+	}
+	for k, v := range req.Config {
+		cfg[k] = v
+	}
+	if req.Title != "" {
+		cfg["hero_title"] = req.Title
+		if cfg["topic"] == nil || strFromAny(cfg["topic"]) == "" {
+			cfg["topic"] = req.Title
+		}
+	}
+	eyebrow := strings.TrimSpace(req.HeroEyebrow)
+	if eyebrow == "" {
+		eyebrow = strings.TrimSpace(req.Eyebrow)
+	}
+	if eyebrow != "" {
+		cfg["hero_eyebrow"] = eyebrow
+		cfg["eyebrow"] = eyebrow
+	}
+	if len(req.Stages) > 0 {
+		cfg["stages"] = req.Stages
+	}
+	if len(req.OrbitTags) > 0 {
+		cfg["orbit_tags"] = req.OrbitTags
+	}
+	cards := req.Cards
+	if len(cards) == 0 && len(req.Points) > 0 {
+		cards = buildFloatingCardsFromPoints(req.Points)
+	}
+	if len(cards) > 0 {
+		cfg["cards"] = cards
+	}
+	if len(req.Points) > 0 {
+		cfg["points"] = req.Points
+	}
+	// 严禁传 nil slice 序列化为 JSON null，否则 media-worker Pydantic list[SubtitleCue] 直接拒收 422
+	cfg["subtitles"] = sanitizeSubtitleCues(req.Subtitles)
+	return cfg
+}
+
+func cuesNeedZHTranslation(detectedLang string, cues []SubtitleCueItem) bool {
+	lang := strings.ToLower(strings.TrimSpace(detectedLang))
+	if lang != "" && lang != "zh" && lang != "zh-cn" && lang != "zh-hans" && lang != "cmn" && lang != "mandarin" {
+		return true
+	}
+	var total, latin, nonHans int
+	for _, c := range cues {
+		for _, r := range c.Text {
+			if unicode.IsSpace(r) || unicode.IsPunct(r) {
+				continue
+			}
+			total++
+			if (r >= 0x3040 && r <= 0x30ff) || (r >= 0xac00 && r <= 0xd7af) || strings.ContainsRune("嘅咗係唔喺咁嚟啲冇嘢佢喺邊點解", r) {
+				nonHans++
+			} else if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				latin++
+			}
+		}
+	}
+	return nonHans > 0 || (total > 0 && float64(latin)/float64(total) > 0.35)
+}
+
+func translateCuesToSimplifiedChinese(ctx context.Context, d *common.Deps, workspaceID, detectedLang string, cues []SubtitleCueItem) ([]SubtitleCueItem, bool) {
+	if len(cues) == 0 || d == nil || d.SRVOR == nil {
+		return cues, false
+	}
+	if !cuesNeedZHTranslation(detectedLang, cues) {
+		return cues, false
+	}
+	out := append([]SubtitleCueItem(nil), cues...)
+	translatedAny := false
+	const batchSize = 30
+	for start := 0; start < len(out); start += batchSize {
+		end := start + batchSize
+		if end > len(out) {
+			end = len(out)
+		}
+		var sb strings.Builder
+		for i := start; i < end; i++ {
+			sb.WriteString(fmt.Sprintf("[%d] %s\n", i, out[i].Text))
+		}
+		sysPrompt := "你是专业多语种视频字幕译制师。输入可能是英语、日语、韩语、粤语、繁体中文或普通话。请将每条字幕准确翻译为自然流畅、简练的简体中文。必须只输出严格 JSON 数组：[{\"index\":0,\"text\":\"简体中文字幕\"}]，index 必须与输入完全一致，不可合并或增删条目。"
+		userPrompt := fmt.Sprintf("检测源语言：%s\n待译字幕：\n%s", defaultClipStr(detectedLang, "auto"), sb.String())
+		raw, _, err := runLLMChat(ctx, d, workspaceID, "", "qwen3.8-27b", []srvor.ChatMessage{
+			{Role: "system", Content: sysPrompt},
+			{Role: "user", Content: userPrompt},
+		}, 0.2, 4096)
+		if err != nil || strings.TrimSpace(raw) == "" {
+			continue
+		}
+		clean := extractJSONBlock(raw)
+		type itemRow struct {
+			Index int    `json:"index"`
+			Text  string `json:"text"`
+		}
+		var rows []itemRow
+		if json.Unmarshal([]byte(clean), &rows) != nil {
+			var wrap struct {
+				Items     []itemRow `json:"items"`
+				Subtitles []itemRow `json:"subtitles"`
+			}
+			if json.Unmarshal([]byte(clean), &wrap) == nil {
+				if len(wrap.Items) > 0 {
+					rows = wrap.Items
+				} else {
+					rows = wrap.Subtitles
+				}
+			}
+		}
+		for _, row := range rows {
+			txt := strings.TrimSpace(row.Text)
+			if row.Index >= start && row.Index < end && txt != "" {
+				out[row.Index].Text = txt
+				translatedAny = true
+			}
+		}
+	}
+	return out, translatedAny
+}
+
+func truncateRunes(s string, maxLen int) string {
+	r := []rune(strings.TrimSpace(s))
+	if maxLen <= 0 || len(r) <= maxLen {
+		return strings.TrimSpace(s)
+	}
+	return string(r[:maxLen])
+}
+
+func buildPureMusicTitle(filename, tplName string) string {
+	base := strings.TrimSpace(strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)))
+	if base != "" && !strings.HasPrefix(strings.ToLower(base), "upload") && !strings.HasPrefix(strings.ToLower(base), "raw_") {
+		return truncateRunes(base, 14)
+	}
+	if tplName != "" {
+		return truncateRunes(tplName, 14)
+	}
+	return "口播精选时刻"
+}
+
+func enrichTalkingElementsFallback(tpl resolvedTalkingTemplate, req *talkingRenderPayload, fallbackName string) {
+	if strings.TrimSpace(req.Title) == "" {
+		picked := ""
+		for _, c := range req.Subtitles {
+			txt := strings.TrimSpace(c.Text)
+			if txt == "" {
+				continue
+			}
+			if strings.HasPrefix(txt, "大家好") || strings.HasPrefix(txt, "你好") || strings.HasPrefix(txt, "哈喽") || strings.HasPrefix(txt, "欢迎") {
+				continue
+			}
+			picked = truncateRunes(txt, 14)
+			break
+		}
+		if picked == "" && len(req.Subtitles) > 0 {
+			picked = truncateRunes(req.Subtitles[0].Text, 14)
+		}
+		if picked == "" {
+			picked = buildPureMusicTitle(fallbackName, tpl.Name)
+		}
+		req.Title = picked
+	}
+	if strings.TrimSpace(req.HeroEyebrow) == "" && strings.TrimSpace(req.Eyebrow) == "" {
+		req.HeroEyebrow = "本期口播"
+	}
+	if len(req.Stages) == 0 && len(req.Subtitles) > 0 {
+		req.Stages = []string{"01开场", "02拆解", "03重点", "04回顾"}
+	}
+	if len(req.OrbitTags) == 0 && len(req.Subtitles) > 0 {
+		req.OrbitTags = []string{"核心观点", "原声节奏", "重点提炼", "双行字幕"}
+	}
+	if len(req.Cards) == 0 && len(req.Points) == 0 && len(req.Subtitles) > 0 {
+		n := len(req.Subtitles)
+		indices := []int{0}
+		if n > 2 {
+			indices = append(indices, n/2)
+		}
+		if n > 1 {
+			indices = append(indices, n-1)
+		}
+		labels := []string{"开场引入", "核心拆解", "重点总结"}
+		pts := make([]string, 0, len(indices))
+		for i, idx := range indices {
+			pts = append(pts, fmt.Sprintf("%s：%s", labels[i], truncateRunes(req.Subtitles[idx].Text, 18)))
+		}
+		req.Points = pts
+		req.Cards = buildFloatingCardsFromPoints(pts)
+	}
+}
+
+func enrichTalkingElements(
+	ctx context.Context, d *common.Deps, workspaceID, taskID string,
+	tpl resolvedTalkingTemplate, req *talkingRenderPayload, fallbackName string,
+) (bool, string) {
+	needTitle := strings.TrimSpace(req.Title) == ""
+	needEyebrow := strings.TrimSpace(req.HeroEyebrow) == "" && strings.TrimSpace(req.Eyebrow) == ""
+	needStages := len(req.Stages) == 0
+	needCards := len(req.Cards) == 0 && len(req.Points) == 0
+	if !needTitle && !needEyebrow && !needStages && !needCards {
+		return false, ""
+	}
+	if len(req.Subtitles) == 0 {
+		enrichTalkingElementsFallback(tpl, req, fallbackName)
+		if needTitle {
+			return false, "未识别到人声对白（疑似纯音乐模式），建议填写片名（≤24字）以获得更好的开场标题包装"
+		}
+		return false, ""
+	}
+
+	enriched := false
+	if d != nil && d.SRVOR != nil {
+		if taskID != "" && d.Queue != nil {
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 28, 1, 4, "Qwen3.8-27B 自动提炼开场大字与阶段要点", "", "", nil)
+		}
+		var sb strings.Builder
+		for i, c := range req.Subtitles {
+			if i >= 60 {
+				break
+			}
+			sb.WriteString(c.Text)
+			sb.WriteByte('\n')
+		}
+		sysPrompt := "你是资深短视频包装策划。根据口播字幕，提炼精炼视觉包装文案，必须只输出严格 JSON 对象，不要解释：" +
+			`{"title":"<=12字吸睛开场大字","eyebrow":"4-6字眉标","stages":["01开场","02拆解","03案例","04总结"],"orbit_tags":["词1","词2","词3","词4"],"points":["要点1：简短说明","要点2：简短说明","要点3：简短说明"]}`
+		userPrompt := fmt.Sprintf("模板：%s (%s)\n已有片名：%s\n口播字幕：\n%s", tpl.Name, tpl.TemplateID, req.Title, sb.String())
+		if raw, _, err := runLLMChat(ctx, d, workspaceID, "", "qwen3.8-27b", []srvor.ChatMessage{
+			{Role: "system", Content: sysPrompt},
+			{Role: "user", Content: userPrompt},
+		}, 0.25, 2048); err == nil && strings.TrimSpace(raw) != "" {
+			var parsed struct {
+				Title     string   `json:"title"`
+				Eyebrow   string   `json:"eyebrow"`
+				Stages    []string `json:"stages"`
+				OrbitTags []string `json:"orbit_tags"`
+				Points    []string `json:"points"`
+			}
+			if json.Unmarshal([]byte(extractJSONBlock(raw)), &parsed) == nil {
+				if needTitle && strings.TrimSpace(parsed.Title) != "" {
+					req.Title = truncateRunes(parsed.Title, 24)
+					enriched = true
+				}
+				if needEyebrow && strings.TrimSpace(parsed.Eyebrow) != "" {
+					req.HeroEyebrow = truncateRunes(parsed.Eyebrow, 12)
+					enriched = true
+				}
+				if needStages && len(parsed.Stages) > 0 {
+					req.Stages = parsed.Stages
+					enriched = true
+				}
+				if len(req.OrbitTags) == 0 && len(parsed.OrbitTags) > 0 {
+					req.OrbitTags = parsed.OrbitTags
+					enriched = true
+				}
+				if needCards && len(parsed.Points) > 0 {
+					req.Points = parsed.Points
+					req.Cards = buildFloatingCardsFromPoints(parsed.Points)
+					enriched = true
+				}
+			}
+		}
+	}
+	enrichTalkingElementsFallback(tpl, req, fallbackName)
+	return enriched, ""
+}
+
+type talkingTaskSnapshot struct {
+	TaskID        string         `json:"task_id"`
+	Status        string         `json:"status"`
+	Title         string         `json:"title"`
+	OutputAssetID string         `json:"output_asset_id"`
+	Params        map[string]any `json:"params_snapshot"`
+	Result        map[string]any `json:"result_payload"`
+	CreatedAt     time.Time      `json:"created_at"`
+}
+
+func loadLastTalkingRenderTask(ctx context.Context, d *common.Deps, workspaceID, taskID string, completedOnly bool) (*talkingTaskSnapshot, error) {
+	if d == nil || d.DB == nil || d.DB.Pool == nil {
+		return nil, fmt.Errorf("数据库未连接")
+	}
+	var snap talkingTaskSnapshot
+	var paramsRaw, resRaw []byte
+	var err error
+	if strings.TrimSpace(taskID) != "" {
+		err = d.DB.Pool.QueryRow(ctx, `
+			SELECT id, status, title, COALESCE(output_asset_id,''), params_snapshot, result_payload, created_at
+			FROM generation_tasks
+			WHERE id=$1 AND workspace_id=$2 AND module='clip' AND sub_mode='talking_render'
+		`, strings.TrimSpace(taskID), workspaceID).Scan(&snap.TaskID, &snap.Status, &snap.Title, &snap.OutputAssetID, &paramsRaw, &resRaw, &snap.CreatedAt)
+	} else {
+		query := `
+			SELECT id, status, title, COALESCE(output_asset_id,''), params_snapshot, result_payload, created_at
+			FROM generation_tasks
+			WHERE workspace_id=$1 AND module='clip' AND sub_mode='talking_render'
+		`
+		if completedOnly {
+			query += ` AND status='completed'`
+		}
+		query += ` ORDER BY CASE WHEN status='completed' THEN 0 ELSE 1 END, created_at DESC LIMIT 1`
+		err = d.DB.Pool.QueryRow(ctx, query, workspaceID).Scan(&snap.TaskID, &snap.Status, &snap.Title, &snap.OutputAssetID, &paramsRaw, &resRaw, &snap.CreatedAt)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("未找到可复用的口播任务记录")
+	}
+	snap.Params = unmarshalJSONOr(paramsRaw, map[string]any{})
+	snap.Result = unmarshalJSONOr(resRaw, map[string]any{})
+	return &snap, nil
+}
+
+func mergeReqFromTalkingSnapshot(req *talkingRenderPayload, snap *talkingTaskSnapshot) {
+	if req == nil || snap == nil {
+		return
+	}
+	var prev talkingRenderPayload
+	if b, err := json.Marshal(snap.Params); err == nil {
+		_ = json.Unmarshal(b, &prev)
+	}
+	if req.VideoAssetID == "" && req.ImageAssetID == "" {
+		req.VideoAssetID = prev.VideoAssetID
+		req.ImageAssetID = prev.ImageAssetID
+		if req.AudioAssetID == "" {
+			req.AudioAssetID = prev.AudioAssetID
+		}
+	}
+	if req.TemplateID == "" {
+		req.TemplateID = prev.TemplateID
+	}
+	if req.AspectRatio == "" {
+		req.AspectRatio = prev.AspectRatio
+	}
+	if req.Resolution == "" {
+		req.Resolution = prev.Resolution
+	}
+	if req.Title == "" {
+		if rt := strFromAny(snap.Result["resolved_title"]); rt != "" {
+			req.Title = rt
+		} else {
+			req.Title = prev.Title
+		}
+	}
+	if req.HeroEyebrow == "" && req.Eyebrow == "" {
+		req.HeroEyebrow = defaultClipStr(strFromAny(snap.Result["resolved_eyebrow"]), prev.HeroEyebrow)
+	}
+	if len(req.Subtitles) == 0 {
+		if len(prev.Subtitles) > 0 {
+			req.Subtitles = prev.Subtitles
+		} else if rawSubs, ok := snap.Result["subtitles"]; ok {
+			if b, err := json.Marshal(rawSubs); err == nil {
+				var cues []SubtitleCueItem
+				if json.Unmarshal(b, &cues) == nil {
+					req.Subtitles = sanitizeSubtitleCues(cues)
+				}
+			}
+		}
+	}
+}
+
+func applyTalkingRenderReuse(ctx context.Context, d *common.Deps, workspaceID string, req *talkingRenderPayload) error {
+	snap, err := loadLastTalkingRenderTask(ctx, d, workspaceID, req.ReuseTaskID, false)
+	if err != nil {
+		return err
+	}
+	mergeReqFromTalkingSnapshot(req, snap)
+	return nil
+}
+
+// HandleGetLastTalkingRender 查询最近一次口播模板渲染参数与结果，支持前端一键加载或复用。
+func HandleGetLastTalkingRender(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok || !requireDB(w, d) {
+			return
+		}
+		taskID := strings.TrimSpace(r.URL.Query().Get("task_id"))
+		completedOnly := r.URL.Query().Get("completed") == "1"
+		snap, err := loadLastTalkingRenderTask(r.Context(), d, claims.WorkspaceID, taskID, completedOnly)
+		if err != nil {
+			common.OK(w, map[string]any{"found": false})
+			return
+		}
+		var reuseReq talkingRenderPayload
+		mergeReqFromTalkingSnapshot(&reuseReq, snap)
+		outURL := strFromAny(snap.Result["output_url"])
+		if outURL == "" && snap.OutputAssetID != "" {
+			outURL = assetDownloadURL(snap.OutputAssetID)
+		}
+		common.OK(w, map[string]any{
+			"found":           true,
+			"task_id":         snap.TaskID,
+			"status":          snap.Status,
+			"title":           snap.Title,
+			"output_asset_id": snap.OutputAssetID,
+			"output_url":      outURL,
+			"clean_url":       strFromAny(snap.Result["clean_url"]),
+			"srt_url":         strFromAny(snap.Result["srt_url"]),
+			"params_snapshot": snap.Params,
+			"result_payload":  snap.Result,
+			"reuse_payload":   reuseReq,
+			"created_at":      snap.CreatedAt,
+		})
+	}
+}
+
+// HandleReuseTalkingRender 一键复用最近一次（或指定）口播任务的参数或生成结果。
+func HandleReuseTalkingRender(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok || !requireDB(w, d) {
+			return
+		}
+		var req struct {
+			talkingRenderPayload
+			TaskID string `json:"task_id"`
+			Mode   string `json:"mode"` // params | result
+		}
+		if r.ContentLength > 0 {
+			if err := common.DecodeJSON(r, &req); err != nil {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
+				return
+			}
+		}
+		targetID := defaultClipStr(req.TaskID, req.ReuseTaskID)
+		snap, err := loadLastTalkingRenderTask(r.Context(), d, claims.WorkspaceID, targetID, strings.EqualFold(req.Mode, "result"))
+		if err != nil {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
+			return
+		}
+		if strings.EqualFold(strings.TrimSpace(req.Mode), "result") && snap.Status == queue.StatusCompleted {
+			common.OK(w, map[string]any{
+				"reused_mode": "result", "task_id": snap.TaskID, "status": snap.Status,
+				"output_asset_id": snap.OutputAssetID, "result_payload": snap.Result,
+			})
+			return
+		}
+		mergeReqFromTalkingSnapshot(&req.talkingRenderPayload, snap)
+		if len([]rune(strings.TrimSpace(req.Title))) > 24 {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "口播片名不能超过 24 字")
+			return
+		}
+		if req.VideoAssetID == "" && req.ImageAssetID == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "原口播任务缺少可用底源素材，请重新上传")
+			return
+		}
+		submitTalkingRenderTask(w, r, d, claims.WorkspaceID, claims.UserID, req.talkingRenderPayload)
+	}
 }

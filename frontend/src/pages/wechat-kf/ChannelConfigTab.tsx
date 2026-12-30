@@ -52,12 +52,23 @@ export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, savi
     setTesting(true);
     const start = performance.now();
     try {
+      // 遵循说明书 p.13：「测试微信连接」先保存当前设置再验证企业官方凭证
+      await onSave({
+        corp_id: corpId.trim(),
+        open_kfid: openKfId.trim(),
+        wechat_open_appid: wechatOpenAppId.trim(),
+        ...(wechatOpenSecret.trim() ? { wechat_open_secret: wechatOpenSecret.trim() } : {}),
+        ...(secret.trim() ? { secret: secret.trim() } : {}),
+        ...(callbackToken.trim() ? { callback_token: callbackToken.trim() } : {}),
+        ...(aesKey.trim() ? { encoding_aes_key: aesKey.trim() } : {}),
+      });
+      setSecret(''); setCallbackToken(''); setAesKey(''); setWechatOpenSecret('');
       const res = await api.post<KfChannelTestResult>('/api/v1/kf/channel/test', { corp_id: corpId.trim(), open_kfid: openKfId.trim() });
       const latency = res.latency_ms ?? Math.round(performance.now() - start);
       const isOk = Boolean(res.connected ?? res.ok);
       const detail = res.error || res.message || (res.errmsg && res.errmsg !== 'ok' ? `${res.errmsg} (${res.errcode ?? ''})` : isOk ? '企业微信凭证校验通过，回调通道畅通' : '企业微信鉴权校验未通过');
       setTestResult({ ok: isOk, latency_ms: latency, message: detail });
-      setNotice({ tone: isOk ? 'ok' : 'err', text: `探活完成（${latency}ms）：${detail}` });
+      setNotice({ tone: isOk ? 'ok' : 'err', text: `测试微信连接完成（${latency}ms）：${detail}` });
     } catch (err) {
       const latency = Math.round(performance.now() - start);
       const msg = err instanceof Error ? err.message : '连接测试失败';
@@ -139,11 +150,14 @@ export const ChannelConfigTab: React.FC<ChannelConfigTabProps> = ({ config, savi
               <Activity className="h-3.5 w-3.5" /><span>{testResult.message}（{testResult.latency_ms ?? 0}ms）</span>
             </div>
           ) : (
-            <span className="text-xs text-[var(--text-muted)]">所有敏感凭据留空提交时将保留数据库加密原值</span>
+            <span className="text-xs text-[var(--text-muted)]">
+              所有敏感凭据留空提交将保留加密原值
+              {config.last_sync_at ? ` · 最近同步：${config.last_sync_at}` : ''}
+            </span>
           )}
           <div className="flex items-center gap-2">
-            <button type="button" disabled={testing} onClick={() => void handleTest()} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50">
-              <Activity className="h-3.5 w-3.5 text-[var(--accent)]" /><span>{testing ? '探活中...' : '连接探活测试'}</span>
+            <button type="button" disabled={testing || !aesValid} onClick={() => void handleTest()} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50">
+              <Activity className="h-3.5 w-3.5 text-[var(--accent)]" /><span>{testing ? '测试中...' : '测试微信连接'}</span>
             </button>
             <button type="submit" disabled={saving || !aesValid} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
               <Save className="h-3.5 w-3.5" /><span>{saving ? '保存中...' : '保存渠道配置'}</span>

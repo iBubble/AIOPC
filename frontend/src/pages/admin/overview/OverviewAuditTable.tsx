@@ -11,6 +11,7 @@ interface OverviewAuditTableProps {
   loading: boolean;
   canViewAudit: boolean;
   onPageChange: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
 }
 
 /** 审计日志表格（支持展开查看详细 JSON 快照） */
@@ -22,11 +23,23 @@ export const OverviewAuditTable: React.FC<OverviewAuditTableProps> = ({
   loading,
   canViewAudit,
   onPageChange,
+  onPageSizeChange,
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
     <>
+      {canViewAudit && (
+        <AdminPagination
+          position="top"
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+        />
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-left text-xs">
           <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-semibold text-[var(--text-muted)]">
@@ -102,7 +115,14 @@ export const OverviewAuditTable: React.FC<OverviewAuditTableProps> = ({
         </table>
       </div>
       {canViewAudit && (
-        <AdminPagination page={page} pageSize={pageSize} total={total} loading={loading} onPageChange={onPageChange} />
+        <AdminPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+        />
       )}
     </>
   );

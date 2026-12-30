@@ -153,11 +153,6 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                     <h3 className="mt-1.5 truncate text-sm font-semibold text-[var(--text-primary)]">
                       {task.title || '未命名 AI 音乐作品'}
                     </h3>
-                    {styleText && (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-secondary)]">
-                        {styleText}
-                      </p>
-                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -187,6 +182,18 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                   durationHint={durVal}
                   downloadName={task.title || taskKey}
                 />
+
+                <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2">
+                  <summary className="cursor-pointer select-none text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)]">
+                    此作品实际使用的曲风
+                  </summary>
+                  <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-[var(--text-primary)]">
+                    {styleText || '旧任务未保存曲风'}
+                  </pre>
+                  <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                    上限 {durVal > 0 ? `${durVal} 秒` : '默认'} · 种子 {seedVal || '未记录'}。左侧为独立草稿，仅点击“复用曲风/歌词/种子”时才载入。
+                  </p>
+                </details>
               </div>
             );
           })}

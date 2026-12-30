@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, Loader2, Upload, Wand2 } from 'lucide-react';
 import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import type { VoiceProfile } from './types';
@@ -167,6 +168,7 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
       >
         {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <AudioWaveform className="h-4 w-4" />}
         <span>{running ? '正在执行音色转换...' : '开始歌声 / 人声变声'}</span>
+        <PointsCostBadge pricingKey="voice_convert" variant="on-accent" />
       </button>
 
       {resultUrl && (

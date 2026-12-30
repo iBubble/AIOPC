@@ -1,6 +1,7 @@
 package handlers_visual
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -15,24 +16,29 @@ import (
 )
 
 type characterItem struct {
-	ID          string         `json:"id"`
-	WorkspaceID string         `json:"workspace_id,omitempty"`
-	Kind        string         `json:"kind"` // pose | outfit | portrait
-	Code        string         `json:"code"`
-	Name        string         `json:"name"`
-	Category    string         `json:"category"`
-	ViewAngle   string         `json:"view_angle,omitempty"`
-	ColorTone   string         `json:"color_tone,omitempty"`
-	Region      string         `json:"region,omitempty"`
-	Hairstyle   string         `json:"hairstyle,omitempty"`
-	Gender      string         `json:"gender,omitempty"`
-	ImagePath   string         `json:"image_path,omitempty"`
-	SVGPath     string         `json:"svg_path,omitempty"`
-	PromptZH    string         `json:"prompt_zh,omitempty"`
-	PromptEN    string         `json:"prompt_en,omitempty"`
-	Tags        []string       `json:"tags,omitempty"`
-	Meta        map[string]any `json:"meta,omitempty"`
-	IsPublic    bool           `json:"is_public"`
+	ID            string           `json:"id"`
+	WorkspaceID   string           `json:"workspace_id,omitempty"`
+	Kind          string           `json:"kind"` // pose | outfit | portrait
+	Code          string           `json:"code"`
+	Name          string           `json:"name"`
+	Category      string           `json:"category"`
+	ViewAngle     string           `json:"view_angle,omitempty"`
+	ColorTone     string           `json:"color_tone,omitempty"`
+	Region        string           `json:"region,omitempty"`
+	Hairstyle     string           `json:"hairstyle,omitempty"`
+	Gender        string           `json:"gender,omitempty"`
+	ImagePath     string           `json:"image_path,omitempty"`
+	SVGPath       string           `json:"svg_path,omitempty"`
+	PromptZH      string           `json:"prompt_zh,omitempty"`
+	PromptEN      string           `json:"prompt_en,omitempty"`
+	Tags          []string         `json:"tags,omitempty"`
+	Meta          map[string]any   `json:"meta,omitempty"`
+	SourceType    string           `json:"source_type,omitempty"`
+	AngleVariants []map[string]any `json:"angle_variants,omitempty"`
+	ColorTag      string           `json:"color_tag,omitempty"`
+	GroupTag      string           `json:"group_tag,omitempty"`
+	NsfwFlag      bool             `json:"nsfw_flag,omitempty"`
+	IsPublic      bool             `json:"is_public"`
 }
 
 var memPrivateChars = struct {
@@ -125,7 +131,8 @@ func handleListCharacters(d *common.Deps) http.HandlerFunc {
 		if hasDB(d) {
 			rows, err := d.DB.Pool.Query(r.Context(), `
 				SELECT id, COALESCE(workspace_id,''), kind, code, name, category, view_angle, color_tone,
-				       region, hairstyle, gender, image_path, svg_path, prompt_zh, prompt_en, tags, meta, is_public
+				       region, hairstyle, gender, image_path, svg_path, prompt_zh, prompt_en, tags, meta, is_public,
+				       COALESCE(source_type,'local'), COALESCE(angle_variants,'[]'::jsonb), COALESCE(color_tag,''), COALESCE(group_tag,''), COALESCE(nsfw_flag,FALSE)
 				FROM character_catalog
 				WHERE workspace_id IS NULL OR workspace_id=$1
 				ORDER BY is_public ASC, created_at DESC
@@ -133,11 +140,13 @@ func handleListCharacters(d *common.Deps) http.HandlerFunc {
 			if err == nil {
 				for rows.Next() {
 					var it characterItem
-					var tagsRaw, metaRaw []byte
+					var tagsRaw, metaRaw, varRaw []byte
 					if rows.Scan(&it.ID, &it.WorkspaceID, &it.Kind, &it.Code, &it.Name, &it.Category, &it.ViewAngle, &it.ColorTone,
-						&it.Region, &it.Hairstyle, &it.Gender, &it.ImagePath, &it.SVGPath, &it.PromptZH, &it.PromptEN, &tagsRaw, &metaRaw, &it.IsPublic) == nil {
+						&it.Region, &it.Hairstyle, &it.Gender, &it.ImagePath, &it.SVGPath, &it.PromptZH, &it.PromptEN, &tagsRaw, &metaRaw, &it.IsPublic,
+						&it.SourceType, &varRaw, &it.ColorTag, &it.GroupTag, &it.NsfwFlag) == nil {
 						_ = json.Unmarshal(tagsRaw, &it.Tags)
 						_ = json.Unmarshal(metaRaw, &it.Meta)
+						_ = json.Unmarshal(varRaw, &it.AngleVariants)
 						seen[it.Kind+":"+it.ID] = true
 						all = append(all, it)
 					}
@@ -353,31 +362,95 @@ func handleDeleteCharacter(d *common.Deps) http.HandlerFunc {
 }
 
 var characterFacetSynonyms = map[string][]string{
-	"female":  {"female", "女", "女性", "女生", "小姐姐", "女士"},
-	"女":       {"female", "女", "女性", "女生"},
-	"女性":      {"female", "女", "女性", "女生"},
-	"male":    {"male", "男", "男性", "男生", "男士"},
-	"男":       {"male", "男", "男性", "男生"},
-	"男性":      {"male", "男", "男性", "男生"},
-	"黑白灰":     {"黑", "白", "灰", "银", "无彩"},
-	"黑白":      {"黑", "白", "灰"},
-	"大地暖棕":    {"棕", "驼", "卡其", "米", "咖", "大地", "暖棕", "燕麦"},
-	"大地色":     {"棕", "驼", "卡其", "米", "咖", "大地"},
-	"莫兰迪":     {"莫兰迪", "雾霾", "灰蓝", "粉灰", "冷灰", "浅蓝", "浅绿"},
-	"冷色":      {"蓝", "青", "绿", "紫", "冷", "银"},
-	"暖色":      {"红", "橙", "黄", "粉", "金", "暖", "棕"},
-	"低饱和":     {"浅", "灰", "米", "淡", "莫兰迪", "柔和"},
-	"高饱和":     {"亮", "红", "宝蓝", "翠绿", "明黄", "鲜"},
-	"正面":      {"front", "正面", "正视"},
-	"侧面":      {"side", "侧面", "侧视", "四分之三"},
-	"背面":      {"back", "背面", "后背"},
-	"全身":      {"full", "全身"},
-	"半身":      {"half", "半身"},
-	"正面特写":    {"front", "closeup", "特写", "正"},
-	"长直发":     {"长直", "直发", "黑长直", "长发"},
-	"长卷发":     {"卷发", "波浪", "大波浪", "长卷"},
-	"短发":      {"短发", "齐耳", "波波", "寸头"},
-	"丸子头":     {"丸子", "盘发", "高马尾", "扎发"},
+	"female":   {"female", "女", "女性", "女生", "小姐姐", "女士"},
+	"女":        {"female", "女", "女性", "女生"},
+	"女性":       {"female", "女", "女性", "女生"},
+	"male":     {"male", "男", "男性", "男生", "男士"},
+	"男":        {"male", "男", "男性", "男生"},
+	"男性":       {"male", "男", "男性", "男生"},
+	"黑白灰":      {"黑", "白", "灰", "银", "无彩", "black", "white", "ivory", "grey", "silver"},
+	"黑白":       {"黑", "白", "灰", "black", "white", "grey"},
+	"大地暖棕":     {"棕", "驼", "卡其", "米", "咖", "大地", "暖棕", "燕麦", "奶油", "brown", "khaki", "beige", "cream"},
+	"大地色":      {"棕", "驼", "卡其", "米", "咖", "大地", "brown", "khaki", "beige"},
+	"莫兰迪":      {"莫兰迪", "雾霾", "灰蓝", "粉灰", "冷灰", "浅蓝", "浅绿", "淡紫", "薄荷", "lavender", "mint", "grey", "beige"},
+	"冷色":       {"蓝", "青", "绿", "紫", "冷", "银", "薄荷", "藏蓝", "blue", "navy", "mint", "green", "olive", "purple", "lavender", "silver"},
+	"暖色":       {"红", "橙", "黄", "粉", "金", "暖", "棕", "酒红", "red", "burgundy", "pink", "orange", "yellow", "gold", "brown"},
+	"低饱和":      {"浅", "灰", "米", "淡", "莫兰迪", "柔和", "奶油", "象牙", "ivory", "cream", "beige", "grey", "lavender", "mint", "khaki"},
+	"高饱和":      {"亮", "红", "宝蓝", "翠绿", "明黄", "鲜", "red", "blue", "green", "yellow", "orange", "purple", "gold"},
+	"正面":       {"front", "正面", "正视"},
+	"front":    {"front", "正面", "正视"},
+	"斜侧":       {"diagonal", "diag", "斜侧", "四分之三", "3/4"},
+	"diagonal": {"diagonal", "diag", "斜侧", "四分之三"},
+	"侧面":       {"side", "侧面", "侧视", "四分之三"},
+	"side":     {"side", "侧面", "侧视"},
+	"俯视":       {"high", "俯视", "高角度"},
+	"high":     {"high", "俯视", "高角度"},
+	"仰视":       {"low", "仰视", "低角度"},
+	"low":      {"low", "仰视", "低角度"},
+	"背面":       {"back", "背面", "后背"},
+	"全身":       {"full", "全身", "full_std", "full_sexy", "标准全身", "性感全身"},
+	"半身":       {"half", "upper", "半身", "上半身"},
+	"正面特写":     {"front", "closeup", "特写", "正"},
+	"短发":       {"short", "短发", "齐耳", "波波", "寸头", "短发干练"},
+	"中发":       {"medium", "中发", "及肩", "锁骨发"},
+	"中长发":      {"semilong", "中长发", "中长"},
+	"长发":       {"long", "长发", "长直", "长卷", "大波浪"},
+	"长直发":      {"long", "semilong", "长发", "中长发", "长直", "直发", "黑长直"},
+	"长卷发":      {"long", "semilong", "长发", "中长发", "卷发", "波浪", "大波浪", "长卷"},
+	"丸子头":      {"丸子", "盘发", "高马尾", "扎发"},
+	"春":        {"spring", "春", "春季"},
+	"夏":        {"summer", "夏", "夏季"},
+	"秋":        {"autumn", "秋", "秋季"},
+	"冬":        {"winter", "冬", "冬季"},
+	"内衣":       {"lingerie", "inner", "内衣"},
+	"泳装":       {"swimwear", "swim", "泳装", "泳衣"},
+	"派对":       {"party", "派对", "礼服"},
+	"性感":       {"sexy", "full_sexy", "性感", "性感全身"},
+	"脸部":       {"face", "脸部"},
+	"造型":       {"styling", "造型"},
+}
+
+// saveGalleryPrivateCharacter 将 4,070 参考图库选定条目收藏并写入工作空间私有 character_catalog（兼容无库降级）。
+func saveGalleryPrivateCharacter(
+	ctx context.Context,
+	d *common.Deps,
+	item characterItem,
+	assetID string,
+) (characterItem, error) {
+	item.ID = "chr_" + uuid.NewString()[:12]
+	item.IsPublic = false
+	if item.SourceType == "" {
+		item.SourceType = "reference_gallery"
+	}
+	if item.Meta == nil {
+		item.Meta = map[string]any{}
+	}
+	if assetID != "" {
+		item.Meta["asset_id"] = assetID
+	}
+	if hasDB(d) {
+		tagsB, _ := json.Marshal(item.Tags)
+		metaB, _ := json.Marshal(item.Meta)
+		varB, _ := json.Marshal(item.AngleVariants)
+		if len(item.AngleVariants) == 0 {
+			varB = []byte("[]")
+		}
+		if _, err := d.DB.Pool.Exec(ctx, `
+			INSERT INTO character_catalog(
+				id, workspace_id, kind, code, name, category, view_angle, color_tone, region, hairstyle, gender,
+				image_path, prompt_zh, prompt_en, tags, meta, is_public, source_type, angle_variants, color_tag, group_tag, nsfw_flag
+			) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,FALSE,$17,$18::jsonb,$19,$20,$21)
+		`, item.ID, item.WorkspaceID, item.Kind, item.Code, item.Name, item.Category, item.ViewAngle, item.ColorTone,
+			item.Region, item.Hairstyle, item.Gender, item.ImagePath, item.PromptZH, item.PromptEN, string(tagsB), string(metaB),
+			item.SourceType, string(varB), item.ColorTag, item.GroupTag, item.NsfwFlag); err != nil {
+			return item, err
+		}
+		return item, nil
+	}
+	memPrivateChars.Lock()
+	memPrivateChars.items[item.ID] = item
+	memPrivateChars.Unlock()
+	return item, nil
 }
 
 // matchCharacterFacet 支持角色库胶囊筛选的模糊包含匹配与常见同义词映射，避免中英文或复合色系不完全相等导致 0 结果。

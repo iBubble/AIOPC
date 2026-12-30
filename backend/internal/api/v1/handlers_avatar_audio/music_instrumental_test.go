@@ -98,12 +98,12 @@ func TestConvertABCToPureInstrumentalProductionSamples(t *testing.T) {
 	}
 	for _, want := range []string{
 		"% instrumental",
-		`d8e8g8a8|b16a8g8|e16g8a8|d16b8a8|`,        // intro 原器乐完整保留
-		`"G"z32|"Em"z32|"Am"z16"D"z16|`,            // verse Vocal 精准配平和弦休止符
-		`d12e4g8a8|b16g8e8|c8e8f8a8|`,              // verse Vocal 旋律无损移交 Ins
-		`"Am"z16"D"z16|"G"z32|Z2|`,                 // pre-chorus 保留 Z2 与双和弦均分
-		`Z|b16a8g8|Z|Z|`,                           // pre-chorus Ins Z4 展开后精准接管第 2 小节
-		`e16g16|a16b16|`,                           // bridge 单 Vocal 块自动补建 Ins 接管旋律
+		`d8e8g8a8|b16a8g8|e16g8a8|d16b8a8|`, // intro 原器乐完整保留
+		`"G"z32|"Em"z32|"Am"z16"D"z16|`,     // verse Vocal 精准配平和弦休止符
+		`d12e4g8a8|b16g8e8|c8e8f8a8|`,       // verse Vocal 旋律无损移交 Ins
+		`"Am"z16"D"z16|"G"z32|Z2|`,          // pre-chorus 保留 Z2 与双和弦均分
+		`Z|b16a8g8|Z|Z|`,                    // pre-chorus Ins Z4 展开后精准接管第 2 小节
+		`e16g16|a16b16|`,                    // bridge 单 Vocal 块自动补建 Ins 接管旋律
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("转换结果缺少预期乐谱片段 %q:\n%s", want, out)

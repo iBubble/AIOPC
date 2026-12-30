@@ -79,21 +79,23 @@ func handleVideoHDUpscale(d *common.Deps) http.HandlerFunc {
 		}
 
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
-			WorkspaceID: claims.WorkspaceID,
-			UserID:      claims.UserID,
-			Module:      "upscale",
-			SubMode:     res,
-			Engine:      "media_worker",
-			Title:       fmt.Sprintf("视频高清处理 (%s) · %s", strings.ToUpper(res), srcName),
-			SegTotal:    2,
-			Stage:       "排队执行视频超分增强",
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "upscale",
+			SubMode:         res,
+			Engine:          "media_worker",
+			PricingKey:      "upscale",
+			PricingQuantity: 1,
+			Title:           fmt.Sprintf("视频高清处理 (%s) · %s", strings.ToUpper(res), srcName),
+			SegTotal:        2,
+			Stage:           "排队执行视频超分增强",
 			ParamsSnapshot: map[string]any{
 				"asset_id": req.AssetID, "target_resolution": res, "keyframe_enhance": req.KeyframeEnhance,
 				"keep_fps": keepFPS, "confirm_upscale": true,
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
 

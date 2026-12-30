@@ -121,7 +121,10 @@ export async function downloadHistoryExport(
     ids.length === 1 ? `opc-memory-${ids[0]}.${ext}` : `opc-history-${stamp}.${ext}`;
 
   const params = new URLSearchParams({ format });
-  if (ids.length > 0) {
+  if (ids.length === 1) {
+    params.set('id', ids[0]);
+    params.set('ids', ids[0]);
+  } else if (ids.length > 1) {
     params.set('ids', ids.join(','));
   }
 

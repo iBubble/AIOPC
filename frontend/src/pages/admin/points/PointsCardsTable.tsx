@@ -17,6 +17,7 @@ interface PointsCardsTableProps {
   loading: boolean;
   canManageCards: boolean;
   onPageChange: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
   onCopyError: (msg: string) => void;
   onRevoke: (card: ActivationCardItem) => Promise<void>;
 }
@@ -30,6 +31,7 @@ export const PointsCardsTable: React.FC<PointsCardsTableProps> = ({
   loading,
   canManageCards,
   onPageChange,
+  onPageSizeChange,
   onCopyError,
   onRevoke,
 }) => {
@@ -47,6 +49,15 @@ export const PointsCardsTable: React.FC<PointsCardsTableProps> = ({
 
   return (
     <div className="studio-card rounded-2xl overflow-hidden">
+      <AdminPagination
+        position="top"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[880px] text-left text-xs">
           <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] font-semibold text-[var(--text-muted)]">
@@ -107,7 +118,14 @@ export const PointsCardsTable: React.FC<PointsCardsTableProps> = ({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} pageSize={pageSize} total={total} loading={loading} onPageChange={onPageChange} />
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
+      />
     </div>
   );
 };

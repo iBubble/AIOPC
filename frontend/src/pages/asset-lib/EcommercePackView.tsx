@@ -1,11 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, Eye, Image as ImageIcon, Loader2, Package, Trash2, X } from 'lucide-react';
+import { BatchConfirmModal } from '@/components/common/BatchConfirmModal';
+import { BatchFloatingBar } from '@/components/common/BatchFloatingBar';
+import { BatchSelectCheckbox, BatchSelectionToolbar } from '@/components/common/BatchSelectionToolbar';
 import { ImageLightboxModal, type LightboxImageItem } from '@/components/common/ImageLightboxModal';
+import { PaginationBar } from '@/components/common/PaginationBar';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { useBatchSelection } from '@/hooks/useBatchSelection';
 import { api } from '@/lib/api';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { buildDownloadHref, downloadBlobWithAuth, normalizeEcommerceProjects, type EcommerceProjectItem, type EcommerceSlot } from './types';
+
+interface EcommercePackViewProps {
+  onMutated?: () => void;
+}
 
 function summarizeSlotCategories(slots: EcommerceSlot[]): Record<string, number> {
   const counts: Record<string, number> = { 主图: 0, 场景图: 0, 卖点细节: 0, 详情长图: 0 };
@@ -20,15 +29,28 @@ function summarizeSlotCategories(slots: EcommerceSlot[]): Record<string, number>
 }
 
 /** 13 素材库 - 电商套图包视图（按项目折叠聚合母图与四分类成片，支持分类 ZIP 下载） */
-export const EcommercePackView: React.FC = () => {
+export const EcommercePackView: React.FC<EcommercePackViewProps> = ({ onMutated }) => {
   const [projects, setProjects] = useState<EcommerceProjectItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<EcommerceProjectItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ items: LightboxImageItem[]; index: number } | null>(null);
+
+  const orderedIds = useMemo(() => projects.map((p) => p.id), [projects]);
+  const selection = useBatchSelection(orderedIds, `ecommerce:${page}:${pageSize}`);
+  const selectedProjects = useMemo(
+    () => projects.filter((p) => selection.selectedIds.has(p.id)),
+    [projects, selection.selectedIds],
+  );
 
   useEscapeKey(Boolean(pendingDelete) && !deleting, () => setPendingDelete(null));
 
@@ -73,14 +95,21 @@ export const EcommercePackView: React.FC = () => {
   const loadProjects = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get<unknown>('/api/v1/ecommerce/projects', { query: { page_size: 40 } });
-      setProjects(normalizeEcommerceProjects(res));
+      const res = await api.get<unknown>('/api/v1/ecommerce/projects', { query: { page, page_size: pageSize } });
+      const list = normalizeEcommerceProjects(res);
+      setProjects(list);
+      const rawTotal =
+        res && typeof res === 'object' && 'total' in (res as Record<string, unknown>)
+          ? Number((res as Record<string, unknown>).total ?? list.length)
+          : list.length;
+      setTotal(Number.isFinite(rawTotal) ? rawTotal : list.length);
     } catch {
       setProjects([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize]);
 
   useEffect(() => {
     void loadProjects();
@@ -111,6 +140,8 @@ export const EcommercePackView: React.FC = () => {
       setProjects((prev) => prev.filter((x) => x.id !== proj.id));
       if (expandedId === proj.id) setExpandedId(null);
       setPendingDelete(null);
+      setOkMsg(`已删除电商套图项目「${proj.product_name || proj.id}」。`);
+      onMutated?.();
     } catch (err) {
       setPendingDelete(null);
       setErrorMsg(err instanceof Error ? err.message : '删除电商套图项目失败');
@@ -119,13 +150,61 @@ export const EcommercePackView: React.FC = () => {
     }
   };
 
-  if (loading) {
+  const handleBatchDelete = async () => {
+    if (selection.selectedCount === 0 || batchDeleting) return;
+    setBatchDeleting(true);
+    setErrorMsg(null);
+    setOkMsg(null);
+    try {
+      const res = await api.post<{ deleted_ids?: string[]; deleted_count?: number }>(
+        '/api/v1/ecommerce/projects/batch-delete',
+        { project_ids: selection.selectedList },
+      );
+      const deletedIds = new Set(Array.isArray(res?.deleted_ids) ? res.deleted_ids : selection.selectedList);
+      setProjects((prev) => prev.filter((p) => !deletedIds.has(p.id)));
+      if (expandedId && deletedIds.has(expandedId)) setExpandedId(null);
+      setBatchDeleteOpen(false);
+      selection.clearSelection();
+      setOkMsg(`已批量删除 ${Number(res?.deleted_count ?? deletedIds.size)} 个电商套图项目。`);
+      onMutated?.();
+    } catch (err) {
+      setBatchDeleteOpen(false);
+      setErrorMsg(err instanceof Error ? err.message : '批量删除电商套图项目失败');
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
+
+  if (loading && projects.length === 0) {
     return <div className="flex items-center justify-center py-16 text-xs text-[var(--text-muted)]"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载电商套图项目...</div>;
   }
 
   return (
     <div className="space-y-3">
       {errorMsg && <div className="rounded-xl bg-[var(--status-err-soft)] px-4 py-2.5 text-xs text-[var(--status-err)]">{errorMsg}</div>}
+      {okMsg && <div className="rounded-xl bg-[var(--status-ok-soft)] px-4 py-2.5 text-xs text-[var(--status-ok)]">{okMsg}</div>}
+      {projects.length > 0 && (
+        <BatchSelectionToolbar
+          totalCount={projects.length}
+          selectedCount={selection.selectedCount}
+          allSelected={selection.allCurrentSelected}
+          someSelected={selection.someCurrentSelected}
+          onToggleAll={selection.toggleAllCurrent}
+          onInvert={selection.invertCurrent}
+          onClear={selection.clearSelection}
+        />
+      )}
+      <PaginationBar
+        variant="card"
+        position="top"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[10, 12, 20, 50, 100]}
+        onPageChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
       {projects.length === 0 ? (
         <div className="studio-card rounded-2xl py-16 text-center text-xs text-[var(--text-muted)]">
           暂无电商套图项目，可在「03 图片生成 · 电商制图」创建一图生整套任务。
@@ -135,11 +214,22 @@ export const EcommercePackView: React.FC = () => {
           const slots = Array.isArray(proj.slots) ? proj.slots : [];
           const catSummary = summarizeSlotCategories(slots);
           const expanded = expandedId === proj.id;
+          const checked = selection.isSelected(proj.id);
           const masterSrc = proj.master_image_url || (proj.master_asset_id ? buildDownloadHref(proj.master_asset_id) : '');
           return (
-            <div key={proj.id} className="studio-card overflow-hidden rounded-2xl">
+            <div
+              key={proj.id}
+              className={`studio-card overflow-hidden rounded-2xl transition-colors ${
+                checked ? 'border-[var(--accent)] ring-1 ring-[var(--accent-border)]' : ''
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="flex min-w-0 items-center gap-3.5">
+                  <BatchSelectCheckbox
+                    checked={checked}
+                    label={`选择项目 ${proj.product_name || proj.id}`}
+                    onToggle={(shiftKey) => selection.toggleItem(proj.id, shiftKey)}
+                  />
                   <div
                     onClick={masterSrc ? () => openPackLightbox(proj, `${proj.id}_master`) : undefined}
                     title={masterSrc ? '点击浏览母图与全套高清大图' : undefined}
@@ -223,6 +313,16 @@ export const EcommercePackView: React.FC = () => {
           );
         })
       )}
+      <PaginationBar
+        variant="card"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[10, 12, 20, 50, 100]}
+        onPageChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
       {pendingDelete && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-xs"
@@ -268,6 +368,33 @@ export const EcommercePackView: React.FC = () => {
           </div>
         </div>
       )}
+      <BatchFloatingBar
+        selectedCount={selection.selectedCount}
+        summaryText="电商套图项目"
+        actions={[
+          {
+            id: 'batch-delete-projects',
+            label: batchDeleting ? '正在删除...' : '批量删除项目',
+            icon: <Trash2 className="h-3.5 w-3.5" />,
+            tone: 'danger',
+            loading: batchDeleting,
+            onClick: () => setBatchDeleteOpen(true),
+          },
+        ]}
+        onClear={selection.clearSelection}
+        busy={batchDeleting}
+      />
+      <BatchConfirmModal
+        open={batchDeleteOpen}
+        tone="danger"
+        title={`确认批量删除 ${selection.selectedCount} 个电商套图项目？`}
+        description="删除后项目记录与套图槽位不可恢复（已生成到图片库的子图资产不受影响）。"
+        itemLabels={selectedProjects.map((p) => `${p.product_name || p.id} (${p.platform_template})`)}
+        confirmLabel="确认批量删除"
+        loading={batchDeleting}
+        onConfirm={() => void handleBatchDelete()}
+        onClose={() => setBatchDeleteOpen(false)}
+      />
       <ImageLightboxModal
         items={lightbox?.items ?? []}
         index={lightbox ? lightbox.index : null}

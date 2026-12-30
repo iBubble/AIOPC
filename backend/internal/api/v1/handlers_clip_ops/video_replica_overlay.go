@@ -233,8 +233,10 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 			SourceName         string  `json:"source_name"`
 			CharacterAssetID   string  `json:"character_asset_id"`
 			PortraitAssetID    string  `json:"portrait_asset_id"` // 兼容视频复刻前端字段
+			CharacterID        string  `json:"character_id"`      // 兼容角色库 chr_* ID 字段
 			PortraitCrop       string  `json:"portrait_crop"`     // full | left_third | right_half
 			CropRatio          string  `json:"crop_ratio"`        // 兼容前端 1:1 | 3:4 | 9:16
+			Prompt             string  `json:"prompt"`
 			Threshold          float64 `json:"threshold"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
@@ -245,7 +247,13 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 			req.SourceVideoAssetID = strings.TrimSpace(req.SourceAssetID)
 		}
 		if strings.TrimSpace(req.CharacterAssetID) == "" {
-			req.CharacterAssetID = strings.TrimSpace(req.PortraitAssetID)
+			req.CharacterAssetID = firstNonEmptyStr(req.PortraitAssetID, req.CharacterID)
+		}
+		if strings.TrimSpace(req.CharacterAssetID) == "" && strings.TrimSpace(req.Prompt) != "" {
+			parsed := parseReplicaPromptMentions(req.Prompt)
+			if len(parsed.RoleIDs) > 0 {
+				req.CharacterAssetID = parsed.RoleIDs[0]
+			}
 		}
 		if strings.TrimSpace(req.PortraitCrop) == "" {
 			req.PortraitCrop = strings.TrimSpace(req.CropRatio)
@@ -257,12 +265,18 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 		if req.Threshold <= 0 {
 			req.Threshold = 0.30
 		}
+		if req.Threshold > 1.0 {
+			req.Threshold = 1.0
+		}
 		if req.PortraitCrop == "" {
 			req.PortraitCrop = "full"
 		}
 		src, err := loadAsset(r.Context(), d, claims.WorkspaceID, req.SourceVideoAssetID)
 		if err != nil || src.AbsPath == "" {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "源视频素材不存在")
+			return
+		}
+		if !common.PrecheckSyncPoints(w, r, d, claims, "replica_analyze", 1) {
 			return
 		}
 
@@ -345,7 +359,7 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 			"overlay_asset_id": overlayAssetID, "overlay_url": overlayURL,
 			"has_rmbg_mask": hasRMBGMask, "foreground_ratio": foregroundRatio,
 			"mask_confidence": maskConfidence,
-			"cuts": sceneRes["cuts"], "cut_points": cutPoints, "segments": sceneRes["segments"],
+			"cuts":            sceneRes["cuts"], "cut_points": cutPoints, "segments": sceneRes["segments"],
 			"duration_sec": sceneRes["duration_sec"], "source_fps": sceneRes["source_fps"],
 		}
 		if rmbgErrMsg != "" {
@@ -353,9 +367,11 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 		}
 
 		// 创建处于 pending_review 状态的复刻分析任务，等待人工勾选确认切点后启动分段重绘
+		// 使用 __none__ 跳过队列预扣，改在下方使用 CommitSyncPoints 扣除已完成分析的 5 分（避免后续取消任务误退已完成的分析费）
 		task, err := d.Queue.Create(r.Context(), &queue.Task{
 			WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 			Module: "replica", SubMode: "original_replace", Engine: "srvor_local",
+			PricingKey: "__none__", PricingQuantity: 1,
 			Title: "原视频角色替换分析: " + src.Filename, Status: queue.StatusPendingReview, Progress: 15,
 			Stage: stageMsg,
 			ParamsSnapshot: map[string]any{
@@ -365,9 +381,10 @@ func handleReplicaOriginalAnalyze(d *common.Deps) http.HandlerFunc {
 			ResultPayload: resPayload,
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
+		_ = common.CommitSyncPoints(r.Context(), d, claims, "replica_analyze", "原视频角色替换分析: "+src.Filename, 1)
 		srcName := strings.TrimSpace(req.SourceName)
 		if srcName == "" {
 			srcName = src.Filename

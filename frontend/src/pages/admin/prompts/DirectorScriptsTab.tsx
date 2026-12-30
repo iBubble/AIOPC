@@ -25,6 +25,7 @@ export const DirectorScriptsTab: React.FC<DirectorScriptsTabProps> = ({ canManag
   const [category, setCategory] = useState('');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(16);
   const [items, setItems] = useState<AdminDirectorScriptItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -34,7 +35,7 @@ export const DirectorScriptsTab: React.FC<DirectorScriptsTabProps> = ({ canManag
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listAdminDirectorScripts({ script_kind: scriptKind, category, q: keyword, page, page_size: 16 });
+      const res = await listAdminDirectorScripts({ script_kind: scriptKind, category, q: keyword, page, page_size: pageSize });
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
@@ -42,7 +43,7 @@ export const DirectorScriptsTab: React.FC<DirectorScriptsTabProps> = ({ canManag
     } finally {
       setLoading(false);
     }
-  }, [scriptKind, category, keyword, page, onFeedback]);
+  }, [scriptKind, category, keyword, page, pageSize, onFeedback]);
 
   useEffect(() => {
     void loadData();
@@ -117,6 +118,17 @@ export const DirectorScriptsTab: React.FC<DirectorScriptsTabProps> = ({ canManag
         </div>
       </div>
 
+      <AdminPagination
+        position="top"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[12, 16, 24, 36, 50, 100]}
+        onChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
+
       {loading ? (
         <div className="studio-card rounded-2xl p-8 text-center text-xs text-[var(--text-muted)]">正在加载导演分镜模板...</div>
       ) : items.length === 0 ? (
@@ -169,7 +181,15 @@ export const DirectorScriptsTab: React.FC<DirectorScriptsTabProps> = ({ canManag
         </div>
       )}
 
-      <AdminPagination page={page} pageSize={16} total={total} onChange={setPage} />
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[12, 16, 24, 36, 50, 100]}
+        onChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
       <DirectorScriptModal open={modalOpen} editing={editing} onClose={() => setModalOpen(false)} onSubmit={handleSave} />
     </div>
   );

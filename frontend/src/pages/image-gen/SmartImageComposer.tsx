@@ -1,11 +1,17 @@
-import React from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
-import { AtMentionComposer } from '@/components/common/AtMentionComposer';
+import React, { useMemo } from 'react';
+import { Brush, Loader2, Sparkles } from 'lucide-react';
+import {
+  AtMentionComposer,
+  type PickedLibraryAsset,
+  type UploadedMediaSlotItem,
+} from '@/components/common/AtMentionComposer';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import type { MentionOption } from '@/types/api';
 import { ASPECT_RATIOS, IMAGE_CHANNELS } from './constants';
+import { appendAssetAuthToken } from './helpers';
 import { LoraSelectorBar } from './LoraSelectorBar';
 import { RefImageStrip } from './RefImageStrip';
-import type { LoraItem, SmartImageParams } from './types';
+import type { LoraItem, RefImageSlot, SmartImageParams } from './types';
 
 interface SmartImageComposerProps {
   params: SmartImageParams;
@@ -16,10 +22,11 @@ interface SmartImageComposerProps {
   noticeMsg?: string | null;
   onDismissNotice?: () => void;
   onChange: (patch: Partial<SmartImageParams>) => void;
+  onOpenMaskModal?: (slot: RefImageSlot, index: number) => void;
   onSubmit: () => void;
 }
 
-/** 底部多功能创作坞：通道切换 + 9 图参考条 + 19 LoRA + @角色提示词 */
+/** 底部多功能创作坞：通道切换 + 9 图参考条 + 19 LoRA + 局部遮罩涂抹重绘 + @角色/六大库富文本编辑器 */
 export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
   params,
   loras,
@@ -29,8 +36,61 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
   noticeMsg,
   onDismissNotice,
   onChange,
+  onOpenMaskModal,
   onSubmit,
-}) => (
+}) => {
+  const uploadedMedia = useMemo<UploadedMediaSlotItem[]>(
+    () =>
+      params.refImages.map((slot, idx) => ({
+        kind: 'image',
+        index: idx,
+        id: slot.id,
+        assetId: slot.assetId,
+        label: `图${idx + 1}·${slot.name}`,
+        thumbnailUrl: slot.previewUrl,
+      })),
+    [params.refImages],
+  );
+
+  const handleAttachLibraryAsset = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
+    if (picked.kind !== 'image') return undefined;
+    const refId = (picked.assetId || picked.id || '').trim();
+    if (!refId) return undefined;
+    const existingIdx = params.refImages.findIndex((r) => r.assetId === refId || r.id === refId);
+    if (existingIdx >= 0) {
+      const existing = params.refImages[existingIdx];
+      return {
+        kind: 'image',
+        index: existingIdx,
+        id: existing.id,
+        assetId: existing.assetId,
+        label: `图${existingIdx + 1}·${existing.name}`,
+        thumbnailUrl: existing.previewUrl,
+      };
+    }
+    if (params.refImages.length >= 9) return undefined;
+    const nextIdx = params.refImages.length;
+    const newSlot: RefImageSlot = {
+      id: `lib_${refId}_${Date.now()}`,
+      assetId: refId,
+      name: picked.label,
+      previewUrl: appendAssetAuthToken(picked.thumbnailUrl || picked.url || `/api/v1/assets/${encodeURIComponent(refId)}/download?inline=1`),
+      uploading: false,
+      progress: 100,
+      source: picked.library === 'asset_lib' ? 'library' : 'character',
+    };
+    onChange({ refImages: [...params.refImages, newSlot] });
+    return {
+      kind: 'image',
+      index: nextIdx,
+      id: newSlot.id,
+      assetId: newSlot.assetId,
+      label: `图${nextIdx + 1}·${newSlot.name}`,
+      thumbnailUrl: newSlot.previewUrl,
+    };
+  };
+
+  return (
   <div className="sticky bottom-0 z-20 -mx-4 bg-[var(--bg-canvas)] px-4 pt-2 pb-4 lg:-mx-8 lg:px-8">
     {/* 实色下裙遮挡：无缝覆盖滚动容器底部 pb-12 区域，彻底消除底层画廊漏缝 */}
     <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full h-14 bg-[var(--bg-canvas)]" />
@@ -90,18 +150,35 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
     <RefImageStrip
       items={params.refImages}
       onChange={(refImages) => onChange({ refImages })}
+      onMaskEditSlot={onOpenMaskModal}
     />
 
-    <div className="mb-3">
-      <LoraSelectorBar
-        loras={loras}
-        channel={params.channel}
-        selectedId={params.loraId}
-        scale={params.loraScale}
-        onSelect={(lora) => onChange({ loraId: lora?.id ?? '', loraScale: lora?.default_scale ?? 0.85 })}
-        onScaleChange={(loraScale) => onChange({ loraScale })}
-        onInsertTrigger={(tp) => onChange({ prompt: params.prompt ? `${params.prompt}, ${tp}` : tp })}
-      />
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex-1">
+        <LoraSelectorBar
+          loras={loras}
+          channel={params.channel}
+          selectedId={params.loraId}
+          scale={params.loraScale}
+          onSelect={(lora) => onChange({ loraId: lora?.id ?? '', loraScale: lora?.default_scale ?? 0.85 })}
+          onScaleChange={(loraScale) => onChange({ loraScale })}
+          onInsertTrigger={(tp) => onChange({ prompt: params.prompt ? `${params.prompt}, ${tp}` : tp })}
+        />
+      </div>
+      {onOpenMaskModal && (
+        <button
+          type="button"
+          disabled={params.refImages.length === 0 || Boolean(params.refImages[0]?.uploading)}
+          onClick={() => {
+            if (params.refImages[0]) onOpenMaskModal(params.refImages[0], 0);
+          }}
+          title={params.refImages.length === 0 ? '请先上传或从素材库选择至少 1 张参考图' : '打开涂抹/框选画板对图1局部重绘'}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Brush className="h-3.5 w-3.5" />
+          <span>局部遮罩涂抹重绘</span>
+        </button>
+      )}
     </div>
 
     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
@@ -110,8 +187,10 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
           rows={3}
           value={params.prompt}
           options={mentionOptions}
+          uploadedMedia={uploadedMedia}
+          onAttachMedia={handleAttachLibraryAsset}
           onChange={(prompt) => onChange({ prompt })}
-          placeholder="描述画面主体、机位光影与材质细节，键入 @ 可引用角色库/资产（支持中英文）..."
+          placeholder="描述画面主体、机位光影与材质细节，键入 @ 可引用本页参考图或六大资产库（支持中文句中零空格触发）..."
         />
       </div>
       <button
@@ -122,6 +201,7 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
       >
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
         <span>{params.refImages.length > 0 ? '发起多图编辑' : '立即生成图片'}</span>
+        <PointsCostBadge pricingKey="image" quantity={params.count} variant="on-accent" />
       </button>
     </div>
     {noticeMsg && (
@@ -141,4 +221,5 @@ export const SmartImageComposer: React.FC<SmartImageComposerProps> = ({
     {errorMsg && <p className="mt-2 text-xs text-[var(--status-err)]">{errorMsg}</p>}
     </div>
   </div>
-);
+  );
+};

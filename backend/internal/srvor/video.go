@@ -21,7 +21,107 @@ const (
 	minimaxH3MaxPixels    = 768 * 1344
 	minimaxH3DefaultShift = 12.0
 	minimaxH3AudioShift   = 3.0
+
+	DefaultH3LoRADir   = "/mnt/data/srvor/weights/loras/minimax-h3"
+	h3MaxRefImages     = 9
+	h3MaxRefVideos     = 3
+	h3MaxRefAudios     = 3
+	h3MaxRefTotal      = 12
+	h3MaxRefVideoBytes = 50 << 20
 )
+
+// TestedH3PEFTLoRAs 列出宿主机制造/推理容器 /mnt/data/srvor/weights/loras/minimax-h3 下已测 PEFT LoRA。
+var TestedH3PEFTLoRAs = []string{
+	"h3-turbo4-v12",
+	"h3-turbo8-fl2v-v12",
+	"h3-turbo8-ref2v-v11",
+	"h3-dance-motion",
+	"h3-fight-flow",
+	"h3-realism-slider",
+	"h3-locked-stab",
+	"h3-bullet-time",
+	"h3-age-slider",
+	"h3-camera-orbit",
+	"h3-cinematic-grade",
+}
+
+// ResolveH3LoRAConfig 根据 LoRA ID/名称构造单路 LoRA JSON 对象，默认指向 /mnt/data/srvor/weights/loras/minimax-h3/<id>。
+func ResolveH3LoRAConfig(loraID string, scale float64) *LoRAConfig {
+	id := strings.TrimSpace(loraID)
+	if id == "" {
+		return nil
+	}
+	if scale <= 0 {
+		scale = 1.0
+	}
+	switch strings.ToLower(id) {
+	case "turbo4", "fl2v_turbo4", "fl2v_4step":
+		return &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath, Scale: scale}
+	case "turbo8", "ref2v_turbo8", "ref2v_8step":
+		return &LoRAConfig{Name: "turbo8", LocalPath: TurboRef2V8StepPath, Scale: scale}
+	default:
+		return &LoRAConfig{Name: id, LocalPath: DefaultH3LoRADir + "/" + id, Scale: scale}
+	}
+}
+
+// ValidateH3RefInputs 校验 :29102 Ref2VA 多模态参考输入上限（<=9图 + <=3视 + <=3音，总 <=12，视频 MP4/MOV <=50MB）。
+func ValidateH3RefInputs(images, videos, audios []FilePart) error {
+	if len(images) > h3MaxRefImages {
+		return fmt.Errorf("Ref2VA 参考图片不能超过 %d 张（当前 %d）", h3MaxRefImages, len(images))
+	}
+	if len(videos) > h3MaxRefVideos {
+		return fmt.Errorf("Ref2VA 参考视频不能超过 %d 段（当前 %d）", h3MaxRefVideos, len(videos))
+	}
+	if len(audios) > h3MaxRefAudios {
+		return fmt.Errorf("Ref2VA 参考音频不能超过 %d 段（当前 %d）", h3MaxRefAudios, len(audios))
+	}
+	total := len(images) + len(videos) + len(audios)
+	if total > h3MaxRefTotal {
+		return fmt.Errorf("Ref2VA 多模态参考文件总数不能超过 %d（当前 %d）", h3MaxRefTotal, total)
+	}
+	for i, v := range videos {
+		name := strings.ToLower(strings.TrimSpace(v.Filename))
+		if name != "" && !strings.HasSuffix(name, ".mp4") && !strings.HasSuffix(name, ".mov") {
+			return fmt.Errorf("第 %d 个参考视频格式仅支持 MP4/MOV: %s", i+1, v.Filename)
+		}
+		if len(v.Data) > h3MaxRefVideoBytes {
+			return fmt.Errorf("第 %d 个参考视频大小超过 50MB 上限 (%d bytes)", i+1, len(v.Data))
+		}
+	}
+	return nil
+}
+
+// InjectRefPromptTokens 在提示词中自动注入规范标记 <Picture 1..N>、<Video 1..3>、<Audio 1..3>，避免重复注入。
+func InjectRefPromptTokens(prompt string, imgCount, vidCount, audCount int) string {
+	var prefix []string
+	low := strings.ToLower(prompt)
+	for i := 1; i <= imgCount && i <= h3MaxRefImages; i++ {
+		tok := fmt.Sprintf("<Picture %d>", i)
+		if !strings.Contains(low, strings.ToLower(tok)) {
+			prefix = append(prefix, tok)
+		}
+	}
+	for i := 1; i <= vidCount && i <= h3MaxRefVideos; i++ {
+		tok := fmt.Sprintf("<Video %d>", i)
+		if !strings.Contains(low, strings.ToLower(tok)) {
+			prefix = append(prefix, tok)
+		}
+	}
+	for i := 1; i <= audCount && i <= h3MaxRefAudios; i++ {
+		tok := fmt.Sprintf("<Audio %d>", i)
+		if !strings.Contains(low, strings.ToLower(tok)) {
+			prefix = append(prefix, tok)
+		}
+	}
+	trimmed := strings.TrimSpace(prompt)
+	if len(prefix) == 0 {
+		return trimmed
+	}
+	if trimmed == "" {
+		return strings.Join(prefix, "")
+	}
+	return strings.Join(prefix, "") + " " + trimmed
+}
 
 // normalizeH3SamplerMode 强制将采样器规范为 MiniMax-H3 仅支持的 euler / res_multistep，杜绝 'default' 触发 500。
 func normalizeH3SamplerMode(raw string) string {
@@ -107,6 +207,9 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 	if task != "t2va" && task != "fl2va" && task != "ref2va" {
 		return nil, fmt.Errorf("不支持的 MiniMax-H3 task 类型: %s", task)
 	}
+	if err := ValidateH3RefInputs(req.InputImages, req.InputVideos, req.InputAudios); err != nil {
+		return nil, err
+	}
 	// MiniMax-H3 底层硬校验：输出帧率严格固定为 24fps，时长严格限定在 [4, 15] 秒
 	fps := minimaxH3FixedFPS
 	duration := req.Duration
@@ -140,27 +243,52 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		}
 	}
 
-	// 处理 Turbo LoRA 加速配置（启用 Turbo 时必须省略 sampler_mode，并无条件锁死三参数契约）
-	lora := req.LoRA
+	// 处理单路 LoRA（:29102 严禁 loras[] 数组；若显式传入自定义 PEFT LoRA 如 h3-dance-motion 则保持单路不叠加 Turbo）
+	var lora *LoRAConfig
+	if req.LoRA != nil && (strings.TrimSpace(req.LoRA.Name) != "" || strings.TrimSpace(req.LoRA.LocalPath) != "") {
+		cp := *req.LoRA
+		if strings.TrimSpace(cp.LocalPath) == "" {
+			resolved := ResolveH3LoRAConfig(cp.Name, cp.Scale)
+			cp = *resolved
+		}
+		lora = &cp
+	}
 	steps := req.NumInferenceSteps
 	flowShift := req.FlowShift
 	audioFlowShift := req.AudioFlowShift
 	usingTurbo := false
+	loraLower := ""
+	if lora != nil {
+		loraLower = strings.ToLower(lora.Name + lora.LocalPath)
+	}
+	if turboMode == "" && task != "t2va" && loraLower != "" {
+		if strings.Contains(loraLower, "turbo4") {
+			turboMode = "fl2v_turbo4"
+		} else if strings.Contains(loraLower, "turbo8") {
+			turboMode = "ref2v_turbo8"
+		}
+	}
+	hasCustomNonTurbo := lora != nil && !strings.Contains(loraLower, "turbo")
+	if hasCustomNonTurbo {
+		turboMode = ""
+	}
 	switch turboMode {
 	case "fl2v_turbo4", "fl2v_4step":
-		// MiniMax-H3 Turbo 4 步强制契约：5 sigma 点 (=4次denoiser)、flow_shift=6、audio_flow_shift=3
 		usingTurbo = true
 		steps = 5
 		flowShift = 6.0
 		audioFlowShift = 3.0
-		lora = &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath}
+		if lora == nil {
+			lora = &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath}
+		}
 	case "ref2v_turbo8", "ref2v_8step":
-		// MiniMax-H3 Turbo 8 步强制契约：9 sigma 点 (=8次denoiser)、flow_shift=6、audio_flow_shift=3
 		usingTurbo = true
 		steps = 9
 		flowShift = 6.0
 		audioFlowShift = 3.0
-		lora = &LoRAConfig{Name: "turbo8", LocalPath: TurboRef2V8StepPath}
+		if lora == nil {
+			lora = &LoRAConfig{Name: "turbo8", LocalPath: TurboRef2V8StepPath}
+		}
 	default:
 		if steps <= 0 {
 			steps = 25
@@ -173,6 +301,11 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		}
 	}
 
+	prompt := req.Prompt
+	if task == "ref2va" && (len(req.InputVideos) > 0 || len(req.InputAudios) > 0) {
+		prompt = InjectRefPromptTokens(prompt, len(req.InputImages), len(req.InputVideos), len(req.InputAudios))
+	}
+
 	extra := map[string]any{
 		"task":             task,
 		"duration":         duration,
@@ -181,15 +314,24 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 	if !usingTurbo {
 		extra["sampler_mode"] = normalizeH3SamplerMode(req.SamplerMode)
 	}
+	if req.StartTimeSeconds != nil && *req.StartTimeSeconds >= 0 {
+		extra["start_time_seconds"] = *req.StartTimeSeconds
+	}
+	if al := strings.ToLower(strings.TrimSpace(req.AntiLiquify)); al == "off" || al == "balanced" || al == "max" {
+		extra["anti_liquify"] = al
+	}
+	if tgt := strings.TrimSpace(req.Target); tgt != "" {
+		extra["target"] = tgt
+	}
 	// fl2va 上传首尾帧 2 张图时必须传入 frame_indices: [0, -1]
-	if task == "fl2va" && len(req.InputImages) == 2 {
+	if task == "fl2va" && len(req.InputImages) == 2 && len(req.InputVideos) == 0 {
 		extra["frame_indices"] = []int{0, -1}
 	}
 	extraJSON, _ := json.Marshal(extra)
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	_ = mw.WriteField("prompt", req.Prompt)
+	_ = mw.WriteField("prompt", prompt)
 	_ = mw.WriteField("fps", strconv.Itoa(fps))
 	_ = mw.WriteField("num_inference_steps", strconv.Itoa(steps))
 	if flowShift > 0 {
@@ -232,18 +374,35 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		_ = mw.WriteField("lora", string(loraJSON))
 	}
 
-	// 严格按数量区分参考图表单字段：单图 input_reference，多图重复 input_references
+	// 严格按数量与模态区分表单字段：仅单张参考图用 input_reference，多参考/含视频或音频全部重复使用 input_references
 	if task != "t2va" {
-		if len(req.InputImages) == 1 {
+		totalRefs := len(req.InputImages) + len(req.InputVideos) + len(req.InputAudios)
+		if totalRefs == 1 && len(req.InputImages) == 1 {
 			if err := writeFilePart(mw, "input_reference", req.InputImages[0]); err != nil {
 				return nil, err
 			}
-		} else if len(req.InputImages) >= 2 {
+		} else if totalRefs >= 1 {
 			for i, img := range req.InputImages {
 				if img.Filename == "" {
-					img.Filename = fmt.Sprintf("ref_%d.png", i+1)
+					img.Filename = fmt.Sprintf("ref_img_%d.png", i+1)
 				}
 				if err := writeFilePart(mw, "input_references", img); err != nil {
+					return nil, err
+				}
+			}
+			for i, vid := range req.InputVideos {
+				if vid.Filename == "" {
+					vid.Filename = fmt.Sprintf("ref_vid_%d.mp4", i+1)
+				}
+				if err := writeFilePart(mw, "input_references", vid); err != nil {
+					return nil, err
+				}
+			}
+			for i, aud := range req.InputAudios {
+				if aud.Filename == "" {
+					aud.Filename = fmt.Sprintf("ref_aud_%d.wav", i+1)
+				}
+				if err := writeFilePart(mw, "input_references", aud); err != nil {
 					return nil, err
 				}
 			}

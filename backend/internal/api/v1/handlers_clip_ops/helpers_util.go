@@ -165,6 +165,115 @@ func runLLMChat(
 	return clean, resp.Model, nil
 }
 
+// runLLMChatLocalFirst 严格遵循 Local-First 策略：默认直连本机 SRVOR Qwen3.8-27B，
+// 仅在显式开启 allowExternal 且工作空间配置了有效外部 Key 且平台策略允许时可选走外部通道。
+func runLLMChatLocalFirst(
+	ctx context.Context, d *common.Deps, workspaceID, preferredCard, overrideModel string, allowExternal bool,
+	messages []srvor.ChatMessage, temperature float64, maxTokens int,
+) (string, string, string, error) {
+	if d == nil || d.SRVOR == nil {
+		return "", "", "", fmt.Errorf("模型客户端未初始化")
+	}
+	temp := temperature
+	effMaxTokens := maxTokens
+	if effMaxTokens > 0 && effMaxTokens < 4096 {
+		effMaxTokens = 4096
+	}
+	req := srvor.ChatRequest{
+		Model:           overrideModel,
+		Messages:        messages,
+		Temperature:     &temp,
+		MaxTokens:       effMaxTokens,
+		DisableThinking: true,
+	}
+	if allowExternal && preferredCard != "" && common.AllowUserProviderOverride(ctx, d) {
+		if resolved, err := common.ResolveProvider(ctx, d, workspaceID, preferredCard); err == nil && resolved != nil {
+			if resolved.IsExternal && resolved.Source == "user" && strings.TrimSpace(resolved.External.BaseURL) != "" && strings.TrimSpace(resolved.External.APIKey) != "" {
+				extReq := req
+				extReq.DisableThinking = !strings.Contains(strings.ToLower(overrideModel), "deepseek")
+				var sb strings.Builder
+				if err := d.SRVOR.ExternalChatStream(ctx, resolved.External, extReq, func(delta srvor.ChatStreamDelta) error {
+					sb.WriteString(delta.Content)
+					return nil
+				}); err == nil && strings.TrimSpace(sb.String()) != "" {
+					usedModel := extReq.Model
+					if usedModel == "" {
+						usedModel = resolved.External.ModelID
+					}
+					return strings.TrimSpace(clipThinkRe.ReplaceAllString(sb.String(), "")), usedModel, "external_provider", nil
+				}
+			}
+		}
+	}
+	if req.Model == "" || strings.Contains(strings.ToLower(req.Model), "deepseek") {
+		req.Model = "qwen3.8-27b"
+	}
+	req.DisableThinking = true
+	resp, err := d.SRVOR.ChatCompletions(ctx, req, false)
+	if err != nil {
+		return "", "", "srvor_local", err
+	}
+	if len(resp.Choices) == 0 {
+		return "", resp.Model, "srvor_local", fmt.Errorf("模型未返回有效内容")
+	}
+	msg := resp.Choices[0].Message
+	clean := strings.TrimSpace(clipThinkRe.ReplaceAllString(msg.Content, ""))
+	if clean == "" {
+		clean = strings.TrimSpace(clipThinkRe.ReplaceAllString(msg.ReasoningContent, ""))
+	}
+	used := resp.Model
+	if used == "" {
+		used = req.Model
+	}
+	return clean, used, "srvor_local", nil
+}
+
+// recordAssetLineageEdge 在 asset_lineage_edges 表写入父子媒体资产血缘关系（无库或空 ID 时安全跳过）。
+func recordAssetLineageEdge(ctx context.Context, d *common.Deps, workspaceID, parentAssetID, childAssetID, edgeType, taskID string, meta map[string]any) {
+	if d == nil || d.DB == nil || d.DB.Pool == nil {
+		return
+	}
+	pID := strings.TrimSpace(parentAssetID)
+	cID := strings.TrimSpace(childAssetID)
+	if workspaceID == "" || pID == "" || cID == "" || pID == cID {
+		return
+	}
+	_, _ = d.DB.Pool.Exec(ctx, `
+		INSERT INTO asset_lineage_edges(id, workspace_id, parent_asset_id, child_asset_id, edge_type, task_id, meta)
+		VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)
+	`, newID("lin"), workspaceID, pID, cID, strings.TrimSpace(edgeType), strings.TrimSpace(taskID), marshalJSON(meta, "{}"))
+}
+
+// verifyWorkspaceAssetIDs 批量校验资产 ID 均归属当前工作空间且未被删除，防御跨工作空间 IDOR。
+func verifyWorkspaceAssetIDs(ctx context.Context, d *common.Deps, workspaceID string, assetIDs []string) error {
+	if d == nil || d.DB == nil || d.DB.Pool == nil || len(assetIDs) == 0 {
+		return nil
+	}
+	uniq := make([]string, 0, len(assetIDs))
+	seen := make(map[string]bool, len(assetIDs))
+	for _, id := range assetIDs {
+		s := strings.TrimSpace(id)
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		uniq = append(uniq, s)
+	}
+	if len(uniq) == 0 {
+		return nil
+	}
+	var cnt int
+	if err := d.DB.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM media_assets WHERE workspace_id=$1 AND deleted_at IS NULL AND id = ANY($2)
+	`, workspaceID, uniq).Scan(&cnt); err != nil {
+		return fmt.Errorf("校验工作空间资产归属失败: %w", err)
+	}
+	if cnt != len(uniq) {
+		return fmt.Errorf("包含不存在或无权访问的媒体资产 ID")
+	}
+	return nil
+}
+
 // failTaskSafe 使用独立超时上下文安全将任务置为 failed，stage 保持简短、完整报错写入 error_message，避免触发列宽溢出。
 func failTaskSafe(d *common.Deps, workspaceID, taskID, msg string) {
 	if d == nil || d.Queue == nil {

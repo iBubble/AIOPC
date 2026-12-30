@@ -152,11 +152,12 @@ func (h *Handler) handleLongAudio(w http.ResponseWriter, r *http.Request) {
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 		Module: "digital_human", SubMode: "long_audio", Engine: "srvor_local",
+		PricingKey: "digital_human", PricingQuantity: 1,
 		Title: "长音频分段口播数字人", Status: queue.StatusQueued,
 		Stage: "已进入长音频分段数字人队列", ParamsSnapshot: snapshot,
 	})
 	if err != nil {
-		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+		common.WriteTaskCreateError(w, err)
 		return
 	}
 

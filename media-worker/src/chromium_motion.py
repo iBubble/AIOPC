@@ -1,0 +1,381 @@
+"""Chromium 原生无头渲染管线：加载 motion-packs/<pack>/1.0.0 与液态玻璃并安全替换文本槽位。
+
+纯 CPU 隔离运行；系统缺少可用 Chromium 时自动平滑降级到 19 套独立 OpenCV/Pillow 高还原矢量引擎，
+并在返回 meta 中明确标记 render_engine（chromium_motion 或 vector_fallback）。
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageOps
+
+from src.chromium_cdp import HeadlessChromiumSession, probe_chromium_binary
+from src.config import MediaWorkerError, load_settings
+from src.media_env import resolve_ffmpeg
+from src.probe import probe_media, run_ffmpeg
+from src.templates.draw_utils import resolve_best_cjk_font
+from src.templates.infographic_utils import extract_keywords
+from src.templates.liquid_glass import render_liquid_glass_video
+from src.templates.media_helpers import PreparedMediaSource, prepare_media_source
+from src.templates.vector_scenes import render_vector_scene_video
+
+_PACKS_ROOT = Path(__file__).resolve().parent.parent / "assets" / "motion-packs" / "packs"
+_LIQUID_IDS = {"liquid-prism", "liquid-dock"}
+
+
+def _build_font_css() -> str:
+    """将随包 NotoSansSC.ttf 注入网页 @font-face，确保无系统字体时中文零方框。"""
+    font_file = resolve_best_cjk_font()
+    if not font_file or not Path(font_file).is_file():
+        return ""
+    uri = Path(font_file).resolve().as_uri()
+    families = ["Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "SF Pro Display", "YSBT", "Hannotate SC", "Anton", "Geist"]
+    rules = [f"@font-face{{font-family:'{fam}';src:url('{uri}');font-display:swap;}}" for fam in families]
+    return "\n".join(rules)
+
+
+def _inject_safe_slots(source_code: str, slots: list[dict[str, Any]], template_id: str) -> str:
+    """按 manifest.json sourceSpans 倒序安全替换为 OPCSLOT 占位符（严禁直拼用户输入入 JS 代码）。"""
+    chars = list(source_code)
+    text_slots = [s for s in slots if s.get("type") == "text"]
+    spans: list[tuple[int, int, int, str]] = []
+    for idx, sl in enumerate(text_slots):
+        src_txt = str(sl.get("sourceText") or "")
+        for sp in sl.get("sourceSpans") or []:
+            spans.append((int(sp["start"]), int(sp["end"]), idx, src_txt))
+    spans.sort(key=lambda item: item[0], reverse=True)
+    for start, end, idx, expected in spans:
+        actual = "".join(chars[start:end])
+        if actual != expected:
+            raise ValueError(f"模板 {template_id} 槽位 {idx} 源文本校验不匹配")
+        glyph_override = {8: "话题", 9: "讲解"}.get(idx) if template_id == "paper-calendar" else None
+        token = glyph_override if glyph_override is not None else f"OPCSLOT{idx}END"
+        chars[start:end] = list(token)
+    return "".join(chars)
+
+
+def _slot_labels_for_template(template_id: str, title: str, points: list[str]) -> list[str]:
+    """生成 11 套阿杜原生场景对应的安全文本槽位列表。"""
+    p0 = points[0] if len(points) > 0 else title
+    p1 = points[1] if len(points) > 1 else "展开"
+    p2 = points[2] if len(points) > 2 else "回顾"
+    table: dict[str, list[str]] = {
+        "paper-calendar": ["口播现场", title, "内容预告", "VOL", "本期日历", "段落 ", "往下看", "本期内容回顾", p0, "话题", "口播", "画面", "文字", "声音", "讲解", "素材", "提示", p1, p2, "回到主题", "本期回顾", "段落索引", "第 "],
+        "kinetic-focus": ["口播现场", title, "本期讲述", "镜头回看", p0, p1, p2, "细节", "回到主题", "本期小结"],
+        "continuous-container": [title, "主题", p0, "听", "看", "记", "从原声中提取要点", "口播现场", "把要点收在一起", "本期内容提要", p1, "开场　＋　讲解　＋　回顾", "话题", "观点", "细节", "总结", "回到讲述", "跟随原声展开", "本期小结", "换个角度", "再看", p2, title],
+        "stage-breakdown": [title, "三个要点", "归纳本期内容", "主题", "跟随口播", p0, p1, p2, "重点拆解", "从原声提取要点", "①", "本期结论", title, "从细节回到整体", "口播拆解"],
+        "editorial-notebook": [title, "要点", "本期手记", "拆开讲，记下来", p0, p1, p2, "主题", "整理成一页", "口播笔记", "内容 · 节奏 · 要点", title, "口播现场", "编辑手记 ／", "03", "本期手记", "01"],
+        "classic-performance": ["本期口播", title, "内容提要", "从原声开始", "拆开讲解", "口播笔记", title, "开场 · 讲述 · 回顾", "本期要点", "听", "看", "记", "回到主题", "从素材到成片", "本期小结", "听到这里", "重点回顾", title],
+        "paper-ball-performance": ["口播现场", "主题聚合", "素材", "01", "声音", "02", "画面", "03", "人物", "04", "节奏", "05", "主题", "06", "从片段", "到整体", title],
+        "stage-performance": [title, "本期口播", "听一段完整的讲述", "本期内容", "回到主题", "内容提要", title, "听原声 · 看重点", "主题", "讲解", "回顾", "本期精选", "口播笔记", "听到这里", "记住这个要点", "本期回顾", "口播现场"],
+        "editorial-performance": [title, "本期口播", "听原声，读重点", "内容索引", title, "01　开场", "02　讲述", "03　回顾", "开场　／　讲述　／　回顾", "本期", "讲述", "跟随原声", "本期笔记", "重点", "回顾", title, "口播现场", "内容编辑部　／　", "01", "口播笔记", "01"],
+        "kinetic-performance": [title, "本期口播", "听原声，读重点", "听", "看", title, "主题 / 讲述 / 回顾", "开场", "讲述", "回顾", "听到这里", "跟随本期讲述", "本期回顾", "口播笔记", "记住重点", "本期口播"],
+        "paper-balance": ["口播现场", "本期话题", "听", "看", "原声", "讲述", "读", "重点", "VOICE", "本期", title, "听讲述 → 读重点", "原声", "讲述", "重点", "口播笔记"],
+    }
+    return table.get(template_id, [title, p0, p1, p2])
+
+
+def _build_liquid_html(template_id: str, vp_w: int, vp_h: int, title: str, eyebrow: str, cues_json: str, font_css: str) -> str:
+    """构建 liquid-prism 与 liquid-dock 原生 CSS backdrop-filter 液态玻璃网页场景。"""
+    import html as html_mod
+
+    safe_title = html_mod.escape((title or "自动剪辑")[:22])
+    safe_eb = html_mod.escape((eyebrow or ("ON AIR" if template_id == "liquid-dock" else "本期口播"))[:18])
+    is_dock = template_id == "liquid-dock"
+    css = f"""
+{font_css}
+*{{box-sizing:border-box;margin:0;padding:0}}
+html,body{{width:{vp_w}px;height:{vp_h}px;overflow:hidden;background:#0d1016;font-family:'Noto Sans CJK SC','PingFang SC',sans-serif;color:#fff}}
+#bg{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(28px) brightness(.62);transform:scale(1.12)}}
+#camWrap{{position:absolute;overflow:hidden;background:#111;border:1.5px solid rgba(255,255,255,.32);box-shadow:0 24px 60px rgba(0,0,0,.45)}}
+#camWrap img{{width:100%;height:100%;object-fit:cover;display:block}}
+.prism-layout #camWrap{{left:48.5%;top:3%;width:49%;height:94%;border-radius:24px}}
+.dock-layout #camWrap{{left:50%;top:0;height:100%;width:auto;aspect-ratio:9/16;transform:translateX(-50%);border-radius:0;border:none}}
+#glass{{position:absolute;background:rgba(36,42,56,.38);-webkit-backdrop-filter:blur(24px) saturate(1.45);backdrop-filter:blur(24px) saturate(1.45);border:1.2px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 18px 45px rgba(0,0,0,.38)}}
+.prism-layout #glass{{left:5.5%;top:34%;width:38%;padding:22px 26px;border-radius:20px}}
+.dock-layout #glass{{left:50%;bottom:10%;transform:translateX(-50%);min-width:44%;max-width:84%;padding:12px 30px;border-radius:999px;text-align:center}}
+#glass small{{display:block;font-size:14px;letter-spacing:.08em;color:rgba(228,236,248,.85);margin-bottom:5px}}
+#glass h2{{font-size:28px;font-weight:700;line-height:1.2}}
+#subBar{{position:fixed;left:8%;right:8%;bottom:5%;text-align:center;font-size:24px;font-weight:700;text-shadow:0 2px 6px rgba(0,0,0,.92)}}
+"""
+    cls = "dock-layout" if is_dock else "prism-layout"
+    dock_js = "document.getElementById('glassTxt').textContent=(cue&&cue.text)||title;" if is_dock else "document.getElementById('subBar').textContent=(cue&&cue.text)||'';"
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head>
+<body class="{cls}"><img id="bg"><div id="camWrap"><img id="cam"></div>
+<div id="glass"><small>{safe_eb}</small><h2 id="glassTxt">{safe_title}</h2></div><div id="subBar"></div>
+<script>
+const CUES={cues_json}, title={json.dumps(title, ensure_ascii=False)};
+window.drawEpisode=async(time,_st,_cy,photo)=>{{
+  if(photo){{for(const id of ['bg','cam']){{const el=document.getElementById(id);if(el.src!==photo){{el.src=photo;try{{await el.decode()}}catch{{}}}}}}}}
+  const cue=CUES.find(c=>time>=c.start_sec&&time<=c.end_sec);
+  {dock_js}
+}};
+</script></body></html>"""
+
+
+def _build_pack_html(
+    pack_dir: Path,
+    manifest: dict[str, Any],
+    scene_cfg: dict[str, Any],
+    template_id: str,
+    vp_w: int,
+    vp_h: int,
+    title: str,
+    labels: list[str],
+    cues_json: str,
+    font_css: str,
+) -> str:
+    """构建 11 套阿杜原生动效包离线执行 HTML 页面并安全挂载 OPCSLOT 替换器。"""
+    css = (pack_dir / "style.css").read_text(encoding="utf-8") if (pack_dir / "style.css").is_file() else ""
+    scale_x, scale_y = vp_w / 1920.0, vp_h / 1080.0
+    scripts: list[str] = []
+    for name in ["config.js", "lib.js", *(manifest.get("runtimeFiles") or [])]:
+        fp = pack_dir / name
+        if fp.is_file():
+            scripts.append(fp.read_text(encoding="utf-8"))
+    raw_scene = (pack_dir / scene_cfg["sourceCodeFile"]).read_text(encoding="utf-8")
+    slotted_scene = _inject_safe_slots(raw_scene, list(scene_cfg.get("slots") or []), template_id)
+    scripts.append(slotted_scene)
+    joined_scripts = "\n;\n".join(scripts).replace("</script>", "<\\/script>")
+    extra_css = (
+        f"{font_css}\n{css}\n"
+        f"html,body{{width:{vp_w}px;height:{vp_h}px;margin:0;overflow:hidden;background:#000}}"
+        f"#stage{{position:absolute!important;left:0!important;top:0!important;transform-origin:0 0!important;transform:scale({scale_x:.6f},{scale_y:.6f})!important;width:1920px;height:1080px}}"
+        ".cam img{object-fit:cover}"
+        "#caption{position:fixed;bottom:14px;left:8%;right:8%;text-align:center;font:600 18px 'Noto Sans CJK SC','Microsoft YaHei',sans-serif;pointer-events:none;z-index:99}"
+        "#caption span:not(:empty){background:rgba(16,21,28,.85);color:#fff;border-radius:6px;padding:4px 12px}"
+    )
+    harness = f"""
+(function(){{
+  const CUES={cues_json}, LABELS={json.dumps(labels, ensure_ascii=False)}, TITLE={json.dumps(title, ensure_ascii=False)};
+  const sc=SCENES[0];
+  let curPhoto='';
+  const bindings=[];
+  const w0=document.createTreeWalker(sc.el,NodeFilter.SHOW_TEXT);
+  while(w0.nextNode()){{const n=w0.currentNode;if(n.data.includes('OPCSLOT'))bindings.push([n,n.data]);}}
+  const capEl=document.querySelector('#caption span');
+  window.drawEpisode=async(time,sourceTime,_cycle,livePhoto)=>{{
+    if(livePhoto)curPhoto=livePhoto;
+    window.MACRO_OUTPUT_T=time; window.PACK_BRAND_HTML='AI-OPC';
+    sc.el.style.display='block';
+    if(typeof sc.update==='function')sc.update(sourceTime);
+    if(curPhoto){{
+      await Promise.all([...sc.el.querySelectorAll('img')].map(async el=>{{
+        if(el.getAttribute('src')!==curPhoto)el.src=curPhoto;
+        try{{await el.decode()}}catch{{}}
+      }}));
+    }}
+    for(const [n,pat] of bindings)n.data=pat.replace(/OPCSLOT(\\d+)END/g,(_,i)=>LABELS[Number(i)]||TITLE);
+    const w1=document.createTreeWalker(sc.el,NodeFilter.SHOW_TEXT);
+    while(w1.nextNode()){{const n=w1.currentNode;if(n.data.includes('OPCSLOT'))n.data=n.data.replace(/OPCSLOT(\\d+)END/g,(_,i)=>LABELS[Number(i)]||TITLE);}}
+    const cue=CUES.find(c=>time>=c.start_sec&&time<=c.end_sec);
+    capEl.textContent=cue?cue.text:'';
+  }};
+}})();
+"""
+    return (
+        f"<!doctype html><html><head><meta charset='utf-8'><style>{extra_css}</style></head>"
+        f"<body><div id='stage'><div id='world'></div><div id='fx'></div><div id='ov'></div></div>"
+        f"<div id='caption'><span></span></div>"
+        f"<script>{joined_scripts}\n;\n{harness}</script></body></html>"
+    )
+
+
+def _run_chromium_pipeline(
+    src: PreparedMediaSource,
+    template_id: str,
+    preset: dict[str, Any],
+    cfg: dict[str, Any],
+    chromium_bin: str,
+    crf: int,
+) -> dict[str, Any]:
+    """启动纯 CPU Headless Chromium 以 24fps 截屏直喂 FFmpeg 合成。"""
+    pack_name = str(cfg.get("pack") or preset.get("pack") or template_id)
+    raw_scene = cfg.get("scene")
+    scene_idx = int(raw_scene) if raw_scene is not None else int(preset.get("scene", 0))
+    title = str(cfg.get("hero_title") or cfg.get("topic") or cfg.get("title") or preset["name"])
+    eyebrow = str(cfg.get("hero_eyebrow") or cfg.get("eyebrow") or "")
+    subtitles = list(cfg.get("subtitles") or [])
+    cues_json = json.dumps(subtitles, ensure_ascii=False)
+    font_css = _build_font_css()
+
+    vp_w = min(960, src.out_w) if src.out_w >= src.out_h else min(540, src.out_w)
+    vp_h = max(2, int(round(vp_w * src.out_h / max(1, src.out_w) / 2.0)) * 2)
+
+    if template_id in _LIQUID_IDS:
+        html_doc = _build_liquid_html(template_id, vp_w, vp_h, title, eyebrow, cues_json, font_css)
+        src_start, src_dur = 0.0, src.duration_sec
+    else:
+        pack_dir = _PACKS_ROOT / pack_name / "1.0.0"
+        manifest_path = pack_dir / "manifest.json"
+        if not manifest_path.is_file():
+            raise FileNotFoundError(f"未找到动效包清单: {manifest_path}")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        scenes = manifest.get("scenes") or []
+        if scene_idx < 0 or scene_idx >= len(scenes):
+            raise IndexError(f"场景索引越界: {scene_idx}")
+        scene_cfg = scenes[scene_idx]
+        src_start = float((scene_cfg.get("source") or {}).get("start", 0.0))
+        src_end = float((scene_cfg.get("source") or {}).get("end", src_start + 10.0))
+        src_dur = max(0.5, src_end - src_start)
+        raw_pts = [str(p).strip() for p in (cfg.get("points") or cfg.get("stages") or []) if str(p).strip()]
+        if not raw_pts:
+            raw_pts = extract_keywords(" ".join(str(c.get("text") or "") for c in subtitles), limit=3)
+        labels = _slot_labels_for_template(template_id, title, raw_pts)
+        raw_ov = cfg.get("slot_overrides")
+        overrides: dict[str, Any] = raw_ov if isinstance(raw_ov, dict) else {}
+        for k, v in overrides.items():
+            if str(k).isdigit() and 0 <= int(k) < len(labels):
+                labels[int(k)] = str(v)
+        html_doc = _build_pack_html(pack_dir, manifest, scene_cfg, template_id, vp_w, vp_h, title, labels, cues_json, font_css)
+
+    cycles = max(1, round(src.duration_sec / src_dur))
+    period = src.duration_sec / cycles
+    ffmpeg_bin = resolve_ffmpeg()
+
+    with tempfile.TemporaryDirectory(prefix="opc_cm_frames_") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        frame_uris: list[str] = []
+        if src.video_path:
+            run_ffmpeg(
+                [
+                    "-i", src.video_path, "-an",
+                    "-vf", f"fps={src.out_fps:.3f},scale=640:640:force_original_aspect_ratio=decrease,scale='trunc(iw/2)*2':'trunc(ih/2)*2'",
+                    "-frames:v", str(src.total_frames), "-q:v", "4", str(tmp_dir / "src_%06d.jpg"),
+                ]
+            )
+            for n in range(src.total_frames):
+                fp = tmp_dir / f"src_{n + 1:06d}.jpg"
+                if fp.is_file():
+                    frame_uris.append("data:image/jpeg;base64," + base64.b64encode(fp.read_bytes()).decode("ascii"))
+        else:
+            assert src.static_image is not None
+            thumb = ImageOps.fit(src.static_image, (640, int(round(640 * src.src_h / max(1, src.src_w)))), method=Image.Resampling.LANCZOS)
+            p_jpg = tmp_dir / "portrait.jpg"
+            thumb.save(p_jpg, format="JPEG", quality=88)
+            frame_uris.append("data:image/jpeg;base64," + base64.b64encode(p_jpg.read_bytes()).decode("ascii"))
+
+        cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-vcodec", "mjpeg", "-framerate", f"{src.out_fps:.3f}", "-i", "pipe:0"]
+        if src.audio_path:
+            cmd.extend(["-i", src.audio_path, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-shortest"])
+        elif src.video_path and src.has_orig_audio:
+            cmd.extend(["-i", src.video_path, "-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-shortest"])
+        else:
+            cmd.extend(["-map", "0:v:0", "-an"])
+        cmd.extend(
+            [
+                "-vf", f"scale={src.out_w}:{src.out_h}:flags=lanczos,setsar=1,format=yuv420p",
+                "-t", f"{src.duration_sec:.4f}", "-c:v", "libx264", "-preset", "fast", "-crf", str(crf),
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(src.out_path),
+            ]
+        )
+        err_log = tmp_dir / "ffmpeg.log"
+        with HeadlessChromiumSession(chromium_bin, vp_w, vp_h) as browser, open(err_log, "w+b") as err_f:
+            browser.set_content(html_doc)
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err_f)
+            assert proc.stdin is not None
+            try:
+                for n in range(src.total_frames):
+                    t_sec = n / src.out_fps
+                    cycle = int(t_sec // period)
+                    src_t = src_start + ((t_sec % period) / period) * max(0.05, src_dur - 0.03)
+                    uri = frame_uris[min(n, len(frame_uris) - 1)] if (n == 0 or src.video_path) else None
+                    browser.eval_js(f"window.drawEpisode({t_sec:.5f},{src_t:.5f},{cycle},{json.dumps(uri)})")
+                    proc.stdin.write(browser.capture_jpeg(quality=89))
+            finally:
+                proc.stdin.close()
+            ret = proc.wait(timeout=load_settings().ffmpeg_timeout_sec)
+            if ret != 0:
+                raise MediaWorkerError(f"Chromium 管道编码失败 (code={ret}): {err_log.read_text('utf-8', 'ignore')[-500:]}", status_code=500)
+
+    return {
+        "template_id": template_id,
+        "template_name": preset["name"],
+        "output_path": str(src.out_path),
+        "rendered_frames": src.total_frames,
+        "font_path": resolve_best_cjk_font() or "PIL_DEFAULT",
+        "render_engine": "chromium_motion",
+        "rmbg": {"applied": False, "reason": "动效包场景不依赖 RMBG", "elapsed_ms": 0},
+        "meta": {"render_engine": "chromium_motion", "chromium_bin": chromium_bin, "pack": pack_name, "scene": scene_idx},
+        "media": probe_media(str(src.out_path)),
+    }
+
+
+def render_chromium_motion_video(
+    template_id: str,
+    preset: dict[str, Any],
+    output_path: str,
+    video_path: str | None = None,
+    image_path: str | None = None,
+    audio_path: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    fps: float | None = None,
+    duration_sec: float | None = None,
+    config: dict[str, Any] | None = None,
+    crf: int = 20,
+) -> dict[str, Any]:
+    """优先调用纯 CPU 原生 Headless Chromium 渲染，不可用或失败时自动回退高还原矢量引擎。"""
+    cfg = dict(config or {})
+    prefer_chromium = bool(cfg.get("prefer_chromium", True))
+    chromium_bin = probe_chromium_binary() if prefer_chromium else None
+    fallback_reason = ""
+    if chromium_bin:
+        try:
+            src = prepare_media_source(
+                output_path=output_path,
+                video_path=video_path,
+                image_path=image_path,
+                audio_path=audio_path,
+                width=width,
+                height=height,
+                fps=fps or 24.0,
+                duration_sec=duration_sec,
+                default_aspect=str(preset.get("aspect_ratio", "16:9")),
+            )
+            return _run_chromium_pipeline(src, template_id, preset, cfg, chromium_bin, crf)
+        except Exception as exc:
+            fallback_reason = f"chromium_failed:{exc.__class__.__name__}:{str(exc)[:160]}"
+    else:
+        fallback_reason = "chromium_disabled_or_missing"
+
+    if template_id in _LIQUID_IDS:
+        res = render_liquid_glass_video(
+            template_id=template_id,
+            preset=preset,
+            output_path=output_path,
+            video_path=video_path,
+            image_path=image_path,
+            audio_path=audio_path,
+            width=width,
+            height=height,
+            fps=fps,
+            duration_sec=duration_sec,
+            config=cfg,
+            crf=crf,
+            engine_label="vector_fallback",
+        )
+        res["meta"]["chromium_fallback_reason"] = fallback_reason
+        return res
+
+    return render_vector_scene_video(
+        template_id=template_id,
+        preset=preset,
+        output_path=output_path,
+        video_path=video_path,
+        image_path=image_path,
+        audio_path=audio_path,
+        width=width,
+        height=height,
+        fps=fps,
+        duration_sec=duration_sec,
+        config=cfg,
+        crf=crf,
+        fallback_reason=fallback_reason,
+    )

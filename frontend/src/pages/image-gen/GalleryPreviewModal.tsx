@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Download, Sparkles, X } from 'lucide-react';
+import { Brush, ChevronLeft, ChevronRight, Copy, Download, Sparkles, X } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { IMAGE_CHANNELS } from './constants';
 import { downloadWithAuth } from './helpers';
@@ -11,16 +11,18 @@ interface GalleryPreviewModalProps {
   onSelectItem?: (item: GeneratedImageItem) => void;
   onClose: () => void;
   onReuse: (item: GeneratedImageItem) => void;
+  onMaskEdit?: (item: GeneratedImageItem) => void;
   onDelete?: (item: GeneratedImageItem) => Promise<void> | void;
 }
 
-/** 高清大图验收弹窗：支持全屏预览、上下张及方向键切换、参数回显、一键复用、删除与原图下载 */
+/** 高清大图验收弹窗：支持全屏预览、上下张及方向键切换、参数回显、一键复用、局部遮罩重绘、删除与原图下载 */
 export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
   item,
   items = [],
   onSelectItem,
   onClose,
   onReuse,
+  onMaskEdit,
   onDelete,
 }) => {
   const currentIndex = item ? items.findIndex((x) => x.id === item.id) : -1;
@@ -65,9 +67,18 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)] lg:flex-row"
+        className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)] lg:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭大图预览"
+          title="关闭 (Esc)"
+          className="absolute right-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+        >
+          <X className="h-4 w-4" />
+        </button>
         <div className="relative flex flex-1 items-center justify-center bg-[var(--bg-elevated)] p-4">
           {canNavigate && onSelectItem && (
             <button
@@ -101,19 +112,11 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
               {currentIndex + 1} / {items.length}
             </span>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭大图预览"
-            className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         <aside className="flex w-full shrink-0 flex-col justify-between border-t border-[var(--border-subtle)] p-5 lg:w-80 lg:border-l lg:border-t-0">
           <div className="space-y-4 overflow-y-auto">
-            <div>
+            <div className="pr-10">
               <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>IMAGE INSPECTOR</span>
@@ -145,10 +148,18 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
                   {item.loraId ? `${item.loraId} · ${item.loraScale ?? 0.85}` : '未挂载 LoRA（基础原生权重）'}
                 </dd>
               </div>
+              {item.referenceAssetIds && item.referenceAssetIds.length > 0 && (
+                <div className="col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+                  <dt className="text-[10px] text-[var(--text-muted)]">复用携带参考图</dt>
+                  <dd className="mt-0.5 font-mono text-[11px] text-[var(--accent)]">
+                    已绑定 {item.referenceAssetIds.length} 张参考素材（支持一键完整复用）
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
 
-          <div className="mt-5 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-4">
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-4">
             <button
               type="button"
               onClick={() => {
@@ -160,6 +171,19 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
               <Copy className="h-3.5 w-3.5" />
               <span>一键复用参数</span>
             </button>
+            {onMaskEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onMaskEdit(item);
+                  onClose();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                <Brush className="h-3.5 w-3.5" />
+                <span>局部重绘</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDownload}
@@ -170,7 +194,11 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
             </button>
             {onDelete && (
               <InlineDeleteConfirm
-                title="删除该成片及任务记录"
+                title={
+                  (item.batchTotal ?? 1) > 1
+                    ? '仅删除此图片（保留同批其他图片）'
+                    : '删除该成片及任务记录'
+                }
                 confirmLabel="确认删除"
                 onConfirm={() => onDelete(item)}
               />

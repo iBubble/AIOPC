@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Mic, Square } from 'lucide-react';
 import { api } from '@/lib/api';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { insertTextIntoInput, isTextInputTarget } from '@/lib/inputInsert';
 
 const FAB_DOCKED_KEY = 'opc-voice-fab-docked';
@@ -217,17 +218,23 @@ export const GlobalVoiceFab: React.FC = () => {
       }`}
     >
       {(notice || state !== 'idle') && (
-        <div className="mr-1 max-w-[260px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-popover)]">
-          {state === 'recording'
-            ? `正在录音 ${elapsedSec}s（松开 F1 或点击结束）`
-            : state === 'transcribing'
-              ? '正在调用中文 STT 识别...'
-              : notice}
+        <div className="mr-1 max-w-[260px] flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-popover)]">
+          <span>
+            {state === 'recording'
+              ? `正在录音 ${elapsedSec}s（松开 F1 或点击结束）`
+              : state === 'transcribing'
+                ? '正在调用中文 STT 识别...'
+                : notice}
+          </span>
+          <PointsCostBadge pricingKey="audio_stt" variant="subtle" />
         </div>
       )}
 
       {showExpanded ? (
         <div className="flex items-center gap-1.5">
+          {state === 'idle' && (
+            <PointsCostBadge pricingKey="audio_stt" variant="subtle" />
+          )}
           {state === 'idle' && (
             <button
               type="button"

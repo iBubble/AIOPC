@@ -27,15 +27,28 @@ export interface ProviderCardSpec {
 export interface ProviderCardConfig {
   card_type: ProviderCardType;
   display_name?: string;
+  category?: string;
   base_url: string;
   model_id: string;
   protocol: ProviderProtocol | string;
   has_api_key: boolean;
   api_key_masked: string;
   enabled: boolean;
+  local_fallback?: string;
   extra_config?: Record<string, unknown>;
   updated_at?: string;
 }
+
+export const LOCAL_SRVOR_DEFAULTS: Record<ProviderCardType, { model: string; port: string }> = {
+  super_agent: { model: 'Qwen3.8-27B', port: ':29101' },
+  image_std: { model: 'Z-Image-Turbo', port: ':29103' },
+  image_26: { model: 'Qwen-Image-Edit-2511', port: ':29105' },
+  image_async: { model: 'Z-Image-Turbo', port: ':29103' },
+  video_api: { model: 'MiniMax-H3', port: ':29102' },
+  director_m4: { model: 'Qwen3.8-27B', port: ':29101' },
+  volc_tts_v3: { model: 'VoiceClone / CosyVoice3', port: ':29110' },
+  kf_llm: { model: 'Qwen3.8-27B', port: ':29101' },
+};
 
 export interface ProviderTestResult {
   ok: boolean;

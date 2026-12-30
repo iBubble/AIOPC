@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Loader2, Search, X } from 'lucide-react';
-import { api } from '@/lib/api';
+import { CheckCircle2, Download, KeyRound, Loader2, Search, X } from 'lucide-react';
+import { api, getAuthToken } from '@/lib/api';
 import { useEscapeKey } from '@/lib/useEscapeKey';
-import type { AvatarChannel } from './types';
+import { normalizeMediaUrl, type AvatarChannel } from './types';
 
 interface FullDriveDrawerProps {
   mode: 'channels' | 'lookup' | null;
+  lastTaskId?: string;
   onClose: () => void;
 }
 
-export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose }) => {
+export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, lastTaskId, onClose }) => {
   const [mainUrl, setMainUrl] = useState('https://a.apivip.vip');
+  const [mainProto, setMainProto] = useState<'chuangxiang_v2' | 'legacy_avatar'>('chuangxiang_v2');
   const [mainKey, setMainKey] = useState('');
   const [mainMask, setMainMask] = useState('');
   const [relayUrl, setRelayUrl] = useState('https://api.cnsora2.com');
+  const [relayProto, setRelayProto] = useState<'chuangxiang_v2' | 'legacy_avatar'>('chuangxiang_v2');
   const [relayKey, setRelayKey] = useState('');
   const [relayMask, setRelayMask] = useState('');
   const [defaultCh, setDefaultCh] = useState<'main' | 'relay'>('main');
@@ -21,11 +24,18 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const [remoteId, setRemoteId] = useState('');
+  const [lookupCh, setLookupCh] = useState<'' | 'main' | 'relay'>('');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupResult, setLookupResult] = useState<Record<string, unknown> | null>(null);
   const [lookupErr, setLookupErr] = useState<string | null>(null);
 
   useEscapeKey(Boolean(mode), onClose);
+
+  useEffect(() => {
+    if (mode === 'lookup' && !remoteId && lastTaskId) {
+      setRemoteId(lastTaskId);
+    }
+  }, [mode, lastTaskId, remoteId]);
 
   useEffect(() => {
     if (mode !== 'channels') return;
@@ -36,10 +46,12 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
         list.forEach((ch) => {
           if (ch.channel_type === 'main') {
             if (ch.base_url) setMainUrl(ch.base_url);
+            if (ch.protocol) setMainProto(ch.protocol);
             setMainMask(ch.api_key_masked || (ch.has_api_key ? '已加密配置' : ''));
             if (ch.is_default) setDefaultCh('main');
           } else if (ch.channel_type === 'relay') {
             if (ch.base_url) setRelayUrl(ch.base_url);
+            if (ch.protocol) setRelayProto(ch.protocol);
             setRelayMask(ch.api_key_masked || (ch.has_api_key ? '已加密配置' : ''));
             if (ch.is_default) setDefaultCh('relay');
           }
@@ -59,8 +71,8 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
     try {
       await api.put('/api/v1/digital-human/channels', {
         channels: [
-          { channel_type: 'main', base_url: mainUrl.trim(), api_key: mainKey.trim(), is_default: defaultCh === 'main' },
-          { channel_type: 'relay', base_url: relayUrl.trim(), api_key: relayKey.trim(), is_default: defaultCh === 'relay' },
+          { channel_type: 'main', protocol: mainProto, base_url: mainUrl.trim(), api_key: mainKey.trim(), is_default: defaultCh === 'main' },
+          { channel_type: 'relay', protocol: relayProto, base_url: relayUrl.trim(), api_key: relayKey.trim(), is_default: defaultCh === 'relay' },
         ],
       });
       setMainKey('');
@@ -82,6 +94,7 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
     try {
       const data = await api.get<Record<string, unknown>>(
         `/api/v1/digital-human/full-drive/tasks/${encodeURIComponent(remoteId.trim())}`,
+        lookupCh ? { query: { channel_type: lookupCh } } : undefined,
       );
       setLookupResult(data);
     } catch (e) {
@@ -98,7 +111,7 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
           <div className="flex items-center gap-2">
             {mode === 'channels' ? <KeyRound className="h-4 w-4 text-[var(--avatar-accent)]" /> : <Search className="h-4 w-4 text-[var(--avatar-accent)]" />}
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-              {mode === 'channels' ? '全驱数字人 API 渠道设置' : '我的任务反查（Remote Task ID）'}
+              {mode === 'channels' ? '全驱数字人 API 渠道设置' : '我的任务（按任务编号查回与另存）'}
             </h3>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
@@ -114,8 +127,8 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
               </div>
 
               {([
-                { key: 'main' as const, title: '官方主站渠道', url: mainUrl, setUrl: setMainUrl, secret: mainKey, setSecret: setMainKey, mask: mainMask },
-                { key: 'relay' as const, title: '高速中转站渠道', url: relayUrl, setUrl: setRelayUrl, secret: relayKey, setSecret: setRelayKey, mask: relayMask },
+                { key: 'main' as const, title: '官方主站渠道', url: mainUrl, setUrl: setMainUrl, proto: mainProto, setProto: setMainProto, secret: mainKey, setSecret: setMainKey, mask: mainMask },
+                { key: 'relay' as const, title: '高速中转站渠道', url: relayUrl, setUrl: setRelayUrl, proto: relayProto, setProto: setRelayProto, secret: relayKey, setSecret: setRelayKey, mask: relayMask },
               ]).map((ch) => (
                 <div key={ch.key} className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
                   <div className="flex items-center justify-between">
@@ -125,6 +138,10 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
                       <span>设为优先渠道</span>
                     </label>
                   </div>
+                  <select value={ch.proto} onChange={(e) => ch.setProto(e.target.value as 'chuangxiang_v2' | 'legacy_avatar')} className="studio-input w-full rounded-xl px-3 py-1.5 text-xs">
+                    <option value="chuangxiang_v2">协议：创想视频 V2（/v1/videos · 推荐）</option>
+                    <option value="legacy_avatar">协议：Legacy 兼容（/v1/avatar/tasks）</option>
+                  </select>
                   <input type="url" value={ch.url} onChange={(e) => ch.setUrl(e.target.value)} placeholder="Base URL" className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
                   <input type="password" value={ch.secret} onChange={(e) => ch.setSecret(e.target.value)} placeholder={ch.mask ? `当前已加密：${ch.mask}（留空保持原密钥）` : '输入 API Key（留空使用本地引擎）'} className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
                 </div>
@@ -147,18 +164,51 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, onClose 
               <p className="text-xs text-[var(--text-secondary)]">
                 输入全驱任务编号（云端 Remote ID 或本地任务 ID），实时同步最新渲染状态与成片下载地址。
               </p>
-              <div className="flex gap-2">
-                <input type="text" value={remoteId} onChange={(e) => setRemoteId(e.target.value)} placeholder="如 tsk_xxxx 或 remote_id..." className="studio-input flex-1 rounded-xl px-3 py-2 font-mono text-xs" />
+              <div className="flex flex-wrap gap-2">
+                <input type="text" value={remoteId} onChange={(e) => setRemoteId(e.target.value)} placeholder="如 tsk_xxxx 或 remote_id..." className="studio-input min-w-[160px] flex-1 rounded-xl px-3 py-2 font-mono text-xs" />
+                <select value={lookupCh} onChange={(e) => setLookupCh(e.target.value as '' | 'main' | 'relay')} className="studio-input rounded-xl px-2.5 py-2 text-xs">
+                  <option value="">自动通道</option>
+                  <option value="main">主站通道</option>
+                  <option value="relay">中转通道</option>
+                </select>
                 <button type="submit" disabled={lookupLoading} className="rounded-xl bg-[var(--avatar-accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)]">
                   {lookupLoading ? '查询中' : '反查'}
                 </button>
               </div>
               {lookupErr && <div className="rounded-xl bg-[var(--status-err-soft)] px-3 py-2 text-xs text-[var(--status-err)]">{lookupErr}</div>}
-              {lookupResult && (
-                <pre className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3.5 font-mono text-xs text-[var(--text-primary)]">
-                  {JSON.stringify(lookupResult, null, 2)}
-                </pre>
-              )}
+              {lookupResult && (() => {
+                const rawUrl = String(lookupResult.video_url || (lookupResult.result as Record<string, unknown> | undefined)?.video_url || '');
+                const aid = String(lookupResult.output_asset_id || '');
+                const baseVideo = normalizeMediaUrl(rawUrl) || (aid ? `/api/v1/assets/${encodeURIComponent(aid)}/download?inline=1` : '');
+                const token = getAuthToken();
+                const playUrl = baseVideo.startsWith('/api/v1/assets/') && token && !baseVideo.includes('token=')
+                  ? `${baseVideo}${baseVideo.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+                  : baseVideo;
+                const statusStr = String(lookupResult.status || (lookupResult.remote_data as Record<string, unknown> | undefined)?.status || 'unknown');
+                const pct = Number(lookupResult.progress ?? (lookupResult.remote_data as Record<string, unknown> | undefined)?.progress ?? 0);
+                return (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs">
+                      <span className="font-medium text-[var(--text-primary)]">状态：{statusStr}</span>
+                      <span className="font-mono text-[var(--avatar-accent)]">{pct}%</span>
+                    </div>
+                    {playUrl && (
+                      <div className="space-y-2 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] p-3">
+                        <video src={playUrl} controls className="max-h-60 w-full rounded-lg bg-[var(--bg-input)] object-contain" />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-[var(--text-muted)]">云端链接有时效，请及时保存本地副本</span>
+                          <a href={playUrl} download={`full-drive-${remoteId.trim() || 'video'}.mp4`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-[var(--avatar-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)]">
+                            <Download className="h-3.5 w-3.5" /> 打开成片并另存为
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                    <pre className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3.5 font-mono text-[11px] text-[var(--text-primary)]">
+                      {JSON.stringify(lookupResult, null, 2)}
+                    </pre>
+                  </div>
+                );
+              })()}
             </form>
           )}
         </div>

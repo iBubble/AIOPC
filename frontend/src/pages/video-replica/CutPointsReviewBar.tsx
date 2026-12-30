@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CheckSquare, Plus, Scissors, Square, Trash2 } from 'lucide-react';
 import { formatTimecode, type CutPointCandidate } from './types';
 
@@ -22,6 +22,21 @@ export const CutPointsReviewBar: React.FC<CutPointsReviewBarProps> = ({
 }) => {
   const [manualSec, setManualSec] = useState<string>('');
   const selectedCount = cutPoints.filter((c) => c.selected).length;
+
+  const segmentRanges = useMemo(() => {
+    const safeTotal = Math.max(1, durationSec);
+    const cuts = cutPoints
+      .filter((c) => c.selected && c.timestamp_sec > 0.2 && c.timestamp_sec < safeTotal - 0.2)
+      .map((c) => Number(c.timestamp_sec.toFixed(2)))
+      .sort((a, b) => a - b);
+    const bounds = [0, ...cuts, Number(safeTotal.toFixed(2))];
+    const list: Array<{ index: number; start: number; end: number; dur: number }> = [];
+    for (let i = 0; i < bounds.length - 1; i++) {
+      const dur = Number((bounds[i + 1] - bounds[i]).toFixed(2));
+      if (dur > 0.1) list.push({ index: list.length + 1, start: bounds[i], end: bounds[i + 1], dur });
+    }
+    return list;
+  }, [cutPoints, durationSec]);
 
   const togglePoint = (id: string) => {
     onChange(cutPoints.map((c) => (c.id === id ? { ...c, selected: !c.selected } : c)));
@@ -187,6 +202,24 @@ export const CutPointsReviewBar: React.FC<CutPointsReviewBarProps> = ({
           );
         })}
       </div>
+
+      {segmentRanges.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+          <span className="text-[11px] font-medium text-[var(--text-secondary)]">切片分段计划：</span>
+          {segmentRanges.map((seg) => (
+            <button
+              key={seg.index}
+              type="button"
+              onClick={() => onSeek(seg.start)}
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-primary)] hover:border-[var(--accent)]"
+            >
+              <span className="font-semibold text-[var(--accent)]">S{seg.index}</span>
+              <span>{seg.start.toFixed(1)}–{seg.end.toFixed(1)}s</span>
+              <span className="text-[var(--text-muted)]">({seg.dur.toFixed(1)}s)</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

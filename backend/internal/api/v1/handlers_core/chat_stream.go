@@ -1,11 +1,15 @@
 package handlers_core
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,6 +29,7 @@ type chatCompletionReq struct {
 	AgentView   string           `json:"agent_view"`
 	Temperature *float64         `json:"temperature"`
 	MaxTokens   int              `json:"max_tokens"`
+	EnableTools *bool            `json:"enable_tools"`
 }
 
 func handleChatCompletions(d *common.Deps) http.HandlerFunc {
@@ -182,31 +187,41 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 		return
 	}
 
-	chatReq := srvor.ChatRequest{
-		Model: effectiveModel, Messages: messages, Temperature: req.Temperature, MaxTokens: req.MaxTokens, Stream: true,
-	}
 	var contentBuf, reasoningBuf strings.Builder
-	onDelta := func(delta srvor.ChatStreamDelta) error {
-		if delta.Content != "" {
-			contentBuf.WriteString(delta.Content)
-		}
-		if delta.ReasoningContent != "" {
-			reasoningBuf.WriteString(delta.ReasoningContent)
-		}
-		if delta.Content != "" || delta.ReasoningContent != "" {
-			writeSSEJSON(w, flusher, "chat.delta", map[string]any{
-				"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
-				"content": delta.Content, "reasoning_content": delta.ReasoningContent,
-			})
-		}
-		return r.Context().Err()
+	var toolRecords []map[string]any
+	var handoffCards []map[string]any
+	var streamErr error
+
+	enableTools := req.EnableTools == nil || *req.EnableTools
+	if view == "openclaw" || (useExternal && extProvider.Protocol == "responses") {
+		enableTools = false
 	}
 
-	var streamErr error
-	if useExternal {
-		streamErr = d.SRVOR.ExternalChatStream(r.Context(), extProvider, chatReq, onDelta)
+	if useExternal && extProvider.Protocol == "responses" {
+		chatReq := srvor.ChatRequest{
+			Model: effectiveModel, Messages: messages, Temperature: req.Temperature, MaxTokens: req.MaxTokens, Stream: true,
+		}
+		streamErr = d.SRVOR.ExternalChatStream(r.Context(), extProvider, chatReq, func(delta srvor.ChatStreamDelta) error {
+			if delta.Content != "" {
+				contentBuf.WriteString(delta.Content)
+			}
+			if delta.ReasoningContent != "" {
+				reasoningBuf.WriteString(delta.ReasoningContent)
+			}
+			if delta.Content != "" || delta.ReasoningContent != "" {
+				writeSSEJSON(w, flusher, "chat.delta", map[string]any{
+					"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+					"content": delta.Content, "reasoning_content": delta.ReasoningContent,
+				})
+			}
+			return r.Context().Err()
+		})
 	} else {
-		streamErr = d.SRVOR.ChatStream(r.Context(), chatReq, false, onDelta)
+		toolRecords, handoffCards, streamErr = runChatToolLoopSSE(
+			r.Context(), w, flusher, d, workspaceID, sessID, assistantMsgID,
+			useExternal, extProvider, effectiveModel, messages, req.Temperature, req.MaxTokens,
+			enableTools, &contentBuf, &reasoningBuf,
+		)
 	}
 
 	finalStatus := "completed"
@@ -224,6 +239,12 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 		"completion_chars": utf8.RuneCountInString(contentBuf.String()),
 		"reasoning_chars":  utf8.RuneCountInString(reasoningBuf.String()),
 		"route":            routeName,
+	}
+	if len(toolRecords) > 0 {
+		usageMap["tool_calls"] = toolRecords
+	}
+	if len(handoffCards) > 0 {
+		usageMap["handoff_cards"] = handoffCards
 	}
 	if finalStatus == "failed" && streamErr != nil {
 		usageMap["error"] = streamErr.Error()
@@ -244,6 +265,7 @@ func executeChatStream(w http.ResponseWriter, r *http.Request, d *common.Deps, w
 	writeSSEJSON(w, flusher, "chat.done", map[string]any{
 		"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
 		"status": finalStatus, "content_length": utf8.RuneCountInString(contentBuf.String()),
+		"tool_calls": toolRecords, "handoff_cards": handoffCards,
 	})
 }
 
@@ -338,4 +360,299 @@ func truncateRunes(s string, max int) string {
 		return s
 	}
 	return string(r[:max]) + "…"
+}
+
+const maxChatToolRounds = 4
+
+var chatStreamClient = &http.Client{Timeout: 0}
+
+func runChatToolLoopSSE(
+	ctx context.Context, w http.ResponseWriter, flusher http.Flusher, d *common.Deps,
+	workspaceID, sessID, assistantMsgID string, useExternal bool, ext srvor.ExternalProvider,
+	model string, initMsgs []srvor.ChatMessage, temp *float64, maxTokens int,
+	enableTools bool, contentBuf, reasoningBuf *strings.Builder,
+) ([]map[string]any, []map[string]any, error) {
+	endpoint, apiKey := resolveChatRoundEndpoint(d, useExternal, ext)
+	convMsgs := make([]map[string]any, 0, len(initMsgs)+8)
+	for _, m := range initMsgs {
+		convMsgs = append(convMsgs, map[string]any{"role": m.Role, "content": m.Content})
+	}
+	var tools []any
+	if enableTools {
+		tools = chatToolDefinitions()
+	}
+	toolRecords := make([]map[string]any, 0)
+	handoffCards := make([]map[string]any, 0)
+
+	for round := 0; round < maxChatToolRounds; round++ {
+		rContent, _, rCalls, statusCode, err := streamOpenAIChatRound(
+			ctx, endpoint, apiKey, model, convMsgs, tools, temp, maxTokens,
+			func(deltaText, deltaReasoning string) {
+				if deltaText != "" {
+					contentBuf.WriteString(deltaText)
+				}
+				if deltaReasoning != "" {
+					reasoningBuf.WriteString(deltaReasoning)
+				}
+				if deltaText != "" || deltaReasoning != "" {
+					writeSSEJSON(w, flusher, "chat.delta", map[string]any{
+						"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+						"content": deltaText, "reasoning_content": deltaReasoning,
+					})
+				}
+			},
+		)
+		// 兼容部分外部端点或简洁单测 Mock 不接收 tools 字段返回 400 的情况：首轮自动回退无 tools 直出
+		if err != nil && round == 0 && len(tools) > 0 && statusCode == http.StatusBadRequest {
+			tools = nil
+			round--
+			continue
+		}
+		if err != nil {
+			return toolRecords, handoffCards, err
+		}
+		if len(rCalls) == 0 && len(tools) > 0 {
+			rCalls = extractXMLToolCalls(rContent)
+		}
+		if len(rCalls) == 0 {
+			break
+		}
+
+		assistantCallPayload := make([]map[string]any, 0, len(rCalls))
+		for _, tc := range rCalls {
+			assistantCallPayload = append(assistantCallPayload, map[string]any{
+				"id": tc.ID, "type": "function",
+				"function": map[string]any{"name": tc.Name, "arguments": tc.Arguments},
+			})
+		}
+		convMsgs = append(convMsgs, map[string]any{
+			"role": "assistant", "content": rContent, "tool_calls": assistantCallPayload,
+		})
+
+		for _, tc := range rCalls {
+			writeSSEJSON(w, flusher, "chat.tool_call", map[string]any{
+				"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+				"tool_call_id": tc.ID, "tool_name": tc.Name, "title": "执行工具: " + tc.Name,
+				"status": "running", "progress": 35, "arguments": tc.Arguments,
+			})
+			res := executeChatTool(ctx, d, workspaceID, tc.ID, tc.Name, tc.Arguments)
+			toolRecords = append(toolRecords, map[string]any{
+				"tool_call_id": res.ToolCallID, "tool_name": res.ToolName,
+				"title": res.Title, "status": res.Status, "summary": res.Summary, "result_count": res.ResultCount,
+			})
+			if res.HandoffCard != nil {
+				handoffCards = append(handoffCards, res.HandoffCard)
+				writeSSEJSON(w, flusher, "chat.handoff", map[string]any{
+					"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+					"card": res.HandoffCard,
+				})
+			}
+			writeSSEJSON(w, flusher, "chat.tool_result", map[string]any{
+				"session_id": sessID, "assistant_message_id": assistantMsgID, "message_id": assistantMsgID,
+				"tool_call_id": res.ToolCallID, "tool_name": res.ToolName, "title": res.Title,
+				"status": res.Status, "progress": 100, "summary": res.Summary, "result_count": res.ResultCount,
+			})
+			resJSON, _ := json.Marshal(res)
+			convMsgs = append(convMsgs, map[string]any{
+				"role": "tool", "tool_call_id": tc.ID, "name": tc.Name, "content": string(resJSON),
+			})
+		}
+	}
+	return toolRecords, handoffCards, nil
+}
+
+func resolveChatRoundEndpoint(d *common.Deps, useExternal bool, ext srvor.ExternalProvider) (string, string) {
+	if useExternal && strings.TrimSpace(ext.BaseURL) != "" {
+		base := strings.TrimRight(ext.BaseURL, "/")
+		if strings.HasSuffix(base, "/chat/completions") {
+			return base, ext.APIKey
+		}
+		if strings.HasSuffix(base, "/v1") {
+			return base + "/chat/completions", ext.APIKey
+		}
+		return base + "/v1/chat/completions", ext.APIKey
+	}
+	return strings.TrimRight(d.Config.SRVOR.LLMURL, "/") + "/v1/chat/completions", "EMPTY"
+}
+
+func streamOpenAIChatRound(
+	ctx context.Context, endpoint, apiKey, model string, msgs []map[string]any, tools []any,
+	temp *float64, maxTokens int, onDelta func(text, reasoning string),
+) (string, string, []chatToolCallSpec, int, error) {
+	payload := map[string]any{"model": model, "messages": msgs, "stream": true}
+	if temp != nil {
+		payload["temperature"] = *temp
+	}
+	if maxTokens > 0 {
+		payload["max_tokens"] = maxTokens
+	}
+	if len(tools) > 0 {
+		payload["tools"] = tools
+		payload["tool_choice"] = "auto"
+	}
+	rawBody, err := json.Marshal(payload)
+	if err != nil {
+		return "", "", nil, 0, err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+	if err != nil {
+		return "", "", nil, 0, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "text/event-stream")
+	if apiKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	resp, err := chatStreamClient.Do(httpReq)
+	if err != nil {
+		return "", "", nil, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return "", "", nil, resp.StatusCode, fmt.Errorf("LLM 服务返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+	}
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "application/json") {
+		var body struct {
+			Choices []struct {
+				Message struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					ToolCalls        []struct {
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&body); err != nil || len(body.Choices) == 0 {
+			return "", "", nil, resp.StatusCode, err
+		}
+		m := body.Choices[0].Message
+		if m.Content != "" || m.ReasoningContent != "" {
+			onDelta(m.Content, m.ReasoningContent)
+		}
+		calls := make([]chatToolCallSpec, 0, len(m.ToolCalls))
+		for i, tc := range m.ToolCalls {
+			id := tc.ID
+			if id == "" {
+				id = fmt.Sprintf("call_%d", i+1)
+			}
+			calls = append(calls, chatToolCallSpec{ID: id, Name: tc.Function.Name, Arguments: tc.Function.Arguments})
+		}
+		return m.Content, m.ReasoningContent, calls, resp.StatusCode, nil
+	}
+	return consumeChatSSEStream(ctx, resp.Body, onDelta, resp.StatusCode)
+}
+
+var xmlToolCallRe = regexp.MustCompile(`(?s)<tool_call>\s*(\{.*?\})\s*</tool_call>`)
+
+func extractXMLToolCalls(content string) []chatToolCallSpec {
+	matches := xmlToolCallRe.FindAllStringSubmatch(content, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	calls := make([]chatToolCallSpec, 0, len(matches))
+	for i, m := range matches {
+		var parsed struct {
+			Name      string `json:"name"`
+			Arguments any    `json:"arguments"`
+		}
+		if json.Unmarshal([]byte(m[1]), &parsed) != nil || strings.TrimSpace(parsed.Name) == "" {
+			continue
+		}
+		argStr := "{}"
+		switch v := parsed.Arguments.(type) {
+		case string:
+			argStr = v
+		default:
+			if b, err := json.Marshal(v); err == nil {
+				argStr = string(b)
+			}
+		}
+		calls = append(calls, chatToolCallSpec{ID: fmt.Sprintf("call_xml_%d", i+1), Name: parsed.Name, Arguments: argStr})
+	}
+	return calls
+}
+
+func consumeChatSSEStream(
+	ctx context.Context, body io.Reader, onDelta func(text, reasoning string), statusCode int,
+) (string, string, []chatToolCallSpec, int, error) {
+	var contentBuf, reasoningBuf strings.Builder
+	type accCall struct {
+		id   string
+		name string
+		args strings.Builder
+	}
+	callMap := map[int]*accCall{}
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		if ctx.Err() != nil {
+			return contentBuf.String(), reasoningBuf.String(), nil, statusCode, ctx.Err()
+		}
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					ToolCalls        []struct {
+						Index    int    `json:"index"`
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Choices) == 0 {
+			continue
+		}
+		dlt := chunk.Choices[0].Delta
+		if dlt.Content != "" || dlt.ReasoningContent != "" {
+			contentBuf.WriteString(dlt.Content)
+			reasoningBuf.WriteString(dlt.ReasoningContent)
+			onDelta(dlt.Content, dlt.ReasoningContent)
+		}
+		for _, tc := range dlt.ToolCalls {
+			entry, ok := callMap[tc.Index]
+			if !ok {
+				entry = &accCall{id: tc.ID}
+				callMap[tc.Index] = entry
+			}
+			if tc.ID != "" {
+				entry.id = tc.ID
+			}
+			if tc.Function.Name != "" {
+				entry.name += tc.Function.Name
+			}
+			if tc.Function.Arguments != "" {
+				entry.args.WriteString(tc.Function.Arguments)
+			}
+		}
+	}
+	calls := make([]chatToolCallSpec, 0, len(callMap))
+	for i := 0; i < len(callMap); i++ {
+		if entry, ok := callMap[i]; ok && entry.name != "" {
+			id := entry.id
+			if id == "" {
+				id = fmt.Sprintf("call_%d", i+1)
+			}
+			calls = append(calls, chatToolCallSpec{ID: id, Name: entry.name, Arguments: entry.args.String()})
+		}
+	}
+	return contentBuf.String(), reasoningBuf.String(), calls, statusCode, scanner.Err()
 }

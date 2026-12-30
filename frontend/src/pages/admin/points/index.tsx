@@ -36,7 +36,7 @@ export const AdminPointsPage: React.FC = () => {
       <PageHeader
         eyebrow="ADMIN · POINTS & CARDS"
         title="积分与卡密"
-        subtitle="集中调控全站积分扣费开关、12 大 AI 模块消耗定价、人工调账流水追溯与会员卡密批次生成作废。"
+        subtitle="集中调控全站积分扣费开关、全站 37 项 AI 功能消耗定价、人工调账流水追溯与会员卡密批次生成作废。"
         badge={
           !canManagePoints && !canManageCards ? (
             <span className="inline-flex items-center gap-1 rounded-md border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +177,75 @@ func TestPublicOutputStaticWhitelistAndRange(t *testing.T) {
 	if wHead.Header().Get("X-Content-Type-Options") != "nosniff" || wHead.Header().Get("Accept-Ranges") != "bytes" || wHead.Header().Get("Content-Length") != "20" {
 		t.Fatalf("签名直链 HEAD 响应头不符合预期: nosniff=%q ranges=%q len=%q",
 			wHead.Header().Get("X-Content-Type-Options"), wHead.Header().Get("Accept-Ranges"), wHead.Header().Get("Content-Length"))
+	}
+}
+
+func TestMountSPACacheControlHeaders(t *testing.T) {
+	distDir := t.TempDir()
+	assetsDir := filepath.Join(distDir, "assets")
+	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+		t.Fatalf("创建测试目录失败: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(distDir, "index.html"), []byte("<!doctype html><html><body>opc</body></html>"), 0o644); err != nil {
+		t.Fatalf("写入 index.html 失败: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(assetsDir, "index-abc123.js"), []byte("console.log('opc');"), 0o644); err != nil {
+		t.Fatalf("写入分包失败: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(distDir, "favicon.ico"), []byte("ico"), 0o644); err != nil {
+		t.Fatalf("写入 favicon.ico 失败: %v", err)
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("加载配置失败: %v", err)
+	}
+	cfg.FrontendDistDir = distDir
+	cfg.AssetsDir = "../../../../assets"
+	store, _ := storage.NewLocalStore(t.TempDir(), "https://opc.liukun.com", "secret")
+	broker := sse.NewBroker(nil)
+	router := NewRouter(&common.Deps{
+		Config:   cfg,
+		Sessions: security.NewSessionManager(cfg.JWTSecret, time.Hour, nil),
+		SRVOR:    srvor.NewClient(cfg.SRVOR),
+		Storage:  store,
+		Media:    media.NewClient("http://127.0.0.1:29131", "tok"),
+		SSE:      broker,
+		Queue:    queue.NewManager(nil, broker),
+	})
+
+	for _, spaRoute := range []string{"/", "/index.html", "/smart-clip", "/showcase"} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, spaRoute, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("SPA 路由 %s 期望 200，实际 %d", spaRoute, rec.Code)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-cache, no-store, must-revalidate" {
+			t.Fatalf("SPA 路由 %s Cache-Control 期望 no-cache, no-store, must-revalidate，实际 %q", spaRoute, cc)
+		}
+		if rec.Header().Get("Pragma") != "no-cache" || rec.Header().Get("Expires") != "0" {
+			t.Fatalf("SPA 路由 %s Pragma/Expires 头异常: pragma=%q expires=%q", spaRoute, rec.Header().Get("Pragma"), rec.Header().Get("Expires"))
+		}
+	}
+
+	wAsset := httptest.NewRecorder()
+	router.ServeHTTP(wAsset, httptest.NewRequest(http.MethodGet, "/assets/index-abc123.js", nil))
+	if wAsset.Code != http.StatusOK {
+		t.Fatalf("哈希分包期望 200，实际 %d", wAsset.Code)
+	}
+	if cc := wAsset.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age=31536000") || !strings.Contains(cc, "immutable") {
+		t.Fatalf("哈希分包 Cache-Control 期望含 max-age=31536000 与 immutable，实际 %q", cc)
+	}
+
+	wFav := httptest.NewRecorder()
+	router.ServeHTTP(wFav, httptest.NewRequest(http.MethodGet, "/favicon.ico", nil))
+	if wFav.Code != http.StatusOK || wFav.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("favicon.ico 期望 200 且 Cache-Control=no-cache，实际 code=%d cc=%q", wFav.Code, wFav.Header().Get("Cache-Control"))
+	}
+
+	wTrav := httptest.NewRecorder()
+	router.ServeHTTP(wTrav, httptest.NewRequest(http.MethodGet, "/../secret.txt", nil))
+	if wTrav.Code != http.StatusForbidden && wTrav.Code != http.StatusNotFound {
+		t.Fatalf("目录穿越期望 403/404，实际 %d", wTrav.Code)
 	}
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileText, Trash2 } from 'lucide-react';
+import { LineageGraphPanel } from './LineageGraphPanel';
 import { formatDateTime, formatDuration, REPORT_TYPE_META, type HistoryReportItem } from './types';
 import { ReportPayloadView } from './ReportPayloadView';
 
@@ -137,6 +138,12 @@ export const ReportDetailPanel: React.FC<ReportDetailPanelProps> = ({
           </div>
         </div>
       )}
+
+      <LineageGraphPanel
+        edges={report.lineage_edges ?? (payload.lineage_edges as HistoryReportItem['lineage_edges']) ?? []}
+        nodes={report.lineage_nodes ?? (payload.lineage_nodes as HistoryReportItem['lineage_nodes']) ?? []}
+        refId={report.ref_id}
+      />
 
       <ReportPayloadView summary={report.summary} payload={payload} />
     </div>

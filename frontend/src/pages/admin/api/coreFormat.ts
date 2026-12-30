@@ -97,7 +97,9 @@ export const LEDGER_TYPE_OPTIONS = [
   { value: 'admin_adjust', label: '管理员调账' },
   { value: 'redeem_code', label: '卡密核销' },
   { value: 'task_charge', label: '任务扣费' },
-  { value: 'task_refund', label: '任务退还' },
+  { value: 'sync_charge', label: '功能扣费' },
+  { value: 'task_refund', label: '失败全退' },
+  { value: 'task_partial_refund', label: '部分退还' },
   { value: 'register_bonus', label: '注册赠送' },
 ];
 
@@ -118,9 +120,19 @@ export function getLedgerTypeMeta(changeType?: string | null): StatusBadgeMeta {
         label: '任务预扣',
         className: 'border-[var(--status-warn)] bg-[var(--status-warn-soft)] text-[var(--status-warn)]',
       };
+    case 'sync_charge':
+      return {
+        label: '功能扣费',
+        className: 'border-[var(--status-warn)] bg-[var(--status-warn-soft)] text-[var(--status-warn)]',
+      };
     case 'task_refund':
       return {
         label: '失败退还',
+        className: 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]',
+      };
+    case 'task_partial_refund':
+      return {
+        label: '部分退还',
         className: 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]',
       };
     case 'register_bonus':

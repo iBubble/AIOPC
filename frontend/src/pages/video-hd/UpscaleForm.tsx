@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Loader2, Sliders, Sparkles } from 'lucide-react';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
 import type { MediaAsset } from '@/types/api';
 import { SourceVideoPicker } from './SourceVideoPicker';
@@ -131,7 +132,7 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
           className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
         />
         <span className="text-xs leading-relaxed text-[var(--text-primary)]">
-          我已确认目标放大分辨率（<strong className="font-mono text-[var(--accent)]">{resolution.toUpperCase()}</strong>）与处理规格（超分完成后将先经画质复核再解锁无水印导出）
+          我已确认目标放大分辨率（<strong className="font-mono text-[var(--accent)]">{resolution.toUpperCase()}</strong>）与处理规格（FFmpeg 4.2.4 多档超分降噪{enhanceMode === 'keyframe_2k_sr' ? ' + qwen2511-upscale-2k 关键帧精修' : ''}，完成后需经无水印预览确认方可解锁下载入库）
         </span>
       </label>
 
@@ -144,6 +145,7 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
       <button type="submit" disabled={submitting || uploading || !selectedAsset || !confirmUpscale} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
         <span>{submitting ? '正在提交超分任务...' : '启动视频高清处理'}</span>
+        <PointsCostBadge pricingKey="upscale" variant="on-accent" />
       </button>
     </form>
   );

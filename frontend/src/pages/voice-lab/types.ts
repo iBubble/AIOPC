@@ -29,9 +29,14 @@ export interface VolcVoiceItem {
   speakerId: string;
   name: string;
   version: string;
+  resourceId?: string;
   usage: string;
   dialect: string;
+  language?: string;
   gender?: string;
+  recommended?: boolean;
+  tags?: string[];
+  sampleText?: string;
   previewUrl?: string;
   description?: string;
   emotions?: string[];

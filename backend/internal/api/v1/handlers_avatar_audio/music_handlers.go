@@ -12,11 +12,13 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/srvor"
+	"github.com/go-chi/chi/v5"
 )
 
 // handleMusicPolishStyle POST /music/polish-style：调用 Qwen3.8-27B 仅整理曲风定调文本，严禁修改用户歌词。
 func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireClaims(w, r); !ok {
+	claims, ok := requireClaims(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -39,6 +41,9 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "本地 Qwen3.8 模型客户端未就绪")
 		return
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "music_polish", 1) {
+		return
+	}
 	userPrompt := fmt.Sprintf("原始曲风定调：%s", origStyle)
 	if strings.TrimSpace(req.GenreHint) != "" {
 		userPrompt += fmt.Sprintf("\n流派偏好：%s", strings.TrimSpace(req.GenreHint))
@@ -46,10 +51,10 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 	if strings.TrimSpace(req.Mood) != "" {
 		userPrompt += fmt.Sprintf("\n情绪氛围：%s", strings.TrimSpace(req.Mood))
 	}
-	sysPrompt := "你是资深音乐制作人与 YuE2-3B 风格提示词专家。请将用户输入整理为适合 YuE2-3B 的单行紧凑英文（或简短中英）逗号分隔风格标签，涵盖流派、节奏 BPM、核心乐器、编配氛围、人声质感与混音质感。严禁输出任何 Markdown（严禁使用 **粗体**、# 标题、列表符号、代码块或多段落说明书），严禁生成、改写或输出任何歌词，仅直接返回单行逗号分隔标签文本。"
+	sysPrompt := "你是资深音乐制作人与 YuE2-3B 风格提示词专家。请将用户输入整理为适合 YuE2-3B 的单行紧凑英文（或简短中英）逗号分隔风格标签，涵盖流派、节奏 BPM、核心乐器、编配氛围、人声质感与混音质感。严禁输出任何 Markdown（严禁使用 **粗体**、# 标题、列表符号、代码块或多段落说明书），严禁生成、改写或输出任何歌词，仅直接返回单行逗号分隔标签文本。" + musicFolkTranslationRulesPrompt
 	if req.Instrumental {
 		userPrompt += "\n模式要求：纯器乐无人声（Instrumental Only），严禁出现任何人声、女声、男声、唱腔或合唱描述。"
-		sysPrompt = "你是资深配乐制作人与 YuE2-3B 纯器乐提示词专家。当前为纯音乐无人声模式，请将用户输入整理为单行紧凑纯英文逗号分隔器乐标签（包含流派、节奏 BPM、核心主奏乐器、编配层次与混音空间感）。严格要求：1) 必须以 \"instrumental, purely instrumental, no vocals, no singing, background music, \" 开头；2) 严禁出现任何 vocal、vocals、voice、singer、singing、choir、rap、humming、人声、女声、男声、气声、唱腔、独唱、合唱字样；3) 严禁输出任何 Markdown（严禁 **、#、列表符号、换行或多段落说明书）；4) 严禁生成或输出任何歌词，仅返回单行标签。"
+		sysPrompt = "你是资深配乐制作人与 YuE2-3B 纯器乐提示词专家。当前为纯音乐无人声模式，请将用户输入整理为单行紧凑纯英文逗号分隔器乐标签（包含流派、节奏 BPM、核心主奏乐器、编配层次与混音空间感）。严格要求：1) 必须以 \"instrumental, purely instrumental, no vocals, no singing, background music, \" 开头；2) 严禁出现任何 vocal、vocals、voice、singer、singing、choir、rap、humming、人声、女声、男声、气声、唱腔、独唱、合唱字样；3) 严禁输出任何 Markdown（严禁 **、#、列表符号、换行或多段落说明书）；4) 严禁生成或输出任何歌词，仅返回单行标签。" + musicFolkTranslationRulesPrompt
 	}
 	temp := 0.3
 	resp, err := h.d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{
@@ -70,6 +75,32 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 	if txt := extractLLMText(resp); txt != "" {
 		polished = txt
 	}
+	correctionApplied := false
+	if issues := findMusicInstrumentViolations(origStyle, polished); len(issues) > 0 {
+		fixTemp := 0.1
+		fixPrompt := fmt.Sprintf("上次输出存在以下民乐/乐器译名违例：\n- %s\n请仅修正违例译名，保持其余标签不变并输出单行逗号分隔标签。原输入：%s", strings.Join(issues, "\n- "), origStyle)
+		if resp2, err2 := h.d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{
+			Model: "qwen3.8-27b",
+			Messages: []srvor.ChatMessage{
+				{Role: "system", Content: sysPrompt},
+				{Role: "user", Content: userPrompt},
+				{Role: "assistant", Content: polished},
+				{Role: "user", Content: fixPrompt},
+			},
+			Temperature:     &fixTemp,
+			MaxTokens:       1024,
+			DisableThinking: true,
+		}, false); err2 == nil {
+			if txt2 := extractLLMText(resp2); txt2 != "" {
+				polished = txt2
+				correctionApplied = true
+			}
+		}
+		if len(findMusicInstrumentViolations(origStyle, polished)) > 0 {
+			common.Error(w, http.StatusUnprocessableEntity, common.CodeBadRequest, "本地模型遗漏或替换了指定乐器，原曲风已保留，请手动调整")
+			return
+		}
+	}
 	if req.Instrumental {
 		polished = formatInstrumentalPolishStyle(polished)
 	} else {
@@ -77,18 +108,22 @@ func (h *Handler) handleMusicPolishStyle(w http.ResponseWriter, r *http.Request)
 			polished = single
 		}
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "music_polish", "AI 润色曲风", 1)
 	common.OK(w, map[string]any{
-		"original_style":   origStyle,
-		"polished_style":   polished,
-		"instrumental":     req.Instrumental,
-		"lyrics_untouched": true,
-		"preview_only":     true,
+		"original_style":           origStyle,
+		"polished_style":           polished,
+		"instrumental":             req.Instrumental,
+		"lyrics_untouched":         true,
+		"preview_only":             true,
+		"instrument_guard_checked": true,
+		"correction_applied":       correctionApplied,
 	})
 }
 
 // handleMusicGenerateLyrics POST /music/generate-lyrics：调用 Qwen3.8-27B 一键生成或润色带 [Intro]/[Verse]/[Chorus]/[Bridge]/[Outro] 标签的结构化歌词。
 func (h *Handler) handleMusicGenerateLyrics(w http.ResponseWriter, r *http.Request) {
-	if _, ok := requireClaims(w, r); !ok {
+	claims, ok := requireClaims(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -106,6 +141,9 @@ func (h *Handler) handleMusicGenerateLyrics(w http.ResponseWriter, r *http.Reque
 	}
 	if h.d == nil || h.d.SRVOR == nil {
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "本地 Qwen3.8 模型客户端未就绪")
+		return
+	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "music_lyrics", 1) {
 		return
 	}
 
@@ -201,6 +239,7 @@ func (h *Handler) handleMusicGenerateLyrics(w http.ResponseWriter, r *http.Reque
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "AI 未能返回有效歌词内容，请重试")
 		return
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "music_lyrics", outTitle, 1)
 	common.OK(w, map[string]any{
 		"title":           outTitle,
 		"lyrics":          outLyrics,
@@ -338,6 +377,9 @@ func (h *Handler) handleMusicTranscribe(w http.ResponseWriter, r *http.Request) 
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "SheetSage2 音频扒谱客户端未就绪")
 		return
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "music_transcribe", 1) {
+		return
+	}
 	res, err := h.d.SRVOR.TranscribeMusic(r.Context(), srvor.FilePart{Filename: filename, Data: audioBytes}, melodyOnly)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "SheetSage2 音频扒谱失败: "+err.Error())
@@ -347,6 +389,7 @@ func (h *Handler) handleMusicTranscribe(w http.ResponseWriter, r *http.Request) 
 	if bpmVal == nil {
 		bpmVal = res["tempo"]
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "music_transcribe", filename, 1)
 	common.OK(w, map[string]any{
 		"engine":         "SheetSage2",
 		"melody_only":    melodyOnly,
@@ -458,4 +501,104 @@ func (h *Handler) fetchMusicHealthz(ctx context.Context) map[string]any {
 		return nil
 	}
 	return out
+}
+
+func resolveMusicTaskActualStyle(params, result map[string]any) string {
+	return defaultStr(toString(result["actual_style"]), defaultStr(toString(params["actual_style"]), toString(params["style"])))
+}
+
+// handleListMusicTasks GET /music/tasks：音乐创作任务列表（显式平铺 actual_style 字段供队列展示实际使用曲风）。
+func (h *Handler) handleListMusicTasks(w http.ResponseWriter, r *http.Request) {
+	claims, ok := requireClaims(w, r)
+	if !ok {
+		return
+	}
+	page, pageSize := common.ParsePagination(r)
+	if !h.hasDB() {
+		common.OK(w, map[string]any{"items": []map[string]any{}, "total": 0, "page": page, "page_size": pageSize})
+		return
+	}
+	var total int64
+	_ = h.d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM generation_tasks WHERE workspace_id=$1 AND module='music'`, claims.WorkspaceID).Scan(&total)
+	rows, err := h.d.DB.Pool.Query(r.Context(), `
+		SELECT id, module, sub_mode, engine, title, status, progress, stage, error_message,
+		       params_snapshot, result_payload, COALESCE(output_asset_id,''), created_at, updated_at
+		FROM generation_tasks WHERE workspace_id=$1 AND module='music'
+		ORDER BY created_at DESC LIMIT $2 OFFSET $3
+	`, claims.WorkspaceID, pageSize, (page-1)*pageSize)
+	if err != nil {
+		common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询音乐任务列表失败")
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, mod, sub, eng, title, st, stage, errMsg, outID string
+		var prog int
+		var paramsRaw, resRaw []byte
+		var createdAt, updatedAt time.Time
+		if rows.Scan(&id, &mod, &sub, &eng, &title, &st, &prog, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &createdAt, &updatedAt) == nil {
+			params, result := map[string]any{}, map[string]any{}
+			_ = json.Unmarshal(paramsRaw, &params)
+			_ = json.Unmarshal(resRaw, &result)
+			actualStyle := resolveMusicTaskActualStyle(params, result)
+			item := map[string]any{
+				"id": id, "task_id": id, "module": mod, "sub_mode": sub, "engine": eng,
+				"title": title, "status": st, "progress": prog, "stage": stage, "error_message": errMsg,
+				"actual_style": actualStyle, "params_snapshot": nonNilMap(params),
+				"result_payload": common.SanitizeResultPayload(result, outID), "output_asset_id": outID,
+				"created_at": createdAt, "updated_at": updatedAt,
+			}
+			if outID != "" {
+				item["audio_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
+			}
+			items = append(items, item)
+		}
+	}
+	common.OK(w, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
+// handleGetMusicTaskDetail GET /music/tasks/{id}：音乐任务详情（显式返回 actual_style 与最新产物地址）。
+func (h *Handler) handleGetMusicTaskDetail(w http.ResponseWriter, r *http.Request) {
+	claims, ok := requireClaims(w, r)
+	if !ok {
+		return
+	}
+	taskID := strings.TrimSpace(chi.URLParam(r, "id"))
+	if taskID == "" {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "缺少任务 id")
+		return
+	}
+	if !h.hasDB() {
+		common.Error(w, http.StatusNotFound, common.CodeNotFound, "未找到音乐任务: "+taskID)
+		return
+	}
+	var mod, sub, eng, title, st, stage, errMsg, outID string
+	var prog int
+	var paramsRaw, resRaw []byte
+	var createdAt, updatedAt time.Time
+	err := h.d.DB.Pool.QueryRow(r.Context(), `
+		SELECT module, sub_mode, engine, title, status, progress, stage, error_message,
+		       params_snapshot, result_payload, COALESCE(output_asset_id,''), created_at, updated_at
+		FROM generation_tasks WHERE id=$1 AND workspace_id=$2 AND module='music'
+	`, taskID, claims.WorkspaceID).Scan(&mod, &sub, &eng, &title, &st, &prog, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &createdAt, &updatedAt)
+	if err != nil {
+		common.Error(w, http.StatusNotFound, common.CodeNotFound, "未找到音乐任务")
+		return
+	}
+	params, result := map[string]any{}, map[string]any{}
+	_ = json.Unmarshal(paramsRaw, &params)
+	_ = json.Unmarshal(resRaw, &result)
+	actualStyle := resolveMusicTaskActualStyle(params, result)
+	item := map[string]any{
+		"id": taskID, "task_id": taskID, "module": mod, "sub_mode": sub, "engine": eng,
+		"title": title, "status": st, "progress": prog, "stage": stage, "error_message": errMsg,
+		"actual_style": actualStyle, "params_snapshot": nonNilMap(params),
+		"result_payload": common.SanitizeResultPayload(result, outID), "output_asset_id": outID,
+		"created_at": createdAt, "updated_at": updatedAt,
+	}
+	if outID != "" {
+		item["audio_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
+	}
+	common.OK(w, item)
 }

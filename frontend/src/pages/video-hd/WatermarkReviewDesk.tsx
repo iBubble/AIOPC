@@ -170,8 +170,13 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
             />
             {activeMeta.keyframe2kUrl && (
               <div className="studio-card space-y-2.5 rounded-2xl p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">2K 关键帧高清参考对比图</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">2K 关键帧精修对照图</span>
+                    <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)]">
+                      {activeMeta.keyframeLora || 'qwen2511-upscale-2k'} · NPU 5
+                    </span>
+                  </div>
                   <a
                     href={activeMeta.keyframe2kUrl}
                     target="_blank"

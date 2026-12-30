@@ -215,8 +215,8 @@ const DigitalHumanPage: React.FC = () => {
               {mode === 'text-avatar' && <TextAvatarForm voices={voices} reuseSeed={reuseSeed} onSubmitted={loadTasks} />}
               {mode === 'long-audio' && <LongAudioForm onSubmitted={loadTasks} />}
               {mode === 'video-avatar' && <VideoAvatarForm voices={voices} onSubmitted={loadTasks} />}
-              {mode === 'faceless-dubbing' && <FacelessDubbingForm voices={voices} onSubmitted={loadTasks} />}
-              {mode === 'hd-fixed' && <HdFixedForm onSubmitted={loadTasks} />}
+              {mode === 'faceless-dubbing' && <FacelessDubbingForm voices={voices} onVoicesReload={loadVoices} onSubmitted={loadTasks} />}
+              {mode === 'hd-fixed' && <HdFixedForm voices={voices} onSubmitted={loadTasks} />}
             </>
           )}
         </div>

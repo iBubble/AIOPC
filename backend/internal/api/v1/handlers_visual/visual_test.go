@@ -275,8 +275,8 @@ func TestImageAndEcommerceModules(t *testing.T) {
 
 	// 4. 电商模板 + AI 文案整理 + 一图生整套 + 分类 ZIP 导出
 	recTpl, envTpl := env.doJSON(t, http.MethodGet, "/api/v1/ecommerce/templates", nil)
-	if recTpl.Code != http.StatusOK || len(envTpl.Data.(map[string]any)["platforms"].([]any)) != 8 {
-		t.Fatalf("电商平台模板期望 8 个，实际 %s", recTpl.Body.String())
+	if recTpl.Code != http.StatusOK || len(envTpl.Data.(map[string]any)["platforms"].([]any)) != 9 {
+		t.Fatalf("电商平台模板期望 9 个，实际 %s", recTpl.Body.String())
 	}
 	recCopy, envCopy := env.doJSON(t, http.MethodPost, "/api/v1/ecommerce/organize-copy", map[string]any{
 		"product_name": "旗舰无线耳机", "raw_text": "轻盈降噪续航30小时",

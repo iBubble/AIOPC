@@ -1,11 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { ImageMaskCanvasModal } from '@/components/common/ImageMaskCanvasModal';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { api } from '@/lib/api';
 import type { MentionOption, TaskRecord } from '@/types/api';
 import { ASPECT_RATIOS, IMAGE_CHANNELS } from './constants';
 import { GalleryPreviewModal } from './GalleryPreviewModal';
-import { extractMentions, isLoraCompatibleWithChannel, normalizeImageChannel, taskToGalleryItems } from './helpers';
+import {
+  appendAssetAuthToken,
+  buildRefSlotsFromIds,
+  extractMentions,
+  hydrateReuseSlotNames,
+  isLoraCompatibleWithChannel,
+  normalizeImageChannel,
+  taskToGalleryItems,
+} from './helpers';
 import { SmartImageComposer } from './SmartImageComposer';
 import { SmartImageGallery } from './SmartImageGallery';
 import type { GeneratedImageItem, LoraItem, SmartImageParams } from './types';
@@ -19,6 +28,7 @@ interface SmartImageTabProps {
   onRefreshTasks: () => void;
   onTaskCreated: (task: TaskRecord) => void;
   onDeleteTask: (taskId: string) => Promise<void>;
+  onDeleteImageItem: (item: GeneratedImageItem) => Promise<void>;
 }
 
 /** 智能图片生成主标签：实时渲染队列 + 作品画廊网格 + 底部多功能创作坞 */
@@ -31,11 +41,22 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   onRefreshTasks,
   onTaskCreated,
   onDeleteTask,
+  onDeleteImageItem,
 }) => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<GeneratedImageItem | null>(null);
+  const [maskTarget, setMaskTarget] = useState<{
+    source: 'ref' | 'gallery';
+    imageUrl: string;
+    assetId?: string;
+    slotIndex?: number;
+    initialPrompt?: string;
+    aspectRatio?: SmartImageParams['aspectRatio'];
+    loraId?: string;
+    loraScale?: number;
+  } | null>(null);
 
   const applyParamsChange = useCallback(
     (patch: Partial<SmartImageParams>) => {
@@ -103,6 +124,10 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
     () => tasks.filter((t) => t.status === 'completed').flatMap(taskToGalleryItems),
     [tasks],
   );
+  const activePreviewItem = useMemo(() => {
+    if (!previewItem) return null;
+    return galleryItems.find((g) => g.id === previewItem.id) ?? previewItem;
+  }, [galleryItems, previewItem]);
 
   const handleSubmit = async () => {
     if (!params.prompt.trim()) return;
@@ -130,6 +155,12 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         lora_name: safeLoraId || undefined,
         lora_scale: safeLoraId ? params.loraScale : undefined,
         reference_asset_ids: refIds,
+        reference_slots: params.refImages.map((r) => ({
+          id: r.id,
+          assetId: r.assetId,
+          name: r.name,
+          previewUrl: r.previewUrl,
+        })),
         mentions: extractMentions(params.prompt),
       };
       const endpoint = isEdit ? '/api/v1/images/edit' : '/api/v1/images/generate';
@@ -153,29 +184,74 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
     }
   };
 
-  const handleReuseItem = (item: GeneratedImageItem) => {
+  const restoreFromSnapshot = (snap: Record<string, unknown>, fallback?: Partial<SmartImageParams>) => {
+    const rawIds = Array.isArray(snap.reference_asset_ids)
+      ? snap.reference_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
+      : [];
+    const savedSlots = Array.isArray(snap.reference_slots)
+      ? (snap.reference_slots as Array<{ id?: string; assetId?: string; name?: string; previewUrl?: string }>)
+      : undefined;
+    const restoredRefs = buildRefSlotsFromIds(rawIds, mentionOptions, savedSlots);
+    const rawCount = typeof snap.n === 'number' && snap.n > 0 ? Math.min(5, Math.round(snap.n)) : undefined;
     applyParamsChange({
-      prompt: item.prompt,
-      channel: normalizeImageChannel(item.channel, 'z_image_turbo'),
-      aspectRatio: item.aspectRatio,
-      loraId: item.loraId ?? '',
-      loraScale: item.loraScale ?? 0.85,
+      prompt: String(snap.prompt ?? fallback?.prompt ?? ''),
+      negativePrompt: typeof snap.negative_prompt === 'string' ? snap.negative_prompt : fallback?.negativePrompt ?? '',
+      channel: normalizeImageChannel(snap.channel, fallback?.channel ?? 'z_image_turbo'),
+      aspectRatio: (snap.aspect_ratio as SmartImageParams['aspectRatio']) || fallback?.aspectRatio || params.aspectRatio,
+      count: rawCount ?? fallback?.count ?? params.count,
+      loraId: typeof snap.lora_id === 'string' ? snap.lora_id : fallback?.loraId ?? '',
+      loraScale: typeof snap.lora_scale === 'number' ? snap.lora_scale : fallback?.loraScale ?? 0.85,
+      refImages: restoredRefs,
     });
+    if (restoredRefs.length > 0) {
+      void hydrateReuseSlotNames(restoredRefs, (hydrated) => onParamsChange({ refImages: hydrated }));
+    }
+    setNoticeMsg(
+      restoredRefs.length > 0
+        ? `已一键复用提示词、画幅模型参数与 ${restoredRefs.length} 张参考图`
+        : '已一键复用提示词与画幅模型参数',
+    );
+  };
+
+  const handleReuseItem = (item: GeneratedImageItem) => {
+    const snap = (item.task?.params_snapshot ?? {}) as Record<string, unknown>;
+    const refIds = item.referenceAssetIds?.length
+      ? item.referenceAssetIds
+      : Array.isArray(snap.reference_asset_ids)
+        ? snap.reference_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
+        : [];
+    restoreFromSnapshot(
+      {
+        ...snap,
+        prompt: item.prompt,
+        negative_prompt: item.negativePrompt ?? snap.negative_prompt,
+        channel: item.channel,
+        aspect_ratio: item.aspectRatio,
+        n: item.count ?? snap.n,
+        lora_id: item.loraId ?? snap.lora_id,
+        lora_scale: item.loraScale ?? snap.lora_scale,
+        reference_asset_ids: refIds,
+      },
+      {
+        prompt: item.prompt,
+        channel: normalizeImageChannel(item.channel, 'z_image_turbo'),
+        aspectRatio: item.aspectRatio,
+        count: item.count ?? 1,
+        loraId: item.loraId ?? '',
+        loraScale: item.loraScale ?? 0.85,
+      },
+    );
   };
 
   const handleReuseTask = async (task: TaskRecord) => {
     try {
       const snap = await api.get<Record<string, unknown>>(`/api/v1/tasks/${encodeURIComponent(task.id)}/reuse`);
-      applyParamsChange({
-        prompt: String(snap.prompt ?? ''),
-        channel: normalizeImageChannel(snap.channel, params.channel),
-        aspectRatio: (snap.aspect_ratio as SmartImageParams['aspectRatio']) || params.aspectRatio,
-        loraId: typeof snap.lora_id === 'string' ? snap.lora_id : '',
-        loraScale: typeof snap.lora_scale === 'number' ? snap.lora_scale : 0.85,
-      });
+      restoreFromSnapshot(snap);
     } catch {
       const snap = (task.params_snapshot ?? {}) as Record<string, unknown>;
-      if (snap.prompt) applyParamsChange({ prompt: String(snap.prompt) });
+      if (snap.prompt || Array.isArray(snap.reference_asset_ids)) {
+        restoreFromSnapshot(snap);
+      }
     }
   };
 
@@ -234,8 +310,8 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
           onReuse={handleReuseItem}
           onDelete={async (item) => {
             if (!item.taskId) return;
-            await onDeleteTask(item.taskId);
-            if (previewItem?.taskId === item.taskId) setPreviewItem(null);
+            await onDeleteImageItem(item);
+            if (previewItem?.id === item.id) setPreviewItem(null);
           }}
         />
       </div>
@@ -249,19 +325,79 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         noticeMsg={noticeMsg}
         onDismissNotice={() => setNoticeMsg(null)}
         onChange={applyParamsChange}
+        onOpenMaskModal={(slot, idx) =>
+          setMaskTarget({
+            source: 'ref',
+            imageUrl: slot.previewUrl,
+            assetId: slot.assetId || undefined,
+            slotIndex: idx,
+            aspectRatio: params.aspectRatio,
+            loraId: isLoraCompatibleWithChannel(params.loraId, loras, 'qwen_image_edit') ? params.loraId : undefined,
+            loraScale: params.loraScale,
+          })
+        }
         onSubmit={handleSubmit}
       />
 
       <GalleryPreviewModal
-        item={previewItem}
+        item={activePreviewItem}
         items={galleryItems}
         onSelectItem={setPreviewItem}
         onClose={() => setPreviewItem(null)}
         onReuse={handleReuseItem}
+        onMaskEdit={(item) =>
+          setMaskTarget({
+            source: 'gallery',
+            imageUrl: item.url,
+            assetId: item.assetId,
+            aspectRatio: item.aspectRatio,
+            loraId: isLoraCompatibleWithChannel(item.loraId || '', loras, 'qwen_image_edit') ? item.loraId : undefined,
+            loraScale: item.loraScale,
+          })
+        }
         onDelete={async (item) => {
           if (!item.taskId) return;
-          await onDeleteTask(item.taskId);
-          setPreviewItem(null);
+          const curIdx = galleryItems.findIndex((g) => g.id === item.id);
+          const remaining = galleryItems.filter((g) => g.id !== item.id);
+          const nextPreview =
+            remaining.length === 0
+              ? null
+              : remaining[Math.min(Math.max(curIdx, 0), remaining.length - 1)] ?? null;
+          await onDeleteImageItem(item);
+          setPreviewItem(nextPreview);
+        }}
+      />
+
+      <ImageMaskCanvasModal
+        open={maskTarget !== null}
+        imageUrl={maskTarget?.imageUrl || ''}
+        assetId={maskTarget?.assetId}
+        title={maskTarget?.source === 'gallery' ? '作品局部遮罩涂抹重绘' : `参考图${(maskTarget?.slotIndex ?? 0) + 1} 局部遮罩重绘`}
+        initialPrompt={maskTarget?.initialPrompt || ''}
+        channel={['image_std', 'image_26'].includes(params.channel) ? params.channel : 'qwen_image_edit'}
+        aspectRatio={maskTarget?.aspectRatio || params.aspectRatio}
+        loraId={maskTarget?.loraId}
+        loraScale={maskTarget?.loraScale}
+        onClose={() => setMaskTarget(null)}
+        onApplied={(res) => {
+          if (maskTarget?.source === 'ref' && typeof maskTarget.slotIndex === 'number') {
+            const targetIdx = maskTarget.slotIndex;
+            const nextSlots = params.refImages.map((slot, i) =>
+              i === targetIdx
+                ? {
+                    ...slot,
+                    assetId: res.assetId || slot.assetId,
+                    previewUrl: appendAssetAuthToken(res.imageUrl),
+                    name: `${slot.name}（局部重绘）`,
+                  }
+                : slot,
+            );
+            applyParamsChange({ refImages: nextSlots });
+            setNoticeMsg('已采用局部遮罩重绘结果并同步更新参考图');
+          } else {
+            setNoticeMsg('已完成局部遮罩重绘，成片已加入作品轨道');
+          }
+          onRefreshTasks();
         }}
       />
     </div>

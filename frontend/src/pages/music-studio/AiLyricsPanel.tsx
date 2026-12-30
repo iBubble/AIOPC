@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Loader2, Sparkles, Wand2 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import type { MusicComposeForm } from './types';
 
 interface AiLyricsPanelProps {
@@ -133,6 +134,7 @@ export const AiLyricsPanel: React.FC<AiLyricsPanelProps> = ({ form, onChange }) 
         >
           {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           <span>{loading ? 'AI 写词中...' : '立即生成歌词'}</span>
+          <PointsCostBadge pricingKey="music_lyrics" variant="on-accent" />
         </button>
       </div>
 

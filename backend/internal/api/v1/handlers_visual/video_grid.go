@@ -16,6 +16,20 @@ import (
 	"github.com/google/uuid"
 )
 
+func normalizeTrimPercentRatio(v *float64) (float64, error) {
+	if v == nil {
+		return 0, nil
+	}
+	raw := *v
+	if raw < 0 || raw > 30 {
+		return 0, fmt.Errorf("trim_percent 须在 0–30 之间")
+	}
+	if raw > 0.30 {
+		return raw / 100.0, nil
+	}
+	return raw, nil
+}
+
 func handleGridStoryboardSplit(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := mustClaims(w, r)
@@ -23,20 +37,39 @@ func handleGridStoryboardSplit(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			AssetID          string  `json:"asset_id"`
-			GridCount        int     `json:"grid_count"` // 6 | 9 | 18 | 25
-			Cols             *int    `json:"cols"`
-			Rows             *int    `json:"rows"`
-			CropMargin       float64 `json:"crop_margin"`        // 0..0.30
-			TrimMargin       bool    `json:"trim_margin"`        // 兼容前端布尔自动裁边开关
-			ClearCornerRatio float64 `json:"clear_corner_ratio"` // 0..0.35
-			TimeSec          float64 `json:"time_sec"`
+			AssetID           string   `json:"asset_id"`
+			GridCount         int      `json:"grid_count"` // 6 | 9 | 18 | 25
+			Cols              *int     `json:"cols"`
+			Rows              *int     `json:"rows"`
+			CropMargin        float64  `json:"crop_margin"`         // 0..0.30
+			TrimMargin        bool     `json:"trim_margin"`         // 兼容前端布尔自动裁边开关
+			TrimPercent       *float64 `json:"trim_percent"`        // 0..30 (%) 或 0..0.30 (比例)，上下说明条裁边
+			TrimTopPercent    *float64 `json:"trim_top_percent"`    // 可选独立上裁边
+			TrimBottomPercent *float64 `json:"trim_bottom_percent"` // 可选独立下裁边
+			ClearCornerRatio  float64  `json:"clear_corner_ratio"`  // 0..0.35
+			RemoveCornerBadge bool     `json:"remove_corner_badge"`
+			TimeSec           float64  `json:"time_sec"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		if req.CropMargin == 0 && req.TrimMargin {
+		trimRatio, err := normalizeTrimPercentRatio(req.TrimPercent)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+			return
+		}
+		trimTop, err := normalizeTrimPercentRatio(req.TrimTopPercent)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "trim_top_percent 须在 0–30 之间")
+			return
+		}
+		trimBottom, err := normalizeTrimPercentRatio(req.TrimBottomPercent)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "trim_bottom_percent 须在 0–30 之间")
+			return
+		}
+		if req.CropMargin == 0 && req.TrimMargin && trimRatio == 0 && trimTop == 0 && trimBottom == 0 {
 			req.CropMargin = 0.04
 		}
 		if req.GridCount == 0 {
@@ -55,6 +88,9 @@ func handleGridStoryboardSplit(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
+		if !common.PrecheckSyncPoints(w, r, d, claims, "video_grid_split", 1) {
+			return
+		}
 
 		batchID := "grid_" + uuid.NewString()[:10]
 		outDir, err := d.Storage.SafePath(filepath.Join("exports", claims.WorkspaceID, batchID))
@@ -63,20 +99,33 @@ func handleGridStoryboardSplit(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		payload := map[string]any{
-			"input_path":         srcAbs,
-			"output_dir":         outDir,
-			"mode":               "grid_split",
-			"grid_count":         req.GridCount,
-			"crop_margin":        req.CropMargin,
-			"clear_corner_ratio": req.ClearCornerRatio,
-			"image_format":       "png",
-			"time_sec":           req.TimeSec,
+			"input_path":          srcAbs,
+			"output_dir":          outDir,
+			"mode":                "grid_split",
+			"grid_count":          req.GridCount,
+			"crop_margin":         req.CropMargin,
+			"trim_percent":        trimRatio,
+			"clear_corner_ratio":  req.ClearCornerRatio,
+			"remove_corner_badge": req.RemoveCornerBadge,
+			"image_format":        "png",
+			"time_sec":            req.TimeSec,
+		}
+		if trimTop > 0 {
+			payload["trim_top_percent"] = trimTop
+		}
+		if trimBottom > 0 {
+			payload["trim_bottom_percent"] = trimBottom
 		}
 		if req.Cols != nil && req.Rows != nil {
 			payload["cols"] = *req.Cols
 			payload["rows"] = *req.Rows
 		}
-		res, err := d.Media.ExtractFrames(r.Context(), payload)
+		var res map[string]any
+		if req.RemoveCornerBadge || trimRatio > 0 || trimTop > 0 || trimBottom > 0 {
+			res, err = d.Media.GridSplit(r.Context(), payload)
+		} else {
+			res, err = d.Media.ExtractFrames(r.Context(), payload)
+		}
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "宫格分镜拆格失败: "+err.Error())
 			return
@@ -110,11 +159,17 @@ func handleGridStoryboardSplit(d *common.Deps) http.HandlerFunc {
 		if recDur == 0 {
 			recDur = len(cells) * 2
 		}
+		if len(cells) > 0 {
+			_ = common.CommitSyncPoints(r.Context(), d, claims, "video_grid_split", fmt.Sprintf("宫格分镜拆格 %d格", req.GridCount), 1)
+		}
 		common.OK(w, map[string]any{
 			"batch_id":                 batchID,
 			"grid_count":               req.GridCount,
 			"cols":                     toInt(res["cols"]),
 			"rows":                     toInt(res["rows"]),
+			"trim_percent":             trimRatio,
+			"remove_corner_badge":      req.RemoveCornerBadge,
+			"badges_removed_count":     toInt(res["badges_removed_count"]),
 			"recommended_duration_sec": recDur,
 			"cells":                    cells,
 		})
@@ -126,8 +181,38 @@ type gridShotItem struct {
 	AssetID       string `json:"asset_id"`
 	Prompt        string `json:"prompt"`
 	InpaintPrompt string `json:"inpaint_prompt"` // 非空时先调用 Qwen-Image-Edit-2511 局部重绘修复
-	DurationSec   int    `json:"duration_sec"`   // 建议 1/2/3/5 秒
-	Skip          bool   `json:"skip"`           // 标记不使用该镜
+	DurationSec   int    `json:"duration_sec"`   // 建议 1 或 2 秒（兼容旧版 1..10）
+	Duration      int    `json:"duration"`       // 兼容别名
+	Skip          bool   `json:"skip"`           // 兼容旧字段：true 等价于 excluded
+	Status        string `json:"status"`         // active | skip_ai(暂不写此镜) | excluded(不使用此镜)
+	Mode          string `json:"mode"`           // 兼容别名：active | skip_ai | excluded
+}
+
+func gridTemplateDuration(gridCount int) int {
+	return map[int]int{6: 10, 9: 15, 18: 20, 25: 30}[gridCount]
+}
+
+func resolveGridShotStatus(s gridShotItem) (string, error) {
+	raw := strings.ToLower(strings.TrimSpace(s.Status))
+	if raw == "" {
+		raw = strings.ToLower(strings.TrimSpace(s.Mode))
+	}
+	if s.Skip && raw == "" {
+		return "excluded", nil
+	}
+	switch raw {
+	case "", "active":
+		if s.Skip {
+			return "excluded", nil
+		}
+		return "active", nil
+	case "skip_ai", "skip-ai":
+		return "skip_ai", nil
+	case "excluded", "skip", "skipped":
+		return "excluded", nil
+	default:
+		return "", fmt.Errorf("第 %d 镜状态 %q 无效，仅支持 active / skip_ai / excluded", s.Index, raw)
+	}
 }
 
 func handleGridStoryboardCompose(d *common.Deps) http.HandlerFunc {
@@ -137,44 +222,51 @@ func handleGridStoryboardCompose(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			Title       string         `json:"title"`
-			AspectRatio string         `json:"aspect_ratio"`
-			FPS         int            `json:"fps"`
-			Shots       []gridShotItem `json:"shots"`
-			Sync        bool           `json:"sync"`
+			Title               string         `json:"title"`
+			AspectRatio         string         `json:"aspect_ratio"`
+			FPS                 int            `json:"fps"`
+			GridCount           int            `json:"grid_count"`
+			TemplateDurationSec int            `json:"template_duration_sec"`
+			GenerateScope       string         `json:"generate_scope"` // "all" | "kept"
+			Shots               []gridShotItem `json:"shots"`
+			Sync                bool           `json:"sync"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		activeShots := make([]gridShotItem, 0, len(req.Shots))
-		for _, s := range req.Shots {
-			if !s.Skip && strings.TrimSpace(s.AssetID) != "" {
-				activeShots = append(activeShots, s)
-			}
+		scope := strings.ToLower(strings.TrimSpace(req.GenerateScope))
+		if scope != "" && scope != "all" && scope != "kept" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "generate_scope 仅支持 all 或 kept")
+			return
 		}
-		if len(activeShots) == 0 {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "至少保留 1 个有效分镜镜头参与合成")
+		activeShots, totalDur, excludedCount, err := validateAndSelectGridShots(req.Shots, scope, req.GridCount, req.TemplateDurationSec)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
 		if req.FPS <= 0 {
 			req.FPS = 24
 		}
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
-			WorkspaceID: claims.WorkspaceID,
-			UserID:      claims.UserID,
-			Module:      "video",
-			SubMode:     "grid_storyboard_compose",
-			Engine:      "srvor_local",
-			Title:       "宫格分镜合成 · " + truncateRunes(req.Title, 32),
-			SegTotal:    len(activeShots),
-			Stage:       "排队合成宫格分镜",
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "video",
+			SubMode:         "grid_storyboard_compose",
+			Engine:          "srvor_local",
+			PricingKey:      "video_grid_compose",
+			PricingQuantity: len(activeShots),
+			Title:           "宫格分镜合成 · " + truncateRunes(req.Title, 32),
+			SegTotal:        len(activeShots),
+			Stage:           "排队合成宫格分镜",
 			ParamsSnapshot: map[string]any{
-				"title": req.Title, "aspect_ratio": req.AspectRatio, "fps": req.FPS, "shots": activeShots,
+				"title": req.Title, "aspect_ratio": req.AspectRatio, "fps": req.FPS,
+				"generate_scope": scope, "grid_count": req.GridCount,
+				"total_duration_sec": totalDur, "excluded_count": excludedCount, "shots": activeShots,
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
 
@@ -188,15 +280,87 @@ func handleGridStoryboardCompose(d *common.Deps) http.HandlerFunc {
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 				return
 			}
-			common.OK(w, map[string]any{"task_id": task.ID, "status": queue.StatusCompleted, "asset": asset})
+			common.OK(w, map[string]any{"task_id": task.ID, "status": queue.StatusCompleted, "total_duration_sec": totalDur, "asset": asset})
 			return
 		}
 		launchTaskRunner(d, claims.WorkspaceID, task.ID, 40*time.Minute, func(ctx context.Context) error {
 			_, err := runFn(ctx)
 			return err
 		})
-		common.OK(w, map[string]any{"task_id": task.ID, "status": task.Status, "active_shots": len(activeShots)})
+		common.OK(w, map[string]any{
+			"task_id": task.ID, "status": task.Status, "active_shots": len(activeShots),
+			"excluded_count": excludedCount, "total_duration_sec": totalDur, "generate_scope": scope,
+		})
 	}
+}
+
+func validateAndSelectGridShots(shots []gridShotItem, scope string, gridCount, templateDur int) ([]gridShotItem, int, int, error) {
+	active := make([]gridShotItem, 0, len(shots))
+	totalDur, excludedCount := 0, 0
+	for _, s := range shots {
+		st, err := resolveGridShotStatus(s)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		s.Status = st
+		if st == "excluded" {
+			excludedCount++
+			continue
+		}
+		if strings.TrimSpace(s.AssetID) == "" {
+			if scope != "" {
+				return nil, 0, 0, fmt.Errorf("第 %d 镜缺少有效首帧 asset_id", s.Index)
+			}
+			continue
+		}
+		if s.DurationSec == 0 && s.Duration > 0 {
+			s.DurationSec = s.Duration
+		}
+		if s.DurationSec <= 0 {
+			if scope != "" {
+				return nil, 0, 0, fmt.Errorf("第 %d 镜时长无效（须为 1–2 秒）", s.Index)
+			}
+			s.DurationSec = 2
+		}
+		if s.DurationSec > 10 {
+			s.DurationSec = 10
+		}
+		if scope != "" && strings.TrimSpace(s.Prompt) == "" {
+			return nil, 0, 0, fmt.Errorf("第 %d 镜缺少动作提示词（即使标记「暂不写此镜」也需手填动作）", s.Index)
+		}
+		totalDur += s.DurationSec
+		active = append(active, s)
+	}
+	if len(active) == 0 {
+		return nil, 0, excludedCount, fmt.Errorf("至少保留 1 个有效分镜镜头参与合成")
+	}
+	expectedDur := templateDur
+	if expectedDur <= 0 && gridCount > 0 {
+		expectedDur = gridTemplateDuration(gridCount)
+	}
+	if expectedDur <= 0 && scope != "" {
+		expectedDur = gridTemplateDuration(len(shots))
+	}
+	if scope == "all" {
+		if excludedCount > 0 {
+			return nil, 0, excludedCount, fmt.Errorf("生成完整成片要求保留全部镜头（当前有 %d 镜被标记为不使用）", excludedCount)
+		}
+		if gridCount > 0 && len(active) != gridCount {
+			return nil, 0, excludedCount, fmt.Errorf("生成完整成片须包含全部 %d 个镜头（当前 %d 个）", gridCount, len(active))
+		}
+		if expectedDur > 0 && totalDur != expectedDur {
+			return nil, 0, excludedCount, fmt.Errorf("保留全部镜头时总时长须等于模板时长 %d 秒（当前 %d 秒）", expectedDur, totalDur)
+		}
+	} else if expectedDur > 0 {
+		allKept := excludedCount == 0 && (gridCount == 0 || len(active) == gridCount)
+		if scope == "kept" && allKept && totalDur != expectedDur {
+			return nil, 0, excludedCount, fmt.Errorf("保留全部镜头时总时长须等于模板时长 %d 秒（当前 %d 秒）", expectedDur, totalDur)
+		}
+		if totalDur > expectedDur {
+			return nil, 0, excludedCount, fmt.Errorf("删镜后总时长不能超过模板时长 %d 秒（当前 %d 秒）", expectedDur, totalDur)
+		}
+	}
+	return active, totalDur, excludedCount, nil
 }
 
 func executeGridCompose(ctx context.Context, d *common.Deps, wsID, userID, taskID, ratio string, fps int, shots []gridShotItem) (*savedAsset, error) {

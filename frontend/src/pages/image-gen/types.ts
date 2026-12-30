@@ -35,7 +35,7 @@ export interface RefImageSlot {
   previewUrl: string;
   uploading?: boolean;
   progress?: number;
-  source?: 'upload' | 'character';
+  source?: 'upload' | 'character' | 'library';
 }
 
 export interface SmartImageParams {
@@ -52,15 +52,22 @@ export interface SmartImageParams {
 export interface GeneratedImageItem {
   id: string;
   taskId: string;
+  assetId?: string;
+  assetIndex: number;
+  batchTotal?: number;
   url: string;
   thumbnailUrl?: string;
   prompt: string;
+  negativePrompt?: string;
   channel: ImageChannelId;
   aspectRatio: AspectRatioId;
+  count?: number;
   width?: number;
   height?: number;
   loraId?: string;
   loraScale?: number;
+  referenceAssetIds?: string[];
+  mentions?: Array<{ type: string; id: string; label: string }>;
   createdAt: string;
   task?: TaskRecord;
 }

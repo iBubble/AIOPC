@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,20 +22,75 @@ type directorScriptsCatalogFile struct {
 	Scripts           []map[string]any `json:"scripts"`
 }
 
-func loadDirectorScriptsFile(d *common.Deps) (*directorScriptsCatalogFile, error) {
-	path := filepath.Join(resolveAssetsRoot(d), "catalog", "director_scripts.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var cat directorScriptsCatalogFile
-	if err := json.Unmarshal(raw, &cat); err != nil {
-		return nil, err
-	}
-	return &cat, nil
+type directorAdProfile struct {
+	ID             string   `json:"id"`
+	Title          string   `json:"title"`
+	Category       string   `json:"category"`
+	Summary        string   `json:"summary"`
+	BeatStrategy   string   `json:"beatStrategy"`
+	ShotLanguage   string   `json:"shotLanguage"`
+	CameraLanguage string   `json:"cameraLanguage"`
+	SoundEdit      string   `json:"soundEdit"`
+	ClaimPolicy    string   `json:"claimPolicy"`
+	SourceIDs      []string `json:"sourceIds"`
+	LegacyIDs      []string `json:"legacyIds,omitempty"`
 }
 
-// 15 套原厂时长分类模板（8s/10s/15s/20s/30s 各 3 套，与说明书 P56 对齐）
+type directorProdTemplate struct {
+	ID                       string         `json:"id"`
+	Title                    string         `json:"title"`
+	Category                 string         `json:"category"`
+	DefaultCreativeProfileID string         `json:"defaultCreativeProfileId,omitempty"`
+	Purpose                  string         `json:"purpose"`
+	Summary                  string         `json:"summary"`
+	Tags                     []string       `json:"tags"`
+	DefaultSpec              map[string]any `json:"defaultSpec"`
+	DirectingStrategy        string         `json:"directingStrategy"`
+	RequiredInputs           []string       `json:"requiredInputs"`
+	MasterPrompt             string         `json:"masterPrompt"`
+	QualityChecks            []string       `json:"qualityChecks"`
+}
+
+type directorLibraryV2File struct {
+	Schema             string                 `json:"schema"`
+	UpdatedAt          string                 `json:"updatedAt"`
+	Title              string                 `json:"title"`
+	Counts             map[string]int         `json:"counts"`
+	Principles         []string               `json:"principles"`
+	AdProfiles         []directorAdProfile    `json:"adProfiles"`
+	Templates          []directorProdTemplate `json:"templates"`
+	Works              []map[string]any       `json:"works"`
+	ReferenceTemplates []map[string]any       `json:"referenceTemplates"`
+	ResearchSources    []map[string]any       `json:"researchSources"`
+}
+
+var builtinPrinciples5 = []string{
+	"先确定观众要理解或感受到的变化，再决定摄影机。",
+	"先建立来源台账、资产圣经和关键帧，再编写逐段模型提示词。",
+	"每个生成段使用一个精确时长；生成时长与最终剪辑时长分别记录。",
+	"连续镜头必须交接人物、服装、道具、轴线、光向、环境和声音状态。",
+	"公开案例只提炼通用方法；受限资产、提示词、参数、种子和工作流不进入生成包。",
+}
+
+var directorProdTemplateAliases = map[string]string{
+	"brand_manifesto_30s":   "enterprise-brand-film",
+	"ecom_hero_15s":         "minimal-product-ad",
+	"hook_punch_8s":         "global-feature-product-film",
+	"twist_drama_20s":       "thai-emotional-ad",
+	"tech_launch_30s":       "global-feature-product-film",
+	"ip_talking_20s":        "narrative-short",
+	"guofeng_aesthetic_20s": "stylized-3d-short",
+	"micro_film_60s":        "narrative-short",
+}
+
+var directorAdProfileExtraAliases = map[string]string{
+	"pain_reversal":    "thai-comic-contrast",
+	"visual_spectacle": "product-visible-proof",
+	"social_proof":     "brand-human-mechanism",
+	"emotional_arc":    "thai-emotional-turn",
+}
+
+// 15 套原厂时长分类模板兜底（8s/10s/15s/20s/30s 各 3 套，与说明书 P56 对齐）
 var builtinDurationTemplates15 = []map[string]any{
 	{"id": "tpl_08s_coffee", "bucket_sec": 8, "segments": 1, "segment_sec": 8, "category": "单品特写", "title": "手冲咖啡｜第一滴萃取", "aspect_ratio": "9:16", "h3_mode": "t2va", "summary": "8秒单镜头，聚焦细流注水、蒸汽升腾与咖啡液滴落玻璃壶。"},
 	{"id": "tpl_08s_sneaker", "bucket_sec": 8, "segments": 1, "segment_sec": 8, "category": "潮品展示", "title": "跑鞋落地｜缓震回弹", "aspect_ratio": "9:16", "h3_mode": "fl2va", "summary": "8秒高速慢动作落地瞬间与霓虹街景起跑推进。"},
@@ -51,6 +107,283 @@ var builtinDurationTemplates15 = []map[string]any{
 	{"id": "tpl_30s_artisan", "bucket_sec": 30, "segments": 3, "segment_sec": 10, "category": "匠心故事", "title": "皮具手作｜一针一线的温度", "aspect_ratio": "9:16", "h3_mode": "ref2va", "summary": "30秒 3×10秒：裁皮、蜡线缝制、抛光打磨与成品交付。"},
 	{"id": "tpl_30s_fitness", "bucket_sec": 30, "segments": 3, "segment_sec": 10, "category": "运动激励", "title": "清晨五点｜跑过城市天桥", "aspect_ratio": "9:16", "h3_mode": "t2va", "summary": "30秒 3×10秒：系鞋带出门、迎晨雾奔跑、天桥迎光定格。"},
 	{"id": "tpl_30s_brand_proof", "bucket_sec": 30, "segments": 3, "segment_sec": 10, "category": "产品实证", "title": "防水冲锋衣｜暴雨实测三部曲", "aspect_ratio": "16:9", "h3_mode": "fl2va", "summary": "30秒 3×10秒：面料微观展示、倾盆雨滴滚落、山顶从容全景。"},
+}
+
+func loadDirectorScriptsFile(d *common.Deps) (*directorScriptsCatalogFile, error) {
+	path := filepath.Join(resolveAssetsRoot(d), "catalog", "director_scripts.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var cat directorScriptsCatalogFile
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		return nil, err
+	}
+	return &cat, nil
+}
+
+func loadDirectorLibraryV2(d *common.Deps) (*directorLibraryV2File, error) {
+	assetsRoot := resolveAssetsRoot(d)
+	for _, name := range []string{"director_library_v2.json", "director-library.json"} {
+		raw, err := os.ReadFile(filepath.Join(assetsRoot, "catalog", name))
+		if err != nil {
+			continue
+		}
+		var lib directorLibraryV2File
+		if err := json.Unmarshal(raw, &lib); err == nil && len(lib.Templates) > 0 {
+			return &lib, nil
+		}
+	}
+	return nil, errors.New("未找到 director_library_v2.json")
+}
+
+func resolveDirectorAdProfile(d *common.Deps, lib *directorLibraryV2File, idOrAlias string) directorAdProfile {
+	key := strings.TrimSpace(idOrAlias)
+	low := strings.ToLower(key)
+	if mapped, ok := h3AdProfileAlias[low]; ok {
+		key = mapped
+	} else if mapped, ok := directorAdProfileExtraAliases[low]; ok {
+		key = mapped
+	}
+	if lib != nil && len(lib.AdProfiles) > 0 {
+		for _, p := range lib.AdProfiles {
+			if strings.EqualFold(p.ID, key) || (key != "" && p.Title == key) {
+				return p
+			}
+			for _, leg := range p.LegacyIDs {
+				if strings.EqualFold(leg, idOrAlias) {
+					return p
+				}
+			}
+		}
+		for _, p := range lib.AdProfiles {
+			if p.ID == "general-director" {
+				return p
+			}
+		}
+		return lib.AdProfiles[0]
+	}
+	if h3p := ResolveH3AdProfile(d, key); h3p != nil {
+		return directorAdProfile{
+			ID: h3p.ID, Title: h3p.Title, Category: h3p.Category, Summary: h3p.Summary,
+			BeatStrategy: h3p.BeatStrategy, ShotLanguage: h3p.ShotLanguage,
+			CameraLanguage: h3p.CameraLanguage, SoundEdit: h3p.SoundEdit,
+			ClaimPolicy: h3p.ClaimPolicy, SourceIDs: h3p.SourceIDs,
+		}
+	}
+	return directorAdProfile{ID: "general-director", Title: "通用导演写作", Category: "通用"}
+}
+
+func resolveDirectorProdTemplate(lib *directorLibraryV2File, idOrAlias string) *directorProdTemplate {
+	if lib == nil || len(lib.Templates) == 0 {
+		return nil
+	}
+	key := strings.TrimSpace(idOrAlias)
+	if mapped, ok := directorProdTemplateAliases[strings.ToLower(key)]; ok {
+		key = mapped
+	}
+	for i := range lib.Templates {
+		if strings.EqualFold(lib.Templates[i].ID, key) || (key != "" && lib.Templates[i].Title == key) {
+			cp := lib.Templates[i]
+			return &cp
+		}
+	}
+	return nil
+}
+
+func enrichAdProfiles(profiles []directorAdProfile) []map[string]any {
+	out := make([]map[string]any, 0, len(profiles))
+	for _, p := range profiles {
+		out = append(out, map[string]any{
+			"id": p.ID, "title": p.Title, "name": p.Title, "label": p.Title,
+			"category": p.Category, "summary": p.Summary, "tagline": p.Summary, "desc": p.Summary,
+			"rhythm": p.BeatStrategy, "beatStrategy": p.BeatStrategy,
+			"shotLanguage": p.ShotLanguage, "cameraLanguage": p.CameraLanguage,
+			"soundEdit": p.SoundEdit, "claimPolicy": p.ClaimPolicy,
+			"sourceIds": p.SourceIDs, "legacyIds": p.LegacyIDs,
+		})
+	}
+	return out
+}
+
+func enrichProdTemplates(tpls []directorProdTemplate) []map[string]any {
+	out := make([]map[string]any, 0, len(tpls))
+	for _, t := range tpls {
+		out = append(out, map[string]any{
+			"id": t.ID, "title": t.Title, "label": t.Title, "category": t.Category,
+			"defaultCreativeProfileId": t.DefaultCreativeProfileID,
+			"purpose":                  t.Purpose, "summary": t.Summary, "tags": t.Tags,
+			"defaultSpec":       t.DefaultSpec,
+			"duration":          toInt(t.DefaultSpec["totalDuration"]),
+			"seg":               toInt(t.DefaultSpec["segmentDuration"]),
+			"ratio":             firstNonEmptyStr(t.DefaultSpec, "aspectRatio"),
+			"mode":              firstNonEmptyStr(t.DefaultSpec, "mode"),
+			"directingStrategy": t.DirectingStrategy,
+			"requiredInputs":    t.RequiredInputs,
+			"masterPrompt":      t.MasterPrompt,
+			"qualityChecks":     t.QualityChecks,
+		})
+	}
+	return out
+}
+
+func cloneDirectorMap(src map[string]any) map[string]any {
+	dst := make(map[string]any, len(src)+10)
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
+func enrichReferenceTemplates(items []map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, raw := range items {
+		it := cloneDirectorMap(raw)
+		spec, _ := raw["spec"].(map[string]any)
+		totalDur := toInt(spec["totalDuration"])
+		segDur := toInt(spec["segmentDuration"])
+		ratio := firstNonEmptyStr(spec, "aspectRatio")
+		mode := strings.ToLower(firstNonEmptyStr(spec, "mode"))
+		if mode == "" {
+			mode = "t2va"
+		}
+		segs, _ := raw["segments"].([]any)
+		it["bucket_sec"] = totalDur
+		it["segment_sec"] = segDur
+		it["segments_count"] = len(segs)
+		it["aspect_ratio"] = ratio
+		it["h3_mode"] = mode
+		if segDur > 10 {
+			it["local_split_note"] = "本地导演台单段<=10s，建议拆为 5s+10s"
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+func enrichResearchSources(items []map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, raw := range items {
+		it := cloneDirectorMap(raw)
+		it["name"] = firstNonEmptyStr(raw, "title", "id")
+		it["type"] = firstNonEmptyStr(raw, "resourceType", "status")
+		it["desc"] = firstNonEmptyStr(raw, "studiedPattern", "application")
+		out = append(out, it)
+	}
+	return out
+}
+
+func resolveWorkCoverPath(d *common.Deps, idx int) string {
+	fname := fmt.Sprintf("work_%02d.png", idx+1)
+	if d != nil && d.Config != nil && strings.TrimSpace(d.Config.OutputDir) != "" {
+		if _, err := os.Stat(filepath.Join(d.Config.OutputDir, "director_works", fname)); err == nil {
+			return "/output/director_works/" + fname
+		}
+	}
+	root := resolveProjectRoot(d)
+	if _, err := os.Stat(filepath.Join(root, "output", "director_works", fname)); err == nil {
+		return "/output/director_works/" + fname
+	}
+	return ""
+}
+
+func enrichBenchmarkWorks(d *common.Deps, items []map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for i, raw := range items {
+		it := cloneDirectorMap(raw)
+		spec, _ := raw["spec"].(map[string]any)
+		cover, _ := raw["cover"].(map[string]any)
+		segs, _ := raw["segments"].([]any)
+		methodList, _ := raw["method"].([]any)
+		qcList, _ := raw["qc"].([]any)
+		totalSec := toInt(spec["totalDuration"])
+		ratio := firstNonEmptyStr(spec, "aspectRatio")
+		if ratio == "" {
+			ratio = "16:9"
+		}
+		if cp := resolveWorkCoverPath(d, i); cp != "" {
+			it["cover_image"] = cp
+		}
+		it["eyebrow"] = firstNonEmptyStr(cover, "eyebrow")
+		it["badge"] = firstNonEmptyStr(raw, "category")
+		it["total_sec"] = totalSec
+		it["duration"] = fmt.Sprintf("%ds", totalSec)
+		it["aspect_ratio"] = ratio
+		it["segments_count"] = len(segs)
+		it["highlight"] = firstNonEmptyStr(raw, "creativeThesis", "summary")
+		it["structure"] = fmt.Sprintf("%d 段 · %s · %ds", len(segs), ratio, totalSec)
+		it["takeaways"] = qcList
+		// 补全 5 大教学区块（学了什么/如何改拍/来源出处/建议顺序/逐段包）
+		adaptTips, _ := raw["customizationTips"].([]any)
+		if len(adaptTips) == 0 {
+			derived := make([]string, 0, len(methodList)+1)
+			for _, m := range methodList {
+				if mm, ok := m.(map[string]any); ok {
+					if t, deliv := firstNonEmptyStr(mm, "title"), firstNonEmptyStr(mm, "deliverable"); t != "" && deliv != "" {
+						derived = append(derived, t+"："+deliv)
+					}
+				}
+			}
+			derived = append(derived, "改拍提示：替换 assetBible 中的品牌/产品/角色设定，保留每段 entryState → exitState 物理交接与后期叠加文字安全区。")
+			it["customizationTips"] = derived
+		}
+		it["teaching_sections"] = map[string]any{
+			"learned":          map[string]any{"creative_thesis": raw["creativeThesis"], "method": raw["method"], "learning_sources": raw["learningSources"], "qc": raw["qc"]},
+			"adapt_guide":      it["customizationTips"],
+			"sources":          raw["sourceLedger"],
+			"generation_order": raw["generationOrder"],
+			"segment_packs":    raw["segments"],
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+func buildCatalogMetaFields(d *common.Deps) map[string]any {
+	principles := builtinPrinciples5
+	adProfiles := enrichAdProfiles(func() []directorAdProfile {
+		out := make([]directorAdProfile, 0, len(builtinH3AdProfiles))
+		for _, p := range builtinH3AdProfiles {
+			out = append(out, directorAdProfile{
+				ID: p.ID, Title: p.Title, Category: p.Category, Summary: p.Summary,
+				BeatStrategy: p.BeatStrategy, ShotLanguage: p.ShotLanguage,
+				CameraLanguage: p.CameraLanguage, SoundEdit: p.SoundEdit,
+				ClaimPolicy: p.ClaimPolicy, SourceIDs: p.SourceIDs,
+			})
+		}
+		return out
+	}())
+	prodTemplates := []map[string]any{}
+	refTemplates := builtinDurationTemplates15
+	researchSources := []map[string]any{}
+
+	if lib, err := loadDirectorLibraryV2(d); err == nil {
+		if len(lib.Principles) > 0 {
+			principles = lib.Principles
+		}
+		if len(lib.AdProfiles) > 0 {
+			adProfiles = enrichAdProfiles(lib.AdProfiles)
+		}
+		if len(lib.Templates) > 0 {
+			prodTemplates = enrichProdTemplates(lib.Templates)
+		}
+		if len(lib.ReferenceTemplates) > 0 {
+			refTemplates = enrichReferenceTemplates(lib.ReferenceTemplates)
+		}
+		if len(lib.ResearchSources) > 0 {
+			researchSources = enrichResearchSources(lib.ResearchSources)
+		}
+	}
+	return map[string]any{
+		"principles":           principles,
+		"ad_profiles":          adProfiles,
+		"creative_strategies":  adProfiles,
+		"production_templates": prodTemplates,
+		"templates":            prodTemplates,
+		"reference_templates":  refTemplates,
+		"duration_templates":   refTemplates,
+		"research_sources":     researchSources,
+	}
 }
 
 func handleDirectorTemplates(d *common.Deps) http.HandlerFunc {
@@ -84,14 +417,13 @@ func handleDirectorTemplates(d *common.Deps) http.HandlerFunc {
 				scripts = append(scripts, sc)
 			}
 		}
-		common.OK(w, map[string]any{
-			"scripts":             scripts,
-			"scripts_total":       len(scripts),
-			"duration_templates":  builtinDurationTemplates15,
-			"duration_buckets":    []int{8, 10, 15, 20, 30},
-			"local_director_note": localNote,
-			"summary":             summary,
-		})
+		meta := buildCatalogMetaFields(d)
+		meta["scripts"] = scripts
+		meta["scripts_total"] = len(scripts)
+		meta["duration_buckets"] = []int{8, 10, 15, 20, 30}
+		meta["local_director_note"] = localNote
+		meta["summary"] = summary
+		common.OK(w, meta)
 	}
 }
 
@@ -132,49 +464,99 @@ func loadDirectorWorksFromCatalog(d *common.Deps) []map[string]any {
 
 func handleDirectorWorks(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		works := loadDirectorWorksFromCatalog(d)
+		meta := buildCatalogMetaFields(d)
+		var works []map[string]any
+		if lib, err := loadDirectorLibraryV2(d); err == nil && len(lib.Works) > 0 {
+			works = enrichBenchmarkWorks(d, lib.Works)
+		}
 		if len(works) == 0 {
-			works = []map[string]any{
-				{"id": "work_01", "eyebrow": "BRAND FILM · 4 × 10S", "badge": "企业宣传片", "category": "企业宣传片", "brand": "OPC工作站", "title": "OPC工作站｜从一个问题到协同生态", "total_sec": 40, "duration": "40s", "segments": 4, "aspect_ratio": "16:9", "summary": "40秒横屏概念宣传片，将平台能力拆解为痛点、机制、协作与品牌承诺四段。", "highlight": "痛点破冰 -> 机制介入 -> 多端协同 -> 品牌承诺", "structure": "4×10s 因果推进", "takeaways": []string{"前3秒用真实深夜痛点立住共鸣", "中段可见机制证明替代空泛口号", "尾帧保留2秒品牌安全区"}, "linked_script_id": "dir_001"},
-				{"id": "work_02", "eyebrow": "NARRATIVE · 3 × 10S", "badge": "叙事短片", "category": "叙事短片", "brand": "晨曦档案馆", "title": "古籍修复师｜晨曦档案馆", "total_sec": 30, "duration": "30s", "segments": 3, "aspect_ratio": "9:16", "summary": "30秒竖屏无对白自然光短片，以翻页、晨光与推门三因果动作完成情绪转变。", "highlight": "零对白自然光三动作因果叙事", "structure": "3×10s 起承转合", "takeaways": []string{"用环境拟音替代冗长旁白", "固定光线色温维持跨段一致性"}, "linked_script_id": "dir_031"},
-				{"id": "work_03", "eyebrow": "PRODUCT · 3 × 10S", "badge": "产品广告", "category": "产品广告", "brand": "晨雾腕表", "title": "晨雾腕表｜极简新品发布", "total_sec": 30, "duration": "30s", "segments": 3, "aspect_ratio": "9:16", "summary": "30秒竖屏产品广告，以轮廓、材质、防水动作与佩戴结果完成四层产品实证。", "highlight": "轮廓->材质->实测->佩戴四层实证", "structure": "3×10s 产品实证", "takeaways": []string{"每段只证明一个可视化核心卖点", "水滴/金属高光动作强化高级质感"}, "linked_script_id": "dir_009"},
-				{"id": "work_04", "eyebrow": "PRODUCT · 1 × 10S", "badge": "产品广告", "category": "产品广告", "brand": "山雾手冲", "title": "山雾手冲｜单段咖啡质感短片", "total_sec": 10, "duration": "10s", "segments": 1, "aspect_ratio": "9:16", "summary": "10秒单段竖屏案例，用一次注水、一缕香气升腾与稳定英雄帧完成完整表达。", "highlight": "一镜到底注水蒸汽质感表达", "structure": "1×10s 单镜情绪", "takeaways": []string{"单一物理动作避免多目标变形", "最后2秒稳定英雄帧利于转化"}, "linked_script_id": "dir_004"},
-				{"id": "work_05", "eyebrow": "LIFESTYLE · 1 × 15S", "badge": "产品广告", "category": "生活方式", "brand": "白瓷香氛", "title": "白瓷香氛｜15秒单段发布片", "total_sec": 15, "duration": "15s", "segments": 1, "aspect_ratio": "16:9", "summary": "15秒单段横屏案例（本地自动拆 5s+10s），通过开盖点燃与环境光影变化呈现家居氛围。", "highlight": "开盖点燃到光影蔓延双段衔接", "structure": "5s+10s 自动拆段", "takeaways": []string{"尾帧续接保持烛光色温连贯", "克制环境音突出疗愈松弛感"}, "linked_script_id": "dir_011"},
-				{"id": "work_06", "eyebrow": "LOCAL BRAND · 3 × 10S", "badge": "企业宣传片", "category": "本地生活", "brand": "街角面包房", "title": "街角面包房｜清晨第一炉", "total_sec": 30, "duration": "30s", "segments": 3, "aspect_ratio": "9:16", "summary": "30秒本地生活品牌故事，从清晨揉面烘焙过渡到第一位推门而入的顾客。", "highlight": "烟火气揉面->出炉->推门微笑", "structure": "3×10s 温暖叙事", "takeaways": []string{"暖色晨光与面包酥脆声拉满食欲", "人物自然互动增强门店亲切感"}, "linked_script_id": "dir_002"},
-				{"id": "work_07", "eyebrow": "CITY FILM · 4 × 10S", "badge": "城市文旅", "category": "城市文旅", "brand": "姑苏文旅", "title": "姑苏晨雾｜园林与现代轨交交响", "total_sec": 40, "duration": "40s", "segments": 4, "aspect_ratio": "16:9", "summary": "40秒城市文旅片，以水墨清晨、评弹拟音、非遗手作到夜色CBD天际线完成古今转场。", "highlight": "园林晨雾到夜色天际线古今转场", "structure": "4×10s 城市交响", "takeaways": []string{"同方向运镜衔接实现丝滑转场", "评弹与现代弦乐融合声景"}, "linked_script_id": "dir_026"},
-				{"id": "work_08", "eyebrow": "EXPLAINER · 4 × 10S", "badge": "科普", "category": "科普视觉", "brand": "光年科普", "title": "光年之外｜一颗光子的旅程", "total_sec": 40, "duration": "40s", "segments": 4, "aspect_ratio": "16:9", "summary": "40秒科学可视化科普片，按提问钩子、物理机制具象化、宏观对比与结尾留白编排。", "highlight": "提问钩子->微观具象->宏观震撼", "structure": "4×10s 科普节奏", "takeaways": []string{"抽象概念用直观粒子轨迹具象化", "结尾留白引发二次讨论与转发"}, "linked_script_id": "dir_030"},
-			}
-			outRoot := ""
-			if d != nil && d.Config != nil {
-				outRoot = d.Config.OutputDir
-			}
-			for _, wItem := range works {
-				id := firstNonEmptyStr(wItem, "id")
-				if outRoot != "" && id != "" {
-					if _, err := os.Stat(filepath.Join(outRoot, "director_works", id+".png")); err == nil {
-						wItem["cover_image"] = "/output/director_works/" + id + ".png"
-					}
-				}
+			works = loadDirectorWorksFromCatalog(d)
+		}
+		openResources, _ := meta["research_sources"].([]map[string]any)
+		if len(openResources) == 0 {
+			openResources = []map[string]any{
+				{"name": "MiniMax-H3 视频提示词语法指南", "type": "提示词方法论", "desc": "强调单段单动作目标、物理因果、环境拟音与 1-2s 英雄帧稳态留白"},
+				{"name": "OpenTimelineIO (OTIO)", "type": "开放时间线标准", "url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO", "license": "Apache-2.0"},
+				{"name": "FFmpeg 开源音视频工程管线", "type": "后期渲染", "url": "https://ffmpeg.org/", "license": "LGPL/GPL"},
 			}
 		}
-		strategies := []map[string]any{
-			{"id": "brand_global_value", "category": "品牌宣传", "name": "全球品牌价值片", "tagline": "把品牌能力接到人物目标或真实场景，用机制和结果证明承诺。", "rhythm": "现实问题 -> 具体机制介入 -> 可见结果 -> 核验承诺与后期 CTA"},
-			{"id": "thai_emotional_twist", "category": "泰式广告", "name": "泰式情感反转", "tagline": "从普通人的小行动出发，以可见细节改变观众判断，再让品牌价值自然落地。", "rhythm": "建立初始判断 -> 重复细节行动 -> 新信息重估 -> 克制情绪回报"},
-			{"id": "thai_comedy_twist", "category": "泰式广告", "name": "泰式喜剧反转", "tagline": "用言行、欲望与结果反差制造笑点，再自然回到产品价值。", "rhythm": "明确小欲望 -> 掩饰与升级 -> 视觉/表演揭露 -> 产品真实关联"},
-			{"id": "product_visible_proof", "category": "产品宣传", "name": "产品可见实证", "tagline": "每段只证明一个真实卖点，用接触、状态变化与使用结果替代空泛形容词。", "rhythm": "锁定外观身份 -> 真实使用动作 -> 可见变化结果 -> 稳定英雄帧"},
+		meta["works"] = works
+		meta["writing_method"] = "核心结构：先定来源台账与资产圣经（人物/场景/道具/视觉/声音五锁定）-> 再拆 ≤10s 因果段落（每段明确入口/出口状态与 0.000 连续镜头表）-> 同步编译并校验中英文 MiniMax-H3 音画提示词。"
+		meta["open_resources"] = openResources
+		meta["resources"] = openResources
+		common.OK(w, meta)
+	}
+}
+
+func convertV2EntryToScriptRecord(entry map[string]any, kind string) *directorScriptRecord {
+	spec, _ := entry["spec"].(map[string]any)
+	bible, _ := entry["assetBible"].(map[string]any)
+	rawSegs, _ := entry["segments"].([]any)
+	segs := make([]map[string]any, 0, len(rawSegs))
+	for i, rs := range rawSegs {
+		if m, ok := rs.(map[string]any); ok {
+			seg := cloneDirectorMap(m)
+			seg["index"] = i + 1
+			if seg["duration_s"] == nil {
+				seg["duration_s"] = toInt(m["duration"])
+			}
+			if firstNonEmptyStr(seg, "prompt_en") == "" {
+				seg["prompt_en"] = firstNonEmptyStr(m, "videoPrompt", "keyframePrompt")
+			}
+			if firstNonEmptyStr(seg, "prompt_zh") == "" {
+				seg["prompt_zh"] = firstNonEmptyStr(m, "purpose")
+			}
+			segs = append(segs, seg)
 		}
-		openResources := []map[string]any{
-			{"name": "MiniMax-H3 视频提示词语法指南", "type": "提示词方法论", "desc": "强调单段单动作目标、物理因果、环境拟音与 1-2s 英雄帧稳态留白"},
-			{"name": "OpenTimelineIO (OTIO)", "type": "开放时间线标准", "url": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO", "license": "Apache-2.0"},
-			{"name": "FFmpeg 开源音视频工程管线", "type": "后期渲染", "url": "https://ffmpeg.org/", "license": "LGPL/GPL"},
+	}
+	var ledger []DirectorSourceLedgerItem
+	if rawLedger, ok := entry["sourceLedger"].([]any); ok {
+		for _, rl := range rawLedger {
+			if m, ok := rl.(map[string]any); ok {
+				ledger = append(ledger, DirectorSourceLedgerItem{
+					ID: firstNonEmptyStr(m, "id"), Role: firstNonEmptyStr(m, "role"),
+					Origin: firstNonEmptyStr(m, "origin"), Status: firstNonEmptyStr(m, "status"),
+					AllowedUse: firstNonEmptyStr(m, "allowedUse", "allowed_use"), Risk: firstNonEmptyStr(m, "risk"),
+				})
+			}
 		}
-		common.OK(w, map[string]any{
-			"works":               works,
-			"creative_strategies": strategies,
-			"writing_method":      "核心结构：先定资产圣经（人物/场景/道具/光线/声音五锁定）-> 再拆 <=10s 因果段落（每段明确起止状态与唯一动作变化）-> 同步生成中英文 H3 音画提示词。",
-			"open_resources":      openResources,
-			"resources":           openResources,
-		})
+	}
+	var qcList []string
+	if rawQC, ok := entry["qc"].([]any); ok {
+		for _, q := range rawQC {
+			if s, ok := q.(string); ok && strings.TrimSpace(s) != "" {
+				qcList = append(qcList, s)
+			}
+		}
+	}
+	h3ModeRaw := strings.ToLower(firstNonEmptyStr(spec, "mode"))
+	h3Mode := H3ModeT2VA
+	switch {
+	case strings.Contains(h3ModeRaw, "ref2va"):
+		h3Mode = H3ModeRef2VA
+	case strings.Contains(h3ModeRaw, "fl2va"):
+		h3Mode = H3ModeFL2VA
+	case strings.Contains(h3ModeRaw, "l2va"):
+		h3Mode = H3ModeL2VA
+	case strings.Contains(h3ModeRaw, "i2va"):
+		h3Mode = H3ModeI2VA
+	}
+	return &directorScriptRecord{
+		ID:                 firstNonEmptyStr(entry, "id"),
+		ScriptKind:         kind,
+		Title:              firstNonEmptyStr(entry, "title"),
+		Category:           firstNonEmptyStr(entry, "category"),
+		TotalDurationSec:   toInt(spec["totalDuration"]),
+		SegmentDurationSec: toInt(spec["segmentDuration"]),
+		AspectRatio:        firstNonEmptyStr(spec, "aspectRatio"),
+		H3Mode:             h3Mode,
+		HookStrategy:       firstNonEmptyStr(entry, "creativeThesis", "summary"),
+		CreativeThesis:     firstNonEmptyStr(entry, "creativeThesis"),
+		GenerationOrder:    toStringSlice(entry["generationOrder"]),
+		AssetBible:         bible,
+		Segments:           segs,
+		QualityChecks:      qcList,
+		SourceLedger:       ledger,
 	}
 }
 
@@ -188,22 +570,25 @@ func findDirectorScriptByID(ctx context.Context, d *common.Deps, wsID, id string
 		}
 	} else {
 		var rec directorScriptRecord
-		var bibleRaw, segsRaw []byte
+		var bibleRaw, segsRaw, qcRaw, ledgerRaw, valRaw []byte
 		err := d.DB.Pool.QueryRow(ctx, `
 			SELECT id, script_kind, title, category, production_template, creative_strategy,
 			       total_duration_sec, segment_duration_sec, aspect_ratio, h3_mode, hook_strategy,
-			       asset_bible, segments, raw_markdown, created_at
+			       asset_bible, segments, raw_markdown,
+			       COALESCE(quality_checks, '[]'::jsonb), COALESCE(source_ledger, '[]'::jsonb),
+			       COALESCE(validation_report, '{}'::jsonb), created_at
 			FROM director_scripts WHERE id=$1 AND (workspace_id IS NULL OR workspace_id=$2)
 		`, id, wsID).Scan(&rec.ID, &rec.ScriptKind, &rec.Title, &rec.Category, &rec.ProductionTemplate, &rec.CreativeStrategy,
 			&rec.TotalDurationSec, &rec.SegmentDurationSec, &rec.AspectRatio, &rec.H3Mode, &rec.HookStrategy,
-			&bibleRaw, &segsRaw, &rec.RawMarkdown, &rec.CreatedAt)
+			&bibleRaw, &segsRaw, &rec.RawMarkdown, &qcRaw, &ledgerRaw, &valRaw, &rec.CreatedAt)
 		if err == nil {
 			_ = json.Unmarshal(bibleRaw, &rec.AssetBible)
 			_ = json.Unmarshal(segsRaw, &rec.Segments)
+			decodeDirectorScriptExtraCols(&rec, qcRaw, ledgerRaw, valRaw)
+			hydrateDirectorRecordFromRaw(&rec)
 			return &rec, nil
 		}
 	}
-	// 兜底查找内置 director_scripts.json 模板，支持直接导出送入导演台
 	if cat, err := loadDirectorScriptsFile(d); err == nil {
 		for _, sc := range cat.Scripts {
 			if firstNonEmptyStr(sc, "id") == id {
@@ -225,6 +610,18 @@ func findDirectorScriptByID(ctx context.Context, d *common.Deps, wsID, id string
 			}
 		}
 	}
+	if lib, err := loadDirectorLibraryV2(d); err == nil {
+		for _, w := range lib.Works {
+			if firstNonEmptyStr(w, "id") == id {
+				return convertV2EntryToScriptRecord(w, "benchmark_work"), nil
+			}
+		}
+		for _, rt := range lib.ReferenceTemplates {
+			if firstNonEmptyStr(rt, "id") == id {
+				return convertV2EntryToScriptRecord(rt, "template"), nil
+			}
+		}
+	}
 	return nil, errors.New("未找到分镜脚本")
 }
 
@@ -239,6 +636,23 @@ func isBuiltinDirectorScriptID(d *common.Deps, id string) bool {
 	for _, tpl := range builtinDurationTemplates15 {
 		if firstNonEmptyStr(tpl, "id") == id {
 			return true
+		}
+	}
+	if lib, err := loadDirectorLibraryV2(d); err == nil {
+		for _, w := range lib.Works {
+			if firstNonEmptyStr(w, "id") == id {
+				return true
+			}
+		}
+		for _, rt := range lib.ReferenceTemplates {
+			if firstNonEmptyStr(rt, "id") == id {
+				return true
+			}
+		}
+		for _, t := range lib.Templates {
+			if t.ID == id {
+				return true
+			}
 		}
 	}
 	return false

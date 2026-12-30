@@ -93,11 +93,11 @@ type QwenEditRequest struct {
 	LoRA              *LoRAConfig
 }
 
-// H3VideoRequest 为 MiniMax-H3 视频生成强类型入参。
+// H3VideoRequest 为 MiniMax-H3 视频生成强类型入参（对齐 :29102 Ref2VA input_references 与单 lora 契约）。
 type H3VideoRequest struct {
 	Prompt            string
 	Task              string // t2va | fl2va | ref2va
-	Duration          int    // 秒（如 5/6/8/10）
+	Duration          int    // 秒（如 4~15）
 	FPS               int    // 默认 24
 	Width             int
 	Height            int
@@ -110,9 +110,14 @@ type H3VideoRequest struct {
 	Seed              *int64
 	NegativePrompt    string
 	GenerateSound     *bool
-	InputImages       []FilePart // 1 张 -> input_reference；>=2 张 -> input_references
+	InputImages       []FilePart // 图片参考（与视频/音频合并走 input_references，单图走 input_reference）
+	InputVideos       []FilePart // 参考视频（MP4/MOV, 24-60fps, 2.0-15.0s, <=50MB，最多 3 个）
+	InputAudios       []FilePart // 参考音频文件（最多 3 个）
 	AudioReferenceURL string
 	TurboMode         string // "" | "fl2v_turbo4" | "ref2v_turbo8"
+	StartTimeSeconds  *float64
+	AntiLiquify       string // "" | "off" | "balanced" | "max"
+	Target            string
 	LoRA              *LoRAConfig
 }
 

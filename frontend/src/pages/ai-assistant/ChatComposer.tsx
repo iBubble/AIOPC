@@ -1,5 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { FileText, Image as ImageIcon, Loader2, Paperclip, Send, Square, X } from 'lucide-react';
+import {
+  AtMentionComposer,
+  type PickedLibraryAsset,
+  type UploadedMediaSlotItem,
+} from '@/components/common/AtMentionComposer';
+import type { MentionOption } from '@/types/api';
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
@@ -14,6 +20,7 @@ interface ChatComposerProps {
   onModelChange: (id: string) => void;
   input: string;
   onInputChange: (v: string) => void;
+  mentionOptions: MentionOption[];
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
@@ -28,6 +35,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   onModelChange,
   input,
   onInputChange,
+  mentionOptions,
   attachments,
   onAddFiles,
   onRemoveAttachment,
@@ -38,9 +46,37 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [tip, setTip] = useState<string | null>(null);
+  const [pickedOptions, setPickedOptions] = useState<MentionOption[]>([]);
 
   const visibleModels = MODEL_OPTIONS.filter((m) => m.view === agentView);
   const uploadingAny = attachments.some((a) => a.uploading);
+  const mergedOptions = useMemo(() => {
+    const seen = new Set(mentionOptions.map((o) => o.id));
+    return [...mentionOptions, ...pickedOptions.filter((o) => !seen.has(o.id))];
+  }, [mentionOptions, pickedOptions]);
+
+  const handleAttachLibraryAsset = (picked: PickedLibraryAsset) => {
+    const id = (picked.assetId || picked.id || '').trim();
+    if (!id) return;
+    setPickedOptions((prev) =>
+      prev.some((o) => o.id === id)
+        ? prev
+        : [...prev, { id, type: picked.type === 'character' ? 'character' : picked.type === 'motion' ? 'motion' : picked.type === 'voice' ? 'voice' : 'asset', label: picked.label, subtitle: picked.subtitle, thumbnail_url: picked.thumbnailUrl }],
+    );
+  };
+
+  const uploadedMedia = useMemo<UploadedMediaSlotItem[]>(
+    () =>
+      attachments.map((att, idx) => ({
+        kind: att.mime_type.startsWith('video/') ? 'video' : att.mime_type.startsWith('audio/') ? 'audio' : 'image',
+        index: idx,
+        id: att.id,
+        assetId: att.asset_id,
+        label: att.filename,
+        thumbnailUrl: att.preview_url || att.url,
+      })),
+    [attachments],
+  );
 
   const handleFiles = (rawList: FileList | File[]) => {
     const incoming = Array.from(rawList);
@@ -57,7 +93,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     onAddFiles(incoming);
   };
 
-  const handlePaste = (ev: React.ClipboardEvent<HTMLTextAreaElement>) => {
+  const handlePaste = (ev: React.ClipboardEvent<HTMLDivElement>) => {
     const files = Array.from(ev.clipboardData.files || []);
     if (files.length > 0) {
       ev.preventDefault();
@@ -130,24 +166,30 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         </div>
       )}
 
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
-        <textarea
+      <div
+        onPaste={handlePaste}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (!streaming && !uploadingAny) onSend();
+          }
+        }}
+        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-2 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]"
+      >
+        <AtMentionComposer
           rows={3}
           value={input}
-          onChange={(e) => onInputChange(e.target.value)}
-          onPaste={handlePaste}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              if (!streaming && !uploadingAny) onSend();
-            }
-          }}
+          onChange={(nextVal) => onInputChange(nextVal)}
+          options={mergedOptions}
+          uploadedMedia={uploadedMedia}
+          onAttachMedia={handleAttachLibraryAsset}
+          disabled={streaming}
+          ariaLabel="AI 智能助手提示词编辑器"
           placeholder={
             agentView === 'openclaw'
-              ? '输入 OpenClaw 远程网关指令（Enter 发送，Shift+Enter 换行，支持粘贴/拖拽最多 8 个附件）...'
-              : '输入问题、脚本要求或拖拽/粘贴最多 8 个图片、视频、文档附件（Enter 发送，Shift+Enter 换行）...'
+              ? '输入 OpenClaw 远程网关指令，键入 @ 引用素材/角色/导演策略（支持拖拽最多 8×64MB 附件）...'
+              : '输入问题、脚本要求或键入 @ 直接引用素材/角色/导演策略（支持拖拽最多 8×64MB 附件，Enter 发送）...'
           }
-          className="w-full resize-none bg-transparent px-1.5 py-1 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
         />
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
@@ -169,7 +211,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-45"
             >
               <Paperclip className="h-3.5 w-3.5" />
-              <span>附件 {attachments.length}/{MAX_ATTACHMENTS}</span>
+              <span>附件 {attachments.length}/{MAX_ATTACHMENTS} (≤64MB)</span>
             </button>
 
             <select

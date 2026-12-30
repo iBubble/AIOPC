@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Globe2, Loader2, Radio, Sparkles } from 'lucide-react';
 import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import type { DialectItem, VoiceProfile } from './types';
@@ -216,6 +217,7 @@ export const DialectTtsSection: React.FC<DialectTtsSectionProps> = ({
       >
         {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
         <span>{running ? '正在合成方言试听音频...' : '合成并试听方言音频'}</span>
+        <PointsCostBadge pricingKey="voice_tts" variant="on-accent" />
       </button>
 
       {audioUrl && (

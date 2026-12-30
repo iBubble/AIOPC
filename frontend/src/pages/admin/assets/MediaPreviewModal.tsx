@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileArchive, FileText, Music } from 'lucide-react';
+import { Check, Copy, Download, FileArchive, FileText, Music } from 'lucide-react';
 import type { AdminMediaAssetItem } from '@/types/adminResources';
 import { AdminModal } from '../shared/AdminModal';
 import { formatBytes, formatDateTime, formatDuration, normalizeMediaSrc } from '../shared/formatUtils';
@@ -12,12 +12,24 @@ interface MediaPreviewModalProps {
 /** 全站媒体素材在线预览弹窗（支持图片、视频、音频，非媒体资产提供直下） */
 export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({ asset, onClose }) => {
   const [mediaLoadError, setMediaLoadError] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   useEffect(() => {
     setMediaLoadError(false);
+    setCopiedPrompt(false);
   }, [asset?.id]);
 
   if (!asset) return null;
+
+  const handleCopyPrompt = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPrompt(true);
+      window.setTimeout(() => setCopiedPrompt(false), 1800);
+    } catch {
+      // 忽略剪贴板权限异常
+    }
+  };
 
   const isVideo = asset.asset_type === 'video' || asset.mime_type.startsWith('video/');
   const isAudio = asset.asset_type === 'audio' || asset.mime_type.startsWith('audio/');
@@ -88,16 +100,47 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({ asset, onC
             </dd>
           </div>
           <div className="rounded-xl bg-[var(--bg-elevated)] p-2.5">
-            <dt className="text-[11px] text-[var(--text-muted)]">来源 / 引用数</dt>
+            <dt className="text-[11px] text-[var(--text-muted)]">来源模块 / 引用数</dt>
             <dd className="mt-0.5 font-mono font-semibold text-[var(--text-primary)]">
-              {asset.source_tag || '--'} · {asset.ref_count ?? 0} 引用
+              {asset.module_label || asset.source_tag || '--'}
+              {asset.sub_mode_label ? ` (${asset.sub_mode_label})` : ''} · {asset.ref_count ?? 0} 引用
             </dd>
           </div>
           <div className="rounded-xl bg-[var(--bg-elevated)] p-2.5">
-            <dt className="text-[11px] text-[var(--text-muted)]">上传时间</dt>
+            <dt className="text-[11px] text-[var(--text-muted)]">{asset.library_scope === 'output' ? '生成时间' : '上传时间'}</dt>
             <dd className="mt-0.5 font-mono text-[11px] text-[var(--text-primary)]">{formatDateTime(asset.created_at)}</dd>
           </div>
         </dl>
+
+        {(asset.prompt || asset.negative_prompt || asset.task_title) && (
+          <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--text-secondary)]">
+                提示词 / 生成指令{asset.task_title ? ` · ${asset.task_title}` : ''}
+              </span>
+              {asset.prompt && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPrompt(asset.prompt || '')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] text-[var(--text-primary)] hover:border-[var(--accent)]"
+                >
+                  {copiedPrompt ? <Check className="h-3 w-3 text-[var(--status-ok)]" /> : <Copy className="h-3 w-3" />}
+                  <span>{copiedPrompt ? '已复制' : '复制提示词'}</span>
+                </button>
+              )}
+            </div>
+            {asset.prompt && (
+              <p className="whitespace-pre-wrap break-words leading-relaxed text-[var(--text-primary)]">
+                {asset.prompt}
+              </p>
+            )}
+            {asset.negative_prompt && (
+              <p className="border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--text-muted)]">
+                负向提示词：{asset.negative_prompt}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </AdminModal>
   );

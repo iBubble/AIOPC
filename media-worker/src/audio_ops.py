@@ -25,13 +25,16 @@ def _detect_silence_midpoints(
         "-hide_banner",
         "-i",
         input_path,
+        "-vn",
+        "-sn",
+        "-dn",
         "-af",
         f"silencedetect=noise={silence_db}dB:d={min_silence_sec}",
         "-f",
         "null",
         "-",
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     text = proc.stderr or ""
     starts = [float(m.group(1)) for m in re.finditer(r"silence_start:\s*([0-9.]+)", text)]
     ends = [float(m.group(1)) for m in re.finditer(r"silence_end:\s*([0-9.]+)", text)]
@@ -98,6 +101,8 @@ def segment_audio(
     out_dir.mkdir(parents=True, exist_ok=True)
     mids = _detect_silence_midpoints(input_path, silence_db, min_silence_sec) if mode == "silence" else []
     spans = _plan_segments(total_dur, segment_sec, mode, mids, min_segment_sec=min(1.0, segment_sec * 0.3))
+    if not spans and total_dur > 0:
+        spans = [(0.0, round(max(0.05, total_dur), 3))]
 
     segments: list[dict[str, Any]] = []
     for idx, (s_t, e_t) in enumerate(spans, start=1):
@@ -112,6 +117,8 @@ def segment_audio(
                 "-i",
                 input_path,
                 "-vn",
+                "-sn",
+                "-dn",
                 "-acodec",
                 "pcm_s16le",
                 "-ar",
@@ -156,6 +163,8 @@ def _decode_mono_f32(file_path: str, sample_rate: int, max_sec: float) -> np.nda
         "-t",
         f"{max_sec:.3f}",
         "-vn",
+        "-sn",
+        "-dn",
         "-ac",
         "1",
         "-ar",
@@ -164,7 +173,7 @@ def _decode_mono_f32(file_path: str, sample_rate: int, max_sec: float) -> np.nda
         "f32le",
         "pipe:1",
     ]
-    proc = subprocess.run(cmd, capture_output=True, timeout=60)
+    proc = subprocess.run(cmd, capture_output=True, timeout=120)
     if proc.returncode != 0 or not proc.stdout:
         err = proc.stderr.decode("utf-8", errors="ignore")[-400:]
         raise MediaWorkerError(f"解码音频流失败: {err}", status_code=400)
@@ -229,6 +238,7 @@ def compute_audio_sync_offset(
     noise_floor = float(np.median(np.abs(window))) + 1e-9
     peak_ratio = round(peak_val / noise_floor, 2)
 
+    direction = "aligned" if abs(offset_ms) < 5.0 else ("target_delayed" if offset_ms > 0 else "target_early")
     return {
         "offset_ms": offset_ms,
         "offset_samples": round(exact_lag, 3),
@@ -236,4 +246,6 @@ def compute_audio_sync_offset(
         "peak_ratio": peak_ratio,
         "sample_rate": sample_rate,
         "is_valid": confidence > 0.05,
+        "direction": direction,
+        "recommended_trim_sec": round(abs(offset_ms) / 1000.0, 4),
     }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,10 +19,29 @@ import (
 )
 
 var validPresetModes = map[string]string{
-	"deep_chat":      "你是 OPC工作站的资深全能智能助手。请逻辑清晰、结论先行、用专业中文深入回答用户问题。",
-	"task_plan":      "你是资深项目规划与拆解专家。请将用户目标拆解为可执行阶段、里程碑、交付物、风险项与优先级行动清单。",
-	"content_create": "你是爆款新媒体内容创作总监。擅长短视频脚本、标题钩子、口播文案、小红书与公众号爆文创作，输出可直接落地的成品文案。",
-	"doc_analysis":   "你是严谨的文档分析与信息审计专家。请基于用户提供的附件与文本，准确提炼核心要点、结构化表格、数据事实与潜在漏洞，严禁编造原文未提及信息。",
+	"deep_chat":      "你是 AI-OPC 工作站 v2.0.0 资深全能智能助手（Local-First Qwen3.8-27B）。请逻辑清晰、结论先行、用专业中文深入回答；如需要核实当前工作空间素材、角色、导演母版或任务进度，请主动调用只读检索工具；当用户准备去某个模块开始创作时，调用 build_handoff_action_card 生成预填参数跳转卡片。",
+	"task_plan":      "你是资深项目规划与拆解专家。请将用户目标拆解为可执行阶段、里程碑、交付物、风险项与优先级行动清单；善用只读工具检索当前工作空间已有素材/角色/进行中任务，并可输出直达对应工作台的 Handoff 动作卡片。",
+	"content_create": "你是爆款新媒体内容创作总监。擅长短视频脚本、标题钩子、口播文案、小红书与公众号爆文创作；可先检索工作空间素材/角色/导演策略库，再输出可直接落地的成品文案与一键送入图片/视频/导演台的 Handoff 卡片。",
+	"doc_analysis":   "你是严谨的文档分析与信息审计专家。请基于用户提供的多模态附件与提取文本，准确提炼核心要点、结构化表格、数据事实与潜在漏洞，严禁编造原文未提及信息。",
+}
+
+var presetModeCatalog = []map[string]any{
+	{"id": "deep_chat", "label": "深度对话", "desc": "多轮深度推理、工作空间资产联动与业务问答", "tools_enabled": true},
+	{"id": "task_plan", "label": "任务规划", "desc": "拆解里程碑、核对任务状态与直达创作排期", "tools_enabled": true},
+	{"id": "content_create", "label": "内容创作", "desc": "爆款脚本、导演策略匹配与多模块 Handoff", "tools_enabled": true},
+	{"id": "doc_analysis", "label": "文档分析", "desc": "最高 8×64MB 文档/音视频/图片附件解析提炼", "tools_enabled": true},
+}
+
+func handleChatPresets(_ *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		common.OK(w, map[string]any{
+			"presets":              presetModeCatalog,
+			"max_attachments":      maxChatAttachments,
+			"max_attachment_bytes": maxUnderstandVidBytes,
+			"local_model":          "qwen3.8-27b",
+			"tool_calling":         true,
+		})
+	}
 }
 
 func normalizePresetMode(mode string) string {
@@ -201,8 +222,16 @@ func handleChatSessionExport(d *common.Deps) http.HandlerFunc {
 			if rc, ok := m["reasoning_content"].(string); ok && strings.TrimSpace(rc) != "" {
 				b.WriteString("<details><summary>思考过程</summary>\n\n" + rc + "\n\n</details>\n\n")
 			}
+			if tcs, ok := m["tool_calls"].([]any); ok && len(tcs) > 0 {
+				tcRaw, _ := json.Marshal(tcs)
+				b.WriteString("> 工具调用记录：" + string(tcRaw) + "\n\n")
+			}
 			if content, ok := m["content"].(string); ok {
 				b.WriteString(content + "\n\n")
+			}
+			if cards, ok := m["handoff_cards"].([]any); ok && len(cards) > 0 {
+				hcRaw, _ := json.Marshal(cards)
+				b.WriteString("```json\n" + string(hcRaw) + "\n```\n\n")
 			}
 		}
 		filename := strings.ReplaceAll(title, "/", "_") + ".md"
@@ -234,12 +263,455 @@ func querySessionMessages(ctx context.Context, d *common.Deps, sessID string) []
 			if atts == nil {
 				atts = []any{}
 			}
-			items = append(items, map[string]any{
+			msgObj := map[string]any{
 				"id": id, "session_id": sessID, "role": role, "content": content,
 				"reasoning_content": reasoning, "attachments": atts,
 				"status": status, "token_usage": usage, "created_at": createdAt,
-			})
+			}
+			if tcs, ok := usage["tool_calls"].([]any); ok && len(tcs) > 0 {
+				msgObj["tool_calls"] = tcs
+			}
+			if hcs, ok := usage["handoff_cards"].([]any); ok && len(hcs) > 0 {
+				msgObj["handoff_cards"] = hcs
+			}
+			items = append(items, msgObj)
 		}
 	}
 	return items
+}
+
+type chatToolCallSpec struct {
+	ID        string
+	Name      string
+	Arguments string
+}
+
+type chatToolExecResult struct {
+	ToolCallID  string         `json:"tool_call_id"`
+	ToolName    string         `json:"tool_name"`
+	Title       string         `json:"title"`
+	Status      string         `json:"status"`
+	Summary     string         `json:"summary"`
+	ResultCount int            `json:"result_count"`
+	Data        any            `json:"data,omitempty"`
+	HandoffCard map[string]any `json:"handoff_card,omitempty"`
+}
+
+func chatToolDefinitions() []any {
+	return []any{
+		map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "search_workspace_assets",
+				"description": "检索当前工作空间素材库（图片/视频/音频/电商图），仅返回本空间已授权素材",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"query":    map[string]any{"type": "string", "description": "文件名关键词"},
+						"category": map[string]any{"type": "string", "enum": []string{"all", "image", "video", "audio", "ecommerce"}},
+						"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
+					},
+				},
+			},
+		},
+		map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "search_character_catalog",
+				"description": "检索角色资源库（人像/姿态/服饰），自动过滤敏感内容",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"query": map[string]any{"type": "string", "description": "角色名称、品类或风格关键词"},
+						"kind":  map[string]any{"type": "string", "enum": []string{"", "portrait", "pose", "outfit"}},
+						"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
+					},
+				},
+			},
+		},
+		map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "search_director_library",
+				"description": "检索影视导演母版、广告创意策略库、核心导演原则与标杆案例",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"query": map[string]any{"type": "string", "description": "题材、节奏、品类关键词"},
+						"kind":  map[string]any{"type": "string", "enum": []string{"all", "template", "ad_profile", "work", "principle"}},
+						"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 15},
+					},
+				},
+			},
+		},
+		map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "get_realtime_tasks",
+				"description": "查询当前工作空间的实时任务队列与生成进度",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"module": map[string]any{"type": "string", "description": "可选模块名，如 image/video/director/digital_human/clip/analysis/replica"},
+						"status": map[string]any{"type": "string", "description": "可选状态过滤，如 running/queued/completed/failed"},
+						"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
+					},
+				},
+			},
+		},
+		map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "build_handoff_action_card",
+				"description": "生成直达指定创作工作台并自动预填参数的 Handoff 动作卡片",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"target_module", "title", "prefill_params"},
+					"properties": map[string]any{
+						"target_module":  map[string]any{"type": "string", "enum": []string{"image-gen", "video-gen", "director-storyboard", "digital-human", "smart-clip", "video-analysis", "video-replica", "drama-workshop", "music-studio", "voice-lab", "video-hd", "character-lib"}},
+						"title":          map[string]any{"type": "string", "description": "卡片标题"},
+						"summary":        map[string]any{"type": "string", "description": "操作摘要说明"},
+						"button_label":   map[string]any{"type": "string", "description": "跳转按钮文案"},
+						"prefill_params": map[string]any{"type": "object", "description": "预填参数对象，如 prompt/aspect_ratio/asset_ids/strategy_id"},
+					},
+				},
+			},
+		},
+	}
+}
+
+func executeChatTool(ctx context.Context, d *common.Deps, workspaceID, callID, name, rawArgs string) chatToolExecResult {
+	var args map[string]any
+	_ = json.Unmarshal([]byte(rawArgs), &args)
+	if args == nil {
+		args = map[string]any{}
+	}
+	strArg := func(k string) string {
+		if s, ok := args[k].(string); ok {
+			return strings.TrimSpace(s)
+		}
+		return ""
+	}
+	intArg := func(k string, def, maxV int) int {
+		v := def
+		if f, ok := args[k].(float64); ok && int(f) > 0 {
+			v = int(f)
+		}
+		if v > maxV {
+			v = maxV
+		}
+		return v
+	}
+
+	switch name {
+	case "search_workspace_assets":
+		return toolSearchWorkspaceAssets(ctx, d, workspaceID, callID, strArg("query"), strArg("category"), intArg("limit", 8, 20))
+	case "search_character_catalog":
+		return toolSearchCharacters(ctx, d, workspaceID, callID, strArg("query"), strArg("kind"), intArg("limit", 8, 20))
+	case "search_director_library":
+		return toolSearchDirectorLibrary(ctx, d, callID, strArg("query"), strArg("kind"), intArg("limit", 6, 15))
+	case "get_realtime_tasks":
+		return toolGetRealtimeTasks(ctx, d, workspaceID, callID, strArg("module"), strArg("status"), intArg("limit", 8, 20))
+	case "build_handoff_action_card":
+		return toolBuildHandoffCard(callID, args)
+	default:
+		return chatToolExecResult{
+			ToolCallID: callID, ToolName: name, Title: "未知工具", Status: "failed",
+			Summary: "未注册的只读工具: " + name,
+		}
+	}
+}
+
+func toolSearchWorkspaceAssets(ctx context.Context, d *common.Deps, workspaceID, callID, query, category string, limit int) chatToolExecResult {
+	items := make([]map[string]any, 0)
+	if d != nil && d.DB != nil && d.DB.Pool != nil {
+		where := []string{"workspace_id=$1", "deleted_at IS NULL", "source_tag NOT IN ('upscale_pending','upscale_rejected')"}
+		args := []any{workspaceID}
+		idx := 2
+		if cat := strings.ToLower(category); cat != "" && cat != "all" {
+			if cat == "ecommerce" {
+				where = append(where, fmt.Sprintf("source_tag=$%d", idx))
+				args = append(args, "ecommerce")
+			} else {
+				where = append(where, fmt.Sprintf("asset_type=$%d", idx))
+				args = append(args, cat)
+			}
+			idx++
+		}
+		if query != "" {
+			where = append(where, fmt.Sprintf("filename ILIKE $%d", idx))
+			args = append(args, "%"+query+"%")
+			idx++
+		}
+		args = append(args, limit)
+		qSQL := fmt.Sprintf(`SELECT id, asset_type, source_tag, filename, width, height, duration_sec FROM media_assets WHERE %s ORDER BY created_at DESC LIMIT $%d`, strings.Join(where, " AND "), idx)
+		if rows, err := d.DB.Pool.Query(ctx, qSQL, args...); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, at, st, fn string
+				var w, h int
+				var dur float64
+				if rows.Scan(&id, &at, &st, &fn, &w, &h, &dur) == nil {
+					items = append(items, map[string]any{
+						"id": id, "asset_type": at, "source_tag": st, "filename": fn,
+						"width": w, "height": h, "duration_sec": dur,
+						"mention_token": fmt.Sprintf("@[asset:%s|%s]", id, fn),
+					})
+				}
+			}
+		}
+	}
+	return chatToolExecResult{
+		ToolCallID: callID, ToolName: "search_workspace_assets", Title: "检索工作空间素材库",
+		Status: "completed", ResultCount: len(items),
+		Summary: fmt.Sprintf("在当前工作空间素材库检索到 %d 项可用素材", len(items)), Data: items,
+	}
+}
+
+func toolSearchCharacters(ctx context.Context, d *common.Deps, workspaceID, callID, query, kind string, limit int) chatToolExecResult {
+	items := make([]map[string]any, 0)
+	if d != nil && d.DB != nil && d.DB.Pool != nil {
+		where := []string{"(workspace_id=$1 OR workspace_id IS NULL OR is_public=TRUE)", "COALESCE(nsfw_flag, FALSE)=FALSE"}
+		args := []any{workspaceID}
+		idx := 2
+		if kind != "" {
+			where = append(where, fmt.Sprintf("kind=$%d", idx))
+			args = append(args, kind)
+			idx++
+		}
+		if query != "" {
+			where = append(where, fmt.Sprintf("(name ILIKE $%d OR category ILIKE $%d OR prompt_zh ILIKE $%d)", idx, idx, idx))
+			args = append(args, "%"+query+"%")
+			idx++
+		}
+		args = append(args, limit)
+		qSQL := fmt.Sprintf(`SELECT id, kind, name, category, prompt_zh FROM character_catalog WHERE %s ORDER BY created_at DESC LIMIT $%d`, strings.Join(where, " AND "), idx)
+		if rows, err := d.DB.Pool.Query(ctx, qSQL, args...); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, k, name, cat, pz string
+				if rows.Scan(&id, &k, &name, &cat, &pz) == nil {
+					items = append(items, map[string]any{
+						"id": id, "kind": k, "name": name, "category": cat,
+						"prompt_zh": truncateString(pz, 120), "mention_token": fmt.Sprintf("@[character:%s|%s]", id, name),
+					})
+				}
+			}
+		}
+	}
+	if len(items) == 0 {
+		for _, sub := range []string{"portraits.json", "poses.json", "outfits.json"} {
+			raw, err := readCoreCatalogFile(d, "characters", sub)
+			if err != nil {
+				continue
+			}
+			var wrap struct {
+				Items []map[string]any `json:"items"`
+			}
+			if json.Unmarshal(raw, &wrap) != nil {
+				continue
+			}
+			for _, it := range wrap.Items {
+				if kind != "" && it["kind"] != kind && !strings.HasPrefix(sub, kind) {
+					continue
+				}
+				hay := strings.ToLower(fmt.Sprint(it["name"], " ", it["category"], " ", it["prompt_zh"]))
+				if query != "" && !strings.Contains(hay, strings.ToLower(query)) {
+					continue
+				}
+				id, name := fmt.Sprint(it["id"]), fmt.Sprint(it["name"])
+				items = append(items, map[string]any{
+					"id": id, "kind": strings.TrimSuffix(sub, "s.json"), "name": name,
+					"category": it["category"], "mention_token": fmt.Sprintf("@[character:%s|%s]", id, name),
+				})
+				if len(items) >= limit {
+					break
+				}
+			}
+			if len(items) >= limit {
+				break
+			}
+		}
+	}
+	return chatToolExecResult{
+		ToolCallID: callID, ToolName: "search_character_catalog", Title: "检索角色资源库",
+		Status: "completed", ResultCount: len(items),
+		Summary: fmt.Sprintf("检索到 %d 个匹配角色/姿态/服饰资产", len(items)), Data: items,
+	}
+}
+
+func readCoreCatalogFile(d *common.Deps, subDir, filename string) ([]byte, error) {
+	cands := []string{}
+	if d != nil && d.Config != nil && d.Config.AssetsDir != "" {
+		cands = append(cands, filepath.Join(d.Config.AssetsDir, subDir, filename))
+	}
+	cands = append(cands,
+		filepath.Join("..", "assets", subDir, filename),
+		filepath.Join("assets", subDir, filename),
+		filepath.Join("/Users/gemini/Projects/Own/OPC/assets", subDir, filename),
+		filepath.Join("/mnt/data/opc/assets", subDir, filename),
+	)
+	for _, p := range cands {
+		if raw, err := os.ReadFile(filepath.Clean(p)); err == nil && len(raw) > 0 {
+			return raw, nil
+		}
+	}
+	return nil, os.ErrNotExist
+}
+
+func toolSearchDirectorLibrary(_ context.Context, d *common.Deps, callID, query, kind string, limit int) chatToolExecResult {
+	items := make([]map[string]any, 0)
+	raw, err := readCoreCatalogFile(d, "catalog", "director_library_v2.json")
+	if err == nil {
+		var lib struct {
+			Principles []string         `json:"principles"`
+			AdProfiles []map[string]any `json:"adProfiles"`
+			Templates  []map[string]any `json:"templates"`
+			Works      []map[string]any `json:"works"`
+		}
+		if json.Unmarshal(raw, &lib) == nil {
+			q := strings.ToLower(query)
+			match := func(v any) bool {
+				if q == "" {
+					return true
+				}
+				b, _ := json.Marshal(v)
+				return strings.Contains(strings.ToLower(string(b)), q)
+			}
+			addGroup := func(gKind string, list []map[string]any) {
+				if kind != "" && kind != "all" && kind != gKind {
+					return
+				}
+				for _, it := range list {
+					if !match(it) {
+						continue
+					}
+					items = append(items, map[string]any{
+						"kind": gKind, "id": it["id"], "title": it["title"],
+						"category": it["category"], "summary": it["summary"],
+					})
+					if len(items) >= limit {
+						return
+					}
+				}
+			}
+			addGroup("template", lib.Templates)
+			if len(items) < limit {
+				addGroup("ad_profile", lib.AdProfiles)
+			}
+			if len(items) < limit {
+				addGroup("work", lib.Works)
+			}
+			if len(items) < limit && (kind == "" || kind == "all" || kind == "principle") {
+				for idx, p := range lib.Principles {
+					if q != "" && !strings.Contains(strings.ToLower(p), q) {
+						continue
+					}
+					items = append(items, map[string]any{"kind": "principle", "id": fmt.Sprintf("p_%d", idx+1), "title": p})
+					if len(items) >= limit {
+						break
+					}
+				}
+			}
+		}
+	}
+	return chatToolExecResult{
+		ToolCallID: callID, ToolName: "search_director_library", Title: "检索导演母版与策略库",
+		Status: "completed", ResultCount: len(items),
+		Summary: fmt.Sprintf("在影视导演知识库检索到 %d 条母版/策略/案例", len(items)), Data: items,
+	}
+}
+
+func toolGetRealtimeTasks(ctx context.Context, d *common.Deps, workspaceID, callID, module, status string, limit int) chatToolExecResult {
+	items := make([]map[string]any, 0)
+	if d != nil && d.DB != nil && d.DB.Pool != nil {
+		where := []string{"workspace_id=$1"}
+		args := []any{workspaceID}
+		idx := 2
+		if module != "" {
+			where = append(where, fmt.Sprintf("module=$%d", idx))
+			args = append(args, module)
+			idx++
+		}
+		if status != "" {
+			where = append(where, fmt.Sprintf("status=$%d", idx))
+			args = append(args, status)
+			idx++
+		}
+		args = append(args, limit)
+		qSQL := fmt.Sprintf(`SELECT id, module, sub_mode, title, status, progress, stage, COALESCE(output_asset_id,''), updated_at FROM generation_tasks WHERE %s ORDER BY updated_at DESC LIMIT $%d`, strings.Join(where, " AND "), idx)
+		if rows, err := d.DB.Pool.Query(ctx, qSQL, args...); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, mod, sub, title, st, stage, outID string
+				var prog int
+				var updAt time.Time
+				if rows.Scan(&id, &mod, &sub, &title, &st, &prog, &stage, &outID, &updAt) == nil {
+					items = append(items, map[string]any{
+						"id": id, "module": mod, "sub_mode": sub, "title": title,
+						"status": st, "progress": prog, "stage": stage, "output_asset_id": outID, "updated_at": updAt,
+					})
+				}
+			}
+		}
+	}
+	return chatToolExecResult{
+		ToolCallID: callID, ToolName: "get_realtime_tasks", Title: "查询实时任务进度",
+		Status: "completed", ResultCount: len(items),
+		Summary: fmt.Sprintf("当前工作空间共有 %d 条匹配任务记录", len(items)), Data: items,
+	}
+}
+
+var allowedHandoffModules = map[string]struct {
+	Route string
+	Label string
+}{
+	"image-gen":           {Route: "/image-gen", Label: "前往图片生成"},
+	"video-gen":           {Route: "/video-gen", Label: "前往视频生成"},
+	"director-storyboard": {Route: "/director-storyboard", Label: "前往 AI 导演台"},
+	"digital-human":       {Route: "/digital-human", Label: "前往数字人工作台"},
+	"smart-clip":          {Route: "/smart-clip", Label: "前往智能剪辑"},
+	"video-analysis":      {Route: "/video-analysis", Label: "前往视频分析"},
+	"video-replica":       {Route: "/video-replica", Label: "前往视频复刻"},
+	"drama-workshop":      {Route: "/drama-workshop", Label: "前往短剧工坊"},
+	"music-studio":        {Route: "/music-studio", Label: "前往音乐创作"},
+	"voice-lab":           {Route: "/voice-lab", Label: "前往语音实验室"},
+	"video-hd":            {Route: "/video-hd", Label: "前往视频高清"},
+	"character-lib":       {Route: "/character-lib", Label: "前往角色资源库"},
+}
+
+func toolBuildHandoffCard(callID string, args map[string]any) chatToolExecResult {
+	mod := strings.TrimPrefix(strings.TrimSpace(fmt.Sprint(args["target_module"])), "/")
+	meta, ok := allowedHandoffModules[mod]
+	if !ok {
+		mod = "video-gen"
+		meta = allowedHandoffModules[mod]
+	}
+	title, _ := args["title"].(string)
+	if strings.TrimSpace(title) == "" {
+		title = "一键带参前往工作台"
+	}
+	summary, _ := args["summary"].(string)
+	btnLabel, _ := args["button_label"].(string)
+	if strings.TrimSpace(btnLabel) == "" {
+		btnLabel = meta.Label
+	}
+	prefill, _ := args["prefill_params"].(map[string]any)
+	if prefill == nil {
+		prefill = map[string]any{}
+	}
+	card := map[string]any{
+		"id":             "hof_" + uuid.NewString()[:8],
+		"target_module":  mod,
+		"route":          meta.Route,
+		"title":          strings.TrimSpace(title),
+		"summary":        strings.TrimSpace(summary),
+		"button_label":   strings.TrimSpace(btnLabel),
+		"prefill_params": prefill,
+	}
+	return chatToolExecResult{
+		ToolCallID: callID, ToolName: "build_handoff_action_card", Title: "生成工作台跳转动作卡片",
+		Status: "completed", ResultCount: 1,
+		Summary: "已生成直达 " + meta.Route + " 的预填参数卡片", Data: card, HandoffCard: card,
+	}
 }

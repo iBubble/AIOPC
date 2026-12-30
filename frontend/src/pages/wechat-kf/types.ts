@@ -23,6 +23,7 @@ export interface KfConversation {
   status: KfConversationStatus;
   unread_count: number;
   handover_note: string;
+  handoff_note?: string;
   last_message_preview: string;
   last_message_at: string;
 }
@@ -35,13 +36,30 @@ export interface KfMessage {
   db_source?: string;
   msg_type: string;
   content: string;
+  status?: 'accepted' | 'failed' | 'pending' | 'received' | string;
+  delivery_status?: 'accepted' | 'failed' | 'pending' | string;
+  error?: string;
+  error_message?: string;
+  delivery_error?: string;
+  external_msg_id?: string;
   created_at: string;
+}
+
+export interface KfHandoffRuleItem {
+  id: string;
+  title: string;
+  description?: string;
+  keywords: string[];
+  action: 'suggest_handoff' | 'auto_handoff' | string;
+  enabled: boolean;
 }
 
 export interface KfChannelConfig {
   corp_id: string;
   open_kfid: string;
   callback_url?: string;
+  sync_cursor?: string;
+  last_sync_at?: string;
   has_secret?: boolean;
   secret_masked?: string;
   has_callback_token?: boolean;
@@ -58,6 +76,7 @@ export interface KfChannelConfig {
   temperature: number;
   wechat_open_appid?: string;
   has_wechat_open_secret?: boolean;
+  handoff_scenarios?: string[];
 }
 
 export interface KfChannelUpdatePayload extends Partial<KfChannelConfig> {
@@ -107,7 +126,17 @@ export interface KfDebugSimulateResult {
   db_source?: string;
   matched_rule_id?: string;
   matched_keywords?: string[];
+  handoff_suggested?: boolean;
+  handoff_rule?: KfHandoffRuleItem;
   reply: string;
   latency_ms?: number;
   trace?: KfDebugTraceStep[];
+}
+
+export interface KfPreflightCheckItem {
+  key: string;
+  title: string;
+  detail: string;
+  passed: boolean;
+  targetTab?: PrimaryTabId;
 }

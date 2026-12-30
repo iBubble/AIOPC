@@ -1,0 +1,15 @@
+{
+  "schema": "ai-opc.adu-motion-runtime/1",
+  "upstream": "https://github.com/adunext/adu-motion-video",
+  "commit": "4ae737a04107083288c02eab5c0861834fcc0364",
+  "version": "3.14.2-rc.1",
+  "license": "MIT",
+  "preparedAt": "2026-11-20T10:20:22.596Z",
+  "excludedMedia": [
+    "assets/demos",
+    "assets/tutorials"
+  ],
+  "bundledVenv": false,
+  "compatibilityPatch": "Isolated Python entry points use local imports and ai_opc_python.py; generated macro HUD marks legacy branding for upstream signature spacing",
+  "note": "携带官方动效源码、冻结包、字体和 Playwright Node 依赖；复用 AI-OPC 便携 Python 与 FFmpeg。Node/npm/Chrome 由 doctor 在当前电脑核验。"
+}

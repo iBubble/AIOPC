@@ -1,13 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Building2, Camera, KeyRound, Mail, Save, Shield, User as UserIcon } from 'lucide-react';
+import { ArrowRight, Building2, Camera, KeyRound, Mail, MessageCircle, RefreshCw, Save, Shield, Smartphone, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
+import type { AuthUser } from '@/types/api';
 
 const MAX_NICKNAME_LEN = 80;
 
+type ExtendedAuthUser = AuthUser & {
+  phone?: string;
+  wechat_bound?: boolean;
+  wechat_nickname?: string;
+};
+
 interface ProfileTabProps {
   onGoSecurity?: () => void;
+  onGoWechat?: () => void;
 }
 
 function isValidAvatarUrl(raw: string): boolean {
@@ -16,12 +24,14 @@ function isValidAvatarUrl(raw: string): boolean {
   return /^https?:\/\/.+/i.test(raw);
 }
 
-export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity }) => {
+export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity, onGoWechat }) => {
   const { user, refreshMe, openAuthModal } = useAuth();
+  const extUser = user as ExtendedAuthUser | null;
   const [nickname, setNickname] = useState(user?.nickname ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url ?? '');
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncingWx, setSyncingWx] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -29,6 +39,36 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity }) => {
     setNickname(user?.nickname ?? '');
     setAvatarUrl(user?.avatar_url ?? '');
   }, [user?.nickname, user?.avatar_url]);
+
+  const handleSyncWechatNickname = async () => {
+    if (!user) return openAuthModal('login');
+    setSyncingWx(true);
+    setFeedback(null);
+    try {
+      let syncedNick = '';
+      try {
+        const res = await api.post<{ nickname?: string; wechat_nickname?: string }>('/api/v1/member/wechat-sync-nickname', {
+          refresh: true,
+          sync_avatar: false,
+        });
+        syncedNick = (res?.nickname || res?.wechat_nickname || '').trim();
+      } catch {
+        if (extUser?.wechat_nickname?.trim()) {
+          syncedNick = extUser.wechat_nickname.trim();
+          await api.patch('/api/v1/member/profile', { nickname: syncedNick, avatar_url: avatarUrl.trim() });
+        } else {
+          throw new Error('当前账号尚未获取到微信昵称，请先绑定微信并刷新资料。');
+        }
+      }
+      if (syncedNick) setNickname(syncedNick);
+      await refreshMe();
+      setFeedback({ ok: true, text: `已同步使用微信昵称：${syncedNick || '已更新'}` });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : '同步微信昵称失败' });
+    } finally {
+      setSyncingWx(false);
+    }
+  };
 
   const handleAvatarUpload = async (file?: File) => {
     if (!file) return;
@@ -169,14 +209,45 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity }) => {
           )}
         </div>
 
-        <div className="flex justify-end border-t border-[var(--border-subtle)] pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {(extUser?.wechat_bound || extUser?.wechat_nickname) ? (
+              <button
+                type="button"
+                disabled={syncingWx}
+                onClick={() => void handleSyncWechatNickname()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent)] hover:opacity-90 disabled:opacity-60"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>{syncingWx ? '同步中...' : '使用微信昵称'}</span>
+              </button>
+            ) : onGoWechat ? (
+              <button
+                type="button"
+                onClick={onGoWechat}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--accent)]"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>绑定微信后可一键同步昵称</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void refreshMe()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>刷新资料</span>
+            </button>
+          </div>
+
           <button
             type="submit"
             disabled={saving || overLimit}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
           >
             <Save className="h-3.5 w-3.5" />
-            <span>{saving ? '保存中...' : '保存个人资料'}</span>
+            <span>{saving ? '保存中...' : '保存昵称'}</span>
           </button>
         </div>
       </div>
@@ -193,14 +264,26 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity }) => {
               {user?.username || '未登录访客'}
             </div>
           </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3">
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]"><Mail className="h-3.5 w-3.5" /><span>绑定邮箱</span></div>
+              <div className="mt-1 truncate font-mono text-[var(--text-primary)]">{user?.email || '未填写'}</div>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3">
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]"><Smartphone className="h-3.5 w-3.5" /><span>手机号</span></div>
+              <div className="mt-1 truncate font-mono text-[var(--text-primary)]">{extUser?.phone || '未填写'}</div>
+            </div>
+          </div>
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-              <Mail className="h-3.5 w-3.5" />
-              <span>绑定邮箱</span>
+            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1.5"><MessageCircle className="h-3.5 w-3.5" /><span>微信绑定</span></span>
+              <span className={extUser?.wechat_bound ? 'font-medium text-[var(--status-ok)]' : 'text-[var(--text-muted)]'}>
+                {extUser?.wechat_bound ? '已绑定' : '未绑定'}
+              </span>
             </div>
-            <div className="mt-1 font-mono text-[var(--text-primary)]">
-              {user?.email || '未绑定邮箱'}
-            </div>
+            {extUser?.wechat_nickname && (
+              <div className="mt-1 text-[var(--text-primary)]">微信昵称：{extUser.wechat_nickname}</div>
+            )}
           </div>
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">

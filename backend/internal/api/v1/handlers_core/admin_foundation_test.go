@@ -34,6 +34,10 @@ func TestBootstrapRBACMeAndProvidersPolicy(t *testing.T) {
 			AllowUserProviderOverride bool            `json:"allow_user_provider_override"`
 			PointsBillingEnabled      bool            `json:"points_billing_enabled"`
 			NavSwitches               map[string]bool `json:"nav_switches"`
+			PointsPricing             map[string]struct {
+				ModuleKey  string `json:"module_key"`
+				CostPoints int64  `json:"cost_points"`
+			} `json:"points_pricing"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(bRec.Body.Bytes(), &bootEnv); err != nil || bootEnv.Code != 0 {
@@ -41,6 +45,9 @@ func TestBootstrapRBACMeAndProvidersPolicy(t *testing.T) {
 	}
 	if !bootEnv.Data.AllowRegistration || !bootEnv.Data.AllowUserProviderOverride || bootEnv.Data.PointsBillingEnabled {
 		t.Fatalf("bootstrap 策略默认值不符合预期: %+v", bootEnv.Data)
+	}
+	if len(bootEnv.Data.PointsPricing) < 35 || bootEnv.Data.PointsPricing["image"].CostPoints != 5 {
+		t.Fatalf("bootstrap points_pricing 异常: len=%d image=%+v", len(bootEnv.Data.PointsPricing), bootEnv.Data.PointsPricing["image"])
 	}
 	for _, slug := range []string{"prompt-library", "api-config", "system-center"} {
 		val, exists := bootEnv.Data.NavSwitches[slug]

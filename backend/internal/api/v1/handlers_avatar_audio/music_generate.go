@@ -99,18 +99,20 @@ func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 		snapshot["seed"] = *req.Seed
 	}
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
-		WorkspaceID:    claims.WorkspaceID,
-		UserID:         claims.UserID,
-		Module:         "music",
-		SubMode:        "yue2_generate",
-		Engine:         "srvor_local",
-		Title:          title,
-		Status:         queue.StatusQueued,
-		Stage:          "已提交至 YuE2-3B 音乐生成队列",
-		ParamsSnapshot: snapshot,
+		WorkspaceID:     claims.WorkspaceID,
+		UserID:          claims.UserID,
+		Module:          "music",
+		SubMode:         "yue2_generate",
+		Engine:          "srvor_local",
+		PricingKey:      "music",
+		PricingQuantity: 1,
+		Title:           title,
+		Status:          queue.StatusQueued,
+		Stage:           "已提交至 YuE2-3B 音乐生成队列",
+		ParamsSnapshot:  snapshot,
 	})
 	if err != nil {
-		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+		common.WriteTaskCreateError(w, err)
 		return
 	}
 
@@ -124,6 +126,7 @@ func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 		"task_id":         task.ID,
 		"status":          task.Status,
 		"title":           title,
+		"actual_style":    actualStyle,
 		"output_format":   outFmt,
 		"params_snapshot": snapshot,
 	})
@@ -224,6 +227,9 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 	} else {
 		actualStyle = resolveMusicActualStyle(req)
 		lyricsForModel = req.Lyrics
+	}
+	if h.hasDB() && actualStyle != "" {
+		_, _ = h.d.DB.Pool.Exec(context.Background(), `UPDATE generation_tasks SET params_snapshot = jsonb_set(COALESCE(params_snapshot,'{}'::jsonb), '{actual_style}', to_jsonb($1::text), true) WHERE id=$2 AND workspace_id=$3`, actualStyle, taskID, claims.WorkspaceID)
 	}
 
 	payload := map[string]any{

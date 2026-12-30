@@ -92,6 +92,9 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "语音合成服务客户端未就绪")
 		return
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "voice_tts", 1) {
+		return
+	}
 	translated := false
 	if autoTranslate || (language != "" && strings.ToLower(language) != "zh" && strings.ToLower(language) != "zh-cn") {
 		if tr, did, trErr := h.translateIfForeign(r.Context(), text, language); trErr == nil && tr != "" {
@@ -136,6 +139,7 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
 		}
+		_ = common.CommitSyncPoints(r.Context(), h.d, claims, "voice_tts", "零样本TTS", 1)
 		common.OK(w, map[string]any{
 			"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
 			"dialect": dialect, "engine": "cosyvoice3_zero_shot", "format": "wav",
@@ -166,6 +170,7 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 		return
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "voice_tts", voiceID, 1)
 	common.OK(w, map[string]any{
 		"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
 		"voice_id": voiceID, "remote_voice_id": remoteID, "dialect": dialect, "language": language,

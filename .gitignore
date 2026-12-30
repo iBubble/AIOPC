@@ -56,3 +56,10 @@ output/templates/demos/
 output/templates/previews/
 output/voices/
 output/qa_runs/
+
+# 外部演示文稿与大容量预生成二进制媒体（验收展厅仅保留 manifest.json 元数据索引）
+docs/*.pptx
+output/templates/previews_v2/
+output/e2e_showcase/*
+!output/e2e_showcase/manifest.json
+media-worker/assets/motion-packs/assets/fonts/*.ttf

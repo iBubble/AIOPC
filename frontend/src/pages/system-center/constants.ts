@@ -8,10 +8,10 @@ import type {
 } from './types';
 
 export const SYSTEM_TABS: { id: SystemTabId; label: string; hint: string }[] = [
-  { id: 'telemetry', label: '实时算力遥测', hint: 'SSE · 6×昇腾 910B4-1 (NPU 2–7)' },
+  { id: 'telemetry', label: '实时算力遥测', hint: 'SSE · 6×NPU (NPU 2–7) · 11 模型' },
   { id: 'workflows', label: '工作流方案', hint: '全模态推理编排' },
-  { id: 'plugins', label: 'LoRA 与组件', hint: '19 实测权重只读' },
-  { id: 'brand-version', label: '品牌与版本日志', hint: '动态品牌配置' },
+  { id: 'plugins', label: 'LoRA 与合规血缘', hint: '19+ LoRA · 合规/血缘摘要' },
+  { id: 'brand-version', label: '品牌与版本日志', hint: 'v2.0.0 · 动态品牌' },
 ];
 
 export const DEFAULT_TELEMETRY: HostTelemetry = {
@@ -38,13 +38,17 @@ export const DEFAULT_TELEMETRY: HostTelemetry = {
     { index: 7, name: 'Ascend 910B4-1', health: 'OK', power_w: 98, temp_c: 44, hbm_used_gb: 22.4, hbm_total_gb: 64, aicore_pct: 19, workload: 'MiniMax-H3 (1/2)' },
   ],
   srvor_models: [
+    { id: 'gateway', name: 'SRVOR 全模态聚合网关', port: 29104, role: 'Gateway', online: true, latency_ms: 8 },
     { id: 'qwen38', name: 'Qwen3.8-27B 多模态主脑', port: 29101, role: 'LLM / VLM', online: true, latency_ms: 28 },
     { id: 'z_image', name: 'Z-Image-Turbo 极速文生图', port: 29103, role: 'T2I', online: true, latency_ms: 19 },
-    { id: 'qwen_edit', name: 'Qwen-Image-Edit-2511 多图编辑', port: 29105, role: 'I2I Edit', online: true, latency_ms: 24 },
-    { id: 'minimax_h3', name: 'MiniMax-H3 全模态视频引擎', port: 29102, role: 'T2VA / Ref2VA', online: true, latency_ms: 31 },
+    { id: 'qwen_edit', name: 'Qwen-Image-Edit-2511 多图编辑', port: 29105, role: 'I2I / 2K', online: true, latency_ms: 24 },
+    { id: 'minimax_h3', name: 'MiniMax-H3 全模态视频引擎', port: 29102, role: 'Ref2VA / T2VA', online: true, latency_ms: 31 },
+    { id: 'music_yue2', name: 'YuE2-3B & SheetSage2 音乐引擎', port: 29109, role: 'Music / ABC', online: true, latency_ms: 26 },
     { id: 'voice_clone', name: 'SRVOR VoiceClone 声音克隆', port: 29110, role: 'TTS / Clone', online: true, latency_ms: 16 },
     { id: 'cosy_voice3', name: 'CosyVoice3 方言语音引擎', port: 29111, role: '19 Dialects', online: true, latency_ms: 21 },
-    { id: 'subtitle_rmbg', name: 'SRVOR Subtitle / RMBG / 白模', port: 29196, role: 'ASR / VLM / Clay', online: true, latency_ms: 15 },
+    { id: 'subtitle_rmbg', name: 'SRVOR Subtitle / Depth / 白模', port: 29196, role: 'ONNX / ASR', online: true, latency_ms: 15 },
+    { id: 'lipsync', name: 'MuseTalk / Ditto 口型同步', port: 29198, role: 'Lipsync', online: true, latency_ms: 22 },
+    { id: 'avatar_engine', name: 'Wan2.2-S2V-14B 全身数字人', port: 29132, role: 'Full Avatar', online: true, latency_ms: 29 },
   ],
 };
 
@@ -74,12 +78,13 @@ export const DEFAULT_SERVICES: ServiceComponentItem[] = [
 ];
 
 export const DEFAULT_VERSION: VersionInfo = {
-  version: 'v1.0.0-web',
+  version: 'v2.0.0',
   go_version: 'go1.22 (linux/arm64)',
   arch: 'linux/arm64',
   cpus: 192,
   changelog: [
-    { version: 'v1.0.0', date: '2026-12-17', highlights: ['全新原创双主题工作台 Obsidian & Alabaster Studio（亮色/暗色/跟随系统）', '完整落地 21 个一级业务模块与全模态 SRVOR 本地算力接入', '上线 30fps 帧级审片编辑器、24+ 口播动效模板与剪映/OTIO 导出', '新增实时 SSE 8×昇腾 910B4-1 NPU 遥测与管理员动态品牌配置'] },
-    { version: 'v0.9.0', date: '2026-12-15', highlights: ['完成 10MB 分片断点续传、AES-256-GCM 密钥托管与 12–128 位改密踢出机制', '打通企业微信公网 HTTPS 回调验签与抖音/视频号短视频运营矩阵'] },
+    { version: 'v2.0.0', date: '2026-12-30', highlights: ['Wave C (M4+M5) 全本地算力全栈竣工：AI 助手工具调用 + Handoff、四维视频拆解（粘土白模/深度/运镜/声分镜）、<Picture i><Video 1> 复刻规范与资产血缘拓扑', '全量 6×Ascend 910B4-1 (NPU 2–7) 与 11 个 SRVOR 模型实时探活，19+ PEFT LoRA 合规/血缘统一纳管'] },
+    { version: 'v1.9.2', date: '2026-12-30', highlights: ['Wave B (M2+M3)：19+6 套口播模板、电商 9 平台超长图、4,070 角色图库、全驱数字人与 94 音色目录上线'] },
+    { version: 'v1.9.0', date: '2026-12-29', highlights: ['Wave A (M1)：H3 五模式引擎、AI 影视导演分镜、极速文生 17s、宫格去圆标与局部 Mask 羽化重绘'] },
   ],
 };

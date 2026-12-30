@@ -21,11 +21,13 @@ func handleGetClipProject(d *common.Deps) http.HandlerFunc {
 		}
 		projID := chi.URLParam(r, "id")
 		var id, name, mode, structure, tplID, ratio, res, status, outID, cleanID, srtID string
-		var srcRaw, asrRaw, syncRaw, cfgRaw []byte
+		var srcRaw, asrRaw, syncRaw, cfgRaw, metaRaw, expRaw []byte
 		var createdAt, updatedAt time.Time
 		err := d.DB.Pool.QueryRow(r.Context(), `
 			SELECT p.id, p.name, p.processing_mode, p.content_structure, p.template_id, p.aspect_ratio, p.resolution,
-			       p.status, p.source_assets, p.asr_transcript, p.multicam_sync, p.render_config, p.created_at, p.updated_at,
+			       p.status, p.source_assets, p.asr_transcript, p.multicam_sync, p.render_config,
+			       COALESCE(p.project_meta, '{}'::jsonb), COALESCE(p.export_history, '[]'::jsonb),
+			       p.created_at, p.updated_at,
 			       COALESCE(NULLIF(p.render_config->>'output_asset_id',''),
 			         (SELECT m.id FROM media_assets m WHERE m.project_id = p.id AND m.source_tag='clip_output' AND m.asset_type='video' AND COALESCE(m.meta->>'variant','packaged') <> 'clean_master' AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1), '') AS out_asset_id,
 			       COALESCE(NULLIF(p.render_config->>'clean_asset_id',''),
@@ -35,7 +37,7 @@ func handleGetClipProject(d *common.Deps) http.HandlerFunc {
 			FROM clip_projects p WHERE p.id=$1 AND p.workspace_id=$2
 		`, projID, claims.WorkspaceID).Scan(
 			&id, &name, &mode, &structure, &tplID, &ratio, &res, &status,
-			&srcRaw, &asrRaw, &syncRaw, &cfgRaw, &createdAt, &updatedAt, &outID, &cleanID, &srtID,
+			&srcRaw, &asrRaw, &syncRaw, &cfgRaw, &metaRaw, &expRaw, &createdAt, &updatedAt, &outID, &cleanID, &srtID,
 		)
 		if err != nil {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "剪辑工程不存在")
@@ -56,6 +58,8 @@ func handleGetClipProject(d *common.Deps) http.HandlerFunc {
 			"asr_transcript":    unmarshalJSONOr(asrRaw, map[string]any{}),
 			"multicam_sync":     unmarshalJSONOr(syncRaw, map[string]any{}),
 			"render_config":     unmarshalJSONOr(cfgRaw, map[string]any{}),
+			"project_meta":      unmarshalJSONOr(metaRaw, map[string]any{}),
+			"export_history":    unmarshalJSONOr(expRaw, []map[string]any{}),
 			"output_asset_id":   outID,
 			"output_url":        assetDownloadURL(outID),
 			"clean_asset_id":    cleanID,
@@ -94,6 +98,7 @@ func handleAnalyzeClipProject(d *common.Deps) http.HandlerFunc {
 			TopicKeywords     string `json:"topic_keywords"`
 			Langs             string `json:"langs"`
 			AutoApproveSafe   bool   `json:"auto_approve_safe"`
+			UseExternal       bool   `json:"use_external"`
 		}
 		_ = common.DecodeJSON(r, &req)
 		if req.TargetDurationSec <= 0 {
@@ -112,31 +117,118 @@ func handleAnalyzeClipProject(d *common.Deps) http.HandlerFunc {
 			Module:      "clip",
 			SubMode:     "analyze",
 			Engine:      "srvor_local",
-			Title:       "智能剪辑高光分析: " + name,
-			Stage:       "初始化分析队列",
+			PricingKey:  "clip_analyze", PricingQuantity: 1,
+			Title: "智能剪辑高光分析: " + name,
+			Stage: "初始化分析队列",
 			ParamsSnapshot: map[string]any{
 				"project_id": projID, "target_duration_sec": req.TargetDurationSec,
 				"candidate_count": req.CandidateCount, "topic_keywords": req.TopicKeywords,
+				"use_external": req.UseExternal,
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
 		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='analyzing', updated_at=NOW() WHERE id=$1`, projID)
 
 		srcAssets := unmarshalJSONOr(srcRaw, []clipSourceAssetReq{})
 		existingASR := unmarshalJSONOr(asrRaw, map[string]any{})
-		go executeClipAnalysis(d, claims.WorkspaceID, projID, task.ID, mode, structure, srcAssets, existingASR, req.Langs, req.TopicKeywords, req.TargetDurationSec, req.CandidateCount, req.AutoApproveSafe)
+		go executeClipAnalysis(d, claims.WorkspaceID, projID, task.ID, mode, structure, srcAssets, existingASR, req.Langs, req.TopicKeywords, req.TargetDurationSec, req.CandidateCount, req.AutoApproveSafe, req.UseExternal)
 
-		common.OK(w, map[string]any{"task_id": task.ID, "project_id": projID, "status": "analyzing"})
+		common.OK(w, map[string]any{
+			"task_id": task.ID, "project_id": projID, "status": "analyzing",
+			"engine": "srvor_local", "model": "qwen3.8-27b",
+		})
 	}
+}
+
+type resolvedClipSource struct {
+	AssetID string
+	Path    string
+	FPS     float64
+	DurSec  float64
+}
+
+func resolveClipAnalysisSources(ctx context.Context, d *common.Deps, workspaceID string, srcAssets []clipSourceAssetReq) []resolvedClipSource {
+	limit := len(srcAssets)
+	if limit > 100 {
+		limit = 100
+	}
+	out := make([]resolvedClipSource, 0, limit)
+	for _, sa := range srcAssets[:limit] {
+		if sa.AssetID != "" {
+			if ast, err := loadAsset(ctx, d, workspaceID, sa.AssetID); err == nil && ast.AbsPath != "" {
+				fps := ast.FPS
+				if fps <= 0 {
+					fps = 30.0
+				}
+				out = append(out, resolvedClipSource{AssetID: ast.ID, Path: ast.AbsPath, FPS: fps, DurSec: ast.DurationSec})
+				continue
+			}
+		}
+		if sa.MediaPath != "" {
+			if _, err := os.Stat(sa.MediaPath); err == nil {
+				out = append(out, resolvedClipSource{Path: sa.MediaPath, FPS: 30.0})
+			}
+		}
+	}
+	return out
+}
+
+func extractClipProjectASR(ctx context.Context, d *common.Deps, mode, langs, topicKeywords string, resolved []resolvedClipSource, existing map[string]any) (map[string]any, []SubtitleCueItem) {
+	cues := extractCuesFromMap(existing)
+	if len(cues) > 0 || len(resolved) == 0 || d.SRVOR == nil {
+		return existing, cues
+	}
+	maxASR := 1
+	if mode == "multi_asset_assemble" && len(resolved) > 1 {
+		maxASR = len(resolved)
+		if maxASR > 10 {
+			maxASR = 10
+		}
+	}
+	mergedASR := map[string]any{"source": "srvor_whisper", "words": []any{}}
+	var mergedCues []SubtitleCueItem
+	var mergedWords []any
+	offsetSec := 0.0
+	for i := 0; i < maxASR; i++ {
+		f, err := os.Open(resolved[i].Path)
+		if err != nil {
+			continue
+		}
+		extracted, exErr := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(resolved[i].Path), Reader: f}, langs, topicKeywords, true)
+		_ = f.Close()
+		if exErr != nil {
+			continue
+		}
+		if i == 0 {
+			for k, v := range extracted {
+				mergedASR[k] = v
+			}
+		}
+		for _, c := range extractCuesFromMap(extracted) {
+			mergedCues = append(mergedCues, SubtitleCueItem{
+				Index: len(mergedCues) + 1, StartSec: round3(offsetSec + c.StartSec), EndSec: round3(offsetSec + c.EndSec), Text: c.Text,
+			})
+		}
+		if ws, ok := extracted["words"].([]any); ok {
+			mergedWords = append(mergedWords, ws...)
+		}
+		dur := resolved[i].DurSec
+		if dur <= 0 {
+			dur = floatFromAny(extracted["duration_sec"])
+		}
+		offsetSec += dur
+	}
+	mergedASR["words"] = mergedWords
+	return mergedASR, mergedCues
 }
 
 func executeClipAnalysis(
 	d *common.Deps, workspaceID, projID, taskID, mode, structure string,
 	srcAssets []clipSourceAssetReq, existingASR map[string]any,
-	langs, topicKeywords string, targetDurSec, candCount int, autoApprove bool,
+	langs, topicKeywords string, targetDurSec, candCount int, autoApprove, useExternal bool,
 ) {
 	markProjFailed := func(fCtx context.Context) {
 		if d.DB != nil && d.DB.Pool != nil {
@@ -149,49 +241,33 @@ func executeClipAnalysis(
 	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
 
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 10, 1, 3, "加载源素材与字幕", "", "", nil)
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 10, 1, 4, "加载源素材与分块字幕提取", "", "", nil)
+	resolved := resolveClipAnalysisSources(ctx, d, workspaceID, srcAssets)
+	asrResult, cues := extractClipProjectASR(ctx, d, mode, langs, topicKeywords, resolved, existingASR)
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 40, 2, 4, "多机位音频偏移同步分析", "", "", nil)
 
-	resolvedPaths := make([]string, 0, len(srcAssets))
-	for _, sa := range srcAssets {
-		if sa.AssetID != "" {
-			if ast, err := loadAsset(ctx, d, workspaceID, sa.AssetID); err == nil && ast.AbsPath != "" {
-				resolvedPaths = append(resolvedPaths, ast.AbsPath)
-				continue
-			}
-		}
-		if sa.MediaPath != "" {
-			if _, err := os.Stat(sa.MediaPath); err == nil {
-				resolvedPaths = append(resolvedPaths, sa.MediaPath)
-			}
-		}
+	refAssetID := ""
+	if len(resolved) > 0 {
+		refAssetID = resolved[0].AssetID
 	}
-
-	// 步骤 1: 调用 :29196/v1/subtitles/extract 提取词级时间戳全文
-	cues := extractCuesFromMap(existingASR)
-	asrResult := existingASR
-	if len(cues) == 0 && len(resolvedPaths) > 0 && d.SRVOR != nil {
-		if raw, err := os.ReadFile(resolvedPaths[0]); err == nil {
-			if extracted, err := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: "source.mp4", Data: raw}, langs, topicKeywords, true); err == nil {
-				asrResult = extracted
-				cues = extractCuesFromMap(extracted)
-			}
-		}
+	syncReport := map[string]any{
+		"enabled":            len(resolved) >= 2,
+		"reference_index":    0,
+		"reference_asset_id": refAssetID,
+		"offsets":            []map[string]any{},
+		"tracks":             []map[string]any{},
 	}
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 40, 2, 3, "多机位音频偏移同步", "", "", nil)
-
-	// 步骤 2: 多机位自动调 media-worker /internal/v1/audio/sync-offset 计算精准 ms 偏移
-	syncReport := map[string]any{"reference_index": 0, "offsets": []map[string]any{}}
-	if len(resolvedPaths) >= 2 && d.Media != nil {
-		offsets := make([]map[string]any, 0, len(resolvedPaths)-1)
-		for i := 1; i < len(resolvedPaths); i++ {
-			var syncOut map[string]any
-			err := d.Media.CallJSON(ctx, "/internal/v1/audio/sync-offset", map[string]any{
-				"reference_path": resolvedPaths[0],
-				"target_path":    resolvedPaths[i],
-			}, &syncOut)
-			entry := map[string]any{"track_index": i, "filename": filepath.Base(resolvedPaths[i])}
-			if err != nil {
-				entry["error"] = err.Error()
+	if len(resolved) >= 2 && d.Media != nil {
+		maxTracks := len(resolved)
+		if maxTracks > 16 {
+			maxTracks = 16
+		}
+		offsets := make([]map[string]any, 0, maxTracks-1)
+		for i := 1; i < maxTracks; i++ {
+			syncOut, sErr := d.Media.AudioSyncOffset(ctx, resolved[0].Path, resolved[i].Path, 60, 10)
+			entry := map[string]any{"track_index": i, "asset_id": resolved[i].AssetID, "filename": filepath.Base(resolved[i].Path)}
+			if sErr != nil {
+				entry["error"] = sErr.Error()
 			} else {
 				entry["offset_ms"] = syncOut["offset_ms"]
 				entry["confidence"] = syncOut["confidence"]
@@ -200,12 +276,28 @@ func executeClipAnalysis(
 			offsets = append(offsets, entry)
 		}
 		syncReport["offsets"] = offsets
+		syncReport["tracks"] = offsets
 	}
 
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 70, 3, 3, "Qwen3.8 高光切片与语义风险分析", "", "", nil)
-	candidates := analyzeHighlightCandidates(ctx, d, workspaceID, mode, structure, topicKeywords, targetDurSec, candCount, cues)
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 68, 3, 4, "Local-First Qwen3.8 语义分段与风险词标黄", "", "", nil)
+	primaryFPS := 30.0
+	if len(resolved) > 0 && resolved[0].FPS > 0 {
+		primaryFPS = resolved[0].FPS
+	}
+	candidates, usedModel, engineSrc := analyzeHighlightCandidatesV2(ctx, d, workspaceID, mode, structure, topicKeywords, targetDurSec, candCount, refAssetID, primaryFPS, cues, useExternal)
 
-	// 持久化转写全文、多机位同步与候选切片
+	if asrResult == nil {
+		asrResult = map[string]any{}
+	}
+	highlightedCues, allRisks := scanRiskWordsForCues(cues, nil)
+	asrResult["cues"] = highlightedCues
+	asrResult["cue_count"] = len(highlightedCues)
+	asrResult["words"] = extractWordTimestampsFromASR(asrResult, highlightedCues, candidates)
+	asrResult["risk_summary"] = map[string]any{"total_risks": len(allRisks), "words": allRisks}
+	asrResult["engine"] = engineSrc
+	asrResult["model"] = usedModel
+
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 90, 4, 4, "保存语义分段与多区间候选切片", "", "", nil)
 	if d.DB != nil && d.DB.Pool != nil {
 		_, _ = d.DB.Pool.Exec(ctx, `
 			UPDATE clip_projects
@@ -220,13 +312,17 @@ func executeClipAnalysis(
 			}
 			_, _ = d.DB.Pool.Exec(ctx, `
 				INSERT INTO clip_candidates(id, project_id, title, start_frame, end_frame, fps,
-					semantic_score, risk_flags, subtitle_cues, framing_mode, audio_config, approval_status)
-				VALUES($1,$2,$3,$4,$5,30.0,$6,$7::jsonb,$8::jsonb,'keep_full','{"volume":1.0,"denoise":true}'::jsonb,$9)
-			`, newID("cnd"), projID, c.Title, c.StartFrame, c.EndFrame, c.SemanticScore,
-				marshalJSON(c.RiskFlags, "[]"), marshalJSON(c.SubtitleCues, "[]"), approval)
+					semantic_score, risk_flags, subtitle_cues, framing_mode, audio_config, approval_status,
+					ranges_json, face_track_meta, review_notes, version_tag)
+				VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,'keep_full','{"volume":1.0,"denoise":true}'::jsonb,$10,
+					$11::jsonb,$12::jsonb,$13,'v2')
+			`, newID("cnd"), projID, c.Title, c.StartFrame, c.EndFrame, primaryFPS, c.SemanticScore,
+				marshalJSON(c.RiskFlags, "[]"), marshalJSON(c.SubtitleCues, "[]"), approval,
+				marshalJSON(c.Ranges, "[]"), marshalJSON(c.FaceTrackMeta, "{}"), c.ReviewNotes)
 		}
 	}
-	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 3, 3, "高光分析完成，可进入审片精修", "", "", map[string]any{
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 4, 4, "高光分析完成，可进入审片精修", "", "", map[string]any{
 		"project_id": projID, "candidate_count": len(candidates), "multicam_sync": syncReport,
+		"engine": engineSrc, "model": usedModel,
 	})
 }

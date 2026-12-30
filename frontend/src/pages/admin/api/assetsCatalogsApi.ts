@@ -142,3 +142,28 @@ export const updateAdminTalkingTemplate = (id: string, payload: Partial<AdminTal
 
 export const deleteAdminTalkingTemplate = (id: string) =>
   api.delete<{ deleted?: boolean }>(`/api/v1/admin/assets/talking-templates/${encodeURIComponent(id)}`);
+
+export interface AdminCatalogBatchResult {
+  action: string;
+  affected_ids: string[];
+  affected_count: number;
+  not_found_ids: string[];
+}
+
+export const batchAdminCharacters = (ids: string[], action: 'delete' | 'set_public' | 'set_private') =>
+  api.post<AdminCatalogBatchResult>('/api/v1/admin/assets/characters/batch', { ids, action });
+
+export const batchAdminMotions = (
+  ids: string[],
+  action: 'approve' | 'reject' | 'delete',
+  note?: string,
+) => api.post<AdminCatalogBatchResult>('/api/v1/admin/assets/motions/batch', { ids, action, note });
+
+export const batchAdminVoices = (ids: string[], action: 'delete') =>
+  api.post<AdminCatalogBatchResult>('/api/v1/admin/assets/voices/batch', { ids, action });
+
+export const batchAdminAvatars = (ids: string[], action: 'delete' | 'set_public' | 'set_private') =>
+  api.post<AdminCatalogBatchResult>('/api/v1/admin/assets/avatars/batch', { ids, action });
+
+export const batchAdminTalkingTemplates = (ids: string[], action: 'enable' | 'disable' | 'delete') =>
+  api.post<AdminCatalogBatchResult>('/api/v1/admin/assets/talking-templates/batch', { ids, action });

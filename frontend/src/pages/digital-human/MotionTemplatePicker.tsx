@@ -110,7 +110,7 @@ export const MotionTemplatePicker: React.FC<MotionTemplatePickerProps> = ({ valu
                     e.stopPropagation();
                     setPreviewItem(tpl);
                   }}
-                  className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] text-white hover:bg-black/85"
+                  className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-[var(--bg-overlay)] px-1.5 py-0.5 text-[10px] text-[var(--accent-fg)] hover:opacity-90"
                 >
                   <Eye className="h-3 w-3" />
                   <span>预览</span>
@@ -131,7 +131,7 @@ export const MotionTemplatePicker: React.FC<MotionTemplatePickerProps> = ({ valu
       </div>
 
       {previewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setPreviewItem(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-sm" onClick={() => setPreviewItem(null)}>
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{previewItem.name}</div>
@@ -147,7 +147,7 @@ export const MotionTemplatePicker: React.FC<MotionTemplatePickerProps> = ({ valu
                 autoPlay
                 loop
                 playsInline
-                className="max-h-[60vh] w-full rounded-xl bg-black object-contain"
+                className="max-h-[60vh] w-full rounded-xl bg-[var(--bg-elevated)] object-contain"
               />
             ) : (
               <div className="py-10 text-center text-xs text-[var(--text-muted)]">暂无视频预览流</div>

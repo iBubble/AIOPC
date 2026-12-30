@@ -118,6 +118,9 @@ func (h *Handler) handleVoiceConvert(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "变声服务客户端未就绪")
 		return
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "voice_convert", 1) {
+		return
+	}
 	res, err := h.d.SRVOR.ConvertVoice(r.Context(), srvor.FilePart{Filename: filename, Data: songBytes}, remoteID, outFmt, separateBGM, diffusionSteps)
 	if err != nil || !res.IsBinary || len(res.BinaryData) == 0 {
 		msg := "人声/歌声变声服务调用失败"
@@ -146,6 +149,7 @@ func (h *Handler) handleVoiceConvert(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 		return
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "voice_convert", voiceID, 1)
 	common.OK(w, map[string]any{
 		"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
 		"voice_id": voiceID, "remote_voice_id": remoteID, "separate_bgm": separateBGM,
@@ -253,6 +257,9 @@ func (h *Handler) handleVoiceSeparate(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "人声分离服务客户端未就绪")
 		return
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "voice_separate", 1) {
+		return
+	}
 	res, err := h.d.SRVOR.SeparateVocals(r.Context(), srvor.FilePart{Filename: filename, Data: songBytes})
 	if err != nil || !res.IsBinary || len(res.BinaryData) == 0 {
 		msg := "人声伴奏分离失败"
@@ -267,6 +274,7 @@ func (h *Handler) handleVoiceSeparate(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 		return
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "voice_separate", filename, 1)
 	common.OK(w, map[string]any{
 		"asset_id": asset.ID, "vocals_url": asset.PublicURL, "audio_url": asset.PublicURL,
 		"duration_sec": asset.DurationSec, "format": "wav",

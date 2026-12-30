@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Scissors, Upload } from 'lucide-react';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { extractAudioUrlFromJson, postAudioEndpoint } from './audioApi';
 import { VoiceHistoryList } from './VoiceHistoryList';
@@ -127,6 +128,7 @@ export const VoiceSeparatePanel: React.FC = () => {
       >
         {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scissors className="h-4 w-4" />}
         <span>{running ? '正在分离人声与伴奏音轨...' : '开始人声与伴奏分离'}</span>
+        <PointsCostBadge pricingKey="voice_separate" variant="on-accent" />
       </button>
 
       {tracks && (

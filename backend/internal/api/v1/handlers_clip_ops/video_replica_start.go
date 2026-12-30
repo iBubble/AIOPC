@@ -2,6 +2,7 @@ package handlers_clip_ops
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -31,17 +32,27 @@ func handleReplicaOriginalStart(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			TaskID             string               `json:"task_id"`
-			AnalysisID         string               `json:"analysis_id"`
-			ResumeFromTaskID   string               `json:"resume_from_task_id"` // 兼容前端断点续跑字段
-			Resume             bool                 `json:"resume"`
-			SourceVideoAssetID string               `json:"source_video_asset_id"`
-			SourceAssetID      string               `json:"source_asset_id"` // 兼容视频复刻前端字段
-			CharacterAssetID   string               `json:"character_asset_id"`
-			PortraitAssetID    string               `json:"portrait_asset_id"` // 兼容视频复刻前端字段
-			Prompt             string               `json:"prompt"`
-			SelectedCuts       []float64            `json:"selected_cuts"`
-			CutPoints          []struct {
+			TaskID             string   `json:"task_id"`
+			AnalysisID         string   `json:"analysis_id"`
+			ResumeFromTaskID   string   `json:"resume_from_task_id"` // 兼容前端断点续跑字段
+			Resume             bool     `json:"resume"`
+			RetryFailedOnly    bool     `json:"retry_failed_only"`
+			SourceVideoAssetID string   `json:"source_video_asset_id"`
+			SourceAssetID      string   `json:"source_asset_id"` // 兼容视频复刻前端字段
+			CharacterAssetID   string   `json:"character_asset_id"`
+			PortraitAssetID    string   `json:"portrait_asset_id"` // 兼容视频复刻前端字段
+			CharacterID        string   `json:"character_id"`      // 兼容角色库 chr_* ID 字段
+			Prompt             string   `json:"prompt"`
+			CropRatio          string   `json:"crop_ratio"`
+			LoRAID             string   `json:"lora_id"`
+			LoRAScale          *float64 `json:"lora_scale"`
+			LoRA               *struct {
+				Name      string  `json:"name"`
+				LocalPath string  `json:"local_path"`
+				Scale     float64 `json:"scale"`
+			} `json:"lora"`
+			SelectedCuts []float64 `json:"selected_cuts"`
+			CutPoints    []struct {
 				TimestampSec float64 `json:"timestamp_sec"`
 				TimeSec      float64 `json:"time_sec"`
 				Selected     bool    `json:"selected"`
@@ -53,11 +64,31 @@ func handleReplicaOriginalStart(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
 		}
+		parsedMentions := parseReplicaPromptMentions(req.Prompt)
 		if strings.TrimSpace(req.SourceVideoAssetID) == "" {
 			req.SourceVideoAssetID = strings.TrimSpace(req.SourceAssetID)
 		}
 		if strings.TrimSpace(req.CharacterAssetID) == "" {
-			req.CharacterAssetID = strings.TrimSpace(req.PortraitAssetID)
+			req.CharacterAssetID = firstNonEmptyStr(req.PortraitAssetID, req.CharacterID)
+		}
+		if strings.TrimSpace(req.CharacterAssetID) == "" && len(parsedMentions.RoleIDs) > 0 {
+			req.CharacterAssetID = parsedMentions.RoleIDs[0]
+		}
+		loraID := strings.TrimSpace(req.LoRAID)
+		loraScale := 1.0
+		if req.LoRAScale != nil && *req.LoRAScale > 0 {
+			loraScale = *req.LoRAScale
+		}
+		if req.LoRA != nil {
+			if loraID == "" {
+				loraID = strings.TrimSpace(req.LoRA.Name)
+				if loraID == "" && strings.TrimSpace(req.LoRA.LocalPath) != "" {
+					loraID = filepath.Base(strings.TrimSpace(req.LoRA.LocalPath))
+				}
+			}
+			if (req.LoRAScale == nil || *req.LoRAScale <= 0) && req.LoRA.Scale > 0 {
+				loraScale = req.LoRA.Scale
+			}
 		}
 		if len(req.SelectedCuts) == 0 && len(req.CutPoints) > 0 {
 			for _, cp := range req.CutPoints {
@@ -109,28 +140,55 @@ func handleReplicaOriginalStart(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "源视频资产不存在")
 			return
 		}
+		if _, okChar := resolveReplicaCharImage(r.Context(), d, claims.WorkspaceID, req.CharacterAssetID); !okChar {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "替换角色参考图不存在")
+			return
+		}
 
 		if taskID == "" {
+			snapInit := map[string]any{
+				"source_video_asset_id": req.SourceVideoAssetID, "character_asset_id": req.CharacterAssetID, "prompt": req.Prompt,
+			}
+			if strings.TrimSpace(req.CropRatio) != "" {
+				snapInit["portrait_crop"] = strings.TrimSpace(req.CropRatio)
+			}
 			t, err := d.Queue.Create(r.Context(), &queue.Task{
 				WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 				Module: "replica", SubMode: "original_replace", Engine: "srvor_local",
+				PricingKey: "replica_replace", PricingQuantity: 1,
 				Title: "原视频角色替换复刻: " + srcVid.Filename, Stage: "初始化分段重绘计划",
-				ParamsSnapshot: map[string]any{
-					"source_video_asset_id": req.SourceVideoAssetID, "character_asset_id": req.CharacterAssetID, "prompt": req.Prompt,
-				},
+				ParamsSnapshot: snapInit,
 			})
 			if err != nil {
-				common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+				common.WriteTaskCreateError(w, err)
 				return
 			}
 			taskID = t.ID
+		} else if d.Points != nil {
+			// 从切点分析复核后启动替换合成或断点续跑替换时，为替换合成阶段单独扣费并更新 _billing.charge_ref_id
+			replaceRefID := fmt.Sprintf("%s:replace:%d", taskID, time.Now().UnixNano())
+			if _, _, cErr := d.Points.ChargeForTaskWithQty(r.Context(), claims.UserID, claims.WorkspaceID, "replica_replace", replaceRefID, "原视频角色替换复刻: "+srcVid.Filename, 1); cErr != nil {
+				common.WriteTaskCreateError(w, cErr)
+				return
+			}
+			billingJSON, _ := json.Marshal(map[string]any{
+				"pricing_key":   "replica_replace",
+				"quantity":      1,
+				"charge_ref_id": replaceRefID,
+			})
+			_, _ = d.DB.Pool.Exec(r.Context(), `
+				UPDATE generation_tasks
+				SET params_snapshot = jsonb_set(COALESCE(params_snapshot, '{}'::jsonb), '{_billing}', $2::jsonb, true),
+				    updated_at = NOW()
+				WHERE id=$1 AND workspace_id=$3
+			`, taskID, string(billingJSON), claims.WorkspaceID)
 		}
 
 		// 若非续跑或尚无 task_segments，则依据人工复核后的切点写入持久化分段计划
 		var existingSegCount int
 		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM task_segments WHERE task_id=$1`, taskID).Scan(&existingSegCount)
 		if existingSegCount == 0 || !req.Resume {
-			plans := buildReplicaSegmentPlans(req.Segments, req.SelectedCuts, srcVid.DurationSec, req.Prompt)
+			plans := buildReplicaSegmentPlans(req.Segments, req.SelectedCuts, srcVid.DurationSec, parsedMentions.CleanPrompt)
 			if existingSegCount > 0 && !req.Resume {
 				_, _ = d.DB.Pool.Exec(r.Context(), `DELETE FROM task_segments WHERE task_id=$1`, taskID)
 			}
@@ -141,14 +199,37 @@ func handleReplicaOriginalStart(d *common.Deps) http.HandlerFunc {
 					ON CONFLICT (task_id, seg_index) DO NOTHING
 				`, newID("seg"), taskID, p.Index, p.StartSec, p.EndSec, p.Prompt)
 			}
+		} else if req.RetryFailedOnly {
+			_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE task_segments SET status='queued', error_message='', updated_at=NOW() WHERE task_id=$1 AND status <> 'completed'`, taskID)
 		}
 
+		snapPatch := map[string]any{}
+		if loraID != "" {
+			snapPatch["lora_id"] = loraID
+			snapPatch["lora_scale"] = loraScale
+		}
+		if strings.TrimSpace(req.CropRatio) != "" {
+			snapPatch["portrait_crop"] = strings.TrimSpace(req.CropRatio)
+		}
+		if len(snapPatch) > 0 {
+			patchRaw, _ := json.Marshal(snapPatch)
+			_, _ = d.DB.Pool.Exec(r.Context(), `
+				UPDATE generation_tasks
+				SET params_snapshot = COALESCE(params_snapshot, '{}'::jsonb) || $2::jsonb, updated_at = NOW()
+				WHERE id=$1 AND workspace_id=$3
+			`, taskID, string(patchRaw), claims.WorkspaceID)
+		}
 		shortEdge := 768
 		if req.Quality == "512" {
 			shortEdge = 512
 		}
-		go executeOriginalReplicaSegmented(d, claims.WorkspaceID, claims.UserID, taskID, req.SourceVideoAssetID, req.CharacterAssetID, req.Prompt, shortEdge)
-		common.OK(w, map[string]any{"task_id": taskID, "resumed": req.Resume && existingSegCount > 0, "status": queue.StatusSegmented})
+		loraCfg := srvor.ResolveH3LoRAConfig(loraID, loraScale)
+		promptNorm := srvor.InjectRefPromptTokens(parsedMentions.CleanPrompt, 1, 1, 0)
+		go executeOriginalReplicaSegmented(d, claims.WorkspaceID, claims.UserID, taskID, req.SourceVideoAssetID, req.CharacterAssetID, parsedMentions.CleanPrompt, shortEdge)
+		common.OK(w, map[string]any{
+			"task_id": taskID, "resumed": req.Resume && existingSegCount > 0,
+			"prompt_normalized": promptNorm, "lora": loraCfg, "status": queue.StatusSegmented,
+		})
 	}
 }
 
@@ -199,23 +280,24 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		fail("源视频不存在")
 		return
 	}
-	charAst, err := loadAsset(ctx, d, workspaceID, charID)
-	if err != nil || charAst.AbsPath == "" {
+	charFile, okChar := resolveReplicaCharImage(ctx, d, workspaceID, charID)
+	if !okChar || len(charFile.Data) == 0 {
 		fail("替换角色参考图不存在")
 		return
 	}
-	charRaw, err := os.ReadFile(charAst.AbsPath)
-	if err != nil {
-		fail("读取角色图失败: " + err.Error())
-		return
-	}
-	// 读取 portrait_crop 快照并对角色参考图做真实区域裁切
+	charFilename := firstNonEmptyStr(charFile.Filename, "character.png")
+	charRaw := charFile.Data
+	// 读取 portrait_crop 与 lora_id 快照并对角色参考图做真实区域裁切
 	var cropMode string
+	var loraCfg *srvor.LoRAConfig
 	if d.DB != nil && d.DB.Pool != nil {
 		var snapRaw []byte
 		if d.DB.Pool.QueryRow(ctx, `SELECT params_snapshot FROM generation_tasks WHERE id=$1`, taskID).Scan(&snapRaw) == nil {
 			snap := unmarshalJSONOr(snapRaw, map[string]any{})
 			cropMode = strFromAny(snap["portrait_crop"])
+			if lid := strFromAny(snap["lora_id"]); lid != "" {
+				loraCfg = srvor.ResolveH3LoRAConfig(lid, floatFromAny(snap["lora_scale"]))
+			}
 		}
 	}
 	if cropMode != "" && cropMode != "full" {
@@ -254,7 +336,9 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 	}
 	segPaths := make([]string, 0, len(segs))
 	trimDurs := make([]float64, 0, len(segs))
-	totalKeyframesUsed := 0
+	completedSegs := make([]map[string]any, 0, len(segs))
+	totalKeyframesUsed, reusedCount := 0, 0
+	var lastPromptNorm string
 	for i, seg := range segs {
 		if ctx.Err() != nil {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -263,12 +347,15 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 			return
 		}
 		segSpan := math.Max(0.5, seg.EndSec-seg.StartSec)
-		// 断点续跑核心：已完成且产物存在的分段直接跳过复用！
 		if seg.Status == "completed" && seg.OutputAssetID != "" {
 			if existingAst, err := loadAsset(ctx, d, workspaceID, seg.OutputAssetID); err == nil && existingAst.AbsPath != "" {
 				if _, stErr := os.Stat(existingAst.AbsPath); stErr == nil {
+					reusedCount++
 					segPaths = append(segPaths, existingAst.AbsPath)
 					trimDurs = append(trimDurs, round3(segSpan))
+					completedSegs = append(completedSegs, map[string]any{
+						"seg_index": seg.Idx, "asset_id": existingAst.ID, "url": assetDownloadURL(existingAst.ID), "reused": true,
+					})
 					continue
 				}
 			}
@@ -276,35 +363,46 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 
 		pct := 15 + int(float64(i)/float64(len(segs))*70.0)
 		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusSegmented, pct, i+1, len(segs),
-			fmt.Sprintf("抽取第 %d/%d 段源视频关键帧并执行角色替换重绘 (%.1fs-%.1fs)", i+1, len(segs), seg.StartSec, seg.EndSec), "", "", nil)
+			fmt.Sprintf("执行第 %d/%d 段源视频角色替换重绘 (%.1fs-%.1fs)", i+1, len(segs), seg.StartSec, seg.EndSec), "", "", map[string]any{
+				"completed_segments": completedSegs, "reused_segments_count": reusedCount,
+			})
 		_, _ = d.DB.Pool.Exec(ctx, `UPDATE task_segments SET status='running', updated_at=NOW() WHERE id=$1`, seg.ID)
 
-		// 从源视频对应区间 [seg.StartSec, seg.EndSec] 抽取首尾关键帧与角色图联合驱动，绝不只传单张静态角色图盲生
-		segKFs := extractSegmentReferenceFrames(ctx, d, srcVid.AbsPath, seg.StartSec, seg.EndSec)
-		totalKeyframesUsed += len(segKFs)
-		segInputs := make([]srvor.FilePart, 0, 1+len(segKFs))
-		segInputs = append(segInputs, srvor.FilePart{Filename: charAst.Filename, Data: charRaw})
-		segInputs = append(segInputs, segKFs...)
+		var segImgInputs []srvor.FilePart
+		var segVidInputs []srvor.FilePart
+		segImgInputs = append(segImgInputs, srvor.FilePart{Filename: charFilename, Data: charRaw})
+		if segSpan >= 2.0 && segSpan <= 15.0 {
+			if vp, okVp := prepareRef2VAVideoPart(ctx, d, srcVid.AbsPath, seg.StartSec, segSpan); okVp {
+				segVidInputs = append(segVidInputs, *vp)
+			}
+		}
+		if len(segVidInputs) == 0 {
+			segKFs := extractSegmentReferenceFrames(ctx, d, srcVid.AbsPath, seg.StartSec, seg.EndSec)
+			totalKeyframesUsed += len(segKFs)
+			segImgInputs = append(segImgInputs, segKFs...)
+		}
 
 		dur := int(math.Round(segSpan))
 		if dur < 4 {
 			dur = 4
 		}
-		if dur > 10 {
-			dur = 10
+		if dur > 15 {
+			dur = 15
 		}
-		segPrompt := strings.TrimSpace(seg.Prompt)
-		if segPrompt == "" {
-			segPrompt = strings.TrimSpace(basePrompt)
+		rawSegPrompt := strings.TrimSpace(seg.Prompt)
+		if rawSegPrompt == "" {
+			rawSegPrompt = strings.TrimSpace(basePrompt)
 		}
-		if segPrompt == "" {
-			segPrompt = "将后续源视频参考帧中的主角无缝替换为首张参考人物，完整保留源视频场景背景、光照氛围、构图与动作节奏。"
+		if rawSegPrompt == "" {
+			rawSegPrompt = "将参考视频片段中的主角替换为参考人物，完整保留场景背景、光照氛围、构图与动作节奏。"
 		}
+		segPromptNorm := srvor.InjectRefPromptTokens(rawSegPrompt, len(segImgInputs), len(segVidInputs), 0)
+		lastPromptNorm = segPromptNorm
 		genSound := false
 		res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
-			Prompt: segPrompt, Task: "ref2va", Duration: dur, FPS: 24, AspectRatio: aspectRatio,
+			Prompt: segPromptNorm, Task: "ref2va", Duration: dur, FPS: 24, AspectRatio: aspectRatio,
 			ShortEdge: shortEdge, TurboMode: "ref2v_turbo8", GenerateSound: &genSound,
-			InputImages: segInputs,
+			InputImages: segImgInputs, InputVideos: segVidInputs, LoRA: loraCfg,
 		})
 		if err != nil {
 			_, _ = d.DB.Pool.Exec(ctx, `UPDATE task_segments SET status='failed', error_message=$2, updated_at=NOW() WHERE id=$1`, seg.ID, err.Error())
@@ -313,7 +411,7 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		}
 		segAst, err := registerAssetFromBytes(ctx, d, workspaceID, userID, "video", "gen_video",
 			fmt.Sprintf("replica_%s_seg%02d.mp4", taskID, seg.Idx), "video/mp4", "", res.MP4Bytes, map[string]any{
-				"task_id": taskID, "seg_index": seg.Idx, "keyframes_used": len(segKFs),
+				"task_id": taskID, "seg_index": seg.Idx, "prompt_normalized": segPromptNorm,
 			})
 		if err != nil {
 			fail(err.Error())
@@ -322,6 +420,9 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		_, _ = d.DB.Pool.Exec(ctx, `UPDATE task_segments SET status='completed', output_asset_id=$2, error_message='', updated_at=NOW() WHERE id=$1`, seg.ID, segAst.ID)
 		segPaths = append(segPaths, segAst.AbsPath)
 		trimDurs = append(trimDurs, round3(segSpan))
+		completedSegs = append(completedSegs, map[string]any{
+			"seg_index": seg.Idx, "asset_id": segAst.ID, "url": assetDownloadURL(segAst.ID), "reused": false,
+		})
 	}
 
 	// 按每段精确原片时长 trim_durations 裁切拼接全段并无缝保留原视频完整音轨
@@ -346,20 +447,27 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 			return
 		}
 	}
-	localEngine := "minimax_h3_ref2va_segmented_keyframe_guided"
+	localEngine := "minimax_h3_ref2va_segmented_video_guided"
+	if totalKeyframesUsed > 0 {
+		localEngine = "minimax_h3_ref2va_segmented_keyframe_guided"
+	}
 	finalAst, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "gen_video", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", map[string]any{
-		"source_video_asset_id": srcVidID, "segment_count": len(segs),
+		"source_video_asset_id": srcVidID, "segment_count": len(segs), "reused_segments_count": reusedCount,
 		"local_engine": localEngine, "source_keyframes_used": totalKeyframesUsed,
-		"original_audio_preserved": audioPreserved, "portrait_crop": cropMode,
+		"prompt_normalized": lastPromptNorm, "original_audio_preserved": audioPreserved, "portrait_crop": cropMode,
 	})
 	if err != nil {
 		fail(err.Error())
 		return
 	}
+	recordAssetLineageEdge(ctx, d, workspaceID, srcVidID, finalAst.ID, "replica_original_source", taskID, map[string]any{"segment_count": len(segs), "reused_segments": reusedCount})
+	recordReplicaCharacterLineage(ctx, d, workspaceID, taskID, finalAst.ID, "replica_character_replace", charID, map[string]any{"portrait_crop": cropMode})
+
 	outURL := assetDownloadURL(finalAst.ID)
 	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, len(segs), len(segs), "原视频复刻拼接完成", "", finalAst.ID, map[string]any{
 		"output_asset_id": finalAst.ID, "output_url": outURL, "video_url": outURL,
-		"segment_count": len(segs), "local_engine": localEngine,
+		"segment_count": len(segs), "reused_segments_count": reusedCount, "completed_segments": completedSegs,
+		"local_engine": localEngine, "prompt_normalized": lastPromptNorm,
 		"source_keyframes_used": totalKeyframesUsed, "original_audio_preserved": audioPreserved,
 	})
 }

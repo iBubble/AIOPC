@@ -32,7 +32,16 @@ export async function downloadBlobWithAuth(url: string, filename: string, init?:
   const headers = new Headers(init?.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const resp = await fetch(url, { ...init, headers });
-  if (!resp.ok) throw new Error(`下载失败（HTTP ${resp.status}）`);
+  if (!resp.ok) {
+    let errMsg = `下载失败（HTTP ${resp.status}）`;
+    try {
+      const payload = (await resp.clone().json()) as { message?: string };
+      if (payload?.message) errMsg = payload.message;
+    } catch {
+      // 非 JSON 错误体保留状态码提示
+    }
+    throw new Error(errMsg);
+  }
   const blob = await resp.blob();
   const objUrl = window.URL.createObjectURL(blob);
   const a = document.createElement('a');

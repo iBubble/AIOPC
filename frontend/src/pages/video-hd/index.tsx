@@ -6,6 +6,7 @@ import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolli
 import { api } from '@/lib/api';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { TaskProgressEvent, TaskRecord } from '@/types/api';
+import { HdPipelineSpecBar } from './HdPipelineSpecBar';
 import { UpscaleForm } from './UpscaleForm';
 import { UpscaleTaskQueue } from './UpscaleTaskQueue';
 import { WatermarkReviewDesk } from './WatermarkReviewDesk';
@@ -129,13 +130,15 @@ const VideoHdPage: React.FC = () => {
       <PageHeader
         eyebrow="11 · VIDEO SUPER RESOLUTION"
         title="视频高清处理"
-        subtitle="720P / 1080P / 4K 多档位超分增强队列，强制执行双屏无水印预览人工验收后解锁正式下载与入库。"
+        subtitle="720P / 1080P / 4K（FFmpeg 4.2.4 多档超分降噪 + 可选 qwen2511-upscale-2k 关键帧精修），无水印预览确认后解锁无水印下载入库双步门禁。"
         actions={
           <button type="button" onClick={() => void loadTasks()} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> 刷新队列
           </button>
         }
       />
+
+      <HdPipelineSpecBar pendingCount={pendingReviewCount} onOpenReview={() => switchTab('review')} />
 
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3">
         <button type="button" onClick={() => switchTab('queue')} className={tabCls(activeTab === 'queue')}>

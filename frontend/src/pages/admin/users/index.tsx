@@ -35,7 +35,7 @@ export const AdminUsersPage: React.FC = () => {
   const [createOpen, setCreateOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUserItem | null>(null);
   const [resettingUser, setResettingUser] = useState<AdminUserItem | null>(null);
-  const pageSize = 15;
+  const [pageSize, setPageSize] = useState(15);
 
   const loadUsers = useCallback(async (targetPage: number) => {
     setLoading(true);
@@ -54,7 +54,7 @@ export const AdminUsersPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [q, statusFilter, roleFilter]);
+  }, [pageSize, q, statusFilter, roleFilter]);
 
   useEffect(() => {
     void loadUsers(page);
@@ -124,7 +124,9 @@ export const AdminUsersPage: React.FC = () => {
 
       <UserTable
         items={items} total={total} page={page} pageSize={pageSize} loading={loading} canManage={canManageUsers}
-        onPageChange={setPage} onEdit={setEditingUser} onResetPassword={setResettingUser}
+        onPageChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+        onEdit={setEditingUser} onResetPassword={setResettingUser}
         onToggleStatus={handleToggleStatus} onKick={handleKick}
       />
 

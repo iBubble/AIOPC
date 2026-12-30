@@ -25,6 +25,25 @@ export interface ChatSession {
   updated_at?: string;
 }
 
+export interface ChatToolCall {
+  id: string;
+  tool_name: string;
+  title?: string;
+  status: 'running' | 'completed' | 'failed';
+  progress?: number;
+  summary?: string;
+}
+
+export interface ChatHandoffCard {
+  id: string;
+  target_module: string;
+  route: string;
+  title: string;
+  summary?: string;
+  button_label?: string;
+  prefill_params?: Record<string, unknown>;
+}
+
 export interface ChatMessage {
   id: string;
   session_id: string;
@@ -32,6 +51,8 @@ export interface ChatMessage {
   content: string;
   reasoning_content?: string;
   attachments?: ChatAttachment[];
+  tool_calls?: ChatToolCall[];
+  handoff_cards?: ChatHandoffCard[];
   status: 'streaming' | 'completed' | 'stopped' | 'failed';
   created_at?: string;
 }

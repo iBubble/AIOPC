@@ -1,9 +1,9 @@
 package handlers_clip_ops
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -20,29 +20,36 @@ func handleGetKFChannel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		cfg, _ := loadKFChannel(r.Context(), d, claims.WorkspaceID)
+		handoffRules, _ := loadKFHandoffRules(r.Context(), d, claims.WorkspaceID)
+		var hasOpenSec bool
+		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COALESCE(wechat_open_secret_encrypted, '') <> '' FROM wechat_kf_channels WHERE workspace_id=$1`, claims.WorkspaceID).Scan(&hasOpenSec)
 		baseURL := ""
 		if d.Config != nil {
 			baseURL = d.Config.PublicBaseURL
 		}
 		common.OK(w, map[string]any{
-			"workspace_id":          claims.WorkspaceID,
-			"corp_id":               cfg.CorpID,
-			"open_kfid":             cfg.OpenKfID,
-			"has_secret":            cfg.Secret != "",
-			"secret_masked":         security.MaskAPIKey(cfg.Secret),
-			"has_callback_token":    cfg.CallbackToken != "",
-			"callback_token_masked": security.MaskAPIKey(cfg.CallbackToken),
-			"has_encoding_aes_key":  cfg.EncodingAESKey != "",
-			"encoding_aes_masked":   security.MaskAPIKey(cfg.EncodingAESKey),
-			"auto_reply_enabled":    cfg.AutoReply,
-			"reply_delay_ms":        cfg.ReplyDelayMS,
-			"context_window":        cfg.ContextWindow,
-			"fallback_reply":        cfg.FallbackReply,
-			"system_prompt":         cfg.SystemPrompt,
-			"llm_model":             cfg.LLMModel,
-			"temperature":           cfg.Temperature,
-			"wechat_open_appid":     cfg.WeChatOpenAppID,
-			"callback_url":          baseURL + "/api/v1/wechat-agent/callback?workspace_id=" + claims.WorkspaceID,
+			"workspace_id":           claims.WorkspaceID,
+			"corp_id":                cfg.CorpID,
+			"open_kfid":              cfg.OpenKfID,
+			"has_secret":             cfg.Secret != "",
+			"secret_masked":          security.MaskAPIKey(cfg.Secret),
+			"has_callback_token":     cfg.CallbackToken != "",
+			"callback_token_masked":  security.MaskAPIKey(cfg.CallbackToken),
+			"has_encoding_aes_key":   cfg.EncodingAESKey != "",
+			"encoding_aes_masked":    security.MaskAPIKey(cfg.EncodingAESKey),
+			"auto_reply_enabled":     cfg.AutoReply,
+			"reply_delay_ms":         cfg.ReplyDelayMS,
+			"context_window":         cfg.ContextWindow,
+			"fallback_reply":         cfg.FallbackReply,
+			"system_prompt":          cfg.SystemPrompt,
+			"llm_model":              cfg.LLMModel,
+			"temperature":            cfg.Temperature,
+			"wechat_open_appid":      cfg.WeChatOpenAppID,
+			"has_wechat_open_secret": hasOpenSec,
+			"sync_cursor":            cfg.SyncCursor,
+			"last_sync_at":           cfg.LastSyncAt,
+			"handoff_rules":          handoffRules,
+			"callback_url":           baseURL + "/api/v1/wechat-agent/callback?workspace_id=" + claims.WorkspaceID,
 		})
 	}
 }
@@ -163,27 +170,50 @@ func handleTestKFChannel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		cfg, _ := loadKFChannel(r.Context(), d, claims.WorkspaceID)
-		if cfg.CorpID == "" || cfg.Secret == "" {
+		var req struct {
+			CorpID         string `json:"corp_id"`
+			Secret         string `json:"secret"`
+			EncodingAESKey string `json:"encoding_aes_key"`
+		}
+		_ = common.DecodeJSON(r, &req)
+		corpID := strings.TrimSpace(req.CorpID)
+		if corpID == "" {
+			corpID = cfg.CorpID
+		}
+		secret := strings.TrimSpace(req.Secret)
+		if secret == "" {
+			secret = cfg.Secret
+		}
+		aesKey := strings.TrimSpace(req.EncodingAESKey)
+		if aesKey == "" {
+			aesKey = cfg.EncodingAESKey
+		}
+		if corpID == "" || secret == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请先保存企业微信 CorpID 与 Secret")
 			return
 		}
 		start := time.Now()
-		u := "https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=" + url.QueryEscape(cfg.CorpID) + "&corpsecret=" + url.QueryEscape(cfg.Secret)
-		req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, u, nil)
-		resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+		client := NewWecomKFClient(d, "")
+		_, err := client.GetAccessToken(r.Context(), corpID, secret, true)
 		elapsed := time.Since(start).Milliseconds()
 		if err != nil {
-			common.OK(w, map[string]any{"connected": false, "latency_ms": elapsed, "error": err.Error()})
+			errCode := -1
+			errMsg := err.Error()
+			var apiErr *WecomAPIError
+			if errors.As(err, &apiErr) {
+				errCode = apiErr.ErrCode
+				errMsg = apiErr.ErrMsg
+			}
+			common.OK(w, map[string]any{
+				"connected": false, "latency_ms": elapsed,
+				"errcode": errCode, "errmsg": errMsg, "error": err.Error(),
+				"aes_key_valid": len(aesKey) == 43,
+			})
 			return
 		}
-		defer resp.Body.Close()
-		var wxRes map[string]any
-		_ = json.NewDecoder(resp.Body).Decode(&wxRes)
-		errCode := intFromAny(wxRes["errcode"])
 		common.OK(w, map[string]any{
-			"connected": errCode == 0, "latency_ms": elapsed,
-			"errcode": errCode, "errmsg": strFromAny(wxRes["errmsg"]),
-			"aes_key_valid": len(cfg.EncodingAESKey) == 43,
+			"connected": true, "latency_ms": elapsed,
+			"errcode": 0, "errmsg": "ok", "aes_key_valid": len(aesKey) == 43,
 		})
 	}
 }
@@ -313,12 +343,16 @@ func handleKFDebugChat(d *common.Deps) http.HandlerFunc {
 		}
 		msgs := append([]srvor.ChatMessage{{Role: "system", Content: sys}}, req.History...)
 		msgs = append(msgs, srvor.ChatMessage{Role: "user", Content: req.Message})
+		if !common.PrecheckSyncPoints(w, r, d, claims, "kf_ai_reply", 1) {
+			return
+		}
 		start := time.Now()
 		reply, usedModel, err := runLLMChat(r.Context(), d, claims.WorkspaceID, "kf_llm", model, msgs, temp, 1024)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "模型直连失败: "+err.Error())
 			return
 		}
+		_ = common.CommitSyncPoints(r.Context(), d, claims, "kf_ai_reply", "客服AI联调直连测试", 1)
 		common.OK(w, map[string]any{"reply": reply, "model": usedModel, "latency_ms": time.Since(start).Milliseconds()})
 	}
 }
@@ -340,21 +374,37 @@ func handleKFDebugSimulate(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		cfg, _ := loadKFChannel(r.Context(), d, claims.WorkspaceID)
+		if !common.PrecheckSyncPoints(w, r, d, claims, "kf_ai_reply", 1) {
+			return
+		}
 		if req.Persist {
 			uid := req.ExternalUserID
 			if uid == "" {
 				uid = "sim_customer"
 			}
 			reply, src, convID := processInboundKFMessage(r.Context(), d, cfg, uid, "模拟测试客户", "text", req.Message, `{"simulated":true}`)
+			if strings.TrimSpace(reply) != "" {
+				_ = common.CommitSyncPoints(r.Context(), d, claims, "kf_ai_reply", "客服仿真模拟回复", 1)
+			}
 			common.OK(w, map[string]any{"conversation_id": convID, "reply": reply, "source": src, "persisted": true})
 			return
 		}
 		rules := loadKFRules(r.Context(), d, claims.WorkspaceID)
+		handoffRules, _ := loadKFHandoffRules(r.Context(), d, claims.WorkspaceID)
+		matchedHandoff, handoffHit := matchKFHandoffRules(handoffRules, req.Message)
 		reply, dbSrc, shortSrc, matchedID := generateKFReply(r.Context(), d, cfg, rules, req.History, req.Message)
-		common.OK(w, map[string]any{
+		if strings.TrimSpace(reply) != "" {
+			_ = common.CommitSyncPoints(r.Context(), d, claims, "kf_ai_reply", "客服仿真模拟回复", 1)
+		}
+		resp := map[string]any{
 			"reply": reply, "source": shortSrc, "db_source": dbSrc,
 			"matched_rule_id": matchedID, "persisted": false,
-		})
+			"handoff_suggested": handoffHit,
+		}
+		if handoffHit {
+			resp["handoff_rule"] = matchedHandoff
+		}
+		common.OK(w, resp)
 	}
 }
 
@@ -364,5 +414,211 @@ func validKFMatchMode(mode string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func probeLocalKFModel(ctx context.Context, d *common.Deps) bool {
+	if d == nil || d.Config == nil || strings.TrimSpace(d.Config.SRVOR.LLMURL) == "" {
+		return false
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, strings.TrimRight(d.Config.SRVOR.LLMURL, "/")+"/v1/models", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := (&http.Client{Timeout: 800 * time.Millisecond}).Do(req)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode < 500
+}
+
+// HandleKFPreflight GET /api/v1/kf/preflight 返回企微客服上线前 4 大检查项就绪状态（供 @dev-be-douyin 挂载）。
+func HandleKFPreflight(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok {
+			return
+		}
+		cfg, _ := loadKFChannel(r.Context(), d, claims.WorkspaceID)
+		rules := loadKFRules(r.Context(), d, claims.WorkspaceID)
+		handoffRules, _ := loadKFHandoffRules(r.Context(), d, claims.WorkspaceID)
+
+		missingChannel := make([]string, 0, 5)
+		if strings.TrimSpace(cfg.CorpID) == "" {
+			missingChannel = append(missingChannel, "corp_id")
+		}
+		if strings.TrimSpace(cfg.OpenKfID) == "" {
+			missingChannel = append(missingChannel, "open_kfid")
+		}
+		if strings.TrimSpace(cfg.Secret) == "" {
+			missingChannel = append(missingChannel, "secret")
+		}
+		if strings.TrimSpace(cfg.CallbackToken) == "" {
+			missingChannel = append(missingChannel, "callback_token")
+		}
+		if len(strings.TrimSpace(cfg.EncodingAESKey)) != 43 {
+			missingChannel = append(missingChannel, "encoding_aes_key(43位)")
+		}
+		channelReady := len(missingChannel) == 0
+
+		ext, _ := loadExternalProvider(r.Context(), d, claims.WorkspaceID, "kf_llm")
+		localReachable := probeLocalKFModel(r.Context(), d)
+		modelReady := strings.TrimSpace(cfg.LLMModel) != "" && (ext != nil || (d != nil && d.SRVOR != nil))
+		modelDetail := "默认使用本机 Qwen3.8-27B (:29101) 本地客服大脑"
+		if ext != nil {
+			extLabel := strings.TrimSpace(ext.ModelID)
+			if extLabel == "" {
+				extLabel = ext.BaseURL
+			}
+			modelDetail = "已配置外部客服模型渠道: " + extLabel
+		} else if localReachable {
+			modelDetail += "（本机推理节点实时连通正常）"
+		}
+
+		enabledRulesCount := 0
+		for _, rl := range rules {
+			if rl.Enabled {
+				enabledRulesCount++
+			}
+		}
+		rulesReady := enabledRulesCount > 0
+
+		enabledHandoffCount := 0
+		for _, hr := range handoffRules {
+			if hr.Enabled {
+				enabledHandoffCount++
+			}
+		}
+		humanDutyReady := strings.TrimSpace(cfg.FallbackReply) != "" && enabledHandoffCount > 0
+
+		checks := []map[string]any{
+			{"key": "channel", "title": "官方渠道", "passed": channelReady, "missing": missingChannel, "detail": "企业 API 凭证、OpenKfID 与 43 位回调加密参数检查"},
+			{"key": "model", "title": "模型参数", "passed": modelReady, "model": cfg.LLMModel, "external_configured": ext != nil, "local_reachable": localReachable, "detail": modelDetail},
+			{"key": "rules", "title": "确定话术", "passed": rulesReady, "enabled_rules_count": enabledRulesCount, "detail": "高频问题可审计关键词规则配置状态"},
+			{"key": "human_duty", "title": "人工值守", "passed": humanDutyReady, "handoff_rules_count": enabledHandoffCount, "has_fallback_reply": strings.TrimSpace(cfg.FallbackReply) != "", "detail": "兜底话术与建议转人工条件规则就绪状态"},
+		}
+		passedCount := 0
+		for _, c := range checks {
+			if okVal, _ := c["passed"].(bool); okVal {
+				passedCount++
+			}
+		}
+		common.OK(w, map[string]any{
+			"ready":               passedCount == len(checks),
+			"passed_count":        passedCount,
+			"total_count":         len(checks),
+			"checks":              checks,
+			"channel_configured":  channelReady,
+			"model_ready":         modelReady,
+			"rules_ready":         rulesReady,
+			"handoff_ready":       humanDutyReady,
+			"auto_reply_enabled":  cfg.AutoReply,
+			"enabled_rules_count": enabledRulesCount,
+			"handoff_rules_count": enabledHandoffCount,
+			"last_sync_at":        cfg.LastSyncAt,
+			"sync_cursor":         cfg.SyncCursor,
+		})
+	}
+}
+
+func handleKFPreflight(d *common.Deps) http.HandlerFunc {
+	return HandleKFPreflight(d)
+}
+
+// HandleGetKFHandoffRules GET /api/v1/kf/handoff-rules 读取「建议转人工条件规则」（供 @dev-be-douyin 挂载）。
+func HandleGetKFHandoffRules(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok {
+			return
+		}
+		items, isDefault := loadKFHandoffRules(r.Context(), d, claims.WorkspaceID)
+		common.OK(w, map[string]any{
+			"items":      items,
+			"total":      len(items),
+			"is_default": isDefault,
+		})
+	}
+}
+
+// HandlePutKFHandoffRules PUT /api/v1/kf/handoff-rules 保存或重置「建议转人工条件规则」（供 @dev-be-douyin 挂载）。
+func HandlePutKFHandoffRules(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := requireClaims(w, r)
+		if !ok || !requireDB(w, d) {
+			return
+		}
+		var req struct {
+			ResetDefault bool            `json:"reset_default"`
+			Items        []kfHandoffRule `json:"items"`
+			Rules        []kfHandoffRule `json:"rules"`
+		}
+		if err := common.DecodeJSON(r, &req); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
+			return
+		}
+		if req.ResetDefault {
+			defaults := defaultKFHandoffRules()
+			if err := saveKFHandoffRules(r.Context(), d, claims.WorkspaceID, defaults); err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "重置建议转人工条件规则失败")
+				return
+			}
+			common.OK(w, map[string]any{"items": defaults, "total": len(defaults), "saved": true, "is_default": true})
+			return
+		}
+		rawItems := req.Items
+		if len(rawItems) == 0 && len(req.Rules) > 0 {
+			rawItems = req.Rules
+		}
+		cleaned := make([]kfHandoffRule, 0, len(rawItems))
+		for idx, it := range rawItems {
+			title := strings.TrimSpace(it.Title)
+			if title == "" {
+				continue
+			}
+			kws := make([]string, 0, len(it.Keywords))
+			seen := map[string]struct{}{}
+			for _, kw := range it.Keywords {
+				k := strings.TrimSpace(kw)
+				if k == "" {
+					continue
+				}
+				if _, dup := seen[k]; !dup {
+					seen[k] = struct{}{}
+					kws = append(kws, k)
+				}
+			}
+			if len(kws) == 0 {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "每条转人工条件规则至少需包含 1 个触发关键词")
+				return
+			}
+			action := strings.ToLower(strings.TrimSpace(it.Action))
+			if action != "auto_handoff" {
+				action = "suggest_handoff"
+			}
+			id := strings.TrimSpace(it.ID)
+			if id == "" {
+				id = newID("ho")
+			}
+			if idx >= 50 {
+				break
+			}
+			cleaned = append(cleaned, kfHandoffRule{
+				ID:          id,
+				Title:       title,
+				Description: strings.TrimSpace(it.Description),
+				Keywords:    kws,
+				Action:      action,
+				Enabled:     it.Enabled,
+			})
+		}
+		if err := saveKFHandoffRules(r.Context(), d, claims.WorkspaceID, cleaned); err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "保存建议转人工条件规则失败")
+			return
+		}
+		common.OK(w, map[string]any{"items": cleaned, "total": len(cleaned), "saved": true, "is_default": false})
 	}
 }

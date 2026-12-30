@@ -145,3 +145,33 @@ func (c *Client) ExportOTIO(ctx context.Context, req map[string]any) (map[string
 	var out map[string]any
 	return out, c.CallJSON(ctx, "/internal/v1/export/otio", req, &out)
 }
+
+// GridSplit 宫格分镜高级拆格（支持 0~0.30 上下说明条裁边及左上角圆形镜号平滑擦除）。
+func (c *Client) GridSplit(ctx context.Context, req map[string]any) (map[string]any, error) {
+	var out map[string]any
+	return out, c.CallJSON(ctx, "/internal/v1/media/grid-split", req, &out)
+}
+
+// InpaintPrepare 局部重绘预处理：校验 PNG Alpha 遮罩并擦除遮罩区域供局部重绘模型使用。
+func (c *Client) InpaintPrepare(ctx context.Context, req map[string]any) (map[string]any, error) {
+	var out map[string]any
+	return out, c.CallJSON(ctx, "/internal/v1/media/inpaint-prepare", req, &out)
+}
+
+// InpaintComposite 局部重绘羽化合成与低变化(low_change) MAD 拦截。
+func (c *Client) InpaintComposite(ctx context.Context, req map[string]any) (map[string]any, error) {
+	var out map[string]any
+	return out, c.CallJSON(ctx, "/internal/v1/media/inpaint-composite", req, &out)
+}
+
+// EcommerceLongImage 纯 CPU 排版拼合 1080xauto 微信暗金/小红书暖粉电商真超长图。
+func (c *Client) EcommerceLongImage(ctx context.Context, req map[string]any) (map[string]any, error) {
+	var out map[string]any
+	return out, c.CallJSON(ctx, "/internal/v1/media/ecommerce-long-image", req, &out)
+}
+
+// EcommerceDeliveryPad 纯 CPU 将 3:4 电商交付图高斯模糊无裁剪延展为 1080x1440 PNG。
+func (c *Client) EcommerceDeliveryPad(ctx context.Context, req map[string]any) (map[string]any, error) {
+	var out map[string]any
+	return out, c.CallJSON(ctx, "/internal/v1/media/ecommerce-delivery-pad", req, &out)
+}

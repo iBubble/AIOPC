@@ -1,83 +1,132 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, BookMarked, BookOpen, Clapperboard } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { api } from '@/lib/api';
+import {
+  extractBibleTextList,
+  mapSegmentsForConsole,
+  normalizeDirectorCatalog,
+  resolveConsoleModeWithKeyframes,
+} from './catalogUtils';
 import { DirectorDeskTab } from './DirectorDeskTab';
 import { TemplatesTab } from './TemplatesTab';
+import type {
+  DirectorCatalogData,
+  DirectorScript,
+  DirectorTabKey,
+  DirectorTeachingWork,
+  SegmentKeyframeState,
+} from './types';
 import { WorksMethodTab } from './WorksMethodTab';
-import type { DirectorScript } from './types';
 
-type TabKey = 'director-desk' | 'templates' | 'works' | 'method';
-
-function normalizeDirectorTab(raw: string | null): TabKey {
+function normalizeDirectorTab(raw: string | null): DirectorTabKey {
   if (raw === 'templates' || raw === 'works' || raw === 'method' || raw === 'director-desk') return raw;
   return 'director-desk';
 }
 
-/** 07 AI影视导演分镜系统 */
+/** 07 AI影视导演分镜系统（4 大 Tab 1:1 完整闭环） */
 const DirectorStoryboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<TabKey>(() => normalizeDirectorTab(searchParams.get('tab')));
+  const [activeTab, setActiveTab] = useState<DirectorTabKey>(() => normalizeDirectorTab(searchParams.get('tab')));
   const [selectedScript, setSelectedScript] = useState<DirectorScript | null>(null);
+  const [catalog, setCatalog] = useState<DirectorCatalogData>(() => normalizeDirectorCatalog(null, null));
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [deskPreset, setDeskPreset] = useState<{ title?: string; templateId?: string; briefDraft?: string; nonce?: number } | null>(null);
 
   useEffect(() => {
     setActiveTab(normalizeDirectorTab(searchParams.get('tab')));
   }, [searchParams]);
 
-  const switchTab = (tab: TabKey) => {
+  const loadCatalog = useCallback(() => {
+    setCatalogLoading(true);
+    Promise.all([
+      api.get<Record<string, unknown>>('/api/v1/director/templates').catch(() => null),
+      api.get<Record<string, unknown>>('/api/v1/director/works').catch(() => null),
+    ])
+      .then(([tplRes, worksRes]) => {
+        setCatalog(normalizeDirectorCatalog(tplRes, worksRes));
+      })
+      .finally(() => setCatalogLoading(false));
+  }, []);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
+
+  useAuthRefresh(loadCatalog);
+
+  const switchTab = (tab: DirectorTabKey) => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
   };
 
-  const handleSendToConsole = (script: DirectorScript) => {
-    const rawBible = script.asset_bible as unknown;
-    const assetBible = Array.isArray(rawBible)
-      ? rawBible.map((a: { name?: string; description?: string; prompt_anchor?: string }) => `${a.name ?? ''}：${a.description || a.prompt_anchor || ''}`).filter(Boolean)
-      : rawBible && typeof rawBible === 'object'
-        ? Object.entries(rawBible as Record<string, unknown>)
-            .filter(([, v]) => typeof v === 'string' && v.trim())
-            .map(([k, v]) => `${k}：${String(v).trim()}`)
-        : [];
+  const handleUseForNewPlan = (preset: { title?: string; brief?: string; templateId?: string }) => {
+    setDeskPreset({ title: preset.title, templateId: preset.templateId, briefDraft: preset.brief, nonce: Date.now() });
+    switchTab('director-desk');
+  };
+
+  const handleSendScriptToConsole = (script: DirectorScript, keyframes?: Record<string, SegmentKeyframeState>) => {
+    const resolved = resolveConsoleModeWithKeyframes(script.h3_mode, keyframes);
     navigate('/video-gen?tab=director-console', {
       state: {
         tab: 'director-console',
         directorPayload: {
           title: script.title,
           aspectRatio: script.aspect_ratio,
-          h3Mode: script.h3_mode,
-          assetBible,
-          segments: script.segments.map((s) => ({
-            duration: Math.min(10, Math.max(3, s.duration_s || 8)),
-            prompt: s.prompt_en || s.prompt_zh,
-            promptZh: s.prompt_zh,
-            shot_size: s.shot_size || '中景',
-            camera: s.camera_movement || '',
-            enabled: true,
-          })),
+          h3Mode: resolved.h3Mode,
+          mode: resolved.mode,
+          assetBible: extractBibleTextList(script.asset_bible),
+          segments: mapSegmentsForConsole(script.segments || [], keyframes),
         },
       },
     });
   };
 
-  const handleLoadToDesk = (script: DirectorScript) => {
-    setSelectedScript(script);
-    switchTab('director-desk');
+  const handleSendWorkToConsole = (work: DirectorTeachingWork, keyframes?: Record<string, SegmentKeyframeState>) => {
+    const rawMode = String(work.spec?.mode || work.h3_mode || 't2va').split('→')[0].trim();
+    const resolved = resolveConsoleModeWithKeyframes(rawMode, keyframes);
+    navigate('/video-gen?tab=director-console', {
+      state: {
+        tab: 'director-console',
+        directorPayload: {
+          title: work.title,
+          aspectRatio: work.spec?.aspectRatio || work.aspect_ratio || '16:9',
+          h3Mode: resolved.h3Mode,
+          mode: resolved.mode,
+          assetBible: extractBibleTextList(work.assetBible),
+          segments: mapSegmentsForConsole(work.segments || [], keyframes),
+        },
+      },
+    });
   };
 
-  const tabs: { id: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'director-desk', label: 'AI 导演台', icon: Clapperboard },
-    { id: 'templates', label: '模板提示词库 (30+)', icon: BookMarked },
-    { id: 'works', label: '标杆作品案例 (8)', icon: Award },
-    { id: 'method', label: '方法与开源资料', icon: BookOpen },
-  ];
+  const tabs = useMemo(
+    () => [
+      { id: 'director-desk' as const, label: 'AI 导演台', icon: Clapperboard },
+      {
+        id: 'templates' as const,
+        label: `模板提示词库 (${catalog.referenceTemplates.length}+${catalog.scripts.length})`,
+        icon: BookMarked,
+      },
+      { id: 'works' as const, label: `标杆作品案例 (${catalog.works.length})`, icon: Award },
+      {
+        id: 'method' as const,
+        label: `方法与开源资料 (${catalog.researchSources.length})`,
+        icon: BookOpen,
+      },
+    ],
+    [catalog.referenceTemplates.length, catalog.researchSources.length, catalog.scripts.length, catalog.works.length],
+  );
 
   return (
     <div>
       <PageHeader
         eyebrow="07 · DIRECTOR STORYBOARD"
         title="AI 影视导演分镜系统"
-        subtitle="结构化生成黄金钩子、资产圣经与逐镜 MiniMax-H3 双语分镜（严格 ≤10s 分段），支持 30+ 原厂模板与一键送入全功能导演台。"
+        subtitle="对接 7 套广告创意策略、9 套生产母版、15 套毫秒逐镜模板、8 部标杆案例与 49 条合规研究索引；默认本机 Qwen3.8-27B 编排并执行 H3 与段内 0.000 校验。"
       />
 
       <div className="mb-5 flex flex-wrap gap-2">
@@ -104,16 +153,30 @@ const DirectorStoryboardPage: React.FC = () => {
 
       {activeTab === 'director-desk' && (
         <DirectorDeskTab
+          catalog={catalog}
           selectedScript={selectedScript}
           onSelectScript={setSelectedScript}
-          onSendToConsole={handleSendToConsole}
+          onSendToConsole={handleSendScriptToConsole}
+          deskPreset={deskPreset}
         />
       )}
       {activeTab === 'templates' && (
-        <TemplatesTab onLoadToDesk={handleLoadToDesk} onSendToConsole={handleSendToConsole} />
+        <TemplatesTab
+          catalog={catalog}
+          loading={catalogLoading}
+          onUseForNewPlan={handleUseForNewPlan}
+          onSendToConsole={handleSendScriptToConsole}
+          onSendWorkToConsole={handleSendWorkToConsole}
+        />
       )}
-      {activeTab === 'works' && <WorksMethodTab view="works" />}
-      {activeTab === 'method' && <WorksMethodTab view="method" />}
+      {(activeTab === 'works' || activeTab === 'method') && (
+        <WorksMethodTab
+          catalog={catalog}
+          view={activeTab}
+          onUseForNewPlan={handleUseForNewPlan}
+          onSendWorkToConsole={handleSendWorkToConsole}
+        />
+      )}
     </div>
   );
 };

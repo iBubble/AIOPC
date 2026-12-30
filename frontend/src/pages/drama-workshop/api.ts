@@ -103,12 +103,24 @@ function normalizeProject(raw: Record<string, unknown>): DramaProjectDetail {
       : 'completed';
   const storyboard = normalizeStoryboard(raw.storyboard, segSec);
   const rawShotCount = typeof raw.shot_count === 'number' ? raw.shot_count : storyboard.length;
+  const rawMeta = (raw.source_meta ?? raw.ytdlp_meta ?? raw.media_meta) as Record<string, unknown> | undefined;
   return {
     id: String(raw.id ?? raw.project_id ?? `drm_${Date.now().toString(36)}`),
     title: String(raw.title ?? '未命名短剧拆解工程'),
     input_type: raw.input_type === 'video_url' ? 'video_url' : 'local_video',
     source_asset_id: typeof raw.source_asset_id === 'string' ? raw.source_asset_id : undefined,
     source_url: typeof raw.source_url === 'string' ? raw.source_url : undefined,
+    source_meta:
+      rawMeta && typeof rawMeta === 'object'
+        ? {
+            extractor: typeof rawMeta.extractor === 'string' ? rawMeta.extractor : undefined,
+            platform: typeof rawMeta.platform === 'string' ? rawMeta.platform : undefined,
+            title: typeof rawMeta.title === 'string' ? rawMeta.title : undefined,
+            duration_sec: typeof rawMeta.duration_sec === 'number' ? rawMeta.duration_sec : undefined,
+            resolution: typeof rawMeta.resolution === 'string' ? rawMeta.resolution : undefined,
+            webpage_url: typeof rawMeta.webpage_url === 'string' ? rawMeta.webpage_url : undefined,
+          }
+        : undefined,
     target_segment_sec: segSec,
     status,
     error_message: typeof raw.error_message === 'string' ? raw.error_message : undefined,
@@ -164,4 +176,28 @@ export function downloadDramaProjectJson(project: DramaProjectDetail): void {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** 将短剧角色圣经与正/侧/背三视图提示词一键入库至角色资源库 (character-lib) */
+export async function saveCharacterBibleToLibrary(
+  char: CharacterBibleItem,
+  projectTitle: string,
+): Promise<{ id: string; name: string }> {
+  const promptParts = [
+    char.appearance ? `外貌气质：${char.appearance}` : '',
+    char.costume_props ? `服装道具：${char.costume_props}` : '',
+    char.front_prompt ? `正面视图：${char.front_prompt}` : '',
+    char.side_prompt ? `侧面视图：${char.side_prompt}` : '',
+    char.back_prompt ? `背面视图：${char.back_prompt}` : '',
+  ].filter(Boolean);
+  const res = await api.post<{ id: string; name: string }>('/api/v1/characters', {
+    kind: 'portrait',
+    name: `${char.name}（${projectTitle.slice(0, 14) || '短剧圣经'}）`,
+    category: '短剧角色圣经',
+    view_angle: '三视图(正/侧/背)',
+    prompt_zh: promptParts.join('\n'),
+    prompt_en: [char.front_prompt, char.side_prompt, char.back_prompt].filter(Boolean).join(' | '),
+    tags: ['drama_bible', 'three_view', char.role || '角色'].filter(Boolean),
+  });
+  return res;
 }

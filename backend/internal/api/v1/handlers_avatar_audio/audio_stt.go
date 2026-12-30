@@ -80,6 +80,9 @@ func (h *Handler) handleAudioSTT(w http.ResponseWriter, r *http.Request) {
 	if filename == "" {
 		filename = "voice-input.webm"
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "audio_stt", 1) {
+		return
+	}
 
 	// 若为浏览器 WebM/OGG 等压缩容器且媒体侧车在线，先无损转 16kHz 单声道标准 WAV 提升 Whisper 识别准确度
 	sendFilename, sendBytes := filename, rawBytes
@@ -100,6 +103,7 @@ func (h *Handler) handleAudioSTT(w http.ResponseWriter, r *http.Request) {
 	if elapsedMS <= 0 {
 		elapsedMS = int(time.Since(startAt).Milliseconds())
 	}
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "audio_stt", filename, 1)
 
 	common.OK(w, map[string]any{
 		"text":       text,

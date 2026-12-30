@@ -2,6 +2,8 @@ package handlers_core
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -136,9 +138,11 @@ func handleMemberOverview(d *common.Deps) http.HandlerFunc {
 			WHERE w.id = $2
 		`, claims.UserID, claims.WorkspaceID).Scan(&tier, &pointsBalance, &pointsUsed, &validUntil, &quotaBytes)
 
-		// 近 7 日任务消耗趋势（供前端真实渲染折线/柱状图，替代假数据）
+		// 近 7 日任务消耗趋势与真实积分净消耗（来自 points_ledger）
 		dailyTrend := make([]map[string]any, 0, 7)
+		dailyConsumption := make([]map[string]any, 0, 7)
 		dayCounts := map[string][2]int64{}
+		dayPoints := map[string]int64{}
 		if dRows, err := d.DB.Pool.Query(ctx, `
 			SELECT to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day,
 			       COUNT(*),
@@ -156,13 +160,35 @@ func handleMemberOverview(d *common.Deps) http.HandlerFunc {
 			}
 			dRows.Close()
 		}
+		if pRows, err := d.DB.Pool.Query(ctx, `
+			SELECT to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day,
+			       GREATEST(COALESCE(SUM(-delta), 0), 0)
+			FROM points_ledger
+			WHERE user_id=$1
+			  AND change_type IN ('task_charge','sync_charge','task_refund','task_partial_refund')
+			  AND created_at >= NOW() - INTERVAL '7 days'
+			GROUP BY 1 ORDER BY 1 ASC
+		`, claims.UserID); err == nil {
+			for pRows.Next() {
+				var day string
+				var pts int64
+				if pRows.Scan(&day, &pts) == nil {
+					dayPoints[day] = pts
+				}
+			}
+			pRows.Close()
+		}
 		loc := time.FixedZone("CST", 8*3600)
 		today := time.Now().In(loc)
 		for offset := 6; offset >= 0; offset-- {
 			dStr := today.AddDate(0, 0, -offset).Format("2006-01-02")
 			pair := dayCounts[dStr]
+			pts := dayPoints[dStr]
 			dailyTrend = append(dailyTrend, map[string]any{
-				"date": dStr, "label": dStr[5:], "tasks": pair[0], "completed": pair[1], "count": pair[0],
+				"date": dStr, "label": dStr[5:], "tasks": pair[0], "completed": pair[1], "count": pair[0], "points": pts,
+			})
+			dailyConsumption = append(dailyConsumption, map[string]any{
+				"date": dStr, "label": dStr[5:], "points": pts, "tasks": pair[0],
 			})
 		}
 
@@ -200,8 +226,70 @@ func handleMemberOverview(d *common.Deps) http.HandlerFunc {
 			"ecommerce_projects": ecomProjects,
 			"active_sessions":    activeSessions,
 			"daily_trend":        dailyTrend,
+			"daily_consumption":  dailyConsumption,
 			"module_breakdown":   moduleBreakdown,
 		})
+	}
+}
+
+// handleMemberPointsLedger GET /member/points-ledger 分页返回当前登录用户的个人积分收支明细。
+func handleMemberPointsLedger(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		claims, _ := security.ClaimsFromContext(r.Context())
+		page, size := common.ParsePagination(r)
+		offset := (page - 1) * size
+		changeType := strings.TrimSpace(r.URL.Query().Get("change_type"))
+
+		where := []string{"user_id = $1"}
+		args := []any{claims.UserID}
+		if changeType != "" {
+			args = append(args, changeType)
+			where = append(where, fmt.Sprintf("change_type = $%d", len(args)))
+		}
+		whereSQL := " WHERE " + strings.Join(where, " AND ")
+
+		var total int64
+		if err := d.DB.Pool.QueryRow(r.Context(), "SELECT COUNT(*) FROM points_ledger"+whereSQL, args...).Scan(&total); err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "统计个人积分流水失败")
+			return
+		}
+		listArgs := append(append([]any{}, args...), size, offset)
+		rows, err := d.DB.Pool.Query(r.Context(), fmt.Sprintf(`
+			SELECT id, workspace_id, change_type, delta, balance_after, ref_type, ref_id, reason, meta, created_at
+			FROM points_ledger%s
+			ORDER BY created_at DESC
+			LIMIT $%d OFFSET $%d
+		`, whereSQL, len(args)+1, len(args)+2), listArgs...)
+		if err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询个人积分流水失败")
+			return
+		}
+		defer rows.Close()
+
+		items := make([]map[string]any, 0, size)
+		for rows.Next() {
+			var id, wsID, cType, refType, refID, reason string
+			var delta, balAfter int64
+			var rawMeta []byte
+			var createdAt time.Time
+			if rows.Scan(&id, &wsID, &cType, &delta, &balAfter, &refType, &refID, &reason, &rawMeta, &createdAt) == nil {
+				meta := map[string]any{}
+				if len(rawMeta) > 0 {
+					_ = json.Unmarshal(rawMeta, &meta)
+				}
+				items = append(items, map[string]any{
+					"id": id, "workspace_id": wsID, "change_type": cType,
+					"delta": delta, "balance_after": balAfter,
+					"ref_type": refType, "ref_id": refID, "reason": reason,
+					"meta": meta, "created_at": createdAt,
+				})
+			}
+		}
+		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: size})
 	}
 }
 

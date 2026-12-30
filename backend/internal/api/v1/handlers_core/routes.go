@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/points"
 	"github.com/ai-opc/opc-server/internal/security"
 	"github.com/ai-opc/opc-server/internal/sse"
 	"github.com/go-chi/chi/v5"
@@ -21,6 +22,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 	r.Get("/public/bootstrap", handlePublicBootstrap(d))
 	r.Post("/auth/register", handleRegister(d))
 	r.Post("/auth/login", handleLogin(d))
+	r.Get("/member/wechat-bind/callback", handleWechatBindCallback(d))
 
 	// 需鉴权路由组
 	r.Group(func(pr chi.Router) {
@@ -32,10 +34,14 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Patch("/member/profile", handleMemberProfileUpdate(d))
 		pr.Post("/member/password", handleMemberPasswordChange(d))
 		pr.Get("/member/overview", handleMemberOverview(d))
+		pr.Get("/member/points-ledger", handleMemberPointsLedger(d))
 		pr.Get("/member/plans", handleMemberPlans(d))
 		pr.Post("/member/redeem", handleMemberRedeem(d))
 		pr.Get("/member/wechat-bind-qr", handleWechatBindQR(d))
 		pr.Post("/member/wechat-bind", handleWechatBindConfirm(d))
+		pr.Post("/member/wechat-unbind", handleWechatUnbind(d))
+		pr.Post("/member/wechat-sync-nickname", handleWechatSyncNickname(d))
+		pr.Post("/member/wechat-refresh", handleWechatRefresh(d))
 
 		// 全局 SSE 推流与统一任务状态机
 		pr.Get("/events/stream", func(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +91,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/assets/{id}/download", handleAssetDownload(d))
 		pr.Head("/assets/{id}/download", handleAssetDownload(d))
 		pr.Post("/assets/batch-zip", handleAssetsBatchZIP(d))
+		pr.Post("/assets/batch-delete", handleAssetsBatchDelete(d))
 		pr.Delete("/assets/{id}", handleAssetDelete(d))
 
 		// 系统中心 (模块 20)
@@ -93,9 +100,14 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/system/workflows", handleSystemWorkflows(d))
 		pr.Get("/system/plugins", handleSystemPlugins(d))
 		pr.Get("/system/version", handleSystemVersion(d))
+		pr.Get("/system/matrix", handleSystemMatrix(d))
 		pr.With(security.RequirePermission(d.RBAC, "admin:settings:manage")).Put("/system/settings", handleSystemSettingsUpdate(d))
 
+		// 统一素材库血缘查询 (v2.0.0)
+		pr.Get("/assets/{id}/lineage", handleAssetLineage(d))
+
 		// AI 智能助手 (模块 01)
+		pr.Get("/chat/presets", handleChatPresets(d))
 		pr.Get("/chat/sessions", handleChatSessionsList(d))
 		pr.Post("/chat/sessions", handleChatSessionCreate(d))
 		pr.Delete("/chat/sessions/{id}", handleChatSessionDelete(d))
@@ -103,6 +115,11 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 		pr.Get("/chat/sessions/{id}/export", handleChatSessionExport(d))
 		pr.Post("/chat/sessions/{id}/completions", handleChatCompletions(d))
 		pr.Post("/chat/messages/{id}/retry", handleChatMessageRetry(d))
+
+		// v2.0 成品验收展厅（只读受鉴权访问 e2e_showcase）
+		pr.Get("/showcase/manifest", handleShowcaseManifest(d))
+		pr.Get("/showcase/files/*", handleShowcaseFile(d))
+		pr.Head("/showcase/files/*", handleShowcaseFile(d))
 	})
 }
 
@@ -165,16 +182,31 @@ func handlePublicBootstrap(d *common.Deps) http.HandlerFunc {
 		}
 
 		computeStatus := cachedBootstrapComputeStatus(r.Context(), d)
+		pricingMap := make(map[string]points.PricingRule, 40)
+		var rules []points.PricingRule
+		if d.Points != nil {
+			rules, _ = d.Points.ListPricingRules(r.Context())
+		}
+		if len(rules) == 0 {
+			rules = points.BuiltinPricingRules()
+		}
+		for _, rule := range rules {
+			pricingMap[rule.ModuleKey] = rule
+		}
 		common.OK(w, map[string]any{
 			"brand_name":                   brand["brand_name"],
 			"brand_subtitle":               brand["brand_subtitle"],
 			"copyright_text":               brand["copyright_text"],
 			"version":                      d.Config.AppVersion,
 			"app_version":                  d.Config.AppVersion,
+			"capabilities_version":         "v2.0.0",
+			"local_first":                  true,
+			"npu_slots":                    "NPU 2-7",
 			"nav_switches":                 navSwitches,
 			"allow_registration":           allowRegistration,
 			"allow_user_provider_override": allowUserProviderOverride,
 			"points_billing_enabled":       pointsBillingEnabled,
+			"points_pricing":               pricingMap,
 			"compute_status":               computeStatus,
 		})
 	}

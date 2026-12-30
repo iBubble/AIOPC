@@ -245,7 +245,7 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				"language": defaultStr(pv.Language, "zh"), "gender": pv.Gender,
 				"style_tag": pv.StyleTag, "description": pv.Description,
 				"remote_voice_id": defaultStr(pv.RemoteVoiceID, pv.ID),
-				"sample_url": sampleURL, "duration_sec": pv.DurationSec,
+				"sample_url":      sampleURL, "duration_sec": pv.DurationSec,
 				"authorized_confirmed": true, "clone_status": "ready", "deletable": false,
 			}
 			if rm, ok := remoteByID[pv.RemoteVoiceID]; ok {
@@ -268,7 +268,7 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				"source": "system", "dialect": "standard", "language": "zh",
 				"remote_voice_id": vid, "sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(vid)),
 				"duration_sec": toFloat(m["duration_s"]),
-				"pitch_label": toString(m["pitch_label"]), "f0_median_hz": toFloat(m["f0_median_hz"]),
+				"pitch_label":  toString(m["pitch_label"]), "f0_median_hz": toFloat(m["f0_median_hz"]),
 				"embedding_dim": toInt(m["embedding_dim"]), "authorized_confirmed": true,
 				"clone_status": "ready", "deletable": false,
 			})
@@ -385,6 +385,9 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "声音克隆服务客户端未就绪")
 		return
 	}
+	if !common.PrecheckSyncPoints(w, r, h.d, claims, "voice_clone", 1) {
+		return
+	}
 	learned, err := h.d.SRVOR.LearnVoice(r.Context(), srvor.FilePart{Filename: filename, Data: audioBytes}, name)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "提取 CAM++ 声纹失败: "+err.Error())
@@ -425,5 +428,6 @@ func (h *Handler) handleCloneVoice(w http.ResponseWriter, r *http.Request) {
 		"meta":                 learned,
 	}
 	enrichClonedVoicePitchAndDesc(respEntry)
+	_ = common.CommitSyncPoints(r.Context(), h.d, claims, "voice_clone", name, 1)
 	common.OK(w, respEntry)
 }

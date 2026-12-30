@@ -14,6 +14,14 @@ import {
   UserRound,
 } from 'lucide-react';
 import { PRESET_MODES, type ChatMessage } from './types';
+import { HandoffActionList, ToolCallProgressList } from './ToolHandoffCards';
+
+function formatReadableContent(raw: string): string {
+  return String(raw || '').replace(
+    /@\[(?:character|asset|motion|voice|director_strategy|image|video|audio):([^|\]]+)\|([^\]]+)\]/gi,
+    (_m, _id, label) => `@${label}`,
+  );
+}
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -141,6 +149,8 @@ export const MessageList: React.FC<MessageListProps> = ({
                 <ReasoningCollapse text={msg.reasoning_content} streaming={msg.status === 'streaming'} />
               )}
 
+              {!isUser && <ToolCallProgressList toolCalls={msg.tool_calls} />}
+
               {msg.attachments && msg.attachments.length > 0 && (
                 <div className={`mb-2 flex flex-wrap gap-1.5 ${isUser ? 'justify-end' : 'justify-start'}`}>
                   {msg.attachments.map((att) => (
@@ -168,11 +178,13 @@ export const MessageList: React.FC<MessageListProps> = ({
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                 }`}
               >
-                {msg.content || (msg.status === 'streaming' ? '正在生成回复...' : '')}
+                {formatReadableContent(msg.content) || (msg.status === 'streaming' ? '正在执行智能分析与回复...' : '')}
                 {msg.status === 'streaming' && (
                   <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-[var(--accent)] align-middle" />
                 )}
               </div>
+
+              {!isUser && <HandoffActionList cards={msg.handoff_cards} />}
 
               {!isUser && msg.status !== 'streaming' && (
                 <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[var(--text-muted)]">

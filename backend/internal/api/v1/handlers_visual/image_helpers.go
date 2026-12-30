@@ -1,11 +1,15 @@
 package handlers_visual
 
 import (
+	"bytes"
 	"context"
-	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"strings"
 	"time"
 
@@ -68,8 +72,33 @@ func callExternalSyncImage(ctx context.Context, d *common.Deps, prov *srvor.Exte
 }
 
 func callExternalImageWithRefs(ctx context.Context, d *common.Deps, prov *srvor.ExternalProvider, channel, prompt, size string, refs []srvor.FilePart) ([]byte, error) {
+	return callExternalImageWithMask(ctx, d, prov, channel, prompt, size, refs, nil)
+}
+
+func callExternalImageWithMask(ctx context.Context, d *common.Deps, prov *srvor.ExternalProvider, channel, prompt, size string, refs []srvor.FilePart, maskBytes []byte) ([]byte, error) {
+	if channel == "image_async" && len(maskBytes) > 0 {
+		return nil, errors.New("当前异步图片渠道未接入蒙版字段，请选择同步图片服务或使用本机 Qwen-Image-Edit")
+	}
 	if channel == "image_async" && len(refs) == 0 {
 		return callExternalAsyncImage(ctx, d, prov, prompt, size)
+	}
+	modelID := prov.ModelID
+	if modelID == "" {
+		modelID = "gpt-image-2.6-flare"
+	}
+	if size == "" || size == "auto" {
+		size = "1024x1024"
+	}
+	if strings.HasPrefix(strings.ToLower(modelID), "gpt-image") {
+		if size == "1344x768" {
+			size = "1536x1024"
+		} else if size == "768x1344" {
+			size = "1024x1536"
+		}
+	}
+	// 有参考图或局部 Mask 时，对齐 OpenAI 标准 multipart/form-data 发送至 /images/edits（透传 image[] 与 mask）
+	if len(refs) > 0 || len(maskBytes) > 0 {
+		return callExternalEditsMultipart(ctx, prov, modelID, prompt, size, refs, maskBytes)
 	}
 	endpoint := strings.TrimRight(prov.BaseURL, "/")
 	if !strings.HasSuffix(endpoint, "/images/generations") && !strings.HasSuffix(endpoint, "/images/edits") {
@@ -79,31 +108,104 @@ func callExternalImageWithRefs(ctx context.Context, d *common.Deps, prov *srvor.
 			endpoint += "/v1/images/generations"
 		}
 	}
-	modelID := prov.ModelID
-	if modelID == "" {
-		modelID = "gpt-image-2.6-flare"
-	}
-	if size == "" || size == "auto" {
-		size = "1024x1024"
-	}
 	body := map[string]any{
 		"model": modelID, "prompt": prompt, "n": 1, "size": size, "response_format": "b64_json",
-	}
-	if len(refs) > 0 {
-		dataURLs := make([]string, 0, len(refs))
-		for _, r := range refs {
-			if len(r.Data) > 0 {
-				dataURLs = append(dataURLs, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(r.Data))
-			}
-		}
-		if len(dataURLs) > 0 {
-			body["image"] = dataURLs[0]
-			body["reference_images"] = dataURLs
-		}
 	}
 	out, err := d.SRVOR.ExternalJSONCall(ctx, http.MethodPost, endpoint, prov.APIKey, nil, body)
 	if err != nil {
 		return nil, err
+	}
+	return extractBytesFromGenericMap(ctx, out)
+}
+
+func resolveExternalEditsURL(baseURL string) string {
+	ep := strings.TrimRight(baseURL, "/")
+	if strings.HasSuffix(ep, "/images/generations") {
+		return strings.TrimSuffix(ep, "/images/generations") + "/images/edits"
+	}
+	if strings.HasSuffix(ep, "/images/edits") {
+		return ep
+	}
+	if strings.HasSuffix(ep, "/v1") {
+		return ep + "/images/edits"
+	}
+	return ep + "/v1/images/edits"
+}
+
+func writeMultipartImageField(mw *multipart.Writer, fieldName, filename, contentType string, data []byte) error {
+	h := make(textproto.MIMEHeader)
+	escName := strings.NewReplacer("\\", "\\\\", `"`, `\"`).Replace(filename)
+	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, fieldName, escName))
+	h.Set("Content-Type", contentType)
+	part, err := mw.CreatePart(h)
+	if err != nil {
+		return err
+	}
+	_, err = part.Write(data)
+	return err
+}
+
+func callExternalEditsMultipart(ctx context.Context, prov *srvor.ExternalProvider, modelID, prompt, size string, refs []srvor.FilePart, maskBytes []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("model", modelID)
+	_ = mw.WriteField("prompt", prompt)
+	_ = mw.WriteField("n", "1")
+	_ = mw.WriteField("size", size)
+	_ = mw.WriteField("response_format", "b64_json")
+
+	for i, ref := range refs {
+		if len(ref.Data) == 0 {
+			continue
+		}
+		ct := http.DetectContentType(ref.Data)
+		ext := "png"
+		if ct == "image/jpeg" {
+			ext = "jpg"
+		} else if ct == "image/webp" {
+			ext = "webp"
+		} else {
+			ct = "image/png"
+		}
+		fname := fmt.Sprintf("reference-%d.%s", i+1, ext)
+		if err := writeMultipartImageField(mw, "image[]", fname, ct, ref.Data); err != nil {
+			return nil, err
+		}
+	}
+	if len(maskBytes) > 0 {
+		if err := writeMultipartImageField(mw, "mask", "edit-mask.png", "image/png", maskBytes); err != nil {
+			return nil, err
+		}
+	}
+	if err := mw.Close(); err != nil {
+		return nil, err
+	}
+
+	endpoint := resolveExternalEditsURL(prov.BaseURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if prov.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+prov.APIKey)
+	}
+	cli := &http.Client{Timeout: 3 * time.Minute}
+	resp, err := cli.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("外部图片编辑请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("外部图片编辑渠道返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("解析外部图片编辑响应失败: %w", err)
 	}
 	return extractBytesFromGenericMap(ctx, out)
 }

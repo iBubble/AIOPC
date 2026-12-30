@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
@@ -28,43 +28,141 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 			sourceTag = strings.TrimSpace(r.URL.Query().Get("source"))
 		}
 		wsID := strings.TrimSpace(r.URL.Query().Get("workspace_id"))
+		libScope := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("library_scope")))
+		moduleFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("module")))
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
 		likeQ := ""
 		if q != "" {
 			likeQ = "%" + q + "%"
 		}
 
-		var total int64
-		if err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT COUNT(*)
-			FROM media_assets ma
-			LEFT JOIN users u ON u.id = ma.user_id
-			WHERE ma.deleted_at IS NULL
-			  AND ($1='' OR ma.asset_type=$1)
-			  AND ($2='' OR ma.source_tag=$2)
-			  AND ($3='' OR ma.workspace_id=$3)
-			  AND ($4='' OR ma.filename ILIKE $4 OR ma.id ILIKE $4 OR COALESCE(u.username,'') ILIKE $4)
-		`, assetType, sourceTag, wsID, likeQ).Scan(&total); err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "统计全站媒体素材总数失败")
-			return
+		extraConds := ""
+		if libScope == "material" {
+			extraConds += " AND " + resMaterialScopeExpr
+		} else if libScope == "output" {
+			extraConds += " AND NOT " + resMaterialScopeExpr
 		}
 
-		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT ma.id, ma.workspace_id, ma.user_id, COALESCE(u.username,''),
-			       ma.asset_type, ma.source_tag, ma.filename, ma.mime_type, ma.file_size,
-			       ma.thumbnail_path, ma.width, ma.height, ma.duration_sec, ma.created_at,
-			       (SELECT COUNT(*) FROM generation_tasks gt WHERE gt.output_asset_id = ma.id) +
-			       (SELECT COUNT(*) FROM ecommerce_projects ep WHERE ep.master_asset_id = ma.id) AS ref_count
-			FROM media_assets ma
-			LEFT JOIN users u ON u.id = ma.user_id
-			WHERE ma.deleted_at IS NULL
-			  AND ($1='' OR ma.asset_type=$1)
-			  AND ($2='' OR ma.source_tag=$2)
-			  AND ($3='' OR ma.workspace_id=$3)
-			  AND ($4='' OR ma.filename ILIKE $4 OR ma.id ILIKE $4 OR COALESCE(u.username,'') ILIKE $4)
-			ORDER BY ma.created_at DESC
-			LIMIT $5 OFFSET $6
-		`, assetType, sourceTag, wsID, likeQ, size, (page-1)*size)
+		var total int64
+		var rows pgx.Rows
+		var err error
+
+		// 快路径：无模块与关键词筛选时，单表先分页取当页 N 条再做小集合关联，避免全表扫与 TOAST 解压
+		if moduleFilter == "" && likeQ == "" {
+			baseWhere := `
+				ma.deleted_at IS NULL
+				AND ($1='' OR ma.asset_type=$1)
+				AND ($2='' OR ma.source_tag=$2)
+				AND ($3='' OR ma.workspace_id=$3)
+			` + extraConds
+			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM media_assets ma WHERE `+baseWhere,
+				assetType, sourceTag, wsID).Scan(&total); err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "统计全站媒体素材总数失败")
+				return
+			}
+			fastSQL := `
+				WITH paged AS (
+					SELECT ma.id, ma.workspace_id, ma.user_id, ma.asset_type, ma.source_tag, ma.filename,
+					       ma.mime_type, ma.file_size, ma.thumbnail_path, ma.width, ma.height, ma.duration_sec,
+					       ma.project_id, ma.category_slot, ma.created_at,
+					       CASE WHEN ma.source_tag IN ('clip_output','white_model') THEN '' ELSE COALESCE(ma.meta->>'task_id','') END AS meta_task_id,
+					       ` + resCompactMediaMetaSQL + ` AS compact_meta
+					FROM media_assets ma
+					WHERE ` + baseWhere + `
+					ORDER BY ma.created_at DESC
+					LIMIT $4 OFFSET $5
+				),
+				gt_by_out AS (
+					SELECT output_asset_id, COUNT(*) AS ref_cnt, (ARRAY_AGG(id ORDER BY created_at DESC))[1] AS id
+					FROM generation_tasks
+					WHERE output_asset_id = ANY(SELECT id FROM paged)
+					GROUP BY output_asset_id
+				),
+				ep_ref AS (
+					SELECT master_asset_id, COUNT(*) AS ref_cnt
+					FROM ecommerce_projects
+					WHERE master_asset_id = ANY(SELECT id FROM paged)
+					GROUP BY master_asset_id
+				)
+				SELECT ma.id, ma.workspace_id, ma.user_id, COALESCE(u.username,''),
+				       ma.asset_type, ma.source_tag, ma.filename, ma.mime_type, ma.file_size,
+				       ma.thumbnail_path, ma.width, ma.height, ma.duration_sec, ma.category_slot, ma.created_at,
+				       ma.compact_meta,
+				       COALESCE(gt.id,''), COALESCE(gt.module,''), COALESCE(gt.sub_mode,''), COALESCE(gt.engine,''), COALESCE(gt.title,''),
+				       ` + resCompactTaskParamsSQL + `,
+				       COALESCE(ep.product_name,''), COALESCE(ep.core_selling_points,''), COALESCE(ep.slots, '[]'::jsonb),
+				       COALESCE(go.ref_cnt, 0) + COALESCE(er.ref_cnt, 0) AS ref_count
+				FROM paged ma
+				LEFT JOIN users u ON u.id = ma.user_id
+				LEFT JOIN gt_by_out go ON go.output_asset_id = ma.id
+				LEFT JOIN ep_ref er ON er.master_asset_id = ma.id
+				LEFT JOIN generation_tasks gt ON gt.id = COALESCE(go.id, NULLIF(ma.project_id,''), NULLIF(ma.meta_task_id,''))
+				LEFT JOIN ecommerce_projects ep ON ma.source_tag='ecommerce' AND ma.project_id <> '' AND ep.id = ma.project_id
+				ORDER BY ma.created_at DESC
+			`
+			rows, err = d.DB.Pool.Query(r.Context(), fastSQL, assetType, sourceTag, wsID, size, (page-1)*size)
+		} else {
+			if modCond := resBuildModuleFilterSQL(moduleFilter); modCond != "" {
+				extraConds += " AND " + modCond
+			}
+			searchCTE := `
+				WITH gt_by_out AS (
+					SELECT output_asset_id, COUNT(*) AS ref_cnt, (ARRAY_AGG(id ORDER BY created_at DESC))[1] AS id
+					FROM generation_tasks
+					WHERE output_asset_id IS NOT NULL AND output_asset_id <> ''
+					GROUP BY output_asset_id
+				),
+				ep_ref AS (
+					SELECT master_asset_id, COUNT(*) AS ref_cnt
+					FROM ecommerce_projects
+					WHERE master_asset_id IS NOT NULL AND master_asset_id <> ''
+					GROUP BY master_asset_id
+				)
+			`
+			searchFrom := `
+				FROM media_assets ma
+				LEFT JOIN users u ON u.id = ma.user_id
+				LEFT JOIN gt_by_out go ON go.output_asset_id = ma.id
+				LEFT JOIN ep_ref er ON er.master_asset_id = ma.id
+				LEFT JOIN generation_tasks gt ON gt.id = COALESCE(
+					go.id,
+					NULLIF(ma.project_id,''),
+					CASE WHEN ma.source_tag NOT IN ('clip_output','white_model') THEN NULLIF(COALESCE(ma.meta->>'task_id',''),'') END
+				)
+				LEFT JOIN ecommerce_projects ep ON ma.source_tag='ecommerce' AND ma.project_id <> '' AND ep.id = ma.project_id
+				WHERE ma.deleted_at IS NULL
+				  AND ($1='' OR ma.asset_type=$1)
+				  AND ($2='' OR ma.source_tag=$2)
+				  AND ($3='' OR ma.workspace_id=$3)
+				  AND ($4='' OR ma.filename ILIKE $4 OR ma.id ILIKE $4 OR COALESCE(u.username,'') ILIKE $4
+				       OR COALESCE(gt.title,'') ILIKE $4
+				       OR (ma.source_tag NOT IN ('clip_output','white_model') AND COALESCE(ma.meta->>'prompt','') ILIKE $4)
+				       OR COALESCE(gt.params_snapshot->>'prompt','') ILIKE $4
+				       OR COALESCE(gt.params_snapshot->>'text','') ILIKE $4
+				       OR COALESCE(gt.params_snapshot->>'style','') ILIKE $4
+				       OR COALESCE(ep.product_name,'') ILIKE $4)
+			` + extraConds
+
+			if err := d.DB.Pool.QueryRow(r.Context(), searchCTE+`SELECT COUNT(*) `+searchFrom,
+				assetType, sourceTag, wsID, likeQ).Scan(&total); err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "统计全站媒体素材总数失败")
+				return
+			}
+			searchListSQL := searchCTE + `
+				SELECT ma.id, ma.workspace_id, ma.user_id, COALESCE(u.username,''),
+				       ma.asset_type, ma.source_tag, ma.filename, ma.mime_type, ma.file_size,
+				       ma.thumbnail_path, ma.width, ma.height, ma.duration_sec, ma.category_slot, ma.created_at,
+				       ` + resCompactMediaMetaSQL + `,
+				       COALESCE(gt.id,''), COALESCE(gt.module,''), COALESCE(gt.sub_mode,''), COALESCE(gt.engine,''), COALESCE(gt.title,''),
+				       ` + resCompactTaskParamsSQL + `,
+				       COALESCE(ep.product_name,''), COALESCE(ep.core_selling_points,''), COALESCE(ep.slots, '[]'::jsonb),
+				       COALESCE(go.ref_cnt, 0) + COALESCE(er.ref_cnt, 0) AS ref_count
+			` + searchFrom + `
+				ORDER BY ma.created_at DESC
+				LIMIT $5 OFFSET $6
+			`
+			rows, err = d.DB.Pool.Query(r.Context(), searchListSQL, assetType, sourceTag, wsID, likeQ, size, (page-1)*size)
+		}
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询全站媒体素材失败")
 			return
@@ -73,13 +171,26 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 
 		items := make([]map[string]any, 0)
 		for rows.Next() {
-			var id, wID, uID, uName, aType, sTag, fn, mime, thumbPath string
+			var id, wID, uID, uName, aType, sTag, fn, mime, thumbPath, catSlot string
 			var fSize, refCount int64
 			var width, height int
 			var dur float64
 			var createdAt time.Time
+			var metaRaw, paramsRaw, ecomSlotsRaw []byte
+			var taskID, taskMod, taskSub, taskEngine, taskTitle, ecomProduct, ecomSelling string
 			if rows.Scan(&id, &wID, &uID, &uName, &aType, &sTag, &fn, &mime, &fSize,
-				&thumbPath, &width, &height, &dur, &createdAt, &refCount) == nil {
+				&thumbPath, &width, &height, &dur, &catSlot, &createdAt, &metaRaw,
+				&taskID, &taskMod, &taskSub, &taskEngine, &taskTitle, &paramsRaw,
+				&ecomProduct, &ecomSelling, &ecomSlotsRaw, &refCount) == nil {
+				metaMap := resJSONOr(metaRaw, map[string]any{})
+				paramsMap := resJSONOr(paramsRaw, map[string]any{})
+				ecomSlots := resJSONOr(ecomSlotsRaw, []map[string]any{})
+				modCode, modLabel, subLabel := resClassifyMediaModule(sTag, catSlot, taskMod, taskSub, metaMap)
+				promptText, negPrompt := resExtractOutputPrompt(sTag, modCode, taskTitle, metaMap, paramsMap, ecomProduct, ecomSelling, ecomSlots)
+				scope := "output"
+				if resIsMaterialAsset(sTag, metaMap) {
+					scope = "material"
+				}
 				thumbURL := ""
 				if thumbPath != "" || aType == "image" || aType == "video" {
 					thumbURL = fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", id)
@@ -90,6 +201,10 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 					"file_size": fSize, "width": width, "height": height, "duration_sec": dur,
 					"url":           fmt.Sprintf("/api/v1/assets/%s/download?inline=1", id),
 					"thumbnail_url": thumbURL, "ref_count": refCount, "created_at": createdAt,
+					"library_scope": scope, "module": modCode, "module_label": modLabel,
+					"sub_mode": taskSub, "sub_mode_label": subLabel, "engine": taskEngine,
+					"task_id": taskID, "task_title": taskTitle,
+					"prompt": promptText, "negative_prompt": negPrompt,
 				})
 			}
 		}
@@ -125,59 +240,31 @@ func resHandleDeleteMediaAsset(d *common.Deps) http.HandlerFunc {
 		if !resRequireDB(w, d) {
 			return
 		}
-		var wsID, relPath, thumbPath string
-		var fileSize int64
-		err := d.DB.Pool.QueryRow(r.Context(), `
-			SELECT workspace_id, storage_path, thumbnail_path, file_size
-			FROM media_assets
-			WHERE id=$1 AND deleted_at IS NULL
-		`, id).Scan(&wsID, &relPath, &thumbPath, &fileSize)
-		if err != nil {
-			if resIsNoRows(err) {
-				common.Error(w, http.StatusNotFound, common.CodeNotFound, "媒体素材不存在或已被删除")
-				return
-			}
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询媒体素材失败")
-			return
-		}
 
 		force := r.URL.Query().Get("force") == "1" || strings.EqualFold(r.URL.Query().Get("force"), "true")
-		if !force {
-			if refs := resCheckMediaReferences(r.Context(), d, id); len(refs) > 0 {
-				common.WriteJSON(w, http.StatusConflict, common.Envelope{
-					Code:    common.CodeConflict,
-					Data:    map[string]any{"asset_id": id, "references": refs},
-					Message: "该媒体素材正被生成任务或业务项目引用，如需强制清理请传入 force=1",
-				})
-				return
-			}
-		}
-
-		if _, err := d.DB.Pool.Exec(r.Context(), `
-			UPDATE media_assets SET deleted_at=NOW(), updated_at=NOW() WHERE id=$1
-		`, id); err != nil {
+		cascadeOutput := r.URL.Query().Get("cascade_output") == "1" || strings.EqualFold(r.URL.Query().Get("cascade_output"), "true")
+		outcome, err := resDeleteMediaAssetCascade(r.Context(), d, id, force || cascadeOutput, cascadeOutput)
+		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "删除媒体素材失败")
 			return
 		}
-		_, _ = d.DB.Pool.Exec(r.Context(), `
-			UPDATE workspaces SET storage_used_bytes=GREATEST(storage_used_bytes-$2, 0), updated_at=NOW() WHERE id=$1
-		`, wsID, fileSize)
-
-		if d.Storage != nil {
-			if relPath != "" {
-				if absPath, sErr := d.Storage.SafePath(relPath); sErr == nil {
-					_ = os.Remove(absPath)
-				}
-			}
-			if thumbPath != "" {
-				if absThumb, sErr := d.Storage.SafePath(thumbPath); sErr == nil {
-					_ = os.Remove(absThumb)
-				}
-			}
+		if !outcome.Found {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "媒体素材不存在或已被删除")
+			return
 		}
+		if outcome.Blocked {
+			common.WriteJSON(w, http.StatusConflict, common.Envelope{
+				Code:    common.CodeConflict,
+				Data:    map[string]any{"asset_id": id, "references": outcome.BlockedRefs},
+				Message: "该媒体素材正被生成任务或业务项目引用，如需强制清理请传入 force=1",
+			})
+			return
+		}
+
 		resRecordAudit(r.Context(), d, r, "assets.media.delete", "media_asset", id, "清理全站媒体素材: "+id, map[string]any{
-			"workspace_id": wsID, "force": force, "freed_bytes": fileSize,
+			"workspace_id": outcome.WorkspaceID, "force": force || cascadeOutput, "cascade_output": cascadeOutput,
+			"freed_bytes": outcome.FileSize, "cascade": outcome.Cascade,
 		})
-		common.OK(w, map[string]any{"deleted": true, "id": id, "freed_bytes": fileSize})
+		common.OK(w, map[string]any{"deleted": true, "id": id, "freed_bytes": outcome.FileSize, "cascade": outcome.Cascade})
 	}
 }

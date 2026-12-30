@@ -19,6 +19,7 @@ export const MasterPromptsTab: React.FC<MasterPromptsTabProps> = ({ canManage, o
   const [modality, setModality] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(18);
   const [items, setItems] = useState<AdminMasterPromptItem[]>([]);
   const [total, setTotal] = useState(0);
   const [modalityCounts, setModalityCounts] = useState<Record<string, number>>({});
@@ -29,7 +30,7 @@ export const MasterPromptsTab: React.FC<MasterPromptsTabProps> = ({ canManage, o
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listAdminPrompts({ modality, q: keyword, page, page_size: 18 });
+      const res = await listAdminPrompts({ modality, q: keyword, page, page_size: pageSize });
       setItems(res.items);
       setTotal(res.total);
       setModalityCounts(res.modality_counts);
@@ -38,7 +39,7 @@ export const MasterPromptsTab: React.FC<MasterPromptsTabProps> = ({ canManage, o
     } finally {
       setLoading(false);
     }
-  }, [modality, keyword, page, onFeedback]);
+  }, [modality, keyword, page, pageSize, onFeedback]);
 
   useEffect(() => {
     void loadData();
@@ -117,6 +118,17 @@ export const MasterPromptsTab: React.FC<MasterPromptsTabProps> = ({ canManage, o
         </div>
       </div>
 
+      <AdminPagination
+        position="top"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[12, 18, 24, 36, 50, 100]}
+        onChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
+
       {loading ? (
         <div className="studio-card rounded-2xl p-8 text-center text-xs text-[var(--text-muted)]">正在加载大师提示词...</div>
       ) : items.length === 0 ? (
@@ -181,7 +193,15 @@ export const MasterPromptsTab: React.FC<MasterPromptsTabProps> = ({ canManage, o
         </div>
       )}
 
-      <AdminPagination page={page} pageSize={18} total={total} onChange={setPage} />
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[12, 18, 24, 36, 50, 100]}
+        onChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
       <PromptFormModal open={modalOpen} editing={editing} onClose={() => setModalOpen(false)} onSubmit={handleSave} />
     </div>
   );

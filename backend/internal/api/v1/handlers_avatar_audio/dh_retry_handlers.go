@@ -121,6 +121,8 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 		case "hd_fixed":
 			var req hdFixedReq
 			_ = json.Unmarshal(rawSnap, &req)
+			req.SideImageAssetID = defaultStr(req.SideImageAssetID, req.AuxFaceAssetID)
+			req.AuxFaceAssetID = req.SideImageAssetID
 			mainFn, mainAbs, mainBytes, err := h.resolveAvatarImage(ctx, task.WorkspaceID, req.MainImageAssetID, req.AvatarID, "")
 			if err != nil {
 				return err
@@ -181,7 +183,12 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 			if req.MotionMode == "" {
 				req.MotionMode = "auto"
 			}
-			extChan, hasExternal := h.resolveActiveExternalChannel(ctx, task.WorkspaceID, req.ChannelType)
+			chChoice := normalizeAvatarChannelType(req.ChannelType)
+			var extChan *channelSecret
+			var hasExternal bool
+			if chChoice == "main" || chChoice == "relay" || chChoice == "auto" {
+				extChan, hasExternal = h.resolveActiveExternalChannel(ctx, task.WorkspaceID, chChoice)
+			}
 			if hasExternal {
 				extRemoteID, submitResp, extErr := h.submitExternalFullDrive(ctx, claims, extChan, req)
 				if extErr != nil {

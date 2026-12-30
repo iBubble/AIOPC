@@ -70,6 +70,7 @@ export const ConversationsTab: React.FC = () => {
             void state.takeover(activeConversation.id, mode);
           }}
           onDraftReplyChange={setDraftReply}
+          onReloadMessages={state.reloadMessages}
           onSendReply={() => void handleSend()}
         />
       </div>

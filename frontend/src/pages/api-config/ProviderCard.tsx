@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Activity, CheckCircle2, Save, Server, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { ProviderCardFields } from './ProviderCardFields';
-import type {
-  ProviderCardConfig,
-  ProviderCardSpec,
-  ProviderProtocol,
-  ProviderTestResult,
+import {
+  LOCAL_SRVOR_DEFAULTS,
+  type ProviderCardConfig,
+  type ProviderCardSpec,
+  type ProviderProtocol,
+  type ProviderTestResult,
 } from './types';
 
 interface ProviderCardProps {
   spec: ProviderCardSpec;
   initialConfig?: ProviderCardConfig;
+  allowOverride?: boolean;
   onSaved: (updated: ProviderCardConfig) => void;
 }
 
@@ -31,7 +33,13 @@ function parseModelList(res: unknown): string[] {
   return [];
 }
 
-export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig, onSaved }) => {
+export const ProviderCard: React.FC<ProviderCardProps> = ({
+  spec,
+  initialConfig,
+  allowOverride = true,
+  onSaved,
+}) => {
+  const localDefault = LOCAL_SRVOR_DEFAULTS[spec.card_type];
   const [enabled, setEnabled] = useState(initialConfig?.enabled ?? false);
   const [baseUrl, setBaseUrl] = useState(initialConfig?.base_url ?? '');
   const [protocol, setProtocol] = useState<string>(initialConfig?.protocol || spec.defaultProtocol);
@@ -192,20 +200,25 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
               <span className="font-mono text-[10px] font-semibold tracking-wider text-[var(--accent)]">
                 {spec.card_type}
               </span>
-              {hasApiKey ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-ok-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--status-ok)]">
+              {(hasApiKey || Boolean(baseUrl.trim())) && enabled ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)]">
                   <ShieldCheck className="h-3 w-3" />
-                  {apiKeyMasked || '已配置密钥'}
+                  外部覆写 · {apiKeyMasked || '自定义地址'}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-ok-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--status-ok)]">
                   <Server className="h-3 w-3" />
-                  未配置 · 使用本机 SRVOR
+                  免密钥 · 本机 {localDefault.model} ({localDefault.port})
                 </span>
               )}
             </div>
             <h3 className="mt-1.5 text-sm font-semibold text-[var(--text-primary)]">{spec.title}</h3>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{spec.description}</p>
+            {initialConfig?.local_fallback && (
+              <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
+                本机默认路由：{initialConfig.local_fallback}
+              </p>
+            )}
           </div>
 
           <button
@@ -303,12 +316,13 @@ export const ProviderCard: React.FC<ProviderCardProps> = ({ spec, initialConfig,
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !allowOverride}
             onClick={() => void handleSave()}
+            title={!allowOverride ? '管理员已锁定工作空间外部渠道覆盖，默认走本机 SRVOR' : undefined}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
           >
             <Save className="h-3.5 w-3.5" />
-            <span>{saving ? '保存中...' : '独立保存'}</span>
+            <span>{saving ? '保存中...' : allowOverride ? '独立保存' : '仅管理员可修改'}</span>
           </button>
         </div>
       </div>

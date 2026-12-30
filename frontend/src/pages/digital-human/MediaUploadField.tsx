@@ -10,6 +10,7 @@ export interface UploadedRef {
   filename: string;
   size: number;
   previewUrl?: string;
+  rawFile?: File;
 }
 
 interface MediaUploadFieldProps {
@@ -63,7 +64,8 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
         assetId: asset.id,
         filename: asset.filename || file.name,
         size: asset.size || file.size,
-        previewUrl: normalizeMediaUrl(asset.url) || localPreview,
+        previewUrl: normalizeMediaUrl(asset.url) || localPreview || (kind !== 'image' ? URL.createObjectURL(file) : undefined),
+        rawFile: file,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : '上传失败，请重试');

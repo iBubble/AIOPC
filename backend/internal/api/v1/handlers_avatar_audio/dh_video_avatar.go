@@ -147,11 +147,12 @@ func (h *Handler) handleVideoAvatar(w http.ResponseWriter, r *http.Request) {
 	task, err := h.createTaskRecord(r.Context(), &queue.Task{
 		WorkspaceID: claims.WorkspaceID, UserID: claims.UserID,
 		Module: "digital_human", SubMode: "video_avatar_" + req.DriveMode, Engine: "srvor_local",
+		PricingKey: "digital_human", PricingQuantity: 1,
 		Title: "视频人物口播 · " + req.DriveMode, Status: queue.StatusQueued,
 		Stage: "已进入视频人物口播队列", ParamsSnapshot: snapshot,
 	})
 	if err != nil {
-		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+		common.WriteTaskCreateError(w, err)
 		return
 	}
 

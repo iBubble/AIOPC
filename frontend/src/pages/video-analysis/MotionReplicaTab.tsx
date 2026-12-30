@@ -3,6 +3,7 @@ import { Eye, Film, FolderOpen, Play, Sparkles, Trash2, Upload } from 'lucide-re
 import { api } from '@/lib/api';
 import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { TaskRecord } from '@/types/api';
 import { submitMotionReplica } from './api';
@@ -37,6 +38,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
   const [algorithm, setAlgorithm] = useState<ReplicaAlgo>('SCAIL-2');
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
   const [steps, setSteps] = useState<number>(28);
+  const [loraId, setLoraId] = useState<string>('h3-turbo8-ref2v-v11');
   const [analysis, setAnalysis] = useState<ShotSubjectAnalysis | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -119,6 +121,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
         algorithm,
         aspect_ratio: aspectRatio,
         steps,
+        lora_id: loraId || undefined,
       });
       onTaskCreated(task);
       setNotice({ ok: true, text: `任务 ${task.id} 已提交至「${ENGINE_LABELS[algorithm]}」队列` });
@@ -188,6 +191,30 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
 
           <MultiViewUploader views={views} onChange={setViews} />
 
+          <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3 text-[11px] space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--accent)]">
+                :29102 Ref2VA 多模态参考映射规范（≤9 图 + ≤3 视 + ≤3 音）
+              </span>
+              <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                {views.map((_, idx) => `<Picture ${idx + 1}>`).join(' ') || '<Picture 1..3>'} {'<Video 1>'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">单路 PEFT LoRA（禁止多 LoRA 叠加）：</span>
+              <select
+                value={loraId}
+                onChange={(e) => setLoraId(e.target.value)}
+                className="studio-input rounded-lg px-2 py-1 font-mono text-[11px]"
+              >
+                <option value="h3-turbo8-ref2v-v11">h3-turbo8-ref2v-v11 (8步动作迁移)</option>
+                <option value="h3-dance-motion">h3-dance-motion (舞蹈动作增强)</option>
+                <option value="h3-fight-flow">h3-fight-flow (武打动作流)</option>
+                <option value="">不使用 LoRA</option>
+              </select>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs text-[var(--text-secondary)]">驱动引擎方案</label>
@@ -247,6 +274,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
             >
               <Eye className="h-3.5 w-3.5" />
               <span>{analyzing ? '分析中...' : '先预览镜头与人物分析'}</span>
+              <PointsCostBadge pricingKey="replica_analyze" variant="pill" />
             </button>
             <button
               type="button"
@@ -256,6 +284,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
             >
               <Play className="h-3.5 w-3.5" />
               <span>{submitting ? '提交复刻中...' : '提交原片动作复刻'}</span>
+              <PointsCostBadge pricingKey="analysis_motion_replica" variant="on-accent" />
             </button>
           </div>
         </div>

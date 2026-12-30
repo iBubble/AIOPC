@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,10 +22,13 @@ import (
 
 const (
 	maxChatAttachments    = 8
+	maxAttachmentBytes    = 64 << 20
 	maxInlineImageBytes   = 20 << 20
-	maxInlineTextBytes    = 64 << 10
+	maxInlineTextBytes    = 128 << 10
 	maxUnderstandVidBytes = 64 << 20
 )
+
+var chatAtMentionRe = regexp.MustCompile(`@\[([a-zA-Z0-9_-]+):([^|\]]+)\|([^\]]+)\]`)
 
 type chatAttachment struct {
 	AssetID  string `json:"asset_id"`
@@ -50,12 +54,12 @@ func buildMultimodalUserContent(ctx context.Context, d *common.Deps, workspaceID
 		return nil, fmt.Errorf("单条消息最多支持 %d 个附件", maxChatAttachments)
 	}
 	if len(atts) == 0 {
-		return userText, nil
+		return enrichPromptWithMentions(ctx, d, workspaceID, userText), nil
 	}
 
 	var textBlocks []string
-	if strings.TrimSpace(userText) != "" {
-		textBlocks = append(textBlocks, userText)
+	if enriched := enrichPromptWithMentions(ctx, d, workspaceID, userText); strings.TrimSpace(enriched) != "" {
+		textBlocks = append(textBlocks, enriched)
 	}
 	imageParts := make([]map[string]any, 0)
 
@@ -81,10 +85,15 @@ func buildMultimodalUserContent(ctx context.Context, d *common.Deps, workspaceID
 			continue
 		}
 		var filename, mimeType, relPath, assetType string
+		var fileSize int64
 		if err := d.DB.Pool.QueryRow(ctx, `
-			SELECT filename, mime_type, storage_path, asset_type FROM media_assets
+			SELECT filename, mime_type, storage_path, asset_type, file_size FROM media_assets
 			WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
-		`, aid, workspaceID).Scan(&filename, &mimeType, &relPath, &assetType); err != nil {
+		`, aid, workspaceID).Scan(&filename, &mimeType, &relPath, &assetType, &fileSize); err != nil {
+			continue
+		}
+		if fileSize > maxAttachmentBytes {
+			textBlocks = append(textBlocks, fmt.Sprintf("[附件超限: %s]（单附件最大支持 64MB，当前 %.1fMB）", filename, float64(fileSize)/(1024*1024)))
 			continue
 		}
 		absPath, err := d.Storage.SafePath(relPath)
@@ -116,12 +125,15 @@ func buildMultimodalUserContent(ctx context.Context, d *common.Deps, workspaceID
 			uCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 			res, uErr := d.SRVOR.UnderstandMedia(uCtx, srvor.FilePart{Filename: filename, Data: raw}, 8, "auto")
 			cancel()
-			if uErr != nil {
-				textBlocks = append(textBlocks, fmt.Sprintf("[视频附件: %s]（视频视觉理解服务暂不可用: %v）", filename, uErr))
-			} else {
+			if uErr == nil {
 				summaryBytes, _ := json.Marshal(res)
 				textBlocks = append(textBlocks, fmt.Sprintf("[视频抽帧与语音理解结果: %s]\n%s", filename, truncateString(string(summaryBytes), 16000)))
+			} else {
+				textBlocks = append(textBlocks, fallbackMediaAttachmentSummary(ctx, d, absPath, filename, raw, uErr))
 			}
+
+		case assetType == "audio" || strings.HasPrefix(strings.ToLower(mimeType), "audio/"):
+			textBlocks = append(textBlocks, extractAudioAttachmentSummary(ctx, d, absPath, filename))
 
 		default:
 			if docText, note := extractDocumentAttachmentText(ctx, d, absPath, filename); docText != "" {
@@ -250,6 +262,139 @@ func extractDocxTextLocal(absPath string) string {
 			}
 		}
 		return strings.TrimSpace(sb.String())
+	}
+	return ""
+}
+
+func fallbackMediaAttachmentSummary(ctx context.Context, d *common.Deps, absPath, filename string, raw []byte, uErr error) string {
+	var parts []string
+	if d != nil && d.Media != nil && absPath != "" {
+		if probed, pErr := d.Media.Probe(ctx, absPath); pErr == nil && len(probed) > 0 {
+			pb, _ := json.Marshal(probed)
+			parts = append(parts, "媒体元数据="+string(pb))
+		}
+	}
+	if d != nil && d.SRVOR != nil && len(raw) > 0 {
+		sCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+		stt, sErr := d.SRVOR.ExtractSubtitles(sCtx, srvor.FilePart{Filename: filename, Data: raw}, "zh,en", "", false)
+		cancel()
+		if sErr == nil && len(stt) > 0 {
+			sb, _ := json.Marshal(stt)
+			parts = append(parts, "语音转写="+truncateString(string(sb), 8000))
+		}
+	}
+	if len(parts) == 0 {
+		return fmt.Sprintf("[视频附件: %s]（视频视觉理解服务暂不可用: %v）", filename, uErr)
+	}
+	return fmt.Sprintf("[视频降级分析结果: %s]\n%s", filename, strings.Join(parts, "\n"))
+}
+
+func extractAudioAttachmentSummary(ctx context.Context, d *common.Deps, absPath, filename string) string {
+	var parts []string
+	if d != nil && d.Media != nil && absPath != "" {
+		if probed, err := d.Media.Probe(ctx, absPath); err == nil && len(probed) > 0 {
+			pb, _ := json.Marshal(probed)
+			parts = append(parts, "音频参数="+string(pb))
+		}
+	}
+	if raw, err := readFileLimited(absPath, maxAttachmentBytes); err == nil && len(raw) > 0 && d != nil && d.SRVOR != nil {
+		sCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		stt, sErr := d.SRVOR.ExtractSubtitles(sCtx, srvor.FilePart{Filename: filename, Data: raw}, "zh,en", "", false)
+		cancel()
+		if sErr == nil && len(stt) > 0 {
+			sb, _ := json.Marshal(stt)
+			parts = append(parts, "语音转写="+truncateString(string(sb), 12000))
+		}
+	}
+	if len(parts) == 0 {
+		return fmt.Sprintf("[音频附件: %s]（暂未能转写，请确认语音侧车在线）", filename)
+	}
+	return fmt.Sprintf("[音频附件解析结果: %s]\n%s", filename, strings.Join(parts, "\n"))
+}
+
+func enrichPromptWithMentions(ctx context.Context, d *common.Deps, workspaceID, userText string) string {
+	trimmed := strings.TrimSpace(userText)
+	if trimmed == "" {
+		return ""
+	}
+	matches := chatAtMentionRe.FindAllStringSubmatch(trimmed, -1)
+	if len(matches) == 0 {
+		return userText
+	}
+	var notes []string
+	seen := map[string]bool{}
+	for _, m := range matches {
+		kind, id, label := strings.ToLower(strings.TrimSpace(m[1])), strings.TrimSpace(m[2]), strings.TrimSpace(m[3])
+		if kind == "asset" {
+			for _, subKind := range []string{"director_strategy", "strategy", "ad_profile", "template", "character"} {
+				if strings.HasPrefix(id, subKind+":") {
+					kind = subKind
+					id = strings.TrimPrefix(id, subKind+":")
+					break
+				}
+			}
+		}
+		key := kind + ":" + id
+		if id == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		switch kind {
+		case "asset", "image", "video", "audio":
+			if d != nil && d.DB != nil && d.DB.Pool != nil {
+				var fn, at, st string
+				var w, h int
+				var dur float64
+				if d.DB.Pool.QueryRow(ctx, `
+					SELECT filename, asset_type, source_tag, width, height, duration_sec FROM media_assets
+					WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL AND source_tag NOT IN ('upscale_pending','upscale_rejected')
+				`, id, workspaceID).Scan(&fn, &at, &st, &w, &h, &dur) == nil {
+					notes = append(notes, fmt.Sprintf("- 素材 %s (%s): 类型=%s, 分辨率=%dx%d, 时长=%.1fs, 来源=%s", id, fn, at, w, h, dur, st))
+				}
+			}
+		case "character":
+			if d != nil && d.DB != nil && d.DB.Pool != nil {
+				var cname, cat, pz string
+				if d.DB.Pool.QueryRow(ctx, `
+					SELECT name, category, prompt_zh FROM character_catalog
+					WHERE id=$1 AND (workspace_id=$2 OR workspace_id IS NULL OR is_public=TRUE) AND COALESCE(nsfw_flag, FALSE)=FALSE
+				`, id, workspaceID).Scan(&cname, &cat, &pz) == nil {
+					notes = append(notes, fmt.Sprintf("- 角色 %s (%s): 品类=%s, 描述=%s", id, cname, cat, truncateString(pz, 200)))
+				}
+			}
+		case "director_strategy", "strategy", "ad_profile", "template":
+			detail := resolveDirectorStrategyBrief(d, id)
+			if detail != "" {
+				notes = append(notes, fmt.Sprintf("- 导演策略/母版 %s (%s): %s", id, label, detail))
+			} else {
+				notes = append(notes, fmt.Sprintf("- 导演策略/母版引用 %s (%s)", id, label))
+			}
+		}
+	}
+	if len(notes) == 0 {
+		return trimmed
+	}
+	return trimmed + "\n\n[行内 @ 引用资产上下文]\n" + strings.Join(notes, "\n")
+}
+
+func resolveDirectorStrategyBrief(d *common.Deps, id string) string {
+	raw, err := readCoreCatalogFile(d, "catalog", "director_library_v2.json")
+	if err != nil {
+		return ""
+	}
+	var lib struct {
+		AdProfiles []map[string]any `json:"adProfiles"`
+		Templates  []map[string]any `json:"templates"`
+	}
+	if json.Unmarshal(raw, &lib) != nil {
+		return ""
+	}
+	for _, list := range [][]map[string]any{lib.AdProfiles, lib.Templates} {
+		for _, it := range list {
+			if strings.EqualFold(fmt.Sprint(it["id"]), id) {
+				return fmt.Sprintf("标题=%v, 摘要=%v", it["title"], it["summary"])
+			}
+		}
 	}
 	return ""
 }

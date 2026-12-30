@@ -1,10 +1,55 @@
 export type AnalysisTabId = 'extract' | 'motion-lib' | 'motion-replica' | 'open-models';
 
-export type ExtractType = 'white_model' | 'depth';
+export type ExtractType =
+  | 'white_model'
+  | 'depth'
+  | 'camera_motion'
+  | 'audio_storyboard'
+  | 'four_dim';
 export type LongSideOption = 512 | 768;
 export type WindowSecOption = 5 | 8;
 export type ReviewStatus = 'pending_review' | 'approved' | 'rejected';
 export type ReplicaAlgo = 'SCAIL-2' | 'Wan-Animate-2';
+
+export interface FourDimCurvePoint {
+  time_sec: number;
+  motion_intensity: number;
+  camera_speed?: number;
+  label?: string;
+}
+
+export interface FourDimShotItem {
+  shot_no: number;
+  start_sec: number;
+  end_sec: number;
+  shot_size?: string;
+  camera_movement?: string;
+  visual_desc?: string;
+  audio_cue?: string;
+}
+
+export interface FourDimBreakdown {
+  engine: string;
+  degraded: boolean;
+  degraded_reason?: string;
+  depth_video_url?: string;
+  clay_white_model_url?: string;
+  camera_summary?: string;
+  camera_type?: string;
+  curve_points: FourDimCurvePoint[];
+  asr_summary?: string;
+  audio_rhythm?: string;
+  shots: FourDimShotItem[];
+}
+
+export interface HardwareCapabilityItem {
+  id: string;
+  name: string;
+  runtime: string;
+  status: 'onnx_ready' | 'npu_ready' | 'cpu_fallback' | 'unavailable';
+  latency_note: string;
+  fallback_note: string;
+}
 
 export interface ReviewChecklist {
   subject_clear: boolean;
@@ -50,6 +95,8 @@ export interface OpenModelItem {
   local_path?: string;
   summary: string;
   recommended_modules?: string[];
+  runtime_tier?: 'onnx_29196' | 'npu_verified' | 'cpu_fallback' | 'license_only';
+  cpu_fallback_note?: string;
 }
 
 export interface OpenDatasetItem {
@@ -105,20 +152,24 @@ export const BUILTIN_OPEN_MODELS: OpenModelItem[] = [
     license: 'Apache-2.0 (Small) / CC-BY-NC-4.0 (Base/Large)',
     commercial_ok: false,
     commercial_note: '商业项目必须锁定 Apache-2.0 的 V2-Small 权重，严禁混用 NC 权重。',
-    srvor_mapping: 'srvor://analysis/depth-v2-small (NPU 卡 0)',
-    local_path: '/mnt/data/srvor/weights/analysis/depth-anything-v2-small',
+    srvor_mapping: 'http://127.0.0.1:29196/v1/whitemodel/generate (ONNX 实测 322ms/帧)',
+    local_path: '/mnt/data/srvor/subtitle/models/whitemodel/depth_anything_v2_small_q8.onnx',
     summary: '逐帧时序防闪烁黑白深度图估计，适配 512 / 768 长边与 5s / 8s 滑窗。',
+    runtime_tier: 'onnx_29196',
+    cpu_fallback_note: '当 :29196 离线时自动降级至 media-worker 纯 CPU cpu_temporal_depth。',
   },
   {
-    id: 'dwpose-smplx',
-    name: 'DWPose + SMPL-X 白模提取链',
-    category: '人体白模与全身骨骼估计',
-    license: 'Apache-2.0 (DWPose) / SMPL-X Academic License',
-    commercial_ok: false,
-    commercial_note: 'DWPose 可直接商用；SMPL-X 参数化网格如需商用须另购商业授权。',
-    srvor_mapping: 'srvor://analysis/dwpose-whitemodel (NPU 卡 1)',
-    local_path: '/mnt/data/srvor/weights/analysis/dwpose',
-    summary: '提取高精度人体全身+手部+面部白模序列，为下游动作复刻提供干净骨架信号。',
+    id: 'clay-white-model-chain',
+    name: '粘土白模提取链 (RMBG-1.4 + Clay Normal AO)',
+    category: '人体粘土白模与骨骼估计',
+    license: 'Apache-2.0 / MIT',
+    commercial_ok: true,
+    commercial_note: '支持商业部署；优先调用 :29196 ONNX，离线自动走 CPU Sobel 法线 + 双光源 AO 着色。',
+    srvor_mapping: 'http://127.0.0.1:29196/v1/whitemodel/generate & :29131/internal/v1/white-model',
+    local_path: '/mnt/data/srvor/subtitle/models/whitemodel/rmbg_1_4_q8.onnx',
+    summary: '生成亚光粘土双光源立体白模序列 (clay_white_model)，为 :29102 <Video 1> 提供无纹理动作引导。',
+    runtime_tier: 'onnx_29196',
+    cpu_fallback_note: '离线/无 ONNX 时自动降级至 cpu_clay_normal_ao。',
   },
 ];
 

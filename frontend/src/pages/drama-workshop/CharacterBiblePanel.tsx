@@ -1,19 +1,51 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Copy, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { BookmarkPlus, Check, ChevronDown, ChevronRight, Copy, ExternalLink, Loader2, Users } from 'lucide-react';
+import { saveCharacterBibleToLibrary } from './api';
 import type { CharacterBibleItem } from './types';
 
 interface CharacterBiblePanelProps {
   characters: CharacterBibleItem[];
+  projectTitle?: string;
 }
 
 /**
- * 区块 2：角色圣经与正/侧/背三视图可折叠面板（每张视角提示词卡带一键复制）
+ * 区块 2：角色圣经与正/侧/背三视图可折叠面板（支持提示词复制与一键入库 character-lib）
  */
-export const CharacterBiblePanel: React.FC<CharacterBiblePanelProps> = ({ characters }) => {
+export const CharacterBiblePanel: React.FC<CharacterBiblePanelProps> = ({
+  characters,
+  projectTitle = '短剧角色圣经',
+}) => {
+  const navigate = useNavigate();
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(() =>
     characters[0] ? { [characters[0].id]: true } : {},
   );
   const [copiedKey, setCopiedKey] = useState<string>('');
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savedIds, setSavedIds] = useState<Record<string, string>>({});
+  const [saveNotice, setSaveNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleSaveOne = async (ch: CharacterBibleItem) => {
+    setSavingId(ch.id);
+    setSaveNotice(null);
+    try {
+      const created = await saveCharacterBibleToLibrary(ch, projectTitle);
+      setSavedIds((prev) => ({ ...prev, [ch.id]: created.id || 'saved' }));
+      setSaveNotice({ ok: true, text: `角色「${ch.name}」三视图圣经已入库 character-lib（可在 @角色 中直接引用）` });
+    } catch (err) {
+      setSaveNotice({ ok: false, text: err instanceof Error ? err.message : '入库角色资源库失败' });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleSaveAll = async () => {
+    for (const ch of characters) {
+      if (!savedIds[ch.id]) {
+        await handleSaveOne(ch);
+      }
+    }
+  };
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -31,15 +63,56 @@ export const CharacterBiblePanel: React.FC<CharacterBiblePanelProps> = ({ charac
 
   return (
     <section className="studio-card rounded-2xl p-5 space-y-3.5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-[var(--avatar-accent)]" />
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
             二、角色圣经与正/侧/背三视图提示词（{characters.length} 位）
           </h3>
         </div>
-        <span className="font-mono text-[11px] text-[var(--text-muted)]">CHARACTER BIBLE</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {characters.length > 0 && (
+            <button
+              type="button"
+              disabled={savingId !== null}
+              onClick={() => void handleSaveAll()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent)] hover:opacity-90 disabled:opacity-50"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              <span>全部三视图入库角色库</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => navigate('/character-lib?tab=portrait')}
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            <span>角色库</span>
+            <ExternalLink className="h-3 w-3" />
+          </button>
+        </div>
       </div>
+
+      {saveNotice && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            saveNotice.ok
+              ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+              : 'border-[var(--status-err)] bg-[var(--status-err-soft)] text-[var(--status-err)]'
+          }`}
+        >
+          <span>{saveNotice.text}</span>
+          {saveNotice.ok && (
+            <button
+              type="button"
+              onClick={() => navigate('/character-lib?tab=portrait')}
+              className="underline font-medium"
+            >
+              前往角色资源库查看 →
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-3">
         {characters.map((ch, idx) => {
@@ -55,12 +128,12 @@ export const CharacterBiblePanel: React.FC<CharacterBiblePanelProps> = ({ charac
               key={ch.id}
               className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
             >
-              <button
-                type="button"
-                onClick={() => toggleExpand(ch.id)}
-                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex w-full items-center justify-between gap-2 px-4 py-3 hover:bg-[var(--bg-hover)]">
+                <button
+                  type="button"
+                  onClick={() => toggleExpand(ch.id)}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                >
                   {isOpen ? (
                     <ChevronDown className="h-4 w-4 shrink-0 text-[var(--accent)]" />
                   ) : (
@@ -70,11 +143,36 @@ export const CharacterBiblePanel: React.FC<CharacterBiblePanelProps> = ({ charac
                   <span className="rounded-md bg-[var(--avatar-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--avatar-accent)]">
                     {ch.role}
                   </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingId === ch.id}
+                    onClick={() => void handleSaveOne(ch)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      savedIds[ch.id]
+                        ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+                        : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-90'
+                    }`}
+                  >
+                    {savingId === ch.id ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : savedIds[ch.id] ? (
+                      <Check className="h-3 w-3" />
+                    ) : (
+                      <BookmarkPlus className="h-3 w-3" />
+                    )}
+                    <span>{savedIds[ch.id] ? '已入库 character-lib' : '三视图一键入库'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand(ch.id)}
+                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    {isOpen ? '收起' : '展开'}
+                  </button>
                 </div>
-                <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
-                  {isOpen ? '收起三视图' : '展开三视图'}
-                </span>
-              </button>
+              </div>
 
               {isOpen && (
                 <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3.5">

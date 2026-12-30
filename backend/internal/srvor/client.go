@@ -104,14 +104,14 @@ func (c *Client) doWithRetry(ctx context.Context, cli *http.Client, makeReq func
 // HealthSnapshot 并发探活本机全部 SRVOR 全模态推理节点状态，供系统中心和顶栏徽标使用。
 func (c *Client) HealthSnapshot(ctx context.Context) map[string]any {
 	targets := map[string]string{
-		"gateway":    c.cfg.GatewayURL + "/healthz",
-		"llm_qwen":   c.cfg.LLMURL + "/v1/models",
-		"t2i_zimage": c.cfg.T2IURL + "/v1/models",
-		"i2i_qwen":   c.cfg.I2IURL + "/v1/models",
-		"video_h3":   c.cfg.VideoURL + "/v1/models",
-		"music_yue2": c.cfg.MusicURL + "/healthz",
-		"voiceclone": c.cfg.VoiceCloneURL + "/healthz",
-		"cosyvoice3": c.cfg.CosyVoiceURL + "/healthz",
+		"gateway":       c.cfg.GatewayURL + "/healthz",
+		"llm_qwen":      c.cfg.LLMURL + "/v1/models",
+		"t2i_zimage":    c.cfg.T2IURL + "/v1/models",
+		"i2i_qwen":      c.cfg.I2IURL + "/v1/models",
+		"video_h3":      c.cfg.VideoURL + "/v1/models",
+		"music_yue2":    c.cfg.MusicURL + "/healthz",
+		"voiceclone":    c.cfg.VoiceCloneURL + "/healthz",
+		"cosyvoice3":    c.cfg.CosyVoiceURL + "/healthz",
 		"subtitle":      c.cfg.SubtitleURL + "/healthz",
 		"lipsync":       c.cfg.LipsyncURL + "/health",
 		"avatar_engine": c.avatarEngineBaseURL() + "/healthz",

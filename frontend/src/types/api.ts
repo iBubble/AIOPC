@@ -21,6 +21,16 @@ export interface ComputeStatus {
   gateway_ok?: boolean;
 }
 
+export interface PointsPricingItem {
+  module_key: string;
+  display_name: string;
+  category: string;
+  cost_points: number;
+  unit_desc: string;
+  enabled: boolean;
+  description?: string;
+}
+
 export interface BootstrapData {
   brand_name: string;
   brand_subtitle: string;
@@ -31,6 +41,7 @@ export interface BootstrapData {
   allow_registration?: boolean;
   allow_user_provider_override?: boolean;
   points_billing_enabled?: boolean;
+  points_pricing?: Record<string, PointsPricingItem>;
 }
 
 export interface WorkspaceInfo {
@@ -54,6 +65,7 @@ export interface AuthUser {
   workspace?: WorkspaceInfo;
   plan_name?: string;
   credits?: number;
+  points_balance?: number;
 }
 
 export interface AuthLoginResult {
@@ -107,6 +119,7 @@ export type SseEventType =
   | 'task.completed'
   | 'task.failed'
   | 'task.cancelled'
+  | 'points.updated'
   | 'system.telemetry'
   | 'chat.delta'
   | 'kf.message';

@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Grid3X3, ListTree, PersonStanding, Wand2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import type { PickedLibraryAsset, UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { api } from '@/lib/api';
 import type { MentionOption, TaskRecord } from '@/types/api';
 import { AiWriteDrawer } from './AiWriteDrawer';
 import { H3_STEP_PRESETS } from './constants';
 import { GridStoryboardDrawer } from './GridStoryboardDrawer';
+import { appendAssetAuthToken, toUploadedMediaItems } from './helpers';
 import { SmartVideoForm } from './SmartVideoForm';
 import { SmartVideoQueue } from './SmartVideoQueue';
-import type { LongWriteSegment, SmartVideoFormState } from './types';
+import type { H3WriteMode, LongWriteSegment, SmartVideoFormState, UploadedMediaSlot } from './types';
 
 interface SmartVideoTabProps {
   tasks: TaskRecord[];
@@ -17,10 +19,10 @@ interface SmartVideoTabProps {
   onRefreshTasks: () => void;
   onTaskCreated: (task: TaskRecord) => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
-  onSendLongToDirector: (segments: LongWriteSegment[], title: string) => void;
+  onSendLongToDirector: (segments: LongWriteSegment[], title: string, extra?: { aspectRatio?: string; h3Mode?: H3WriteMode; refs?: UploadedMediaSlot[] }) => void;
 }
 
-/** 智能视频生成标签页：4 大快捷抽屉/跳转 + 参数配置台 + 实时任务播放器 */
+/** 智能视频生成标签页：默认极速文生 17s + 4 大工具抽屉 + 实时首帧/成片队列 */
 export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
   tasks,
   mentionOptions,
@@ -35,12 +37,14 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
   const [gridOpen, setGridOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [extraMentions, setExtraMentions] = useState<MentionOption[]>([]);
 
   const [form, setForm] = useState<SmartVideoFormState>({
-    mode: 't2va',
+    mode: 'fast_t2v',
     engine: 'minimax_h3_local',
     externalModel: '',
-    stepPreset: 'std_28',
+    stepPreset: 'turbo_4',
+    shortEdge: 544,
     loraId: '',
     loraScale: 1.0,
     aspectRatio: '16:9',
@@ -65,6 +69,62 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
     }));
   }, [incomingPrompt]);
 
+  const currentRefSlots = useMemo<UploadedMediaSlot[]>(() => {
+    if (form.mode === 'fl2va') return [form.firstFrame, form.lastFrame].filter((x): x is UploadedMediaSlot => Boolean(x));
+    if (form.mode === 'ref2va') return form.refImages;
+    return [];
+  }, [form.mode, form.firstFrame, form.lastFrame, form.refImages]);
+
+  const uploadedMedia = useMemo<UploadedMediaSlotItem[]>(
+    () => toUploadedMediaItems(currentRefSlots),
+    [currentRefSlots],
+  );
+
+  const handleAttachLibraryAsset = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
+    const refId = (picked.assetId || picked.id || '').trim();
+    if (!refId) return undefined;
+    const url = appendAssetAuthToken(picked.thumbnailUrl || picked.url || `/api/v1/assets/${encodeURIComponent(refId)}/download?inline=1`);
+    if (picked.kind === 'image' && form.mode === 'fl2va') {
+      const slot: UploadedMediaSlot = { id: `lib_${refId}_${Date.now()}`, assetId: refId, name: picked.label, url, kind: 'image', uploading: false };
+      if (!form.firstFrame) {
+        setForm((p) => ({ ...p, firstFrame: slot }));
+        return { kind: 'image', index: 0, id: slot.id, assetId: refId, label: `图1·${slot.name}`, thumbnailUrl: url };
+      }
+      if (!form.lastFrame) {
+        setForm((p) => ({ ...p, lastFrame: slot }));
+        return { kind: 'image', index: 1, id: slot.id, assetId: refId, label: `图2·${slot.name}`, thumbnailUrl: url };
+      }
+    }
+    if (picked.kind === 'image' && form.mode === 'ref2va' && form.refImages.length < 9) {
+      const idx = form.refImages.length;
+      const slot: UploadedMediaSlot = { id: `lib_${refId}_${Date.now()}`, assetId: refId, name: picked.label, url, kind: 'image', uploading: false };
+      setForm((p) => ({ ...p, refImages: [...p.refImages, slot] }));
+      return { kind: 'image', index: idx, id: slot.id, assetId: refId, label: `图${idx + 1}·${slot.name}`, thumbnailUrl: url };
+    }
+    const optType: MentionOption['type'] =
+      picked.kind === 'video' ? 'motion' : picked.kind === 'audio' ? 'voice' : picked.type === 'character' ? 'character' : 'asset';
+    setExtraMentions((prev) =>
+      prev.some((m) => m.id === refId)
+        ? prev
+        : [...prev, { id: refId, type: optType, label: picked.label, subtitle: picked.subtitle, thumbnail_url: url }],
+    );
+    return undefined;
+  };
+
+  const mergedMentions = useMemo<MentionOption[]>(() => {
+    const localRefs: MentionOption[] = currentRefSlots.map((slot, idx) => ({
+      id: slot.assetId || slot.id,
+      type: 'asset',
+      label: `图${idx + 1}·${slot.name}`,
+      subtitle: '本页参考图',
+      thumbnail_url: slot.url,
+    }));
+    return [...localRefs, ...extraMentions, ...mentionOptions];
+  }, [currentRefSlots, extraMentions, mentionOptions]);
+
+  const defaultWriteMode: H3WriteMode =
+    form.mode === 'fl2va' ? (form.lastFrame ? 'fl2va' : 'i2va') : form.mode === 'ref2va' ? 'ref2va' : 't2va';
+
   const handleSubmit = async () => {
     if (!form.prompt.trim()) return;
     setSubmitting(true);
@@ -72,12 +132,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
     try {
       const rawPreset = H3_STEP_PRESETS.find((p) => p.id === form.stepPreset) ?? H3_STEP_PRESETS[2];
       const preset = rawPreset.supportedModes.includes(form.mode) ? rawPreset : H3_STEP_PRESETS[2];
-      const inputAssetIds =
-        form.mode === 'fl2va'
-          ? [form.firstFrame?.assetId, form.lastFrame?.assetId].filter(Boolean)
-          : form.mode === 'ref2va'
-            ? form.refImages.map((i) => i.assetId).filter(Boolean)
-            : [];
+      const inputAssetIds = currentRefSlots.map((i) => i.assetId).filter(Boolean);
       const payload = {
         task: form.mode,
         mode: form.mode,
@@ -85,6 +140,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         model: form.engine === 'external_video_api' ? form.externalModel || undefined : 'MiniMax-H3',
         prompt: form.prompt.trim(),
         aspect_ratio: form.aspectRatio,
+        short_edge: form.shortEdge || undefined,
         duration: form.duration,
         duration_sec: form.duration,
         fps: form.fps,
@@ -101,10 +157,11 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         res.task ?? {
           id: res.task_id || `tsk_vid_${Date.now()}`,
           module: 'video',
+          sub_mode: form.mode,
           title: form.prompt.slice(0, 36),
           status: 'queued',
           progress: 5,
-          stage: 'MiniMax-H3 视频任务排队中',
+          stage: form.mode === 'fast_t2v' ? 'Z-Image 首帧与 H3 4步排队中' : 'MiniMax-H3 视频任务排队中',
           params_snapshot: payload,
           created_at: new Date().toISOString(),
         },
@@ -119,51 +176,65 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
 
   const handleReuseTask = (task: TaskRecord) => {
     const snap = (task.params_snapshot ?? {}) as Record<string, unknown>;
-    setForm((prev) => ({
-      ...prev,
-      prompt: String(snap.prompt ?? prev.prompt),
-      mode: (snap.mode as SmartVideoFormState['mode']) || prev.mode,
-      aspectRatio: (snap.aspect_ratio as SmartVideoFormState['aspectRatio']) || prev.aspectRatio,
-      duration: Number(snap.duration ?? prev.duration) || prev.duration,
-      fps: Number(snap.fps ?? prev.fps) || prev.fps,
-    }));
+    setForm((prev) => {
+      const rawMode = String(snap.mode ?? snap.task ?? prev.mode).toLowerCase();
+      const nextMode: SmartVideoFormState['mode'] =
+        rawMode === 'fast_t2v' || rawMode === 't2va' || rawMode === 'fl2va' || rawMode === 'ref2va'
+          ? rawMode
+          : prev.mode;
+      const rawTurbo = String(snap.turbo_mode ?? '');
+      const rawSteps = Number(snap.num_inference_steps ?? 0);
+      const nextPreset: SmartVideoFormState['stepPreset'] =
+        nextMode === 'fast_t2v' || rawTurbo === 'fl2v_turbo4'
+          ? 'turbo_4'
+          : rawTurbo === 'ref2v_turbo8'
+            ? 'turbo_8'
+            : nextMode === 't2va' || rawSteps >= 20
+              ? 'std_28'
+              : nextMode === 'fl2va'
+                ? 'turbo_4'
+                : 'turbo_8';
+      const rawEdge = Number(snap.short_edge ?? prev.shortEdge);
+      const nextEdge: SmartVideoFormState['shortEdge'] =
+        rawEdge === 512 || rawEdge === 544 || rawEdge === 768 ? rawEdge : prev.shortEdge;
+      return {
+        ...prev,
+        prompt: String(snap.prompt ?? prev.prompt),
+        mode: nextMode,
+        stepPreset: nextPreset,
+        shortEdge: nextEdge,
+        aspectRatio: (snap.aspect_ratio as SmartVideoFormState['aspectRatio']) || prev.aspectRatio,
+        duration: Number(snap.duration_sec ?? snap.duration ?? prev.duration) || prev.duration,
+        fps: Number(snap.fps ?? prev.fps) || prev.fps,
+        generateSound: typeof snap.generate_sound === 'boolean' ? snap.generate_sound : prev.generateSound,
+        loraId: typeof snap.lora_id === 'string' ? snap.lora_id : prev.loraId,
+        loraScale: typeof snap.lora_scale === 'number' ? snap.lora_scale : prev.loraScale,
+      };
+    });
   };
 
   return (
     <div className="space-y-5">
-      {/* 4 大快捷工具条 */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => setAiDrawer('single')}
-          className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors hover:border-[var(--accent)]"
-        >
+        <button type="button" onClick={() => setAiDrawer('single')} className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:border-[var(--accent)]">
           <Wand2 className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[var(--text-primary)]">单段 AI 写作</div>
-            <div className="truncate text-[11px] text-[var(--text-muted)]">一键扩写运镜与音效提示词</div>
+            <div className="truncate text-[11px] text-[var(--text-muted)]">H3 五模式结构化输出与策略润色</div>
           </div>
         </button>
-        <button
-          type="button"
-          onClick={() => setAiDrawer('long')}
-          className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors hover:border-[var(--accent)]"
-        >
+        <button type="button" onClick={() => setAiDrawer('long')} className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:border-[var(--accent)]">
           <ListTree className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[var(--text-primary)]">长视频 1–3 段拆解</div>
-            <div className="truncate text-[11px] text-[var(--text-muted)]">10s/20s/30s 拆段送入导演台</div>
+            <div className="truncate text-[11px] text-[var(--text-muted)]">10s/20s/30s 连续拆段送入导演台</div>
           </div>
         </button>
-        <button
-          type="button"
-          onClick={() => setGridOpen(true)}
-          className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors hover:border-[var(--accent)]"
-        >
+        <button type="button" onClick={() => setGridOpen(true)} className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:border-[var(--accent)]">
           <Grid3X3 className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[var(--text-primary)]">宫格分镜拆格器</div>
-            <div className="truncate text-[11px] text-[var(--text-muted)]">6/9/18/25 宫格选镜硬切合成</div>
+            <div className="truncate text-[11px] text-[var(--text-muted)]">6/9/18/25 宫格看图写词 · 框选修图</div>
           </div>
         </button>
         <div className="studio-card flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5">
@@ -173,16 +244,10 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
               <div className="text-xs font-semibold text-[var(--text-primary)]">白模动作复刻</div>
               <div className="mt-0.5 flex items-center gap-2 text-[11px]">
                 <button type="button" onClick={() => navigate('/video-replica')} className="inline-flex items-center gap-0.5 text-[var(--accent)] hover:underline">
-                  <span>视频复刻</span>
-                  <ExternalLink className="h-2.5 w-2.5" />
+                  <span>视频复刻</span><ExternalLink className="h-2.5 w-2.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/character-lib', { state: { tab: 'motion-templates' } })}
-                  className="inline-flex items-center gap-0.5 text-[var(--text-secondary)] hover:text-[var(--accent)]"
-                >
-                  <span>动作库</span>
-                  <ExternalLink className="h-2.5 w-2.5" />
+                <button type="button" onClick={() => navigate('/character-lib', { state: { tab: 'motion-templates' } })} className="inline-flex items-center gap-0.5 text-[var(--text-secondary)] hover:text-[var(--accent)]">
+                  <span>动作库</span><ExternalLink className="h-2.5 w-2.5" />
                 </button>
               </div>
             </div>
@@ -194,9 +259,11 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         <div className="xl:col-span-6">
           <SmartVideoForm
             form={form}
-            mentionOptions={mentionOptions}
+            mentionOptions={mergedMentions}
+            uploadedMedia={uploadedMedia}
             submitting={submitting}
             errorMsg={errorMsg}
+            onAttachMedia={handleAttachLibraryAsset}
             onChange={(patch) => setForm((p) => ({ ...p, ...patch }))}
             onSubmit={() => void handleSubmit()}
           />
@@ -208,9 +275,17 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
 
       <AiWriteDrawer
         mode={aiDrawer}
+        initialH3Mode={defaultWriteMode}
+        initialIdea={form.prompt}
+        aspectRatio={form.aspectRatio}
+        durationSec={form.duration}
+        refSlots={currentRefSlots}
+        mentionOptions={mergedMentions}
         onClose={() => setAiDrawer(null)}
         onApplySingle={(prompt) => setForm((p) => ({ ...p, prompt }))}
-        onSendLongToDirector={onSendLongToDirector}
+        onSendLongToDirector={(segs, title, extra) =>
+          onSendLongToDirector(segs, title, { ...extra, refs: currentRefSlots })
+        }
       />
       <GridStoryboardDrawer open={gridOpen} onClose={() => setGridOpen(false)} onTaskCreated={onTaskCreated} />
     </div>

@@ -198,6 +198,10 @@ func handleMotionTemplateFromVideo(d *common.Deps) http.HandlerFunc {
 			baseName = "白模动作模板"
 		}
 
+		if !common.PrecheckSyncPoints(w, r, d, claims, "character_lib", len(ids)) {
+			return
+		}
+
 		createdList := make([]map[string]any, 0, len(ids))
 		for idx, vid := range ids {
 			vidPart, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, vid)
@@ -217,17 +221,22 @@ func handleMotionTemplateFromVideo(d *common.Deps) http.HandlerFunc {
 				LongSide: req.LongSide, WindowSec: req.WindowSec, ReviewStatus: queue.StatusPendingReview,
 				Meta: map[string]any{"mode": "subject_clay", "stride": req.Stride}, CreatedAt: now, UpdatedAt: now,
 			}
-			_ = persistMotionTemplate(r.Context(), d, tpl, true)
 			task, tErr := createAsyncTask(r.Context(), d, &queue.Task{
 				WorkspaceID: claims.WorkspaceID, UserID: claims.UserID, Module: "character_lib",
-				SubMode: "whitemodel_from_video", Engine: "srvor_local", Title: "白模制作 · " + tplName,
+				SubMode: "whitemodel_from_video", Engine: "srvor_local", PricingKey: "character_lib", PricingQuantity: 1,
+				Title:    "白模制作 · " + tplName,
 				SegTotal: 1, Stage: "正在调用 :29196 subject_clay 制作人体白模",
 				ParamsSnapshot: map[string]any{"template_id": tpl.ID, "video_asset_id": vid, "long_side": req.LongSide, "window_sec": req.WindowSec},
 			})
 			if tErr != nil || task == nil {
-				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "创建白模制作任务失败")
+				if tErr != nil {
+					common.WriteTaskCreateError(w, tErr)
+				} else {
+					common.Error(w, http.StatusInternalServerError, common.CodeInternal, "创建白模制作任务失败")
+				}
 				return
 			}
+			_ = persistMotionTemplate(r.Context(), d, tpl, true)
 
 			runOne := func(ctx context.Context) (*motionTemplateRecord, error) {
 				res, err := d.SRVOR.GenerateWhiteModel(ctx, vidPart, "subject_clay", req.Duration, false, req.Stride)

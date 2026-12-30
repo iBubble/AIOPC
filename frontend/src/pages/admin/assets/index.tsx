@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Database, Lock, ShieldCheck } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Database, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import { hasAdminPermission } from '../adminNav';
 import { AdminFeedbackBanner, type FeedbackState } from '../shared/AdminFeedbackBanner';
 import { CharactersTab } from './CharactersTab';
 import { ASSETS_ADMIN_TABS, type AssetsAdminTab } from './constants';
+import { DirectorStrategiesTab } from './DirectorStrategiesTab';
 import { MediaAuditTab } from './MediaAuditTab';
 import { MotionsTab } from './MotionsTab';
 import { TalkingTemplatesTab } from './TalkingTemplatesTab';
@@ -32,21 +33,31 @@ export const AdminAssetsPage: React.FC = () => {
       <PageHeader
         eyebrow="ADMIN · MEDIA & ASSETS"
         title="各类素材与公共资产库"
-        subtitle="跨工作空间审查媒体资产与引用清理，集中治理角色姿态服饰、动作白模审核、共享音色、公共主播与口播动效模板。"
+        subtitle="集中治理用户上传原始素材、角色姿态服饰、动作白模审核、共享音色、公共主播与口播动效模板（AI 生成成品已拆分至成品库）。"
         badge={
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--accent)]">
-            <Database className="h-3 w-3" />5 大资产治理区
+            <Database className="h-3 w-3" />6 大资产治理区
           </span>
         }
         actions={
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${
-              canManage ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' : 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]'
-            }`}
-          >
-            {canManage ? <ShieldCheck className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-            <span>{canManage ? '可编辑治理' : '仅查看模式（只读）'}</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/admin/outputs"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>前往成品库</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${
+                canManage ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' : 'bg-[var(--status-warn-soft)] text-[var(--status-warn)]'
+              }`}
+            >
+              {canManage ? <ShieldCheck className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+              <span>{canManage ? '可编辑治理' : '仅查看模式（只读）'}</span>
+            </span>
+          </div>
         }
       />
 
@@ -80,6 +91,7 @@ export const AdminAssetsPage: React.FC = () => {
       {activeTab === 'motions' && <MotionsTab canManage={canManage} onFeedback={setFeedback} />}
       {activeTab === 'voices-avatars' && <VoicesAvatarsTab canManage={canManage} onFeedback={setFeedback} />}
       {activeTab === 'talking' && <TalkingTemplatesTab canManage={canManage} onFeedback={setFeedback} />}
+      {activeTab === 'director' && <DirectorStrategiesTab canManage={canManage} onFeedback={setFeedback} />}
     </div>
   );
 };

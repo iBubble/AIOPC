@@ -12,11 +12,12 @@ interface PointsPricingTabProps {
   onFeedback: (msg: { ok: boolean; text: string }) => void;
 }
 
-/** Tab 3：全站积分自动计费总开关与 12 个 AI 模块单次消耗定价表 */
+/** Tab 3：全站积分自动计费总开关与全站 37 项 AI 功能消耗定价表 */
 export const PointsPricingTab: React.FC<PointsPricingTabProps> = ({ canManagePoints, onFeedback }) => {
   const { refreshBootstrap } = useAuth();
   const [billingEnabled, setBillingEnabled] = useState(false);
   const [rules, setRules] = useState<PointsPricingRule[]>([]);
+  const [catFilter, setCatFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -103,6 +104,28 @@ export const PointsPricingTab: React.FC<PointsPricingTabProps> = ({ canManagePoi
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: 'all', label: `全部功能 (${rules.length})` },
+          { key: 'visual', label: '视觉与视频' },
+          { key: 'avatar_audio', label: '数字人与音频' },
+          { key: 'clip_ops', label: '剪辑与复刻运营' },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setCatFilter(item.key)}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+              catFilter === item.key
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       <div className="studio-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-left text-xs">
@@ -120,7 +143,9 @@ export const PointsPricingTab: React.FC<PointsPricingTabProps> = ({ canManagePoi
               {loading && rules.length === 0 ? (
                 <tr><td colSpan={6} className="px-4 py-10 text-center text-[var(--text-muted)]">正在加载模块定价规则...</td></tr>
               ) : (
-                rules.map((r) => (
+                rules
+                  .filter((r) => catFilter === 'all' || r.category === catFilter)
+                  .map((r) => (
                   <tr key={r.module_key} className="hover:bg-[var(--bg-hover)]">
                     <td className="px-4 py-2.5">
                       <div className="font-semibold text-[var(--text-primary)]">{r.display_name}</div>

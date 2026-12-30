@@ -82,6 +82,25 @@ func main() {
 	rbacService := security.NewRBACService(database.Pool, rdb)
 	pointsService := points.NewService(database.Pool)
 	broker := sse.NewBroker(rdb)
+	pointsService.SetBalanceChangedCallback(func(cbCtx context.Context, userID, workspaceID string, balanceAfter, delta int64, changeType, reason string) {
+		if workspaceID == "" || broker == nil {
+			return
+		}
+		pubCtx, cancel := context.WithTimeout(context.WithoutCancel(cbCtx), 2*time.Second)
+		defer cancel()
+		_ = broker.Publish(pubCtx, sse.WorkspaceChannel(workspaceID), sse.Event{
+			Type: "points.updated",
+			Data: map[string]any{
+				"user_id":       userID,
+				"workspace_id":  workspaceID,
+				"balance_after": balanceAfter,
+				"delta":         delta,
+				"change_type":   changeType,
+				"reason":        reason,
+				"updated_at":    time.Now(),
+			},
+		})
+	})
 	taskQueue := queue.NewManager(database.Pool, broker)
 	taskQueue.SetPointsHook(pointsService)
 	srvorClient := srvor.NewClient(cfg.SRVOR)

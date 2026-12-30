@@ -127,7 +127,9 @@ const WechatKfPage: React.FC = () => {
       {activeTab === 'auto-reply' && <AutoReplyTab config={channelConfig} saving={savingChannel} onSave={handleSaveChannel} />}
       {activeTab === 'llm-brain' && <LlmBrainTab config={channelConfig} saving={savingChannel} onSave={handleSaveChannel} />}
       {activeTab === 'rules' && <RulesTab />}
-      {activeTab === 'debug' && <DebugTab activeModel={channelConfig.llm_model} />}
+      {activeTab === 'debug' && (
+        <DebugTab activeModel={channelConfig.llm_model} channelConfig={channelConfig} onJumpTab={switchTab} />
+      )}
     </div>
   );
 };

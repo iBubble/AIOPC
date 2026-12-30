@@ -145,10 +145,9 @@ func (s *corePgOverviewStore) LoadOverviewMetrics(ctx context.Context) (*coreOve
 	_ = s.pool.QueryRow(ctx, `SELECT COALESCE(SUM(points_balance), 0) FROM memberships`).Scan(&out.PointsTotalBalance)
 
 	_ = s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(-delta), 0)
+		SELECT GREATEST(COALESCE(SUM(-delta), 0), 0)
 		FROM points_ledger
-		WHERE change_type = 'task_charge'
-		  AND delta < 0
+		WHERE change_type IN ('task_charge', 'sync_charge', 'task_refund', 'task_partial_refund')
 		  AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')
 	`).Scan(&out.PointsConsumedToday)
 
@@ -193,9 +192,10 @@ func (s *corePgOverviewStore) fillDailyStats(ctx context.Context, stats []coreOv
 		rows.Close()
 	}
 	if rows, err := s.pool.Query(ctx, `
-		SELECT to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day, COALESCE(SUM(-delta), 0)
+		SELECT to_char(created_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD') AS day, GREATEST(COALESCE(SUM(-delta), 0), 0)
 		FROM points_ledger
-		WHERE change_type = 'task_charge' AND delta < 0 AND created_at >= NOW() - INTERVAL '7 days'
+		WHERE change_type IN ('task_charge', 'sync_charge', 'task_refund', 'task_partial_refund')
+		  AND created_at >= NOW() - INTERVAL '7 days'
 		GROUP BY 1
 	`); err == nil {
 		for rows.Next() {

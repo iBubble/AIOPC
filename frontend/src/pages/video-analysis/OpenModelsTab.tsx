@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Cpu, Database, ExternalLink, Server, Shield } from 'lucide-react';
 import { fetchOpenDatasets } from './api';
-import type { OpenDatasetItem, OpenModelItem } from './types';
+import { HardwareCapabilityPanel } from './HardwareCapabilityPanel';
+import type { HardwareCapabilityItem, OpenDatasetItem, OpenModelItem } from './types';
 
 /**
- * Tab 4：开源模型与许可（模型清单 + 本地 SRVOR 映射 + 合规数据集许可）
+ * Tab 4：开源模型与许可（模型清单 + :29196 ONNX vs CPU 降级能力 + 合规数据集许可）
  */
 export const OpenModelsTab: React.FC = () => {
   const [models, setModels] = useState<OpenModelItem[]>([]);
   const [datasets, setDatasets] = useState<OpenDatasetItem[]>([]);
+  const [hardwareCapabilities, setHardwareCapabilities] = useState<HardwareCapabilityItem[]>([]);
   const [fallback, setFallback] = useState(false);
   const [commercialFilter, setCommercialFilter] = useState<'all' | 'commercial' | 'research'>('all');
 
@@ -16,6 +18,7 @@ export const OpenModelsTab: React.FC = () => {
     void fetchOpenDatasets().then((res) => {
       setModels(res.models);
       setDatasets(res.datasets);
+      setHardwareCapabilities(res.hardwareCapabilities);
       setFallback(res.fallback);
     });
   }, []);
@@ -76,6 +79,8 @@ export const OpenModelsTab: React.FC = () => {
         </div>
       </div>
 
+      <HardwareCapabilityPanel items={hardwareCapabilities} />
+
       {/* 开源动作与深度推理模型 */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
@@ -131,6 +136,11 @@ export const OpenModelsTab: React.FC = () => {
                 )}
                 <div className="text-[var(--text-secondary)]">许可协议：{m.license}</div>
                 <div className="text-[var(--text-secondary)]">合规提示：{m.commercial_note}</div>
+                {m.cpu_fallback_note && (
+                  <div className="rounded-lg bg-[var(--bg-elevated)] px-2 py-1 text-[var(--text-muted)]">
+                    降级策略：{m.cpu_fallback_note}
+                  </div>
+                )}
                 {m.recommended_modules && m.recommended_modules.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-1">
                     {m.recommended_modules.map((mod) => (

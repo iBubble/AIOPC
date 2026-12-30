@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -18,6 +19,7 @@ function extractReportList(data: unknown): HistoryReportItem[] {
 }
 
 const HistoryProjectsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [reports, setReports] = useState<HistoryReportItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<HistoryReportType>('all');
@@ -32,9 +34,27 @@ const HistoryProjectsPage: React.FC = () => {
   const fetchReportDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
     try {
-      const detail = await api.get<HistoryReportItem>(`/api/v1/history/reports/${encodeURIComponent(id)}`);
+      const [detail, lineage] = await Promise.all([
+        api.get<HistoryReportItem>(`/api/v1/history/reports/${encodeURIComponent(id)}`),
+        api
+          .get<{ lineage_edges?: HistoryReportItem['lineage_edges']; lineage_nodes?: HistoryReportItem['lineage_nodes'] }>(
+            `/api/v1/history/reports/${encodeURIComponent(id)}/lineage`,
+          )
+          .catch(() => null),
+      ]);
       if (detail?.id) {
-        setReports((prev) => prev.map((item) => (item.id === detail.id ? { ...item, ...detail } : item)));
+        setReports((prev) =>
+          prev.map((item) =>
+            item.id === detail.id
+              ? {
+                  ...item,
+                  ...detail,
+                  lineage_edges: lineage?.lineage_edges ?? detail.lineage_edges,
+                  lineage_nodes: lineage?.lineage_nodes ?? detail.lineage_nodes,
+                }
+              : item,
+          ),
+        );
       }
     } catch (err) {
       setNotice({ tone: 'err', text: err instanceof Error ? err.message : '拉取历史报告详情失败' });
@@ -163,14 +183,24 @@ const HistoryProjectsPage: React.FC = () => {
           </span>
         }
         actions={
-          <button
-            type="button"
-            onClick={() => void loadReports()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>刷新归档</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/showcase')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>v2.0 成品展厅</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadReports()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>刷新归档</span>
+            </button>
+          </div>
         }
       />
 

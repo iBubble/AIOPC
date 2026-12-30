@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, GitBranch, Play, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import type { KfDebugSimulateResult, KfDebugTraceStep, NoticeState } from './types';
 
 interface DebugSimulatePanelProps {
@@ -43,12 +44,12 @@ function buildTrace(src: ResolvedSource, activeModel: string, matchedRuleId?: st
   ];
 }
 
-/** 联调测试右侧台：客服消息全链路模拟联调（POST /api/v1/kf/debug/simulate） */
+/** 联调测试中栏：客服消息模拟（POST /api/v1/kf/debug/simulate） */
 export const DebugSimulatePanel: React.FC<DebugSimulatePanelProps> = ({ activeModel, onNotice }) => {
   const [simUserId, setSimUserId] = useState('wm_test_creator_01');
   const [simInput, setSimInput] = useState('请问一下企业版报价和专票开具流程');
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<KfDebugSimulateResult & { resolved: ResolvedSource } | null>(null);
+  const [result, setResult] = useState<(KfDebugSimulateResult & { resolved: ResolvedSource; ok: boolean }) | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,56 +65,75 @@ export const DebugSimulatePanel: React.FC<DebugSimulatePanelProps> = ({ activeMo
       const resolved = resolveHitSource(res);
       setResult({
         ...res,
+        ok: true,
         resolved,
         latency_ms: res.latency_ms ?? Math.round(performance.now() - start),
         trace: res.trace?.length ? res.trace : buildTrace(resolved, activeModel, res.matched_rule_id),
       });
     } catch (err) {
-      setResult(null);
-      onNotice({ tone: 'err', text: err instanceof Error ? err.message : '消息模拟联调失败' });
+      const msg = err instanceof Error ? err.message : '消息模拟联调失败';
+      setResult({ ok: false, resolved: 'fallback', reply: msg, latency_ms: Math.round(performance.now() - start) });
+      onNotice({ tone: 'err', text: msg });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <section className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-6">
-      <div className="flex items-center gap-2">
-        <GitBranch className="h-4 w-4 text-[var(--accent)]" />
-        <h3 className="text-sm font-semibold text-[var(--text-primary)]">客服消息模拟联调（全命中链路）</h3>
+    <section className="studio-card space-y-4 rounded-2xl border-[var(--accent-border)] p-5 lg:col-span-4">
+      <div className="flex items-start gap-2">
+        <GitBranch className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">客服消息模拟</h3>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            经过话术与模型决策链路展示计划回复；不等待实际延迟、不发送微信
+          </p>
+        </div>
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
         <input type="text" value={simUserId} onChange={(e) => setSimUserId(e.target.value)} placeholder="模拟客户 External User ID" className="studio-input w-full rounded-xl px-3 py-1.5 font-mono text-xs" />
-        <textarea rows={3} value={simInput} onChange={(e) => setSimInput(e.target.value)} placeholder="模拟客户发送微信消息，完整测试：关键词规则 -> AI 大脑 -> 兜底策略..." className="studio-input w-full rounded-xl px-3 py-2 text-xs leading-relaxed" />
-        <button type="submit" disabled={loading} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
-          <Play className="h-3.5 w-3.5" /><span>{loading ? '链路模拟中...' : '运行全链路模拟'}</span>
+        <div>
+          <label className="mb-1 block text-[11px] font-medium text-[var(--text-secondary)]">模拟客户输入</label>
+          <textarea rows={3} value={simInput} onChange={(e) => setSimInput(e.target.value)} placeholder="输入客户可能发送的问题，验证话术命中与模型回复..." className="studio-input w-full rounded-xl px-3 py-2 text-xs leading-relaxed" />
+        </div>
+        <button type="submit" disabled={loading || !simInput.trim()} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
+          <Play className="h-3.5 w-3.5" />
+          <span>{loading ? '正在运行链路...' : '发送模拟消息'}</span>
+          <PointsCostBadge pricingKey="kf_ai_reply" variant="on-accent" />
         </button>
       </form>
 
       {result && (
-        <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
+        <div className={`space-y-3 rounded-xl border p-3.5 ${result.ok ? 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]' : 'border-[var(--status-err)] bg-[var(--status-err-soft)]'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${HIT_SOURCE_LABEL[result.resolved].cls}`}>
-              {HIT_SOURCE_LABEL[result.resolved].label}
-            </span>
-            <span className="font-mono text-[11px] text-[var(--text-muted)]">耗时 {result.latency_ms ?? 0} ms</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${result.ok ? HIT_SOURCE_LABEL[result.resolved].cls : 'bg-[var(--status-err-soft)] text-[var(--status-err)]'}`}>
+                {result.ok ? HIT_SOURCE_LABEL[result.resolved].label : '测试失败'}
+              </span>
+              {result.handoff_suggested && (
+                <span className="rounded-full bg-[var(--status-warn-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-warn)]">
+                  建议转人工{result.handoff_rule?.title ? ` · ${result.handoff_rule.title}` : ''}
+                </span>
+              )}
+            </div>
+            <span className="font-mono text-[11px] text-[var(--text-muted)]">{result.latency_ms ?? 0} ms</span>
           </div>
           {result.trace && (
             <div className="space-y-1.5">
               {result.trace.map((step) => (
-                <div key={step.stage} className="flex items-start gap-2 rounded-lg bg-[var(--bg-surface)] px-3 py-2 text-xs">
+                <div key={step.stage} className="flex items-start gap-2 rounded-lg bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px]">
                   {step.matched ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-ok)]" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
                   <div>
                     <div className="font-medium text-[var(--text-primary)]">{step.stage}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">{step.detail}</div>
+                    <div className="text-[10px] text-[var(--text-secondary)]">{step.detail}</div>
                   </div>
                 </div>
               ))}
             </div>
           )}
           <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--bg-surface)] p-3">
-            <div className="mb-1 text-[11px] font-semibold text-[var(--accent)]">最终下发回复</div>
+            <div className="mb-1 text-[11px] font-semibold text-[var(--accent)]">{result.ok ? '智能客服返回' : '错误详情'}</div>
             <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-primary)]">{result.reply}</p>
           </div>
         </div>

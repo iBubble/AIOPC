@@ -2,8 +2,6 @@ package handlers_visual
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -157,6 +155,100 @@ func callSRVORGatewayVideoTask(ctx context.Context, d *common.Deps, req srvor.H3
 	return nil, nil, errors.New("SRVOR 网关视频队列轮询超时")
 }
 
+func inferAIWriteMode(explicitMode string, refCount int) string {
+	if strings.TrimSpace(explicitMode) != "" {
+		return NormalizeH3Mode(explicitMode)
+	}
+	switch {
+	case refCount == 1:
+		return H3ModeI2VA
+	case refCount == 2:
+		return H3ModeFL2VA
+	case refCount >= 3:
+		return H3ModeRef2VA
+	default:
+		return H3ModeT2VA
+	}
+}
+
+func resolveProfileAndExtra(d *common.Deps, explicitProfileID, strategy string) (string, string) {
+	pid := strings.TrimSpace(explicitProfileID)
+	strat := strings.TrimSpace(strategy)
+	if pid == "" && strat != "" {
+		low := strings.ToLower(strat)
+		if _, isAlias := h3AdProfileAlias[low]; isAlias {
+			return strat, ""
+		}
+		for _, p := range loadH3AdProfilesCatalog(d) {
+			if strings.EqualFold(p.ID, strat) || p.Title == strat {
+				return p.ID, ""
+			}
+		}
+	}
+	return pid, strat
+}
+
+func handleH3PromptRewrite(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		var req struct {
+			Requirement       string             `json:"requirement"`
+			Prompt            string             `json:"prompt"`
+			Mode              string             `json:"mode"`
+			Duration          float64            `json:"duration"`
+			DurationSec       float64            `json:"duration_sec"`
+			AspectRatio       string             `json:"aspectRatio"`
+			AspectRatioSnake  string             `json:"aspect_ratio"`
+			CreativeProfileID string             `json:"creativeProfileId"`
+			ProfileIDSnake    string             `json:"creative_profile_id"`
+			References        []H3ReferenceInput `json:"references"`
+			ReferenceAssetIDs []string           `json:"reference_asset_ids"`
+		}
+		if err := common.DecodeJSON(r, &req); err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "提示词写作请求不是有效 JSON")
+			return
+		}
+		requirement := fallbackStr(req.Requirement, req.Prompt)
+		if requirement == "" {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请输入需要润色的视频创作要求")
+			return
+		}
+		if !common.PrecheckSyncPoints(w, r, d, claims, "video_ai_write", 1) {
+			return
+		}
+		dur := req.Duration
+		if dur <= 0 {
+			dur = req.DurationSec
+		}
+		res, status, _, err := RewriteH3Prompt(r.Context(), d, claims.WorkspaceID, H3RewriteInput{
+			Requirement:       requirement,
+			Mode:              req.Mode,
+			Duration:          dur,
+			AspectRatio:       fallbackStr(req.AspectRatio, req.AspectRatioSnake),
+			CreativeProfileID: fallbackStr(req.CreativeProfileID, req.ProfileIDSnake),
+			References:        req.References,
+			ReferenceAssetIDs: req.ReferenceAssetIDs,
+		})
+		if err != nil {
+			if status == http.StatusUnprocessableEntity && res != nil {
+				common.WriteJSON(w, status, common.Envelope{Code: common.CodeBadRequest, Data: res, Message: err.Error()})
+				return
+			}
+			bizCode := common.CodeUpstream
+			if status == http.StatusBadRequest {
+				bizCode = common.CodeBadRequest
+			}
+			common.Error(w, status, bizCode, err.Error())
+			return
+		}
+		_ = common.CommitSyncPoints(r.Context(), d, claims, "video_ai_write", truncateRunes(requirement, 40), 1)
+		common.OK(w, res)
+	}
+}
+
 func handleVideoAIWrite(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := mustClaims(w, r)
@@ -164,81 +256,101 @@ func handleVideoAIWrite(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		var req struct {
-			Idea              string   `json:"idea"`
-			Strategy          string   `json:"strategy"`
-			DurationSec       int      `json:"duration_sec"`
-			AspectRatio       string   `json:"aspect_ratio"`
-			ReferenceAssetIDs []string `json:"reference_asset_ids"`
+			Idea              string             `json:"idea"`
+			Requirement       string             `json:"requirement"`
+			Prompt            string             `json:"prompt"`
+			Strategy          string             `json:"strategy"`
+			Mode              string             `json:"mode"`
+			CreativeProfileID string             `json:"creative_profile_id"`
+			CreativeProfCamel string             `json:"creativeProfileId"`
+			DurationSec       float64            `json:"duration_sec"`
+			Duration          float64            `json:"duration"`
+			AspectRatio       string             `json:"aspect_ratio"`
+			ReferenceAssetIDs []string           `json:"reference_asset_ids"`
+			References        []H3ReferenceInput `json:"references"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		if strings.TrimSpace(req.Idea) == "" {
+		idea := fallbackStr(req.Idea, fallbackStr(req.Requirement, req.Prompt))
+		if idea == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请填写镜头创意想法 idea")
 			return
 		}
-		if req.DurationSec <= 0 || req.DurationSec > 10 {
-			req.DurationSec = 6
-		}
-		userParts := []map[string]any{{
-			"type": "text",
-			"text": fmt.Sprintf("创意想法：%s\n创意策略：%s\n时长：%d秒，画幅：%s\n请输出严格 JSON：{prompt_zh, prompt_en, camera_movement, lighting, sound_design, negative_prompt}。",
-				req.Idea, req.Strategy, req.DurationSec, req.AspectRatio),
-		}}
-		for i, aid := range req.ReferenceAssetIDs {
-			if i >= 2 {
-				break
-			}
-			if fp, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, aid); err == nil && len(fp.Data) > 0 {
-				userParts = append(userParts, map[string]any{
-					"type":      "image_url",
-					"image_url": map[string]string{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(fp.Data)},
-				})
-			}
-		}
-		var userContent any = userParts[0]["text"]
-		if len(userParts) > 1 {
-			userContent = userParts
-		}
-		temp := 0.5
-		resp, err := d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{
-			Model: "qwen3.8-27b",
-			Messages: []srvor.ChatMessage{
-				{Role: "system", Content: "你是专业 MiniMax-H3 影视视频提示词导演，擅长将想法改写为可执行的高画质中英文单镜头提示词（含具体运镜、主体动作与环境音效）。只输出 JSON。"},
-				{Role: "user", Content: userContent},
-			},
-			Temperature:     &temp,
-			MaxTokens:       4096,
-			DisableThinking: true,
-		}, false)
-		if err != nil {
-			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "AI 视频提示词写作失败: "+err.Error())
+		if !common.PrecheckSyncPoints(w, r, d, claims, "video_ai_write", 1) {
 			return
 		}
-		content := extractChatReplyText(resp)
-		var out map[string]any
-		if err := json.Unmarshal([]byte(extractJSONObject(content)), &out); err != nil {
-			fb := fallbackStr(strings.TrimSpace(thinkTagPattern.ReplaceAllString(content, "")), strings.TrimSpace(req.Idea))
-			out = map[string]any{"prompt_zh": fb, "prompt_en": fb}
+		dur := req.DurationSec
+		if dur <= 0 {
+			dur = req.Duration
 		}
-		out["model"] = "qwen3.8-27b"
+		if dur <= 0 {
+			dur = 6
+		}
+		mode := inferAIWriteMode(req.Mode, len(req.References)+len(req.ReferenceAssetIDs))
+		profileID, extraGuidance := resolveProfileAndExtra(d, fallbackStr(req.CreativeProfileID, req.CreativeProfCamel), req.Strategy)
+		res, status, _, err := RewriteH3Prompt(r.Context(), d, claims.WorkspaceID, H3RewriteInput{
+			Requirement:       idea,
+			Mode:              mode,
+			Duration:          dur,
+			AspectRatio:       req.AspectRatio,
+			CreativeProfileID: profileID,
+			ExtraGuidance:     extraGuidance,
+			References:        req.References,
+			ReferenceAssetIDs: req.ReferenceAssetIDs,
+		})
+		if err != nil {
+			bizCode := common.CodeUpstream
+			if status == http.StatusBadRequest || status == http.StatusUnprocessableEntity {
+				bizCode = common.CodeBadRequest
+			}
+			common.Error(w, status, bizCode, err.Error())
+			return
+		}
+		out := map[string]any{}
+		for _, k := range []string{"prompt_zh", "camera_movement", "lighting", "sound_design", "negative_prompt"} {
+			if v, exists := res.RawMeta[k]; exists && v != nil {
+				out[k] = v
+			}
+		}
+		if _, exists := out["sound_design"]; !exists && res.StructuredH3.OverallSoundscape != "" {
+			out["sound_design"] = res.StructuredH3.OverallSoundscape
+		}
+		out["prompt"] = res.Prompt
+		out["prompt_en"] = res.Prompt
+		out["model"] = res.Model
+		out["engine"] = res.Engine
+		out["mode"] = res.Mode
+		out["mode_label"] = res.ModeLabel
+		out["creative_profile_id"] = res.CreativeProfileID
+		out["alignment_line"] = res.AlignmentLine
+		out["structured_h3"] = res.StructuredH3
+		out["validation_report"] = res.ValidationReport
+		_ = common.CommitSyncPoints(r.Context(), d, claims, "video_ai_write", truncateRunes(idea, 40), 1)
 		common.OK(w, out)
 	}
 }
 
 func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := mustClaims(w, r); !ok {
+		claims, ok := mustClaims(w, r)
+		if !ok {
 			return
 		}
 		var req struct {
-			Story            string `json:"story"`
-			TotalDurationSec int    `json:"total_duration_sec"` // 可选总时长（10/20/30）
-			SegmentCount     int    `json:"segment_count"`      // 1..3
-			SegmentDurationS int    `json:"segment_duration"`   // 每段时长（<=10；兼容旧前端 20s 总长传参）
-			AspectRatio      string `json:"aspect_ratio"`
-			Style            string `json:"style"`
+			Story             string             `json:"story"`
+			TotalDurationSec  int                `json:"total_duration_sec"` // 可选总时长（10/20/30）
+			SegmentCount      int                `json:"segment_count"`      // 1..3
+			SegmentDurationS  int                `json:"segment_duration"`   // 每段时长（<=10；兼容旧前端 20s 总长传参）
+			AspectRatio       string             `json:"aspect_ratio"`
+			Style             string             `json:"style"`
+			Mode              string             `json:"mode"`
+			H3Mode            string             `json:"h3_mode"`
+			CreativeProfileID string             `json:"creative_profile_id"`
+			CreativeProfCamel string             `json:"creativeProfileId"`
+			ReferenceAssetIDs []string           `json:"reference_asset_ids"`
+			References        []H3ReferenceInput `json:"references"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
@@ -271,7 +383,6 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 				return
 			}
 			if req.SegmentDurationS == 20 {
-				// 单段 20s 拆为 2×10s；若前端已按总长 20s 传 segment_count=2, segment_duration=20 则保持 2×10s=20s 绝不翻倍成 40s
 				if effectiveSegs == 1 {
 					effectiveSegs = 2
 				}
@@ -281,31 +392,47 @@ func handleVideoLongWrite(d *common.Deps) http.HandlerFunc {
 				effectiveDur = req.SegmentDurationS
 			}
 		}
-		temp := 0.45
-		resp, err := d.SRVOR.ChatCompletions(r.Context(), srvor.ChatRequest{
-			Model: "qwen3.8-27b",
-			Messages: []srvor.ChatMessage{
-				{Role: "system", Content: "你是影视连续分镜导演。请将故事拆分为连续衔接的多段视频脚本，仅输出 JSON：{title, continuity_notes, segments:[{index, duration_sec, start_state, end_state, camera_movement, sound_design, prompt_zh, prompt_en}]}。每段 duration_sec 严格 <=10。"},
-				{Role: "user", Content: fmt.Sprintf("故事：%s\n风格：%s\n画幅：%s\n拆分为 %d 段，每段 %d 秒，确保每段尾帧状态与下一段首帧无缝衔接。", req.Story, req.Style, req.AspectRatio, effectiveSegs, effectiveDur)},
-			},
-			Temperature:     &temp,
-			MaxTokens:       4096,
-			DisableThinking: true,
-		}, false)
+		images, labels, refErr := ResolveH3ReferenceImages(r.Context(), d, claims.WorkspaceID, req.References, req.ReferenceAssetIDs)
+		if refErr != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, refErr.Error())
+			return
+		}
+		rawMode := fallbackStr(req.Mode, req.H3Mode)
+		mode := inferAIWriteMode(rawMode, len(images))
+		if rawMode != "" {
+			if err := ValidateH3ReferenceCount(mode, len(images)); err != nil {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+				return
+			}
+		}
+		if !common.PrecheckSyncPoints(w, r, d, claims, "video_long_write", 1) {
+			return
+		}
+		profileID, _ := resolveProfileAndExtra(d, fallbackStr(req.CreativeProfileID, req.CreativeProfCamel), req.Style)
+		adInst := BuildAdProfileInstruction(d, profileID)
+		sysPrompt := fmt.Sprintf("你是影视连续分镜导演。请将故事拆分为连续衔接的多段 MiniMax-H3 (%s) 视频脚本，仅输出 JSON：{title, continuity_notes, segments:[{index, duration_sec, start_state, end_state, camera_movement, sound_design, prompt_zh, prompt_en}]}。每段 duration_sec 严格 <=10，prompt_en 必须按官方 H3 语法（含 %s、[Shot 1] 无时间戳、后续 [Shot N] At MM:SS.mmm,、原语言对白 <d>[Language] ...</d>、overall_soundscape、non_diegetic_music）。", H3ModeLabel(mode), strings.Join(ExpectedH3Fields(mode), " -> "))
+		if adInst != "" {
+			sysPrompt += "\n" + adInst
+		}
+		labelText := "None"
+		if len(labels) > 0 {
+			labelText = strings.Join(labels, "\n")
+		}
+		userPrompt := fmt.Sprintf("故事：%s\n风格：%s\n画幅：%s\nH3模式：%s\n参考素材：\n%s\n拆分为 %d 段，每段 %d 秒，确保每段尾帧状态与下一段首帧无缝衔接。",
+			req.Story, req.Style, req.AspectRatio, H3ModeLabel(mode), labelText, effectiveSegs, effectiveDur)
+		out, err := RewriteH3LongSegments(r.Context(), d, claims.WorkspaceID, sysPrompt, userPrompt, mode, req.Story, effectiveDur, images)
 		if err != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "长视频拆分写作失败: "+err.Error())
 			return
-		}
-		content := extractChatReplyText(resp)
-		var out map[string]any
-		if err := json.Unmarshal([]byte(extractJSONObject(content)), &out); err != nil {
-			out = map[string]any{"raw": fallbackStr(strings.TrimSpace(content), req.Story), "segments": []any{}}
 		}
 		out["requested_segments"] = req.SegmentCount
 		out["effective_segments"] = effectiveSegs
 		out["segment_duration_sec"] = effectiveDur
 		out["local_director_note"] = localNote
-		out["model"] = "qwen3.8-27b"
+		if p := ResolveH3AdProfile(d, profileID); p != nil {
+			out["creative_profile_id"] = p.ID
+		}
+		_ = common.CommitSyncPoints(r.Context(), d, claims, "video_long_write", truncateRunes(req.Story, 40), 1)
 		common.OK(w, out)
 	}
 }

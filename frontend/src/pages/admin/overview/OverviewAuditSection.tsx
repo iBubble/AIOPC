@@ -31,7 +31,7 @@ export const OverviewAuditSection: React.FC<OverviewAuditSectionProps> = ({ canV
   const [resourceType, setResourceType] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const pageSize = 15;
+  const [pageSize, setPageSize] = useState(15);
 
   const loadAudits = useCallback(async (targetPage: number) => {
     if (!canViewAudit) return;
@@ -52,7 +52,7 @@ export const OverviewAuditSection: React.FC<OverviewAuditSectionProps> = ({ canV
     } finally {
       setLoading(false);
     }
-  }, [canViewAudit, q, action, resourceType]);
+  }, [canViewAudit, pageSize, q, action, resourceType]);
 
   useEffect(() => {
     if (canViewAudit) {
@@ -119,6 +119,7 @@ export const OverviewAuditSection: React.FC<OverviewAuditSectionProps> = ({ canV
         loading={loading}
         canViewAudit={canViewAudit}
         onPageChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
       />
     </section>
   );

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { FolderOpen, Loader2, Orbit, Sparkles, UploadCloud } from 'lucide-react';
+import { FolderOpen, Loader2, Orbit, UploadCloud } from 'lucide-react';
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import type { MediaAsset } from '@/types/api';
 import {
   ORBIT_DIRECTIONS,
@@ -223,7 +224,7 @@ export const Product360Form: React.FC<Product360FormProps> = ({
       >
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Orbit className="h-4 w-4" />}
         <span>生成 360° 环绕展示短片</span>
-        <Sparkles className="h-3.5 w-3.5 opacity-80" />
+        <PointsCostBadge pricingKey="orbit_360" variant="on-accent" />
       </button>
 
       {onSelectAsset && (

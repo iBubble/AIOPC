@@ -262,6 +262,44 @@ const ImageGenPage: React.FC = () => {
             await api.delete(`/api/v1/tasks/${encodeURIComponent(taskId)}?delete_asset=1`);
             setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== taskId));
           }}
+          onDeleteImageItem={async (item) => {
+            if (!item.taskId) return;
+            const qs = new URLSearchParams({
+              delete_asset: '1',
+              asset_index: String(item.assetIndex),
+            });
+            if (item.assetId) {
+              qs.set('asset_id', item.assetId);
+            }
+            const res = await api.delete<{
+              task_deleted?: boolean;
+              remaining_count?: number;
+              output_asset_id?: string;
+              output_url?: string;
+              result_payload?: Record<string, unknown>;
+            }>(`/api/v1/tasks/${encodeURIComponent(item.taskId)}?${qs.toString()}`);
+
+            if (res?.task_deleted || res?.remaining_count === 0) {
+              setTasks((prev) => prev.filter((x) => (x.id || x.task_id) !== item.taskId));
+              return;
+            }
+            if (res?.result_payload) {
+              setTasks((prev) =>
+                prev.map((x) =>
+                  (x.id || x.task_id) === item.taskId
+                    ? {
+                        ...x,
+                        output_asset_id: res.output_asset_id ?? '',
+                        output_url: res.output_url ?? '',
+                        result_payload: res.result_payload,
+                      }
+                    : x,
+                ),
+              );
+              return;
+            }
+            await fetchTasks();
+          }}
         />
       ) : (
         <EcommerceTab refreshSignal={ecomRefresh} />

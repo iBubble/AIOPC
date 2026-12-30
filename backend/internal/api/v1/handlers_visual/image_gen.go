@@ -105,12 +105,14 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 			}
 		}
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
-			WorkspaceID: claims.WorkspaceID,
-			UserID:      claims.UserID,
-			Module:      "image",
-			SubMode:     subMode,
-			Engine:      engineName,
-			Title:       truncateRunes(cleanPrompt, 48),
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "image",
+			SubMode:         subMode,
+			Engine:          engineName,
+			PricingKey:      "image",
+			PricingQuantity: req.N,
+			Title:           truncateRunes(cleanPrompt, 48),
 			SegTotal:    req.N,
 			Stage:       "排队等待图像推理",
 			ParamsSnapshot: map[string]any{
@@ -120,7 +122,7 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 			},
 		})
 		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
+			common.WriteTaskCreateError(w, err)
 			return
 		}
 
@@ -170,6 +172,16 @@ func executeImageGenerate(
 
 		rawBytes, err := generateSingleImage(ctx, d, prompt, size, channel, seedPtr, loraCfg, extProv)
 		if err != nil {
+			if len(assets) > 0 {
+				if d != nil && d.Points != nil {
+					_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, n-len(assets), fmt.Sprintf("批量文生图部分失败退还 %d 张积分", n-len(assets)))
+				}
+				updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, len(assets), n,
+					fmt.Sprintf("已生成 %d/%d 张图像（其余 %d 张失败已退还积分）", len(assets), n, n-len(assets)), err.Error(), assets[0].ID, map[string]any{
+						"assets": assets, "size": size, "channel": channel, "failed_count": n - len(assets),
+					})
+				return assets, nil
+			}
 			return nil, err
 		}
 		fname := fmt.Sprintf("img_%s_%02d.png", taskID[len(taskID)-6:], i+1)
@@ -177,6 +189,16 @@ func executeImageGenerate(
 			"task_id": taskID, "channel": channel, "size": size, "prompt": prompt, "index": i + 1,
 		})
 		if err != nil {
+			if len(assets) > 0 {
+				if d != nil && d.Points != nil {
+					_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, n-len(assets), fmt.Sprintf("批量文生图入库失败退还 %d 张积分", n-len(assets)))
+				}
+				updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, len(assets), n,
+					fmt.Sprintf("已生成 %d/%d 张图像（其余 %d 张失败已退还积分）", len(assets), n, n-len(assets)), err.Error(), assets[0].ID, map[string]any{
+						"assets": assets, "size": size, "channel": channel, "failed_count": n - len(assets),
+					})
+				return assets, nil
+			}
 			return nil, err
 		}
 		assets = append(assets, saved)

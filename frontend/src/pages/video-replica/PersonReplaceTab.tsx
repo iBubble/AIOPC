@@ -1,16 +1,24 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, FolderOpen, Play, RotateCcw, ScanFace, Trash2, Upload } from 'lucide-react';
 import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
+import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
-import type { TaskRecord } from '@/types/api';
-import { analyzeOriginalVideo, startOriginalReplica } from './api';
+import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import type { MentionOption, TaskRecord } from '@/types/api';
+import { analyzeOriginalVideo, fetchReplicaResources, startOriginalReplica } from './api';
 import { CutPointsReviewBar } from './CutPointsReviewBar';
 import { MaskCanvasPlayer } from './MaskCanvasPlayer';
 import { PortraitCropPreview } from './PortraitCropPreview';
+import { RefMappingPreviewBar } from './RefMappingPreviewBar';
+import { buildReplicaUploadedMedia, extractReplicaResumeInfo, mergeReplicaMentionOptions, normalizeReplicaPromptMapping, toPickedReplicaOption } from './refMappingUtils';
 import {
+  buildMentionOptions,
+  type CharacterSummary,
   type CropRatio,
   type CutPointCandidate,
+  type MotionSummary,
   type OriginalAnalyzeResult,
 } from './types';
 
@@ -39,6 +47,81 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
   const [portraitName, setPortraitName] = useState('');
   const [portraitAssetId, setPortraitAssetId] = useState<string | undefined>(undefined);
   const [portraitUrl, setPortraitUrl] = useState<string | undefined>(undefined);
+  const [characters, setCharacters] = useState<CharacterSummary[]>([]);
+  const [motions, setMotions] = useState<MotionSummary[]>([]);
+  const [selectedCharId, setSelectedCharId] = useState('');
+  const [selectedMotionId, setSelectedMotionId] = useState('');
+  const [pickedOptions, setPickedOptions] = useState<MentionOption[]>([]);
+  const [pickedMedia, setPickedMedia] = useState<UploadedMediaSlotItem[]>([]);
+  const [prompt, setPrompt] = useState('');
+
+  const loadResources = useCallback(() => {
+    void fetchReplicaResources().then((res) => {
+      setCharacters(res.characters);
+      setMotions(res.motions);
+    });
+  }, []);
+
+  useEffect(() => {
+    loadResources();
+  }, [loadResources]);
+
+  useAuthRefresh(loadResources);
+
+  const mentionOptions = useMemo(
+    () => mergeReplicaMentionOptions(buildMentionOptions(characters, motions), pickedOptions),
+    [characters, motions, pickedOptions],
+  );
+  const selectedCharacter = useMemo(
+    () => characters.find((c) => c.id === selectedCharId) ?? null,
+    [characters, selectedCharId],
+  );
+  const selectedMotion = useMemo(
+    () => motions.find((m) => m.id === selectedMotionId) ?? null,
+    [motions, selectedMotionId],
+  );
+  const uploadedMedia = useMemo(
+    () =>
+      buildReplicaUploadedMedia({
+        character: selectedCharacter,
+        portrait: portraitAssetId ? { id: portraitAssetId, name: portraitName || '人物肖像', url: portraitUrl } : null,
+        motion: selectedMotion,
+        sourceVideo: sourceAssetId ? { id: sourceAssetId, name: sourceName || '源视频', url: videoUrl } : null,
+        extraPicked: pickedMedia,
+      }),
+    [selectedCharacter, portraitAssetId, portraitName, portraitUrl, selectedMotion, sourceAssetId, sourceName, videoUrl, pickedMedia],
+  );
+  const { promptNormalized, mappings } = useMemo(
+    () => normalizeReplicaPromptMapping(prompt, uploadedMedia),
+    [prompt, uploadedMedia],
+  );
+
+  const handleAttachLibraryAsset = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
+    const refId = (picked.assetId || picked.id || '').trim();
+    if (!refId || picked.kind === 'audio') return undefined;
+    const opt = toPickedReplicaOption(picked);
+    setPickedOptions((prev) => (prev.some((o) => o.id === opt.id) ? prev : [...prev, opt]));
+    const slot: UploadedMediaSlotItem = {
+      kind: picked.kind === 'video' ? 'video' : 'image',
+      index: uploadedMedia.filter((m) => m.kind === (picked.kind === 'video' ? 'video' : 'image')).length,
+      id: refId,
+      assetId: refId,
+      label: picked.label,
+      thumbnailUrl: picked.thumbnailUrl || picked.url,
+    };
+    setPickedMedia((prev) => (prev.some((m) => m.assetId === refId || m.id === refId) ? prev : [...prev, slot]));
+    if (picked.kind === 'video') {
+      setSelectedMotionId(refId);
+    } else {
+      setSelectedCharId(refId);
+      if (!portraitAssetId) {
+        setPortraitAssetId(refId);
+        setPortraitName(picked.label);
+        setPortraitUrl(picked.thumbnailUrl || picked.url);
+      }
+    }
+    return slot;
+  };
 
   const [analysis, setAnalysis] = useState<OriginalAnalyzeResult | null>(null);
   const [cutPoints, setCutPoints] = useState<CutPointCandidate[]>([]);
@@ -112,16 +195,17 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
     setStarting(true);
     setNotice(null);
     try {
-      const doneSegs = Array.isArray(resumeTask?.params_snapshot?.completed_segments)
-        ? (resumeTask?.params_snapshot?.completed_segments as number[])
-        : resumeTask?.seg_idx
-          ? Array.from({ length: Math.max(0, resumeTask.seg_idx) }, (_, i) => i + 1)
-          : undefined;
+      const resumeInfo = resumeTask ? extractReplicaResumeInfo(resumeTask) : null;
+      const doneSegs = resumeInfo?.completedSegments.length ? resumeInfo.completedSegments : undefined;
       const task = await startOriginalReplica({
         analysis_id: analysis?.analysis_id || String(resumeTask?.params_snapshot?.analysis_id || resumeTask?.id || ''),
         source_asset_id: sourceAssetId,
         source_name: sourceName || resumeTask?.title || '原视频替换任务',
-        portrait_asset_id: portraitAssetId,
+        portrait_asset_id: portraitAssetId || selectedCharId || undefined,
+        character_id: selectedCharId || undefined,
+        motion_template_id: selectedMotionId || undefined,
+        prompt: prompt.trim() || undefined,
+        prompt_normalized: promptNormalized || undefined,
         crop_ratio: cropRatio,
         cut_points: cutPoints,
         resume_from_task_id: resumeTask?.id,
@@ -242,6 +326,39 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
               }}
             />
 
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                @角色 + @白模 替换要求（自动规范化 &lt;Picture i&gt;&lt;Video 1&gt;）
+              </label>
+              <AtMentionComposer
+                value={prompt}
+                onChange={(next, refs) => {
+                  setPrompt(next);
+                  const charRef = refs?.find(
+                    (r) => !r.missing && (r.type === 'character' || r.type === 'image' || (r.type === 'asset' && r.kind !== 'video')),
+                  );
+                  const motRef = refs?.find((r) => !r.missing && (r.type === 'motion' || r.type === 'video'));
+                  if (charRef && charRef.id !== selectedCharId) setSelectedCharId(charRef.id);
+                  if (motRef && motRef.id !== selectedMotionId) setSelectedMotionId(motRef.id);
+                }}
+                options={mentionOptions}
+                uploadedMedia={uploadedMedia}
+                onAttachMedia={handleAttachLibraryAsset}
+                rows={2}
+                placeholder="键入 @ 选用替换角色与参考白模/源视频，描述替换融合与服装光线要求..."
+              />
+              <RefMappingPreviewBar
+                mappings={mappings}
+                promptNormalized={promptNormalized}
+                onInsertNormalizedPrefix={() => {
+                  const prefix = mappings.map((m) => m.placeholder).join('');
+                  if (prefix && !prompt.includes(prefix)) {
+                    setPrompt((prev) => `${prefix} ${prev.trim()}`.trim());
+                  }
+                }}
+              />
+            </div>
+
             {notice && (
               <div
                 className={`rounded-xl border px-3 py-2 text-xs ${
@@ -263,6 +380,7 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
               >
                 <ScanFace className="h-4 w-4" />
                 <span>{analyzing ? '分割分析中...' : '1. 分析遮罩与切点'}</span>
+                <PointsCostBadge pricingKey="replica_analyze" variant="pill" />
               </button>
               <button
                 type="button"
@@ -272,6 +390,7 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
               >
                 <Play className="h-4 w-4" />
                 <span>{starting ? '启动中...' : '2. 启动分段替换'}</span>
+                <PointsCostBadge pricingKey="replica_replace" variant="on-accent" />
               </button>
             </div>
           </div>
@@ -309,6 +428,8 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {tasks.map((task) => {
               const tid = task.id || task.task_id || '';
+              const resumeMeta = extractReplicaResumeInfo(task);
+              const canResumeSeg = task.status === 'failed' || task.status === 'cancelled';
               return (
                 <div key={tid} className="space-y-1.5">
                   <TaskProgressCard
@@ -316,7 +437,25 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
                     onCancel={onCancelTask}
                     onRetry={onRetryTask}
                   />
-                  <div className="flex justify-end gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+                      {resumeMeta.reusedCount > 0 && (
+                        <span className="rounded bg-[var(--status-ok-soft)] px-1.5 py-0.5 font-mono text-[var(--status-ok)]">
+                          已复用 {resumeMeta.reusedCount} 段
+                        </span>
+                      )}
+                      {canResumeSeg && (
+                        <button
+                          type="button"
+                          disabled={starting}
+                          onClick={() => void handleStart(task)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:opacity-90"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>断点续跑重试</span>
+                        </button>
+                      )}
+                    </div>
                     {confirmDeleteId === tid ? (
                       <>
                         <button

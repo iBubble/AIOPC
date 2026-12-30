@@ -16,17 +16,20 @@ const (
 )
 
 type channelDTO struct {
-	ChannelType  string         `json:"channel_type"` // main | relay
-	DisplayName  string         `json:"display_name"`
-	BaseURL      string         `json:"base_url"`
-	HasAPIKey    bool           `json:"has_api_key"`
-	APIKeyMasked string         `json:"api_key_masked"`
-	IsDefault    bool           `json:"is_default"`
-	ExtraConfig  map[string]any `json:"extra_config,omitempty"`
+	ChannelType        string         `json:"channel_type"` // main | relay
+	DisplayName        string         `json:"display_name"`
+	Protocol           string         `json:"protocol"` // chuangxiang_v2 | legacy_avatar
+	SupportedProtocols []string       `json:"supported_protocols,omitempty"`
+	BaseURL            string         `json:"base_url"`
+	HasAPIKey          bool           `json:"has_api_key"`
+	APIKeyMasked       string         `json:"api_key_masked"`
+	IsDefault          bool           `json:"is_default"`
+	ExtraConfig        map[string]any `json:"extra_config,omitempty"`
 }
 
 type channelSecret struct {
 	ChannelType string
+	Protocol    string
 	BaseURL     string
 	APIKey      string
 	IsDefault   bool
@@ -58,6 +61,7 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	type channelInput struct {
 		ChannelType string         `json:"channel_type"` // main | relay
+		Protocol    string         `json:"protocol"`     // chuangxiang_v2 | legacy_avatar
 		BaseURL     string         `json:"base_url"`
 		APIKey      string         `json:"api_key"` // 留空保留数据库原有密文
 		IsDefault   *bool          `json:"is_default"`
@@ -65,6 +69,7 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 	}
 	var rawBody struct {
 		ChannelType string         `json:"channel_type"`
+		Protocol    string         `json:"protocol"`
 		BaseURL     string         `json:"base_url"`
 		APIKey      string         `json:"api_key"`
 		IsDefault   *bool          `json:"is_default"`
@@ -78,7 +83,7 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 	inputs := rawBody.Channels
 	if len(inputs) == 0 && strings.TrimSpace(rawBody.ChannelType) != "" {
 		inputs = []channelInput{{
-			ChannelType: rawBody.ChannelType, BaseURL: rawBody.BaseURL,
+			ChannelType: rawBody.ChannelType, Protocol: rawBody.Protocol, BaseURL: rawBody.BaseURL,
 			APIKey: rawBody.APIKey, IsDefault: rawBody.IsDefault, ExtraConfig: rawBody.ExtraConfig,
 		}}
 	}
@@ -90,9 +95,13 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	saved := make([]channelDTO, 0, len(inputs))
 	for _, in := range inputs {
-		ct := strings.ToLower(strings.TrimSpace(in.ChannelType))
+		ct := normalizeAvatarChannelType(in.ChannelType)
 		if ct != "main" && ct != "relay" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "channel_type 仅支持 main（主站）或 relay（中转站）")
+			return
+		}
+		if strings.ContainsAny(strings.TrimSpace(in.APIKey), " \t\r\n") {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "API Key 不能包含空白字符")
 			return
 		}
 		baseURL := strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
@@ -102,15 +111,19 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 			} else {
 				baseURL = defaultAvatarRelayURL
 			}
+		} else if !isPublicExternalURL(baseURL, false) {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "渠道 BaseURL 必须为公网可访问的 HTTP/HTTPS 地址且不含账密（禁止内网/回环/元数据地址）")
+			return
 		}
 
 		var existEnc, existMask string
 		var existDefault bool
+		var existExtraRaw []byte
 		if h.hasDB() {
 			_ = h.d.DB.Pool.QueryRow(ctx, `
-				SELECT COALESCE(api_key_encrypted,''), COALESCE(api_key_masked,''), COALESCE(is_default, FALSE)
+				SELECT COALESCE(api_key_encrypted,''), COALESCE(api_key_masked,''), COALESCE(is_default, FALSE), COALESCE(extra_config,'{}'::jsonb)
 				FROM avatar_channel_configs WHERE workspace_id=$1 AND channel_type=$2
-			`, claims.WorkspaceID, ct).Scan(&existEnc, &existMask, &existDefault)
+			`, claims.WorkspaceID, ct).Scan(&existEnc, &existMask, &existDefault, &existExtraRaw)
 		}
 		isDefVal := existDefault
 		if in.IsDefault != nil {
@@ -121,7 +134,16 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "AES-256-GCM 加密渠道密钥失败: "+err.Error())
 			return
 		}
-		extraBytes, _ := json.Marshal(nonNilMap(in.ExtraConfig))
+		extra := map[string]any{}
+		if len(existExtraRaw) > 0 {
+			_ = json.Unmarshal(existExtraRaw, &extra)
+		}
+		for k, v := range in.ExtraConfig {
+			extra[k] = v
+		}
+		proto := normalizeAvatarChannelProtocol(defaultStr(in.Protocol, toString(extra["protocol"])))
+		extra["protocol"] = proto
+		extraBytes, _ := json.Marshal(nonNilMap(extra))
 		if h.hasDB() {
 			if isDefVal {
 				_, _ = h.d.DB.Pool.Exec(ctx, `UPDATE avatar_channel_configs SET is_default=FALSE WHERE workspace_id=$1 AND channel_type<>$2`, claims.WorkspaceID, ct)
@@ -140,8 +162,10 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		saved = append(saved, channelDTO{
-			ChannelType: ct, DisplayName: channelDisplayName(ct), BaseURL: baseURL,
-			HasAPIKey: newEnc != "", APIKeyMasked: newMask, IsDefault: isDefVal, ExtraConfig: in.ExtraConfig,
+			ChannelType: ct, DisplayName: channelDisplayName(ct), Protocol: proto,
+			SupportedProtocols: []string{"chuangxiang_v2", "legacy_avatar"},
+			BaseURL:            baseURL,
+			HasAPIKey:          newEnc != "", APIKeyMasked: newMask, IsDefault: isDefVal, ExtraConfig: extra,
 		})
 	}
 
@@ -153,8 +177,16 @@ func (h *Handler) handlePutChannels(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listMaskedChannels(ctx context.Context, wsID string) []channelDTO {
 	byType := map[string]channelDTO{
-		"main":  {ChannelType: "main", DisplayName: "全驱主站", BaseURL: defaultAvatarMainURL, IsDefault: true},
-		"relay": {ChannelType: "relay", DisplayName: "全驱中转站", BaseURL: defaultAvatarRelayURL},
+		"main": {
+			ChannelType: "main", DisplayName: "全驱主站", Protocol: "chuangxiang_v2",
+			SupportedProtocols: []string{"chuangxiang_v2", "legacy_avatar"},
+			BaseURL:            defaultAvatarMainURL, IsDefault: true,
+		},
+		"relay": {
+			ChannelType: "relay", DisplayName: "全驱中转站", Protocol: "chuangxiang_v2",
+			SupportedProtocols: []string{"chuangxiang_v2", "legacy_avatar"},
+			BaseURL:            defaultAvatarRelayURL,
+		},
 	}
 	if h.hasDB() {
 		rows, err := h.d.DB.Pool.Query(ctx, `
@@ -174,9 +206,12 @@ func (h *Handler) listMaskedChannels(ctx context.Context, wsID string) []channel
 				}
 				var extra map[string]any
 				_ = json.Unmarshal(extraRaw, &extra)
+				proto := normalizeAvatarChannelProtocol(toString(extra["protocol"]))
 				byType[ct] = channelDTO{
-					ChannelType: ct, DisplayName: channelDisplayName(ct), BaseURL: base,
-					HasAPIKey: hasKey, APIKeyMasked: masked, IsDefault: isDef, ExtraConfig: extra,
+					ChannelType: ct, DisplayName: channelDisplayName(ct), Protocol: proto,
+					SupportedProtocols: []string{"chuangxiang_v2", "legacy_avatar"},
+					BaseURL:            base,
+					HasAPIKey:          hasKey, APIKeyMasked: masked, IsDefault: isDef, ExtraConfig: extra,
 				}
 				loadedTypes[ct] = true
 				if isDef {
@@ -201,16 +236,54 @@ func (h *Handler) resolveActiveExternalChannel(ctx context.Context, wsID, prefer
 	if h == nil || h.d == nil {
 		return nil, false
 	}
-	ch, ok := common.ResolveAvatarChannel(ctx, h.d, wsID, preferred)
+	pref := normalizeAvatarChannelType(preferred)
+	ch, ok := common.ResolveAvatarChannel(ctx, h.d, wsID, pref)
 	if !ok || ch == nil {
 		return nil, false
 	}
+	proto := "chuangxiang_v2"
+	if h.hasDB() {
+		var extraRaw []byte
+		if err := h.d.DB.Pool.QueryRow(ctx, `
+			SELECT COALESCE(extra_config,'{}'::jsonb) FROM avatar_channel_configs WHERE workspace_id=$1 AND channel_type=$2
+		`, wsID, ch.ChannelType).Scan(&extraRaw); err == nil {
+			var extra map[string]any
+			if json.Unmarshal(extraRaw, &extra) == nil {
+				proto = normalizeAvatarChannelProtocol(toString(extra["protocol"]))
+			}
+		}
+	}
 	return &channelSecret{
 		ChannelType: ch.ChannelType,
+		Protocol:    proto,
 		BaseURL:     ch.BaseURL,
 		APIKey:      ch.APIKey,
 		IsDefault:   ch.IsDefault,
 	}, true
+}
+
+func normalizeAvatarChannelType(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "apivip", "main":
+		return "main"
+	case "cnsora", "cnsora2", "relay":
+		return "relay"
+	case "auto":
+		return "auto"
+	case "local":
+		return "local"
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
+	}
+}
+
+func normalizeAvatarChannelProtocol(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "legacy", "legacy_avatar", "avatar_v1":
+		return "legacy_avatar"
+	default:
+		return "chuangxiang_v2"
+	}
 }
 
 func channelDisplayName(ct string) string {

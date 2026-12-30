@@ -3,9 +3,11 @@ import { ChevronLeft, ChevronRight, KeyRound, Search, Sparkles } from 'lucide-re
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { FullDriveStep1 } from './FullDriveStep1';
-import { FullDriveStep2 } from './FullDriveStep2';
+import { FullDriveStep2, type SynthesizedSpeechState } from './FullDriveStep2';
 import { FullDriveStep3, type FullDriveVisibleBody } from './FullDriveStep3';
 import { FullDriveDrawer } from './FullDriveDrawer';
+import type { UploadedRef } from './MediaUploadField';
+import { parseMultilingualLines } from './audioMixer';
 import {
   FALLBACK_PUBLIC_AVATARS,
   inferAvatarGender,
@@ -13,6 +15,8 @@ import {
   pickVoiceForGender,
   type CustomRole,
   type FramingMode,
+  type FullDriveAudioSource,
+  type FullDriveChannelChoice,
   type LocalLivingEngine,
   type PublicAvatar,
   type TimelineCue,
@@ -27,8 +31,8 @@ interface FullDriveWizardProps {
 
 const STEPS = [
   { no: 1, title: '选定主播形象', sub: '16 位全身/半身公共主播 / 我的角色' },
-  { no: 2, title: '8 语种文案与音色', sub: '试听配音与 20s 极速克隆' },
-  { no: 3, title: '画质与动作时间轴', sub: '720P/1080P/2K · 姿驱/手势编排' },
+  { no: 2, title: '4 种口播与混排', sub: '文案混排 WAV / 录音 / 直链 / TTS 号' },
+  { no: 3, title: '画质与动作时间轴', sub: '本地默认 / 云端可选 · AI 匹配动作' },
 ] as const;
 
 export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
@@ -41,8 +45,14 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
   const [roleType, setRoleType] = useState<'public' | 'custom'>('public');
   const [roleId, setRoleId] = useState(FALLBACK_PUBLIC_AVATARS[0].id);
-  const [language, setLanguage] = useState('zh');
+  const [channelChoice, setChannelChoice] = useState<FullDriveChannelChoice>('local');
+  const [audioSource, setAudioSource] = useState<FullDriveAudioSource>('tts');
+  const [language, setLanguage] = useState('');
   const [script, setScript] = useState('');
+  const [uploadedAudio, setUploadedAudio] = useState<UploadedRef | null>(null);
+  const [audioUrl, setAudioUrl] = useState('');
+  const [ttsTaskId, setTtsTaskId] = useState('');
+  const [synthAudio, setSynthAudio] = useState<SynthesizedSpeechState | null>(null);
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
   const [voiceManualPicked, setVoiceManualPicked] = useState(false);
   const [driverEngine, setDriverEngine] = useState<LocalLivingEngine>('wan22_s2v');
@@ -56,6 +66,9 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
     { id: 'c1', start_sec: 0, end_sec: 4, action: '正面自然微笑开场，轻微点头致意' },
     { id: 'c2', start_sec: 4, end_sec: 9, action: '右手抬至胸前做重点展示讲解手势' },
   ]);
+  const [lastTaskId, setLastTaskId] = useState<string>(() => {
+    try { return window.localStorage.getItem('opc.full_drive.last_task') || ''; } catch { return ''; }
+  });
   const [drawer, setDrawer] = useState<'channels' | 'lookup' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,20 +129,49 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
   }, [selectedVoice, voiceId]);
 
   const handleSubmit = async () => {
-    if (!script.trim()) {
+    if (audioSource === 'tts' && !script.trim() && !synthAudio?.assetId) {
       setError('请先在第 2 步填写口播文案');
+      setStep(2);
+      return;
+    }
+    if (audioSource === 'upload' && !uploadedAudio) {
+      setError('请先在第 2 步上传本地音频（≤32 MiB）');
+      setStep(2);
+      return;
+    }
+    if (audioSource === 'url' && !/^https?:\/\/\S+/i.test(audioUrl.trim())) {
+      setError('请先在第 2 步填写有效公网音频直链');
+      setStep(2);
+      return;
+    }
+    if (audioSource === 'tts_task' && !ttsTaskId.trim()) {
+      setError('请先在第 2 步填写已完成的 TTS 任务编号');
       setStep(2);
       return;
     }
     setSubmitting(true);
     setError(null);
+    const allowedFdLangs = new Set(['zh', 'en', 'ja', 'ko', 'fr', 'ru', 'th', 'ar']);
+    const detectedLangs = audioSource === 'tts' && script.trim()
+      ? Array.from(new Set(parseMultilingualLines(script, language || undefined).map((c) => c.language)))
+      : [];
+    const unsupported = detectedLangs.filter((l) => !allowedFdLangs.has(l));
+    if (unsupported.length > 0) {
+      setError(`全驱向导混读仅支持 中/英/日/韩/法/俄/泰/阿 8 语种，请调整或先合成试听 WAV 后改用本地音频提交（检测到：${unsupported.join(', ')}）`);
+      setSubmitting(false);
+      return;
+    }
+    const safeLangs = detectedLangs.length > 0 ? detectedLangs : [allowedFdLangs.has(language) ? language : 'zh'];
     try {
-      await api.post('/api/v1/digital-human/full-drive/submit', {
+      const resp = await api.post<{ task_id?: string; remote_task_id?: string }>('/api/v1/digital-human/full-drive/submit', {
         avatar_id: roleType === 'public' ? roleId : undefined,
         role_id: roleType === 'custom' ? roleId : undefined,
-        audio_source: 'tts',
-        languages: [language],
-        script: script.trim(),
+        audio_source: audioSource,
+        languages: safeLangs,
+        script: audioSource === 'tts' ? script.trim() : undefined,
+        audio_asset_id: audioSource === 'upload' ? uploadedAudio?.assetId : audioSource === 'tts' ? synthAudio?.assetId : undefined,
+        audio_url: audioSource === 'url' ? audioUrl.trim() : undefined,
+        tts_task_id: audioSource === 'tts_task' ? ttsTaskId.trim() : undefined,
         voice_source: 'shared',
         voice_id: voiceId,
         driver_engine: driverEngine,
@@ -144,8 +186,13 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
           motionMode === 'timeline'
             ? timeline.map(({ start_sec, end_sec, action }) => ({ start_sec, end_sec, action }))
             : [],
-        channel_type: 'auto',
+        channel_type: channelChoice,
       });
+      const rid = resp?.remote_task_id || resp?.task_id || '';
+      if (rid) {
+        setLastTaskId(rid);
+        try { window.localStorage.setItem('opc.full_drive.last_task', rid); } catch { /* ignore */ }
+      }
       onSubmitted();
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交全驱数字人任务失败');
@@ -173,11 +220,11 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" onClick={() => setDrawer('channels')} className="inline-flex items-center gap-1 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--avatar-accent)] hover:opacity-90">
             <KeyRound className="h-3.5 w-3.5" />
-            <span>API 渠道设置</span>
+            <span>API 设置</span>
           </button>
           <button type="button" onClick={() => setDrawer('lookup')} className="inline-flex items-center gap-1 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--avatar-accent)]">
             <Search className="h-3.5 w-3.5 text-[var(--avatar-accent)]" />
-            <span>我的任务反查</span>
+            <span>我的任务</span>
           </button>
         </div>
       </div>
@@ -235,6 +282,9 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         )}
         {step === 2 && (
           <FullDriveStep2
+            channelChoice={channelChoice}
+            audioSource={audioSource}
+            onAudioSourceChange={setAudioSource}
             language={language}
             onLanguageChange={setLanguage}
             script={script}
@@ -250,10 +300,20 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
               setVoiceId(newId);
               onVoicesReload();
             }}
+            uploadedAudio={uploadedAudio}
+            onUploadedAudioChange={setUploadedAudio}
+            audioUrl={audioUrl}
+            onAudioUrlChange={setAudioUrl}
+            ttsTaskId={ttsTaskId}
+            onTtsTaskIdChange={setTtsTaskId}
+            synthAudio={synthAudio}
+            onSynthAudioChange={setSynthAudio}
           />
         )}
         {step === 3 && (
           <FullDriveStep3
+            channelChoice={channelChoice}
+            onChannelChoiceChange={setChannelChoice}
             driverEngine={driverEngine}
             onDriverEngineChange={setDriverEngine}
             resolution={resolution}
@@ -275,10 +335,12 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
             onMotionModeChange={setMotionMode}
             timeline={timeline}
             onTimelineChange={setTimeline}
+            matchAudioAssetId={audioSource === 'upload' ? uploadedAudio?.assetId : synthAudio?.assetId}
+            matchScriptFallback={audioSource === 'tts' ? script : undefined}
             summary={{
               avatarName: currentAvatar?.name || roleId,
               voiceLabel: voiceSummaryLabel,
-              scriptText: script.trim(),
+              scriptText: audioSource === 'tts' ? script.trim() : audioSource === 'upload' ? (uploadedAudio?.filename || '本地音频') : audioSource === 'url' ? audioUrl.trim() : ttsTaskId.trim(),
             }}
             submitting={submitting}
             error={error}
@@ -309,7 +371,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         </div>
       </div>
 
-      <FullDriveDrawer mode={drawer} onClose={() => setDrawer(null)} />
+      <FullDriveDrawer mode={drawer} lastTaskId={lastTaskId} onClose={() => setDrawer(null)} />
     </div>
   );
 };

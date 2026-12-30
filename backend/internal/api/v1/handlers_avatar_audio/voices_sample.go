@@ -108,7 +108,7 @@ func (h *Handler) handleVoiceSample(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusNotFound, common.CodeNotFound, "该音色暂无预存试听样音")
 		return
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, fmt.Sprintf("上游样音服务返回 HTTP %d", resp.StatusCode))
 		return
 	}

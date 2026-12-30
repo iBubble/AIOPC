@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Layers, Puzzle, Search, Server, ShieldCheck } from 'lucide-react';
-import type { LoraPluginItem, ServiceComponentItem, WorkflowItem } from './types';
+import { CheckCircle2, GitBranch, Layers, Puzzle, Search, Server, ShieldCheck } from 'lucide-react';
+import type { LoraPluginItem, ServiceComponentItem, SystemComplianceLineageSummary, WorkflowItem } from './types';
 
 interface WorkflowsTabProps {
   workflows: WorkflowItem[];
@@ -43,9 +43,10 @@ export const WorkflowsTab: React.FC<WorkflowsTabProps> = ({ workflows }) => (
 interface PluginsTabProps {
   loras: LoraPluginItem[];
   services: ServiceComponentItem[];
+  summary?: SystemComplianceLineageSummary;
 }
 
-export const PluginsTab: React.FC<PluginsTabProps> = ({ loras, services }) => {
+export const PluginsTab: React.FC<PluginsTabProps> = ({ loras, services, summary }) => {
   const [engine, setEngine] = useState('all');
   const [keyword, setKeyword] = useState('');
 
@@ -88,11 +89,52 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ loras, services }) => {
         </div>
       </div>
 
+      {summary && (
+        <div className="studio-card rounded-2xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+              <GitBranch className="h-4 w-4 text-[var(--status-ok)]" />
+              <span>合规与血缘治理摘要</span>
+            </div>
+            <span className="font-mono text-[11px] text-[var(--status-ok)]">{summary.complianceMode}</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">开源模型与数据集合规</div>
+              <div className="mt-1 font-mono font-semibold text-[var(--text-primary)]">
+                {summary.openModelsCount} 模型 · {summary.openDatasetsCount} 数据集
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                已隔离 NC 学术非商用权重，支持商用 {summary.commercialModelsCount} 项
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">资产血缘追踪（asset_lineage_edges）</div>
+              <div className="mt-1 font-mono font-semibold text-[var(--text-primary)]">
+                {summary.lineageEdgesTotal} 条记录边
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                追踪 原片 → 白模/深度 → 重绘/复刻/超分 完整链路
+              </div>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+              <div className="text-[11px] text-[var(--text-muted)]">已实测 H3 PEFT LoRA</div>
+              <div className="mt-1 font-mono font-semibold text-[var(--text-primary)]">
+                {summary.peftLoraCount}+ 全栈 ({summary.testedH3LoraCount} H3)
+              </div>
+              <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                单路 JSON 挂载 /mnt/data/srvor/weights/loras/
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="studio-card rounded-2xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Puzzle className="h-4 w-4 text-[var(--accent)]" />
-            <span>LoRA 权重插件目录（{filtered.length}/{loras.length}）</span>
+            <span>19+ LoRA 权重插件目录（{filtered.length}/{loras.length}）</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select value={engine} onChange={(e) => setEngine(e.target.value)} className="studio-input rounded-lg px-2.5 py-1.5 text-xs">
@@ -123,6 +165,14 @@ export const PluginsTab: React.FC<PluginsTabProps> = ({ loras, services }) => {
                 <span>{lora.size_mb} MB</span>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{lora.description_zh}</p>
+              {lora.local_path && (
+                <div className="mt-1.5 truncate font-mono text-[10px] text-[var(--text-muted)]" title={lora.local_path}>
+                  {lora.local_path}
+                </div>
+              )}
+              {lora.verify_note && (
+                <div className="mt-1 text-[10px] text-[var(--status-ok)]">{lora.verify_note}</div>
+              )}
             </div>
           ))}
         </div>

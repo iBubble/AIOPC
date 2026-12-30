@@ -1,4 +1,4 @@
-import { ApiError, getAuthToken } from '@/lib/api';
+import { ApiError, getAuthToken, notifyPointsChanged, notifyPointsInsufficient } from '@/lib/api';
 
 export interface AudioActionResult {
   url: string;
@@ -45,12 +45,28 @@ export async function postAudioEndpoint(
   const contentType = resp.headers.get('content-type') || '';
 
   if (contentType.includes('application/json')) {
-    const envelope = (await resp.json()) as { code?: number; data?: Record<string, unknown>; message?: string };
+    const envelope = (await resp.json()) as {
+      code?: number;
+      data?: Record<string, unknown>;
+      message?: string;
+    };
     if (!resp.ok || (typeof envelope.code === 'number' && envelope.code !== 0)) {
+      if (envelope.code === 40201 || resp.status === 402) {
+        const d = envelope.data ?? {};
+        notifyPointsInsufficient({
+          message: envelope.message || '当前账号积分不足，请先充值或兑换会员卡密',
+          required_points: typeof d.required_points === 'number' ? d.required_points : undefined,
+          current_balance: typeof d.current_balance === 'number' ? d.current_balance : undefined,
+          shortfall: typeof d.shortfall === 'number' ? d.shortfall : undefined,
+          pricing_key: typeof d.pricing_key === 'string' ? d.pricing_key : undefined,
+          quantity: typeof d.quantity === 'number' ? d.quantity : undefined,
+        });
+      }
       throw new ApiError(envelope.message || `请求失败（HTTP ${resp.status}）`, envelope.code ?? resp.status, resp.status);
     }
     const data = envelope.data ?? (envelope as unknown as Record<string, unknown>);
     const url = extractAudioUrlFromJson(data);
+    notifyPointsChanged();
     return { url, isBlobUrl: false, raw: data };
   }
 
@@ -59,5 +75,6 @@ export async function postAudioEndpoint(
   }
 
   const blob = await resp.blob();
+  notifyPointsChanged();
   return { url: URL.createObjectURL(blob), isBlobUrl: true };
 }

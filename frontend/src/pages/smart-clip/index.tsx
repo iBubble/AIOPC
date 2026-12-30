@@ -12,7 +12,8 @@ import { TalkingClipTab } from './TalkingClipTab';
 import { TaskCenterTab } from './TaskCenterTab';
 import { FinishedExportsTab } from './FinishedExportsTab';
 import { AnalyticsTab } from './AnalyticsTab';
-import type { ClipProject, SmartClipTabId, TalkingTemplate } from './types';
+import type { SmartClipTabId, TalkingTemplate } from './types';
+import { clipV2Api, type ClipProjectV2 } from './typesV2';
 
 const TAB_ALIAS: Record<string, SmartClipTabId> = {
   'auto-clip': 'auto-clip',
@@ -34,7 +35,7 @@ const SmartClipPage: React.FC = () => {
   const activeTab: SmartClipTabId = resolveTab(searchParams.get('tab'));
   const [templates, setTemplates] = useState<TalkingTemplate[]>(FALLBACK_TEMPLATES);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('glass_star_orbit');
-  const [projects, setProjects] = useState<ClipProject[]>([]);
+  const [projects, setProjects] = useState<ClipProjectV2[]>([]);
   const [projectsLoading, setProjectsLoading] = useState<boolean>(true);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -60,7 +61,7 @@ const SmartClipPage: React.FC = () => {
     setProjectsLoading(true);
     setProjectsError(null);
     try {
-      const res = await api.get<{ items?: ClipProject[] } | ClipProject[]>('/api/v1/clips/projects');
+      const res = await clipV2Api.listProjects();
       const list = Array.isArray(res) ? res : res.items ?? [];
       setProjects(list);
       setSelectedProjectId((prev) => {
@@ -154,6 +155,9 @@ const SmartClipPage: React.FC = () => {
           onProjectCreated={(proj) => {
             setProjects((prev) => [proj, ...prev.filter((p) => p.id !== proj.id)]);
             setSelectedProjectId(proj.id);
+          }}
+          onOpenTasks={(pid) => {
+            setSelectedProjectId(pid);
             switchTab('tasks');
           }}
         />

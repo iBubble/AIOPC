@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Layers, Save, ShieldCheck } from 'lucide-react';
-import type { KfChannelConfig, KfChannelUpdatePayload } from './types';
+import { api } from '@/lib/api';
+import { AutoReplyHandoffPanel, DEFAULT_HANDOFF_RULES } from './AutoReplyHandoffPanel';
+import type { KfChannelConfig, KfChannelUpdatePayload, KfHandoffRuleItem } from './types';
 
 interface AutoReplyTabProps {
   config: KfChannelConfig;
@@ -14,12 +16,13 @@ const PIPELINE_STEPS = [
   { step: '03', title: '兜底话术安全网', desc: '当上游模型超时、异常或置信度不足时，自动下发兜底回复保障客户体验不中断。' },
 ];
 
-/** 02-5 自动回复：总开关、回复延迟、上下文窗口、兜底话术与命中优先级链路 */
+/** 02-5 自动回复：总开关、回复延迟、上下文窗口、兜底话术、建议转人工场景与优先级链路 */
 export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSave }) => {
   const [enabled, setEnabled] = useState(config.auto_reply_enabled);
   const [delayMs, setDelayMs] = useState(config.reply_delay_ms);
   const [contextWindow, setContextWindow] = useState(config.context_window);
   const [fallbackReply, setFallbackReply] = useState(config.fallback_reply);
+  const [handoffRules, setHandoffRules] = useState<KfHandoffRuleItem[]>(DEFAULT_HANDOFF_RULES);
 
   useEffect(() => {
     setEnabled(config.auto_reply_enabled);
@@ -39,6 +42,12 @@ export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSa
       context_window: clampWindow(contextWindow),
       fallback_reply: fallbackReply.trim(),
     });
+    api.put('/api/v1/kf/handoff-rules', { items: handoffRules }).catch(() => undefined);
+  };
+
+  const handleResetDefault = () => {
+    setHandoffRules(DEFAULT_HANDOFF_RULES);
+    api.put('/api/v1/kf/handoff-rules', { reset_default: true }).catch(() => undefined);
   };
 
   return (
@@ -49,29 +58,26 @@ export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSa
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">自动回复总开关</h3>
             <p className="text-xs text-[var(--text-secondary)]">关闭后系统仅接收并落库客户消息，不再自动下发任何规则或 AI 回复</p>
           </div>
-          <button
-            type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled((v) => !v)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${enabled ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`}
-          >
+          <button type="button" role="switch" aria-checked={enabled} onClick={() => setEnabled((v) => !v)} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${enabled ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'}`}>
             <span className={`inline-block h-4 w-4 transform rounded-full bg-[var(--accent-fg)] transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
           </button>
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <label className="font-medium text-[var(--text-secondary)]">回复延迟（0 – 60,000 ms）</label>
+            <label className="font-medium text-[var(--text-secondary)]">回复延迟（0 – 60,000 ms，500ms 步进）</label>
             <span className="font-mono text-[var(--accent)]">{delayMs} ms（{(delayMs / 1000).toFixed(1)}s）</span>
           </div>
           <div className="flex items-center gap-3">
             <input type="range" min={0} max={60000} step={500} value={delayMs} onChange={(e) => setDelayMs(clampDelay(Number(e.target.value)))} className="flex-1 accent-[var(--accent)]" />
-            <input type="number" min={0} max={60000} value={delayMs} onChange={(e) => setDelayMs(clampDelay(Number(e.target.value)))} className="studio-input w-24 rounded-lg px-2.5 py-1 font-mono text-xs" />
+            <input type="number" min={0} max={60000} step={500} value={delayMs} onChange={(e) => setDelayMs(clampDelay(Number(e.target.value)))} className="studio-input w-24 rounded-lg px-2.5 py-1 font-mono text-xs" />
           </div>
-          <p className="text-[11px] text-[var(--text-muted)]">适度延迟可模拟真实客服打字节奏并合并客户连续短消息</p>
+          <p className="text-[11px] text-[var(--text-muted)]">延迟窗口内同一客户连续发送的多条消息将自动合并防抖处理</p>
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <label className="font-medium text-[var(--text-secondary)]">多轮上下文记忆窗口（2 – 50 条）</label>
+            <label className="font-medium text-[var(--text-secondary)]">携带历史消息数（2 – 50 条）</label>
             <span className="font-mono text-[var(--accent)]">最近 {contextWindow} 条消息</span>
           </div>
           <div className="flex items-center gap-3">
@@ -81,39 +87,38 @@ export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSa
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">兜底回复话术</label>
-          <textarea rows={4} value={fallbackReply} onChange={(e) => setFallbackReply(e.target.value)} placeholder="当规则未命中且 AI 推理服务超时或不可用时下发的兜底文案..." className="studio-input w-full rounded-xl px-3 py-2 text-xs leading-relaxed" />
+          <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">模型失败兜底回复</label>
+          <textarea rows={3} value={fallbackReply} onChange={(e) => setFallbackReply(e.target.value)} placeholder="这个问题需要工作人员核实，请稍候..." className="studio-input w-full rounded-xl px-3 py-2 text-xs leading-relaxed" />
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
+          <span className="font-mono text-xs text-[var(--text-secondary)]">当前计划延迟：{(delayMs / 1000).toFixed(1)} 秒</span>
           <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
-            <Save className="h-3.5 w-3.5" /><span>{saving ? '保存中...' : '保存自动回复策略'}</span>
+            <Save className="h-3.5 w-3.5" /><span>{saving ? '保存中...' : '保存自动化策略'}</span>
           </button>
         </div>
       </form>
 
-      <aside className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-5">
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-[var(--accent)]" />
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">消息命中优先级链路</h3>
-        </div>
-        <div className="flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent)]">
-          <span>关键词规则</span><ArrowRight className="h-3.5 w-3.5" /><span>AI 大脑</span><ArrowRight className="h-3.5 w-3.5" /><span>兜底回复</span>
-        </div>
-        <div className="space-y-3">
-          {PIPELINE_STEPS.map((item) => (
-            <div key={item.step} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-              <div className="flex items-center gap-2">
-                <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">STEP {item.step}</span>
-                <span className="text-xs font-semibold text-[var(--text-primary)]">{item.title}</span>
+      <aside className="space-y-4 lg:col-span-5">
+        <AutoReplyHandoffPanel rules={handoffRules} onChange={setHandoffRules} onResetDefault={handleResetDefault} />
+
+        <div className="studio-card space-y-3 rounded-2xl p-5">
+          <div className="flex items-center gap-2"><Layers className="h-4 w-4 text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text-primary)]">消息命中优先级链路</h3></div>
+          <div className="flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-medium text-[var(--accent)]">
+            <span>关键词规则</span><ArrowRight className="h-3.5 w-3.5" /><span>AI 大脑</span><ArrowRight className="h-3.5 w-3.5" /><span>兜底回复</span>
+          </div>
+          <div className="space-y-2">
+            {PIPELINE_STEPS.map((item) => (
+              <div key={item.step} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+                <div className="flex items-center gap-2"><span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">STEP {item.step}</span><span className="text-xs font-semibold text-[var(--text-primary)]">{item.title}</span></div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">{item.desc}</p>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">{item.desc}</p>
-            </div>
-          ))}
-        </div>
-        <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3 text-[11px] text-[var(--text-muted)]">
-          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-ok)]" />
-          <span>人工接管保护：当会话处于「人工中」状态时，上述自动回复链路自动静默，直至客服手动点击「交还 AI」。</span>
+            ))}
+          </div>
+          <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3 text-[11px] text-[var(--text-muted)]">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-ok)]" />
+            <span>人工接管保护：已由人工接管的会话仍保持人工接待，直至手动交还 AI。</span>
+          </div>
         </div>
       </aside>
     </div>

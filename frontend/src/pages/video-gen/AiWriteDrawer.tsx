@@ -1,66 +1,185 @@
-import React, { useState } from 'react';
-import { ArrowRight, Check, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FolderOpen, ImagePlus, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
+import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
+import { uploadFileDirect } from '@/lib/uploader';
 import { useEscapeKey } from '@/lib/useEscapeKey';
-import type { LongWriteSegment } from './types';
+import type { MentionOption } from '@/types/api';
+import { AiWriteResultPanel } from './AiWriteResultPanel';
+import { CREATIVE_STRATEGIES_FALLBACK, H3_WRITE_MODES } from './constants';
+import { appendAssetAuthToken, toUploadedMediaItems } from './helpers';
+import type {
+  CreativeStrategyOption,
+  H3StructuredFields,
+  H3ValidationReport,
+  H3WriteMode,
+  LongWriteSegment,
+  UploadedMediaSlot,
+} from './types';
 
 interface AiWriteDrawerProps {
   mode: 'single' | 'long' | null;
+  initialH3Mode?: H3WriteMode;
+  initialIdea?: string;
+  aspectRatio?: string;
+  durationSec?: number;
+  refSlots?: UploadedMediaSlot[];
+  mentionOptions?: MentionOption[];
   onClose: () => void;
   onApplySingle: (prompt: string) => void;
-  onSendLongToDirector: (segments: LongWriteSegment[], title: string) => void;
+  onSendLongToDirector: (segments: LongWriteSegment[], title: string, extra?: { aspectRatio?: string; h3Mode?: H3WriteMode }) => void;
 }
 
-/** 快捷抽屉：① 单段 AI 写作（一键回填） ② 长视频 1-3 段拆解（10s/20s 一键送入导演台） */
+/** 快捷抽屉：H3 五模式(含 l2va) + 7 套官方广告创意策略 + 结构化输出与自修提示 */
 export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
   mode,
+  initialH3Mode = 't2va',
+  initialIdea = '',
+  aspectRatio = '16:9',
+  durationSec = 8,
+  refSlots = [],
+  mentionOptions = [],
   onClose,
   onApplySingle,
   onSendLongToDirector,
 }) => {
-  const [idea, setIdea] = useState('');
-  const [style, setStyle] = useState('电影写实商业广告');
-  const [targetDuration, setTargetDuration] = useState<10 | 20 | 30>(20);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [drawerRefs, setDrawerRefs] = useState<UploadedMediaSlot[]>(refSlots);
+  const [idea, setIdea] = useState(initialIdea);
+  const [h3Mode, setH3Mode] = useState<H3WriteMode>(initialH3Mode);
+  const [strategyId, setStrategyId] = useState('general-director');
+  const [strategies, setStrategies] = useState<CreativeStrategyOption[]>(CREATIVE_STRATEGIES_FALLBACK);
+  const [segmentDuration, setSegmentDuration] = useState<10 | 20>(10);
   const [segmentCount, setSegmentCount] = useState<1 | 2 | 3>(2);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [singleResult, setSingleResult] = useState('');
+  const [alignmentLine, setAlignmentLine] = useState('');
+  const [structuredH3, setStructuredH3] = useState<H3StructuredFields | null>(null);
+  const [validationReport, setValidationReport] = useState<H3ValidationReport | null>(null);
   const [longSegments, setLongSegments] = useState<LongWriteSegment[]>([]);
+
+  const prevModeRef = useRef<'single' | 'long' | null>(null);
 
   useEscapeKey(Boolean(mode), onClose);
 
+  const uploadedMedia = useMemo(() => toUploadedMediaItems(drawerRefs), [drawerRefs]);
+
+  useEffect(() => {
+    if (mode && prevModeRef.current !== mode) {
+      setH3Mode(initialH3Mode);
+      setDrawerRefs(refSlots);
+      setIdea(initialIdea);
+      setErrorMsg(null);
+    }
+    prevModeRef.current = mode;
+  }, [mode, initialH3Mode, initialIdea, refSlots]);
+
+  useEffect(() => {
+    api
+      .get<{ creative_strategies?: Array<Record<string, unknown>> }>('/api/v1/director/works')
+      .then((res) => {
+        const list = Array.isArray(res?.creative_strategies) ? res.creative_strategies : [];
+        if (list.length > 0) {
+          setStrategies(
+            list.map((s) => ({
+              id: String(s.id ?? 'general-director'),
+              category: String(s.category ?? '导演策略'),
+              title: String(s.title ?? s.name ?? s.id ?? ''),
+              summary: String(s.summary ?? s.tagline ?? ''),
+            })),
+          );
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
   if (!mode) return null;
+
+  const refCountError = (() => {
+    if (h3Mode === 'i2va' && drawerRefs.length !== 1) return 'I2VA 图生视频需要且仅需 1 张首帧参考图。';
+    if (h3Mode === 'l2va' && drawerRefs.length !== 1) return 'L2VA 尾帧生视频需要且仅需 1 张尾帧参考图。';
+    if (h3Mode === 'fl2va' && drawerRefs.length !== 2) return 'FL2VA 首尾帧模式需要 2 张首尾参考图。';
+    if (h3Mode === 'ref2va' && (drawerRefs.length < 2 || drawerRefs.length > 9)) return 'Ref2VA 多图参考视频需要 2–9 张参考图。';
+    return null;
+  })();
+
+  const handleUploadDrawerRefs = async (files: FileList) => {
+    const batch = Array.from(files).slice(0, Math.max(0, 9 - drawerRefs.length));
+    let next = [...drawerRefs];
+    for (const file of batch) {
+      const asset = await uploadFileDirect(file, 'video_ref');
+      const url = appendAssetAuthToken(asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`);
+      next = [...next, { id: `dw_${asset.id}`, assetId: asset.id, name: file.name, url, kind: 'image' }];
+    }
+    setDrawerRefs(next);
+  };
+
+  const handleAttachDrawerMedia = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
+    const refId = (picked.assetId || picked.id || '').trim();
+    if (!refId || picked.kind !== 'image' || drawerRefs.length >= 9) return undefined;
+    const url = appendAssetAuthToken(picked.thumbnailUrl || picked.url || `/api/v1/assets/${encodeURIComponent(refId)}/download?inline=1`);
+    const existingIdx = drawerRefs.findIndex((r) => r.assetId === refId || r.id === refId);
+    if (existingIdx >= 0) return { kind: 'image', index: existingIdx, id: drawerRefs[existingIdx].id, assetId: refId, label: drawerRefs[existingIdx].name, thumbnailUrl: url };
+    const slot: UploadedMediaSlot = { id: `dw_${refId}`, assetId: refId, name: picked.label, url, kind: 'image' };
+    setDrawerRefs((p) => [...p, slot]);
+    return { kind: 'image', index: drawerRefs.length, id: slot.id, assetId: refId, label: `图${drawerRefs.length + 1}·${picked.label}`, thumbnailUrl: url };
+  };
 
   const handleGenerate = async () => {
     if (!idea.trim()) return;
+    if (refCountError) {
+      setErrorMsg(refCountError);
+      return;
+    }
     setLoading(true);
     setErrorMsg(null);
+    const refAssetIds = drawerRefs.map((s) => s.assetId).filter(Boolean);
+    const activeStrat = strategies.find((s) => s.id === strategyId);
     try {
       if (mode === 'single') {
         const res = await api.post<Record<string, unknown>>('/api/v1/videos/ai-write', {
           idea: idea.trim(),
-          strategy: style,
-          duration_sec: 6,
-          aspect_ratio: '16:9',
+          requirement: idea.trim(),
+          mode: h3Mode,
+          h3_mode: h3Mode,
+          strategy: activeStrat?.title || strategyId,
+          creative_profile_id: strategyId,
+          duration_sec: durationSec,
+          aspect_ratio: aspectRatio,
+          reference_asset_ids: refAssetIds,
         });
-        setSingleResult(String(res.prompt_zh ?? res.prompt_en ?? res.prompt ?? res.text ?? ''));
+        setSingleResult(String(res.prompt ?? res.prompt_en ?? res.prompt_zh ?? res.text ?? ''));
+        setAlignmentLine(typeof res.alignment_line === 'string' ? res.alignment_line : '');
+        setStructuredH3((res.structured_h3 as H3StructuredFields) ?? null);
+        setValidationReport((res.validation_report as H3ValidationReport) ?? null);
       } else {
-        const res = await api.post<{ segments?: Array<Record<string, unknown>> }>('/api/v1/videos/long-write', {
+        const totalSec = segmentCount * segmentDuration;
+        const res = await api.post<{ segments?: Array<Record<string, unknown>>; local_director_note?: string }>('/api/v1/videos/long-write', {
           story: idea.trim(),
-          style,
-          total_duration_sec: targetDuration,
-          segment_duration: 10,
+          mode: h3Mode,
+          h3_mode: h3Mode,
+          creative_profile_id: strategyId,
+          style: activeStrat?.title || strategyId,
+          total_duration_sec: Math.min(30, totalSec),
+          segment_duration: segmentDuration,
           segment_count: segmentCount,
-          aspect_ratio: '16:9',
+          aspect_ratio: aspectRatio,
+          reference_asset_ids: refAssetIds,
         });
         const list = Array.isArray(res.segments) ? res.segments : [];
         setLongSegments(
           list.map((s, idx) => ({
             index: Number(s.index ?? idx + 1),
             duration_s: Number(s.duration_sec ?? s.duration_s ?? 10) || 10,
-            prompt: String(s.prompt_zh ?? s.prompt ?? s.prompt_en ?? ''),
+            prompt: String(s.prompt ?? s.prompt_en ?? s.prompt_zh ?? ''),
             shot_size: typeof s.shot_size === 'string' ? s.shot_size : undefined,
             camera_movement: typeof s.camera_movement === 'string' ? s.camera_movement : undefined,
+            structured_h3: (s.structured_h3 as H3StructuredFields) ?? undefined,
+            validation_report: (s.validation_report as H3ValidationReport) ?? undefined,
           })),
         );
       }
@@ -73,121 +192,102 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-[var(--bg-overlay)] backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="flex h-full w-full max-w-lg flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)]"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="flex h-full w-full max-w-xl flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-center gap-2">
             <Wand2 className="h-4 w-4 text-[var(--accent)]" />
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-              {mode === 'single' ? '单段视频 AI 提示词写作' : '长视频 1–3 段智能拆解'}
+              {mode === 'single' ? '单段 AI 写作 · MiniMax-H3 导演台' : '长视频 1–3 段连续拆解写作'}
             </h3>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-            <X className="h-4 w-4" />
-          </button>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"><X className="h-4 w-4" /></button>
         </div>
-
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          <label className="block space-y-1.5 text-xs">
-            <span className="font-medium text-[var(--text-secondary)]">创意主题 / 剧情简述 *</span>
-            <textarea
-              rows={3}
-              value={idea}
-              onChange={(e) => setIdea(e.target.value)}
-              placeholder="例如：雨夜霓虹咖啡馆，主理人手冲咖啡的蒸汽升腾，镜头从特写缓慢拉远..."
-              className="studio-input w-full rounded-xl px-3 py-2 text-xs leading-relaxed"
-            />
-          </label>
-
           <div className="grid grid-cols-2 gap-2.5 text-xs">
             <label className="space-y-1">
-              <span className="font-medium text-[var(--text-secondary)]">镜头美学风格</span>
-              <input value={style} onChange={(e) => setStyle(e.target.value)} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs" />
+              <span className="font-medium text-[var(--text-secondary)]">H3 官方模式（5 模式含 L2VA）</span>
+              <select value={h3Mode} onChange={(e) => setH3Mode(e.target.value as H3WriteMode)} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs">
+                {H3_WRITE_MODES.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.reqRefs}</option>)}
+              </select>
             </label>
-            {mode === 'long' && (
+            <label className="space-y-1">
+              <span className="font-medium text-[var(--text-secondary)]">广告创意策略</span>
+              <select value={strategyId} onChange={(e) => setStrategyId(e.target.value)} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs">
+                {strategies.map((s) => <option key={s.id} value={s.id}>{s.category} · {s.title}</option>)}
+              </select>
+            </label>
+          </div>
+          {mode === 'long' && (
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
               <label className="space-y-1">
-                <span className="font-medium text-[var(--text-secondary)]">总时长 / 拆段数</span>
+                <span className="font-medium text-[var(--text-secondary)]">分段长度</span>
+                <select value={segmentDuration} onChange={(e) => { setSegmentDuration(Number(e.target.value) as 10 | 20); setLongSegments([]); }} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs">
+                  <option value={10}>每段 10 秒（本地原生直出）</option>
+                  <option value={20}>每段 20 秒（自动拆 2×10s）</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="font-medium text-[var(--text-secondary)]">视频总时长 / 段数</span>
+                <select value={segmentCount} onChange={(e) => { setSegmentCount(Number(e.target.value) as 1 | 2 | 3); setLongSegments([]); }} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs">
+                  {[1, 2, 3].map((n) => <option key={n} value={n}>{n * segmentDuration} 秒 · {n} 段</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+          {h3Mode !== 't2va' && (
+            <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-[var(--text-secondary)]">参考图（{drawerRefs.length}/9）</span>
                 <div className="flex gap-1.5">
-                  {([10, 20, 30] as const).map((sec) => (
-                    <button
-                      key={sec}
-                      type="button"
-                      onClick={() => {
-                        setTargetDuration(sec);
-                        setSegmentCount(sec === 10 ? 1 : sec === 20 ? 2 : 3);
-                      }}
-                      className={`flex-1 rounded-lg border py-1.5 font-mono text-xs font-medium ${
-                        targetDuration === sec
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {sec}s
-                    </button>
+                  <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) void handleUploadDrawerRefs(e.target.files); e.target.value = ''; }} />
+                  <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px]"><ImagePlus className="h-3 w-3" />上传</button>
+                  <button type="button" onClick={() => setPickerOpen(true)} className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] text-[var(--accent)]"><FolderOpen className="h-3 w-3" />素材库</button>
+                </div>
+              </div>
+              {drawerRefs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {drawerRefs.map((r, i) => (
+                    <span key={r.id} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px]">
+                      <img src={r.url} alt={r.name} className="h-5 w-5 rounded object-cover" />
+                      <span className="font-mono text-[var(--accent)]">图{i + 1}</span>
+                      <button type="button" onClick={() => setDrawerRefs((p) => p.filter((x) => x.id !== r.id))}><X className="h-3 w-3" /></button>
+                    </span>
                   ))}
                 </div>
-              </label>
-            )}
+              )}
+            </div>
+          )}
+          <div className="space-y-1.5 text-xs">
+            <span className="font-medium text-[var(--text-secondary)]">创意主题 / 剧情简述（已绑定 {drawerRefs.length} 张参考图 · {aspectRatio}）</span>
+            <AtMentionComposer rows={3} value={idea} options={mentionOptions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachDrawerMedia} onChange={setIdea} placeholder="例如：雨夜霓虹咖啡馆，主理人手冲咖啡蒸汽升腾，镜头从特写缓慢拉远..." />
           </div>
-
-          <button
-            type="button"
-            disabled={loading || !idea.trim()}
-            onClick={() => void handleGenerate()}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-          >
+          <button type="button" disabled={loading || !idea.trim()} onClick={() => void handleGenerate()} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            <span>{mode === 'single' ? '生成电影级单段提示词' : `拆解为 ${segmentCount} 段（每段 ≤10s）`}</span>
+            <span>{mode === 'single' ? '生成 H3 结构化导演提示词' : `生成 ${segmentCount} 条 · ${segmentCount} 段连续提示词`}</span>
+            <PointsCostBadge pricingKey={mode === 'single' ? 'video_ai_write' : 'video_long_write'} variant="on-accent" />
           </button>
-
           {errorMsg && <p className="text-xs text-[var(--status-err)]">{errorMsg}</p>}
-
-          {mode === 'single' && singleResult && (
-            <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-              <div className="text-[11px] font-semibold text-[var(--text-muted)]">生成结果预览</div>
-              <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-primary)]">{singleResult}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  onApplySingle(singleResult);
-                  onClose();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)]"
-              >
-                <Check className="h-3.5 w-3.5" />
-                <span>一键回填至提示词</span>
-              </button>
-            </div>
-          )}
-
-          {mode === 'long' && longSegments.length > 0 && (
-            <div className="space-y-2.5">
-              {longSegments.map((seg, i) => (
-                <div key={i} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
-                  <div className="flex items-center justify-between font-mono text-[11px] text-[var(--accent)]">
-                    <span>第 {seg.index || i + 1} 段 · {seg.shot_size || '镜头'}</span>
-                    <span>{seg.duration_s}s</span>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-primary)]">{seg.prompt}</p>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  onSendLongToDirector(longSegments, idea.slice(0, 32));
-                  onClose();
-                }}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--status-ok)] py-2.5 text-xs font-semibold text-[var(--accent-fg)]"
-              >
-                <span>一键送入全功能导演台 ({longSegments.length} 段)</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          )}
+          <AiWriteResultPanel
+            mode={mode}
+            h3Mode={h3Mode}
+            singleResult={singleResult}
+            alignmentLine={alignmentLine}
+            structuredH3={structuredH3}
+            validationReport={validationReport}
+            longSegments={longSegments}
+            mentionOptions={mentionOptions}
+            uploadedMedia={uploadedMedia}
+            onSingleChange={setSingleResult}
+            onLongSegmentChange={(i, p) => setLongSegments((prev) => prev.map((s, idx) => (idx === i ? { ...s, prompt: p } : s)))}
+            onApplySingle={() => { onApplySingle(singleResult); onClose(); }}
+            onSendLong={() => { onSendLongToDirector(longSegments, idea.slice(0, 32), { aspectRatio, h3Mode }); onClose(); }}
+          />
         </div>
       </div>
+      <AssetLibraryPickerModal open={pickerOpen} title="选择 H3 参考图" category="image" onClose={() => setPickerOpen(false)} onSelect={(asset) => {
+        if (drawerRefs.length >= 9 || drawerRefs.some((r) => r.assetId === asset.id)) return;
+        setDrawerRefs((p) => [...p, { id: `dw_${asset.id}`, assetId: asset.id, name: asset.filename || asset.id, url: appendAssetAuthToken(asset.thumbnail_url || asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`), kind: 'image' }]);
+      }} />
     </div>
   );
 };

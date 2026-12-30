@@ -16,6 +16,7 @@ import type {
   DirectorWorkflowId,
   IncomingDirectorPayload,
   LongWriteSegment,
+  UploadedMediaSlot,
   VideoGenTab,
 } from './types';
 
@@ -41,6 +42,8 @@ const VideoGenPage: React.FC = () => {
   const [directorWorkflow, setDirectorWorkflow] = useState<DirectorWorkflowId>('DIRECTOR_TESTED8');
   const [directorRatio, setDirectorRatio] = useState('16:9');
   const [directorSegments, setDirectorSegments] = useState<DirectorSegment[]>([createDefaultSegment(1)]);
+  const [incomingCommonImages, setIncomingCommonImages] = useState<UploadedMediaSlot[]>([]);
+  const [incomingCommonSeq, setIncomingCommonSeq] = useState(0);
 
   const switchTab = (tab: VideoGenTab) => {
     setActiveTab(tab);
@@ -134,11 +137,13 @@ const VideoGenPage: React.FC = () => {
     if (nextTitle) setDirectorTitle(nextTitle);
     const nextMode = inner?.mode ?? pack?.common_params?.mode ?? state?.mode;
     const h3Mode = inner?.h3Mode ?? state?.h3Mode;
-    if (nextMode) setDirectorMode(nextMode);
-    else if (h3Mode === 't2va') setDirectorMode('t2v');
-    else if (h3Mode === 'i2va') setDirectorMode('i2v');
-    else if (h3Mode === 'fl2va') setDirectorMode('fl2v');
-    else if (h3Mode === 'ref2va') setDirectorMode('r2v');
+    let resolvedMode: DirectorMode | undefined = nextMode;
+    if (!resolvedMode) {
+      if (h3Mode === 't2va') resolvedMode = 't2v';
+      else if (h3Mode === 'i2va') resolvedMode = 'i2v';
+      else if (h3Mode === 'fl2va' || h3Mode === 'l2va') resolvedMode = 'fl2v';
+      else if (h3Mode === 'ref2va') resolvedMode = 'r2v';
+    }
     const nextWf = inner?.workflowId ?? pack?.workflow_id ?? state?.workflowId;
     if (nextWf) setDirectorWorkflow(nextWf);
     const nextRatio = inner?.aspectRatio ?? pack?.common_params?.aspect_ratio ?? state?.aspectRatio ?? state?.aspect_ratio;
@@ -151,9 +156,16 @@ const VideoGenPage: React.FC = () => {
       const enriched = biblePrefix
         ? segs.map((s, i) => (i === 0 ? { ...s, prompt: `${biblePrefix}${s.prompt || s.prompt_zh || s.prompt_en || ''}` } : s))
         : segs;
-      setDirectorSegments(normalizeImportedSegments({ segments: enriched }));
+      const imported = normalizeImportedSegments({ segments: enriched });
+      const hasSegmentKeyframes = imported.some((s) => (s.referenceAssets?.length ?? 0) > 0);
+      if (hasSegmentKeyframes && (!resolvedMode || resolvedMode === 't2v')) {
+        resolvedMode = 'i2v';
+      }
+      if (resolvedMode) setDirectorMode(resolvedMode);
+      setDirectorSegments(imported);
       return;
     }
+    if (resolvedMode) setDirectorMode(resolvedMode);
 
     // 4. URL ?pack=<id> 直链/刷新恢复导演包
     if (packIdFromQuery && !pack) {
@@ -267,8 +279,21 @@ const VideoGenPage: React.FC = () => {
     return () => client.close();
   }, [fetchTasks]);
 
-  const handleSendLongToDirector = (segs: LongWriteSegment[], title: string) => {
+  const handleSendLongToDirector = (
+    segs: LongWriteSegment[],
+    title: string,
+    extra?: { aspectRatio?: string; h3Mode?: string; refs?: UploadedMediaSlot[] },
+  ) => {
     setDirectorTitle(title || '长视频 AI 拆段工程');
+    if (extra?.aspectRatio) setDirectorRatio(extra.aspectRatio);
+    if (extra?.h3Mode === 'i2va') setDirectorMode('i2v');
+    else if (extra?.h3Mode === 'fl2va' || extra?.h3Mode === 'l2va') setDirectorMode('fl2v');
+    else if (extra?.h3Mode === 'ref2va') setDirectorMode('r2v');
+    else if (extra?.h3Mode === 't2va') setDirectorMode('t2v');
+    if (extra?.refs && extra.refs.length > 0) {
+      setIncomingCommonImages(extra.refs.slice(0, 9));
+      setIncomingCommonSeq(Date.now());
+    }
     setDirectorSegments(normalizeImportedSegments({ segments: segs }));
     switchTab('director-console');
   };
@@ -343,6 +368,8 @@ const VideoGenPage: React.FC = () => {
           segments={directorSegments}
           baseMentions={mentionOptions}
           directorTasks={directorTasks}
+          initialCommonImages={incomingCommonImages}
+          initialCommonSeq={incomingCommonSeq}
           onRefreshTasks={() => void fetchTasks()}
           onDeleteTask={handleDeleteTask}
           onTitleChange={setDirectorTitle}

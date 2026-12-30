@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -172,16 +172,33 @@ func handleTaskCancel(d *common.Deps) http.HandlerFunc {
 
 func handleTaskDelete(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.DB == nil || d.DB.Pool == nil {
-			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
-			return
-		}
-		claims, _ := security.ClaimsFromContext(r.Context())
 		taskID := strings.TrimSpace(chi.URLParam(r, "id"))
 		if taskID == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "任务 ID 不能为空")
 			return
 		}
+		assetID := strings.TrimSpace(r.URL.Query().Get("asset_id"))
+		assetIndexRaw := strings.TrimSpace(r.URL.Query().Get("asset_index"))
+		assetIndex := -1
+		if assetIndexRaw != "" {
+			parsed, err := strconv.Atoi(assetIndexRaw)
+			if err != nil || parsed < 0 {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "asset_index 必须为非负整数")
+				return
+			}
+			assetIndex = parsed
+		}
+		if d.DB == nil || d.DB.Pool == nil {
+			common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+			return
+		}
+		delAsset := r.URL.Query().Get("delete_asset") == "1" || strings.EqualFold(r.URL.Query().Get("delete_asset"), "true")
+		if assetID != "" || assetIndexRaw != "" {
+			handleTaskOutputAssetDelete(d, w, r, taskID, assetID, assetIndex, delAsset)
+			return
+		}
+
+		claims, _ := security.ClaimsFromContext(r.Context())
 		var status, outAssetID string
 		err := d.DB.Pool.QueryRow(r.Context(), `
 			SELECT status, COALESCE(output_asset_id,'')
@@ -211,39 +228,11 @@ func handleTaskDelete(d *common.Deps) http.HandlerFunc {
 			return
 		}
 
-		delAsset := r.URL.Query().Get("delete_asset") == "1" || strings.EqualFold(r.URL.Query().Get("delete_asset"), "true")
-		assetDeleted := false
-		assetKeptReason := ""
+		assetDeleted, assetKeptReason := false, ""
 		if delAsset && outAssetID != "" {
-			refs := checkAssetReferences(r.Context(), d, outAssetID)
-			if len(refs) > 0 {
-				assetKeptReason = "referenced"
-			} else {
-				var relPath, thumbPath string
-				var fileSize int64
-				qErr := d.DB.Pool.QueryRow(r.Context(), `
-					SELECT storage_path, thumbnail_path, file_size FROM media_assets
-					WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
-				`, outAssetID, claims.WorkspaceID).Scan(&relPath, &thumbPath, &fileSize)
-				if qErr == nil {
-					if _, uErr := d.DB.Pool.Exec(r.Context(), `UPDATE media_assets SET deleted_at=NOW(), updated_at=NOW() WHERE id=$1 AND workspace_id=$2`, outAssetID, claims.WorkspaceID); uErr == nil {
-						_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE workspaces SET storage_used_bytes=GREATEST(storage_used_bytes-$2, 0), updated_at=NOW() WHERE id=$1`, claims.WorkspaceID, fileSize)
-						if d.Storage != nil {
-							if absPath, sErr := d.Storage.SafePath(relPath); sErr == nil {
-								_ = os.Remove(absPath)
-							}
-							if thumbPath != "" {
-								if absThumb, sErr := d.Storage.SafePath(thumbPath); sErr == nil {
-									_ = os.Remove(absThumb)
-								}
-							}
-						}
-						assetDeleted = true
-					}
-				}
-			}
+			assetDeleted, assetKeptReason = deleteSingleWorkspaceAsset(r.Context(), d, claims.WorkspaceID, outAssetID)
 		}
-		resp := map[string]any{"deleted": true, "id": taskID, "asset_deleted": assetDeleted}
+		resp := map[string]any{"deleted": true, "task_deleted": true, "id": taskID, "asset_deleted": assetDeleted}
 		if assetKeptReason != "" {
 			resp["asset_kept_reason"] = assetKeptReason
 		}
@@ -281,6 +270,29 @@ func handleTaskRetry(d *common.Deps) http.HandlerFunc {
 		_ = json.Unmarshal(paramsRaw, &params)
 		_ = json.Unmarshal(resRaw, &result)
 
+		pricingKey, retryQty := extractBillingSpec(params, mod)
+		retryRefID := fmt.Sprintf("%s:retry:%d", taskID, time.Now().UnixNano())
+		var retryCharged int64
+		if d.Points != nil {
+			var cErr error
+			retryCharged, _, cErr = d.Points.ChargeForTaskWithQty(r.Context(), claims.UserID, claims.WorkspaceID, pricingKey, retryRefID, title, retryQty)
+			if cErr != nil {
+				common.WriteTaskCreateError(w, cErr)
+				return
+			}
+			if params == nil {
+				params = map[string]any{}
+			}
+			params["_billing"] = map[string]any{
+				"pricing_key":   pricingKey,
+				"quantity":      retryQty,
+				"charge_ref_id": retryRefID,
+			}
+			if bRaw, mErr := json.Marshal(params); mErr == nil {
+				_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE generation_tasks SET params_snapshot=$2::jsonb, updated_at=NOW() WHERE id=$1`, taskID, string(bRaw))
+			}
+		}
+
 		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE task_segments SET status='queued', error_message='', updated_at=NOW() WHERE task_id=$1 AND status='failed'`, taskID)
 		_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusQueued, 0, 0, 0, "已重置为排队待重试", "", "", nil)
 
@@ -297,11 +309,17 @@ func handleTaskRetry(d *common.Deps) http.HandlerFunc {
 			ResultPayload:  result,
 		})
 		if dispatchErr != nil {
+			if retryCharged > 0 && d.Points != nil {
+				_, _ = d.Points.RefundForTask(r.Context(), claims.UserID, claims.WorkspaceID, retryRefID, "断点重试启动失败自动退还积分")
+			}
 			_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusFailed, 0, 0, 0, "断点重试启动失败", dispatchErr.Error(), "", nil)
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "断点重试启动失败: "+dispatchErr.Error())
 			return
 		}
 		if !dispatched {
+			if retryCharged > 0 && d.Points != nil {
+				_, _ = d.Points.RefundForTask(r.Context(), claims.UserID, claims.WorkspaceID, retryRefID, "该模块暂不支持原地重试自动退还积分")
+			}
 			msg := "该模块任务暂不支持原地断点重试，请点击「复用参数」重新提交"
 			_ = d.Queue.UpdateProgress(r.Context(), claims.WorkspaceID, taskID, queue.StatusFailed, 0, 0, 0, "暂不支持原地重试", msg, "", nil)
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, msg)
@@ -401,4 +419,27 @@ func sanitizeSnapshot(in map[string]any) map[string]any {
 // sanitizeResultPayload 委托公共净化器递归清除宿主机物理路径并重写已过期/临时 /media/s/ 签名直链。
 func sanitizeResultPayload(in map[string]any, outputAssetID string) map[string]any {
 	return common.SanitizeResultPayload(in, outputAssetID)
+}
+
+func extractBillingSpec(params map[string]any, fallbackMod string) (string, int) {
+	key := strings.TrimSpace(fallbackMod)
+	qty := 1
+	if params != nil {
+		if b, ok := params["_billing"].(map[string]any); ok {
+			if pk, ok := b["pricing_key"].(string); ok && strings.TrimSpace(pk) != "" {
+				key = strings.TrimSpace(pk)
+			}
+			switch q := b["quantity"].(type) {
+			case float64:
+				if int(q) > 0 {
+					qty = int(q)
+				}
+			case int:
+				if q > 0 {
+					qty = q
+				}
+			}
+		}
+	}
+	return key, qty
 }

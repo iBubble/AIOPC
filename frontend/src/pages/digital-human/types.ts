@@ -224,6 +224,8 @@ export function normalizeMediaUrl(raw?: string | null): string {
 
 export interface AvatarChannel {
   channel_type: 'main' | 'relay';
+  display_name?: string;
+  protocol?: 'chuangxiang_v2' | 'legacy_avatar';
   base_url: string;
   has_api_key?: boolean;
   api_key_masked?: string;
@@ -246,16 +248,70 @@ export const DH_TABS: { id: DhMode; label: string; desc: string; isPurple?: bool
   { id: 'full-drive', label: '全驱数字人 · API', desc: 'Wan2.2-S2V 全身动作旗舰 · 三步向导', isPurple: true },
 ];
 
-export const LANGUAGES_8 = [
+export const LANGUAGES_11 = [
   { code: 'zh', label: '中文（普通话）' },
   { code: 'en', label: '英语 English' },
   { code: 'ja', label: '日语 日本語' },
   { code: 'ko', label: '韩语 한국어' },
+  { code: 'yue', label: '粤语（粵語）' },
+  { code: 'es', label: '西班牙语 Español' },
+  { code: 'fr', label: '法语 Français' },
+  { code: 'de', label: '德语 Deutsch' },
+  { code: 'pt', label: '葡萄牙语 Português' },
+  { code: 'ru', label: '俄语 Русский' },
+  { code: 'ar', label: '阿拉伯语 العربية' },
+];
+
+export const LANGUAGES_8 = [
+  ...LANGUAGES_11.slice(0, 4),
   { code: 'fr', label: '法语 Français' },
   { code: 'ru', label: '俄语 Русский' },
   { code: 'th', label: '泰语 ไทย（MMS 适配）', hint: '泰语通道由 MMS 多语种声学模型驱动，建议停顿清晰。' },
   { code: 'ar', label: '阿拉伯语 العربية' },
 ];
+
+export const FULL_DRIVE_LANGUAGES: Array<{ code: string; label: string; hint?: string }> = [
+  { code: '', label: '自动识别（支持按行标注混排）' },
+  ...LANGUAGES_8,
+];
+
+export const LINE_PREFIX_LANG_MAP: Record<string, string> = {
+  中文: 'zh', 普通话: 'zh', 英语: 'en', 英文: 'en', 日语: 'ja', 韩语: 'ko',
+  粤语: 'yue', 西班牙语: 'es', 法语: 'fr', 德语: 'de', 葡萄牙语: 'pt',
+  俄语: 'ru', 阿拉伯语: 'ar', 泰语: 'th',
+};
+
+export interface ExpressionStylePreset {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export const EXPRESSION_STYLES_6: ExpressionStylePreset[] = [
+  { id: 'natural', label: '自然沉稳', text: '放松克制、自然眨眼，减少点头和手势。' },
+  { id: 'enthusiastic', label: '热情讲解', text: '积极自信、真诚微笑，重点处小幅点头，适度开放掌心。' },
+  { id: 'professional', label: '专业播报', text: '端正稳重，目光稳定，表情严谨，手势少而准确。' },
+  { id: 'friendly', label: '亲切交流', text: '温和亲切、自然微笑，像面对面交流，不夸张表演。' },
+  { id: 'teaching', label: '知识讲解', text: '耐心清晰，重点处轻微点头，使用原画面内的小幅解释手势。' },
+  { id: 'sales', label: '产品介绍', text: '自信友好，适度展示原图中可见产品，不添加不存在的道具。' },
+];
+
+export function buildDefaultPerformancePrompt(styleId: string): string {
+  const preset = EXPRESSION_STYLES_6.find((s) => s.id === styleId) ?? EXPRESSION_STYLES_6[0];
+  return `以参考人物为唯一身份依据，保持面部、发型、服装、背景、光线及原始构图。全程单一固定镜头，不推拉变焦、不切镜，不改变人物尺度或裁掉头顶与手部。\n\n${preset.text}\n\n嘴唇和下颌跟随口播语音同步，停顿时自然闭口。动作仅在原画面可见范围内进行，不添加字幕、水印或其他人物。以下口播台词和音频为唯一说话内容，不将表演要求读出。`;
+}
+
+export const DURATION_PRESETS_SEC = [5, 8, 10, 15, 20] as const;
+
+export function recommendDurationByChars(text: string, langCode = 'zh'): number {
+  const chars = Array.from(text.replace(/\s+/g, ' ').trim()).length;
+  const isCjk = ['zh', 'ja', 'ko', 'yue', 'Chinese', 'Japanese', 'Korean', 'Cantonese'].includes(langCode);
+  const est = isCjk ? chars / 4.2 + 1.5 : chars / 12 + 1.8;
+  return DURATION_PRESETS_SEC.find((d) => d >= est) ?? 20;
+}
+
+export type FullDriveAudioSource = 'tts' | 'upload' | 'url' | 'tts_task';
+export type FullDriveChannelChoice = 'local' | 'main' | 'relay';
 
 export const FALLBACK_PUBLIC_AVATARS: PublicAvatar[] = [
   { id: 'beauty_host', code: 'AVT-001', name: '美妆主播', role_tag: '美妆护肤 · 种草直播', scene: '明亮书房直播间', recommended_voice: '甜美清亮女声', image_path: 'output/avatars/avatar_01_beauty_host.png' },

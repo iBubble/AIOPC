@@ -22,4 +22,5 @@ export { AdminSettingsPage } from './settings';
 export { AdminModelsPage } from './models';
 export { AdminPromptsPage } from './prompts';
 export { AdminAssetsPage } from './assets';
+export { AdminOutputsPage } from './outputs';
 export { AdminSystemCenterPage } from './system-center';

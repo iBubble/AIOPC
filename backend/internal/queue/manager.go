@@ -62,6 +62,9 @@ type Task struct {
 	ResultPayload      map[string]any `json:"result_payload"`
 	OutputAssetID      string         `json:"output_asset_id"`
 	WatermarkConfirmed bool           `json:"watermark_confirmed"`
+	PricingKey         string         `json:"-"`
+	PricingQuantity    int            `json:"-"`
+	ChargeRefID        string         `json:"-"`
 	CreatedAt          time.Time      `json:"created_at"`
 	UpdatedAt          time.Time      `json:"updated_at"`
 }
@@ -81,6 +84,11 @@ type RetryHandler func(task *Task) error
 type PointsHook interface {
 	ChargeForTask(ctx context.Context, userID, workspaceID, module, taskID, title string) (int64, error)
 	RefundForTask(ctx context.Context, userID, workspaceID, taskID, reason string) (int64, error)
+}
+
+// QtyPointsHook 定义支持按单价规则键、计费数量及自定义扣费流水 refID 的扩展预扣钩子。
+type QtyPointsHook interface {
+	ChargeForTaskWithQty(ctx context.Context, userID, workspaceID, pricingKey, chargeRefID, title string, qty int) (charged int64, unitCost int64, err error)
 }
 
 // Manager 维护任务状态持久化、租户隔离取消句柄注册、断点重试分发与 SSE 实时广播。
@@ -190,6 +198,31 @@ func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
 	t.Title = TruncateRunes(t.Title, 160)
 	t.Stage = TruncateRunes(t.Stage, 100)
 	t.SubMode = TruncateRunes(t.SubMode, 60)
+
+	pricingKey := t.PricingKey
+	if pricingKey == "" {
+		pricingKey = t.Module
+	}
+	qty := t.PricingQuantity
+	if qty <= 0 {
+		qty = 1
+	}
+	chargeRefID := t.ChargeRefID
+	if chargeRefID == "" {
+		chargeRefID = t.ID
+	}
+
+	snapMap := make(map[string]any, len(t.ParamsSnapshot)+1)
+	for k, v := range t.ParamsSnapshot {
+		snapMap[k] = v
+	}
+	snapMap["_billing"] = map[string]any{
+		"pricing_key":   pricingKey,
+		"quantity":      qty,
+		"charge_ref_id": chargeRefID,
+	}
+	t.ParamsSnapshot = snapMap
+
 	paramsBytes, _ := json.Marshal(nonNilMap(t.ParamsSnapshot))
 	resBytes, _ := json.Marshal(nonNilMap(t.ResultPayload))
 	now := time.Now()
@@ -198,7 +231,11 @@ func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
 	var charged int64
 	if hook := m.getPointsHook(); hook != nil {
 		var chargeErr error
-		charged, chargeErr = hook.ChargeForTask(ctx, t.UserID, t.WorkspaceID, t.Module, t.ID, t.Title)
+		if qHook, ok := hook.(QtyPointsHook); ok {
+			charged, _, chargeErr = qHook.ChargeForTaskWithQty(ctx, t.UserID, t.WorkspaceID, pricingKey, chargeRefID, t.Title, qty)
+		} else {
+			charged, chargeErr = hook.ChargeForTask(ctx, t.UserID, t.WorkspaceID, pricingKey, chargeRefID, t.Title)
+		}
 		if chargeErr != nil {
 			return nil, chargeErr
 		}
@@ -212,8 +249,8 @@ func (m *Manager) Create(ctx context.Context, t *Task) (*Task, error) {
 		if charged > 0 {
 			if hook := m.getPointsHook(); hook != nil {
 				refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				if _, rErr := hook.RefundForTask(refundCtx, t.UserID, t.WorkspaceID, t.ID, "任务入库失败自动退还积分"); rErr != nil {
-					slog.Error("任务入库失败退还预扣积分异常", "task_id", t.ID, "user_id", t.UserID, "error", rErr)
+				if _, rErr := hook.RefundForTask(refundCtx, t.UserID, t.WorkspaceID, chargeRefID, "任务入库失败自动退还积分"); rErr != nil {
+					slog.Error("任务入库失败退还预扣积分异常", "task_id", t.ID, "charge_ref_id", chargeRefID, "user_id", t.UserID, "error", rErr)
 				}
 				cancel()
 			}
@@ -343,9 +380,10 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 			if status == StatusCancelled {
 				reason = "任务已取消自动退还积分"
 			}
+			chargeRefID := m.lookupChargeRefID(ctx, workspaceID, taskID)
 			refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			if _, rErr := hook.RefundForTask(refundCtx, "", workspaceID, taskID, reason); rErr != nil {
-				slog.Warn("任务终态自动退还积分失败", "task_id", taskID, "workspace_id", workspaceID, "status", status, "error", rErr)
+			if _, rErr := hook.RefundForTask(refundCtx, "", workspaceID, chargeRefID, reason); rErr != nil {
+				slog.Warn("任务终态自动退还积分失败", "task_id", taskID, "charge_ref_id", chargeRefID, "workspace_id", workspaceID, "status", status, "error", rErr)
 			}
 			cancel()
 		}
@@ -372,6 +410,22 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 	}
 	m.broadcast(ctx, workspaceID, taskID, evType, payload)
 	return nil
+}
+
+func (m *Manager) lookupChargeRefID(ctx context.Context, workspaceID, taskID string) string {
+	if m.pool == nil {
+		return taskID
+	}
+	qCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	var refID string
+	if err := m.pool.QueryRow(qCtx, `
+		SELECT COALESCE(NULLIF(params_snapshot->'_billing'->>'charge_ref_id', ''), id)
+		FROM generation_tasks WHERE id=$1 AND workspace_id=$2
+	`, taskID, workspaceID).Scan(&refID); err == nil && refID != "" {
+		return refID
+	}
+	return taskID
 }
 
 func (m *Manager) lookupTaskModule(ctx context.Context, workspaceID, taskID string) string {

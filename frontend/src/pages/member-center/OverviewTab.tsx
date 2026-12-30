@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Coins, Flame, FolderKanban, HardDrive, Layers, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import { MemberPointsLedgerCard } from './MemberPointsLedgerCard';
 import { EMPTY_OVERVIEW, formatBytes, type MemberOverviewData, type ModuleTaskShare } from './types';
 
 interface OverviewTabProps {
@@ -103,10 +104,10 @@ function normalizeOverview(res: RawOverviewRes): MemberOverviewData {
     completed: Number(res.tasks?.completed ?? 0),
     failed: Number(res.tasks?.failed ?? 0),
   };
-  const rawDaily = Array.isArray(res.daily_trend) && res.daily_trend.length > 0
-    ? res.daily_trend
-    : Array.isArray(res.daily_consumption)
-      ? res.daily_consumption
+  const rawDaily = Array.isArray(res.daily_consumption) && res.daily_consumption.length > 0
+    ? res.daily_consumption
+    : Array.isArray(res.daily_trend)
+      ? res.daily_trend
       : [];
   const rawModules = Array.isArray(res.module_breakdown) && res.module_breakdown.length > 0
     ? res.module_breakdown
@@ -171,7 +172,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
     data.storage_quota_bytes > 0
       ? Math.min(100, Math.round((data.storage_used_bytes / data.storage_quota_bytes) * 100))
       : 0;
-  const isTaskTrend = data.daily_consumption.some((d) => d.tasks !== undefined);
+  const isTaskTrend = !data.daily_consumption.some((d) => d.points > 0) && data.daily_consumption.some((d) => d.tasks !== undefined);
   const maxDaily = Math.max(1, ...data.daily_consumption.map((d) => d.points));
   const peakDaily = data.daily_consumption.reduce((m, d) => Math.max(m, d.points), 0);
   const distributionItems: ModuleTaskShare[] =
@@ -409,6 +410,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
           )}
         </section>
       </div>
+
+      <MemberPointsLedgerCard refreshSignal={refreshSignal} enabled={Boolean(user)} />
     </div>
   );
 };

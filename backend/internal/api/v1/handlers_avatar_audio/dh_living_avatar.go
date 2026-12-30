@@ -66,7 +66,7 @@ func normalizeLivingFraming(framing, visibleBody, fallback string) string {
 		switch strings.ToLower(strings.TrimSpace(v)) {
 		case "full_body", "full", "全身":
 			return "full_body"
-		case "half_body", "half", "upper_body", "upper_body_hands", "半身":
+		case "half_body", "half", "upper_body", "upper_body_hands", "upper_no_hands", "upper_with_hands", "半身":
 			return "half_body"
 		case "portrait", "head_shoulders", "closeup", "特写", "头像":
 			return "portrait"
@@ -105,18 +105,15 @@ func buildLivingAvatarPrompt(visibleBody, style, customPrompt string, timeline [
 	parts := []string{
 		"A natural living presenter speaking directly to camera with warm eye contact, realistic eye blinking, subtle natural head tilts and nods, gentle upper-body breathing motion, accurate lip movement",
 	}
-	switch strings.ToLower(strings.TrimSpace(style)) {
-	case "passionate", "热情观点讲解", "enthusiastic":
-		parts = append(parts, "expressive lively facial emotions, confident energetic delivery")
-	case "calm", "自然沉稳口播":
-		parts = append(parts, "calm composed demeanor, poised steady broadcast presence")
+	if preset, ok := resolveExpressionStylePreset(style); ok && preset.SafeEnglish != "" {
+		parts = append(parts, preset.SafeEnglish)
 	}
 	switch strings.ToLower(strings.TrimSpace(visibleBody)) {
 	case "full_body":
 		parts = append(parts, "full-body standing framing from head to toe with natural expressive hand gestures and balanced posture while speaking")
-	case "", "upper_body_hands", "half_body":
+	case "", "upper_body_hands", "upper_with_hands", "half_body":
 		parts = append(parts, "with natural expressive hand gestures while speaking")
-	case "upper_body":
+	case "upper_body", "upper_no_hands":
 		parts = append(parts, "medium upper-body framing with natural shoulder and torso micro-movements")
 	case "head_shoulders", "portrait":
 		parts = append(parts, "close-up head and shoulders portrait framing, focused natural facial expressions")

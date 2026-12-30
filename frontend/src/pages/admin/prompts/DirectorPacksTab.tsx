@@ -17,6 +17,7 @@ interface DirectorPacksTabProps {
 export const DirectorPacksTab: React.FC<DirectorPacksTabProps> = ({ canManage, onFeedback }) => {
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(16);
   const [items, setItems] = useState<AdminDirectorPackItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -26,7 +27,7 @@ export const DirectorPacksTab: React.FC<DirectorPacksTabProps> = ({ canManage, o
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listAdminDirectorPacks({ q: keyword, page, page_size: 16 });
+      const res = await listAdminDirectorPacks({ q: keyword, page, page_size: pageSize });
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
@@ -34,7 +35,7 @@ export const DirectorPacksTab: React.FC<DirectorPacksTabProps> = ({ canManage, o
     } finally {
       setLoading(false);
     }
-  }, [keyword, page, onFeedback]);
+  }, [keyword, page, pageSize, onFeedback]);
 
   useEffect(() => {
     void loadData();
@@ -75,6 +76,17 @@ export const DirectorPacksTab: React.FC<DirectorPacksTabProps> = ({ canManage, o
           />
         </div>
       </div>
+
+      <AdminPagination
+        position="top"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[12, 16, 24, 36, 50, 100]}
+        onChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
 
       {loading ? (
         <div className="studio-card rounded-2xl p-8 text-center text-xs text-[var(--text-muted)]">正在加载导演包列表...</div>
@@ -163,7 +175,15 @@ export const DirectorPacksTab: React.FC<DirectorPacksTabProps> = ({ canManage, o
         </div>
       )}
 
-      <AdminPagination page={page} pageSize={16} total={total} onChange={setPage} />
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        pageSizeOptions={[12, 16, 24, 36, 50, 100]}
+        onChange={setPage}
+        onPageSizeChange={(next) => { setPageSize(next); setPage(1); }}
+      />
       <PackEditModal pack={editing} onClose={() => setEditing(null)} onSubmit={handleUpdate} />
     </div>
   );

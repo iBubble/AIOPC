@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { FolderOpen, Loader2, UploadCloud, X } from 'lucide-react';
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
 import { uploadFileChunked, type UploadProgress } from '@/lib/uploader';
 import { useEscapeKey } from '@/lib/useEscapeKey';
@@ -134,6 +135,7 @@ export const MotionCreateModal: React.FC<MotionCreateModalProps> = ({ mode, onCl
           <button type="button" onClick={onClose} className="rounded-lg border border-[var(--border-subtle)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)]">取消</button>
           <button type="submit" disabled={submitting || uploading || !assetId} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-fg)] disabled:opacity-50">
             {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {isFromVideo ? '开始提取白模' : '确认导入白模'}
+            {isFromVideo && <PointsCostBadge pricingKey="character_lib" variant="on-accent" />}
           </button>
         </div>
       </form>

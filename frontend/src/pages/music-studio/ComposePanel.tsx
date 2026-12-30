@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AlertCircle, Loader2, Music2, Sparkles, Wand2 } from 'lucide-react';
+import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { AiLyricsPanel } from './AiLyricsPanel';
 import { ComposeAdvancedControls } from './ComposeAdvancedControls';
 import {
@@ -125,6 +126,7 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
           >
             {polishing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
             <span>整理曲风预览</span>
+            <PointsCostBadge pricingKey="music_polish" variant="pill" />
           </button>
         </div>
         <textarea
@@ -242,6 +244,7 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
       >
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
         <span>{submitting ? '正在提交 YuE2 异步编曲队列...' : '生成 AI 原创音乐'}</span>
+        <PointsCostBadge pricingKey="music" variant="on-accent" />
       </button>
     </form>
   );

@@ -1,6 +1,12 @@
 package handlers_avatar_audio
 
-import "strings"
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+)
 
 // DialectItem 描述 VoiceClone/CosyVoice3 支持的 19 种中文普通话与方言通道。
 type DialectItem struct {
@@ -34,17 +40,24 @@ var builtinDialects = []DialectItem{
 	{ID: "ningxia", Name: "宁夏话", Engine: "cosyvoice3", Group: "西北"},
 }
 
-// VolcVoiceItem 描述火山豆包云音色 V3 官方检索目录条目（覆盖 TTS 2.0 与 TTS 1.0）。
+// VolcVoiceItem 描述火山豆包云音色 V3 官方检索目录条目（覆盖 TTS 2.0、TTS 2.0 四川方言变体与 TTS 1.0 方言共 94 项）。
 type VolcVoiceItem struct {
-	SpeakerID  string   `json:"speaker_id"`
-	Name       string   `json:"name"`
-	Dialect    string   `json:"dialect"`
-	Language   string   `json:"language"`
-	UseCase    string   `json:"use_case"`
-	TTSVersion string   `json:"tts_version"` // 2.0 | 1.0
-	Gender     string   `json:"gender"`
-	Tags       []string `json:"tags"`
-	SampleText string   `json:"sample_text"`
+	ID           string         `json:"id,omitempty"`
+	VoiceType    string         `json:"voiceType,omitempty"`
+	SpeakerID    string         `json:"speaker_id"`
+	Name         string         `json:"name"`
+	Category     string         `json:"category,omitempty"`
+	Dialect      string         `json:"dialect"`
+	Language     string         `json:"language"`
+	UseCase      string         `json:"use_case"`
+	ModelVersion string         `json:"modelVersion,omitempty"`
+	TTSVersion   string         `json:"tts_version"` // 2.0 | 1.0
+	ResourceID   string         `json:"resourceId,omitempty"`
+	Gender       string         `json:"gender"`
+	Tags         []string       `json:"tags"`
+	Recommended  bool           `json:"recommended,omitempty"`
+	Additions    map[string]any `json:"additions,omitempty"`
+	SampleText   string         `json:"sample_text,omitempty"`
 }
 
 // volcVoiceCatalog 内置火山豆包 V3 官方高频音色目录，支持多维筛选与一键合成入库。
@@ -67,24 +80,31 @@ var volcVoiceCatalog = []VolcVoiceItem{
 
 // filterVolcCatalog 按关键词、方言、用途与 TTS 版本过滤火山豆包官方音色目录。
 func filterVolcCatalog(q, dialect, useCase, ttsVer string) []VolcVoiceItem {
+	items, _, _ := loadVolcVoicesCatalog("")
+	return filterVolcCatalogItems(items, q, dialect, useCase, ttsVer)
+}
+
+func filterVolcCatalogItems(source []VolcVoiceItem, q, dialect, useCase, ttsVer string) []VolcVoiceItem {
 	q = strings.ToLower(strings.TrimSpace(q))
 	dialect = strings.ToLower(strings.TrimSpace(dialect))
 	useCase = strings.ToLower(strings.TrimSpace(useCase))
-	ttsVer = strings.TrimSpace(ttsVer)
+	ttsVer = strings.TrimSpace(strings.TrimPrefix(strings.ToUpper(ttsVer), "TTS "))
 
-	out := make([]VolcVoiceItem, 0, len(volcVoiceCatalog))
-	for _, item := range volcVoiceCatalog {
-		if ttsVer != "" && ttsVer != "all" && item.TTSVersion != ttsVer {
+	out := make([]VolcVoiceItem, 0, len(source))
+	for _, item := range source {
+		if ttsVer != "" && !strings.EqualFold(ttsVer, "all") && item.TTSVersion != ttsVer {
 			continue
 		}
-		if dialect != "" && dialect != "all" && !strings.Contains(strings.ToLower(item.Dialect), dialect) {
+		if dialect != "" && !strings.EqualFold(dialect, "all") && !strings.Contains(strings.ToLower(item.Dialect), dialect) {
 			continue
 		}
-		if useCase != "" && useCase != "all" && !strings.Contains(strings.ToLower(item.UseCase), useCase) {
+		if useCase != "" && !strings.EqualFold(useCase, "all") &&
+			!strings.Contains(strings.ToLower(item.UseCase), useCase) &&
+			!strings.Contains(strings.ToLower(item.Category), useCase) {
 			continue
 		}
 		if q != "" {
-			haystack := strings.ToLower(item.SpeakerID + " " + item.Name + " " + item.Dialect + " " + item.UseCase + " " + strings.Join(item.Tags, " "))
+			haystack := strings.ToLower(item.ID + " " + item.SpeakerID + " " + item.VoiceType + " " + item.Name + " " + item.Dialect + " " + item.UseCase + " " + item.Category + " " + strings.Join(item.Tags, " "))
 			if !strings.Contains(haystack, q) {
 				continue
 			}
@@ -92,4 +112,113 @@ func filterVolcCatalog(q, dialect, useCase, ttsVer string) []VolcVoiceItem {
 		out = append(out, item)
 	}
 	return out
+}
+
+type volcCatalogJSONFile struct {
+	ResourceIDs []string        `json:"resourceIds"`
+	Counts      map[string]int  `json:"counts"`
+	Voices      []VolcVoiceItem `json:"voices"`
+}
+
+var volcCatalogCache sync.Map // key: resolved file path -> volcCatalogJSONFile
+
+func findVolcCatalogPath(assetsDir string) string {
+	candidates := make([]string, 0, 8)
+	if strings.TrimSpace(assetsDir) != "" {
+		candidates = append(candidates, filepath.Join(assetsDir, "catalog", "volc_voices_94.json"))
+	}
+	prefix := ""
+	for depth := 0; depth <= 5; depth++ {
+		candidates = append(candidates, filepath.Join(prefix, "assets", "catalog", "volc_voices_94.json"))
+		prefix = filepath.Join(prefix, "..")
+	}
+	for _, p := range candidates {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
+func normalizeVolcCatalogItem(it VolcVoiceItem) VolcVoiceItem {
+	it.SpeakerID = defaultStr(strings.TrimSpace(it.SpeakerID), defaultStr(strings.TrimSpace(it.VoiceType), strings.TrimSpace(it.ID)))
+	it.VoiceType = defaultStr(strings.TrimSpace(it.VoiceType), it.SpeakerID)
+	it.ID = defaultStr(strings.TrimSpace(it.ID), it.SpeakerID)
+	it.TTSVersion = defaultStr(strings.TrimSpace(it.TTSVersion), defaultStr(strings.TrimSpace(it.ModelVersion), "2.0"))
+	it.ModelVersion = defaultStr(strings.TrimSpace(it.ModelVersion), it.TTSVersion)
+	if strings.TrimSpace(it.ResourceID) == "" {
+		if it.TTSVersion == "1.0" {
+			it.ResourceID = "seed-tts-1.0"
+		} else {
+			it.ResourceID = "seed-tts-2.0"
+		}
+	}
+	it.UseCase = defaultStr(strings.TrimSpace(it.UseCase), strings.TrimSpace(it.Category))
+	it.Category = defaultStr(strings.TrimSpace(it.Category), it.UseCase)
+	return it
+}
+
+func computeVolcCatalogCounts(items []VolcVoiceItem) map[string]int {
+	var tts2, sichuan, tts1 int
+	for _, it := range items {
+		if strings.Contains(it.ID, "@sichuan") || strings.EqualFold(toString(it.Additions["explicit_dialect"]), "sichuan") {
+			sichuan++
+		} else if it.TTSVersion == "1.0" {
+			tts1++
+		} else {
+			tts2++
+		}
+	}
+	return map[string]int{"total": len(items), "tts2": tts2, "tts2_sichuan_variants": sichuan, "tts1_dialect": tts1}
+}
+
+// loadVolcVoicesCatalog 从 assets/catalog/volc_voices_94.json 加载官方 94 项目录，不存在时回退至内置种子列表。
+func loadVolcVoicesCatalog(assetsDir string) ([]VolcVoiceItem, map[string]int, []string) {
+	p := findVolcCatalogPath(assetsDir)
+	if p != "" {
+		if cached, ok := volcCatalogCache.Load(p); ok {
+			f := cached.(volcCatalogJSONFile)
+			cp := make([]VolcVoiceItem, len(f.Voices))
+			copy(cp, f.Voices)
+			return cp, f.Counts, f.ResourceIDs
+		}
+		if raw, err := os.ReadFile(p); err == nil {
+			var parsed volcCatalogJSONFile
+			if json.Unmarshal(raw, &parsed) == nil && len(parsed.Voices) > 0 {
+				for i := range parsed.Voices {
+					parsed.Voices[i] = normalizeVolcCatalogItem(parsed.Voices[i])
+				}
+				if len(parsed.Counts) == 0 {
+					parsed.Counts = computeVolcCatalogCounts(parsed.Voices)
+				}
+				if len(parsed.ResourceIDs) == 0 {
+					parsed.ResourceIDs = []string{"seed-tts-2.0", "seed-tts-1.0"}
+				}
+				volcCatalogCache.Store(p, parsed)
+				cp := make([]VolcVoiceItem, len(parsed.Voices))
+				copy(cp, parsed.Voices)
+				return cp, parsed.Counts, parsed.ResourceIDs
+			}
+		}
+	}
+	fb := make([]VolcVoiceItem, len(volcVoiceCatalog))
+	for i, it := range volcVoiceCatalog {
+		fb[i] = normalizeVolcCatalogItem(it)
+	}
+	return fb, computeVolcCatalogCounts(fb), []string{"seed-tts-2.0", "seed-tts-1.0"}
+}
+
+func findVolcVoicePreset(items []VolcVoiceItem, voiceID, speakerID string) (VolcVoiceItem, bool) {
+	vid, sid := strings.TrimSpace(voiceID), strings.TrimSpace(speakerID)
+	for _, it := range items {
+		if vid != "" && strings.EqualFold(it.ID, vid) {
+			return it, true
+		}
+	}
+	for _, it := range items {
+		if sid != "" && (strings.EqualFold(it.ID, sid) || strings.EqualFold(it.SpeakerID, sid) || strings.EqualFold(it.VoiceType, sid)) {
+			return it, true
+		}
+	}
+	return VolcVoiceItem{}, false
 }

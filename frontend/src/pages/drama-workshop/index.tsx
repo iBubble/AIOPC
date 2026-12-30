@@ -256,9 +256,15 @@ const DramaWorkshopPage: React.FC = () => {
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5">
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="font-mono text-[11px] font-semibold text-[var(--accent)]">{activeProject.id}</span>
                   <span className="truncate text-sm font-semibold text-[var(--text-primary)]">{activeProject.title}</span>
+                  {activeProject.input_type === 'video_url' && (
+                    <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--accent)]">
+                      yt-dlp{activeProject.source_meta?.platform ? ` · ${activeProject.source_meta.platform}` : ''}
+                      {activeProject.source_meta?.resolution ? ` · ${activeProject.source_meta.resolution}` : ''}
+                    </span>
+                  )}
                 </div>
                 <span className="font-mono text-[11px] text-[var(--text-muted)]">
                   单段 {activeProject.target_segment_sec}s · 更新于 {activeProject.created_at}
@@ -296,7 +302,7 @@ const DramaWorkshopPage: React.FC = () => {
               ) : (
                 <>
                   <DirectorThinkingCard thinking={activeProject.director_thinking} />
-                  <CharacterBiblePanel characters={activeProject.character_bible} />
+                  <CharacterBiblePanel characters={activeProject.character_bible} projectTitle={activeProject.title} />
                   <StoryboardListPanel project={activeProject} />
                 </>
               )}

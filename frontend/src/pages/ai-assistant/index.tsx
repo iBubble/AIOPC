@@ -119,6 +119,7 @@ const AiAssistantPage: React.FC = () => {
             onModelChange={ctl.setModelId}
             input={ctl.input}
             onInputChange={ctl.setInput}
+            mentionOptions={ctl.mentionOptions}
             attachments={ctl.attachments}
             onAddFiles={(files) => void ctl.handleAddFiles(files)}
             onRemoveAttachment={ctl.handleRemoveAttachment}

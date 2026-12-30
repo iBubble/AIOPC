@@ -5,7 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"strconv"
@@ -144,20 +149,58 @@ func (c *Client) EditQwenImage(ctx context.Context, req QwenEditRequest) (*Image
 }
 
 // UpscaleImage2K 快捷调用 Qwen-Image-Edit-2511 + qwen2511-upscale-2k LoRA 实现 2K 无损超分。
+// 根据输入图像实际宽高按长边 2048（32 像素对齐）换算目标分辨率；若 2048 档报错则自动降档至长边 1536 重试一次。
 func (c *Client) UpscaleImage2K(ctx context.Context, img FilePart, prompt string) (*ImageGenResponse, error) {
 	if strings.TrimSpace(prompt) == "" {
 		prompt = "高清无损放大修复至2K超清细节，保持人物五官、构图与原始材质完全一致"
 	}
-	return c.EditQwenImage(ctx, QwenEditRequest{
+	size2K := calcUpscaleAlignedSize(img.Data, 2048)
+	baseReq := QwenEditRequest{
 		Prompt: prompt,
 		Images: []FilePart{img},
-		Size:   "auto",
+		Size:   size2K,
 		LoRA: &LoRAConfig{
 			Name:      "qwen2511-upscale-2k",
 			LocalPath: LoRAUpscale2KPath,
 			Scale:     0.9,
 		},
-	})
+	}
+	resp, err := c.EditQwenImage(ctx, baseReq)
+	if err != nil && ctx.Err() == nil {
+		size1536 := calcUpscaleAlignedSize(img.Data, 1536)
+		baseReq.Size = size1536
+		if fallbackResp, fallbackErr := c.EditQwenImage(ctx, baseReq); fallbackErr == nil {
+			return fallbackResp, nil
+		} else {
+			return nil, fmt.Errorf("2K 超分失败(%s): %v; 降档重试(%s)亦失败: %w", size2K, err, size1536, fallbackErr)
+		}
+	}
+	return resp, err
+}
+
+func calcUpscaleAlignedSize(imgBytes []byte, targetLong int) string {
+	if targetLong < 32 {
+		targetLong = 2048
+	}
+	targetLong = (targetLong / 32) * 32
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(imgBytes))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return fmt.Sprintf("%dx%d", targetLong, targetLong)
+	}
+	align32 := func(v float64) int {
+		n := int(math.Round(v/32.0)) * 32
+		if n < 32 {
+			return 32
+		}
+		if n > targetLong {
+			return targetLong
+		}
+		return n
+	}
+	if cfg.Width >= cfg.Height {
+		return fmt.Sprintf("%dx%d", targetLong, align32(float64(cfg.Height)*float64(targetLong)/float64(cfg.Width)))
+	}
+	return fmt.Sprintf("%dx%d", align32(float64(cfg.Width)*float64(targetLong)/float64(cfg.Height)), targetLong)
 }
 
 // GenerateH3Image4K 按需调用 MiniMax-H3-Image (:29106)，严格不传 negative_prompt 及非 1.0 guidance_scale。

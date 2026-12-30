@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
+  Compass,
   Crown,
   LogIn,
   MessageCircle,
@@ -16,6 +17,7 @@ import { ProfileTab } from './ProfileTab';
 import { SecurityTab } from './SecurityTab';
 import { resolveMemberTab, type MemberTabId } from './types';
 import { WechatBindTab } from './WechatBindTab';
+import { WorkflowGuideCard } from './WorkflowGuideCard';
 
 const MEMBER_TABS: Array<{
   id: MemberTabId;
@@ -27,6 +29,7 @@ const MEMBER_TABS: Array<{
   { id: 'overview', label: '使用概览', icon: BarChart3 },
   { id: 'plans', label: '套餐与卡密', icon: Crown },
   { id: 'wechat', label: '客服与微信绑定', icon: MessageCircle },
+  { id: 'guides', label: '9 大任务引导', icon: Compass },
 ];
 
 const MemberCenterPage: React.FC = () => {
@@ -119,13 +122,18 @@ const MemberCenterPage: React.FC = () => {
         })}
       </div>
 
-      {activeTab === 'profile' && <ProfileTab onGoSecurity={() => switchTab('security')} />}
+      {activeTab === 'profile' && (
+        <ProfileTab onGoSecurity={() => switchTab('security')} onGoWechat={() => switchTab('wechat')} />
+      )}
       {activeTab === 'security' && <SecurityTab />}
       {activeTab === 'overview' && <OverviewTab refreshSignal={overviewRefresh} />}
       {activeTab === 'plans' && (
         <PlansRedeemTab onRedeemed={() => setOverviewRefresh((n) => n + 1)} />
       )}
       {activeTab === 'wechat' && <WechatBindTab />}
+      {activeTab === 'guides' && <WorkflowGuideCard />}
+
+      {activeTab !== 'guides' && <WorkflowGuideCard compact />}
     </div>
   );
 };

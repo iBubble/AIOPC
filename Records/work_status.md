@@ -1,25 +1,25 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2027-01-02 06:02 CST
+- ✅ Done:
+  - 完成 `v2.0.53` 全量升级合入、跨模块接线与方案 A 收口（NPU 2 物理池合一、并发/安全/透明黑底/电商28步/侧车9:16防OOM、数字人智能节拍、剪辑90句滑窗选片、全站文案去同质化、视频 **V1+V2** 主力上线、**V4** 实测未消费拦阻、**V3** `tail_sec=2.2`/`<2.0s` 降级并收归二期置灰区）。
+  - 全量门禁全绿通过：Go 17 测试包 `go vet && go test -race -count=1 ./...` & ARM64 编译通过、`media-worker` `pytest -q` `45 passed`、前端 `npm run typecheck && npm run build` 零报错。
+  - 执行 `online_task_guard.sh` 确认生产 5 张在线表均无在途中断任务（`ACTIVE_TOTAL=0`），通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `20270102_055831`（`opc-backend` PID `3286845`、`opc-media` PID `3283808`），公网 `/healthz`、鉴权隔离、24 并发及 3 组 NPU A/B 实机终验全部通过并本地锁定 `v2.0.53` 提交。
+- ⏳ To-Do:
+  - 二期按需排期 SRVOR `vllm-omni` H3 推理层 Patch A/B（潜空间 22 帧运动上下文续写后重新评估开放 V3）。
+
+## 📅 2027-01-02 04:21 CST
+- ✅ Done:
+  - 将 `show/`（65MB 本地演示媒体）写入 [.gitignore](file:///Users/gemini/Projects/Own/OPC/.gitignore)，完成 `v2.0.18`–`v2.0.52` 完整工作区（313 文件）Git 提交 [`a6e86df`](https://github.com/iBubble/AIOPC/commit/a6e86dfa6efbcd0f2976844ff1d020560a2b6aae) 与标签 `v2.0.52` 推送至 `origin/main`。
+  - 编制并交付全栈优化方案 Artifact [opc_v2_detailed_optimization_plan.md](file:///Users/gemini/.gemini/antigravity/brain/73413aed-1b7b-4f21-9a11-ca3caef36b60/opc_v2_detailed_optimization_plan.md)：严守「尽量保持 Web 版 UI 原貌」原则，移除运营横幅/广告位/YCAI 画廊/空状态范例条/宽屏切换，完整纳入「视频连贯性与细节四层改进主线（V1–V5）」及 6 条保护红线。
+  - 验证全部计划阶段未改动业务源码，远端 `origin/main` 与 `v2.0.52` 已锁定。
+- ⏳ To-Do:
+  - 等待用户审阅详细方案并指示启动 Wave 1（并发/安全/透明黑底/电商28步/动效防拉伸 + 视频 V1/V2 落地）。
+
 ## 📅 2027-01-02 04:05 CST
 - ✅ Done:
-  - 完成桌面端新版 `v1.1.65`（[video-prompt-agent-2027](file:///Users/gemini/Projects/Own/OPC_Research/docs/video-prompt-agent-2027)）vs 原版 `v1.1.63` vs 本系统 `v2.0.52` 算法/图片/视频/模板/套用生成链路源码级深度审计，并产出带去同质化命名规范与三波次落地规划的 Artifact [deep_benchmark_audit_and_plan.md](file:///Users/gemini/.gemini/antigravity/brain/73413aed-1b7b-4f21-9a11-ca3caef36b60/deep_benchmark_audit_and_plan.md)。
-  - 完成本地工作区全量快照备份至 `/Users/gemini/Projects/Own/OPC_backups/backup_20270102_040154`（`OPC_workspace_v2.0.52_20270102_040154.tar.gz` 54M / 2,667 文件 + Git 差异 1.7M + `SHA256SUMS.txt` 校验 OK）。
-  - 完成远端生产环境零停机快照备份至 `/mnt/data/opc/backups/snapshot_20270102_040158`（`opc_db_20270102_040158.sql.gz` 48M + `opc_runtime_20270102_040158.tar.gz` 32M + `.env.bak` + `SHA256SUMS.txt` 全校验 OK）。
+  - 完成桌面端新版 `v1.1.65`（[video-prompt-agent-2027](file:///Users/gemini/Projects/Own/OPC_Research/docs/video-prompt-agent-2027)）vs 原版 `v1.1.63` vs 本系统 `v2.0.52` 算法/图片/视频/模板/套用生成链路源码级深度审计，产出 [deep_benchmark_audit_and_plan.md](file:///Users/gemini/.gemini/antigravity/brain/73413aed-1b7b-4f21-9a11-ca3caef36b60/deep_benchmark_audit_and_plan.md)。
+  - 完成本地工作区全量快照备份至 `/Users/gemini/Projects/Own/OPC_backups/backup_20270102_040154`（`SHA256SUMS.txt` OK）。
+  - 完成远端生产库及运行态零停机快照备份至 `/mnt/data/opc/backups/snapshot_20270102_040158`（`SHA256SUMS.txt` OK）。
 - ⏳ To-Do:
-  - 等待用户拍板确认是否优先执行 Wave 1（NPU 2 池合并/Data Race/电商50步修复/跨页state与模板断链止血）及 Wave 2/3 排期。
-
-## 📅 2027-01-02 00:16 CST
-- ✅ Done:
-  - 全量上线 `v2.0.51`（角色资源库与生图/生视频弹窗接入「上半身单人 / 全身」构图系列筛选及后端 `pose_categories` 按系列联动过滤）：修改 [CharacterCatalogView.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/character-lib/CharacterCatalogView.tsx)、[CharacterFilterBar.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/character-lib/CharacterFilterBar.tsx)、[AtMentionGalleryPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AtMentionGalleryPanel.tsx)、[characters_gallery.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/characters_gallery.go) 与 [char_gallery_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/char_gallery_test.go)。
-  - 核实生产无在途任务后执行 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 全量上线，切换 `/mnt/data/opc/frontend-dist -> 20270102_001502`，`opc-backend.service` 重启至新 PID `3141868`、`opc-media.service` 重启至新 PID `3139124`（均为 `active`）。
-  - 公网核验通过：`https://opc.liukun.com/healthz` 返回 `200 ok`，入口加载 `assets/index-BFn_xuUl.js` 与 `assets/index-CjGsiR_F.css`，`character-lib-DQqfGehR.js`、`AtMentionComposer-DTh5Zltg.js` 均返回 `HTTP/2 200`（`text/javascript`）并含 `pose_series` 与 `构图系列`。
-- ⏳ To-Do:
-  - 请用户强刷浏览器即可在角色资源库与图片/视频生成弹窗中联动筛选「上半身单人」姿势（另 55 组敏感半身可在后台资源治理开关按需放开）。
-
-## 📅 2027-01-01 23:08 CST
-- ✅ Done:
-  - 根治 360度商品展示角度/翻滚/闪切/折返问题：新增 [product_360_prep.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/product_360_prep.go) 实现透明通道保留、RMBG-1.4 双底差分抠图与 78% 安全区紧致居中合成、自适应均匀边框降级及 `obsidian_luxury`（`#14161A`）等全展台底色对齐，移除 180° 背面图二次白框套娃。
-  - 改造 [product_360_ops.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/product_360_ops.go)、[product_360.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/product_360.go)、[retry_handlers.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/retry_handlers.go)、[system_catalog.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/system_catalog.go) 与 [Product360Form.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/product-360/Product360Form.tsx)：彻底移除 `h3-bullet-time` LoRA 与 `bullet-time` 词，4/8/28 步统一 `fl2va`（4 步 `fl2v_turbo4`、8 步底层升级原生 16 步 `res_multistep` 消除 `fl2v_turbo8` 折返跳镜、28 步原生 `res_multistep`），锁定 Y 轴单向水平转盘 + 固定平视机位 Prompt 与强防折返 `NegativePrompt`。
-  - 新增 [product_360_fix_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/product_360_fix_test.go) 并更新 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md)（`v2.0.49`）；通过 `go vet ./...`、`go test -race` 及 `npm run typecheck && npm run build`，完成同款黑底汽车图 4/8/28 全档位真机 NPU 抽帧闭环验证并执行 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 上线（公网 HTTP 200）。
-- ⏳ To-Do:
-  - 请用户强刷浏览器后，在「05 · 360度商品展示」上传同款非方图/深色背景商品图复测 4/8/28 步环绕效果。
+  - 基于审计清单与物理备份执行 Git 基线锁定与详细排期收敛（已在 `04:21` 完成）。

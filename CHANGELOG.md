@@ -2,6 +2,24 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.53] - 2027-01-02
+
+### 全栈稳定性加固、算法提质（V1/V2 主力与 V3/V4 实机定界）、全驱/剪辑升级及文案去同质化
+- **[NPU2 Pool & SRVOR Resilience] NPU 2 物理池合一与上游防泄漏（[slot_gate.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/srvor/slot_gate.go)、[npu_switch.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/srvor/npu_switch.go)、[image.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/srvor/image.go)、[video.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/srvor/video.go)）**：
+  - 将共居 NPU 2 的 `z_image` 与 `h3_image` 合并为 `"npu2_image": 1` 共享池（保留 `qwen_edit(1)`/`avatar_engine`/`lipsync` 与 `EmitInferStatus`），`GenerateH3Image4K` 走 `doWithRetry` 支持 502/503 自动切卡，`switchMu` 改为响应 `ctx.Done()` 的通道互斥并复用 `httpClient`；异步下载强校验 `StatusCode >= 400` 防误写错误 JSON、轮询取消触发上游 `DELETE`/`/cancel` 回收算力，并移除缺失 LoRA（保留 11 项实装 PEFT 目录）。
+- **[Video Quality V1+V2 & V3/V4 Hardware Gating] 视频连贯性主力上线与实机参数定界（[video_continuity_policy.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_continuity_policy.go)、[video_director.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_director.go)、[video_director_exec.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_director_exec.go)、[video_gen.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_gen.go)、[video_grid.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_grid.go)、[video_grid_segment_ops.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_grid_segment_ops.go)、[DirectorAdvancedPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/DirectorAdvancedPanel.tsx)）**：
+  - 落地 **V1** `ApplyMultiSegmentContinuityPolicy`（剥离前段中英文重启词与瞬时动作、仅透传持久外貌/光色锁并转写 `Established state`）接入导演台、宫格全段拼接与单段重生成，以及统一 `EncodeImageForVLM(..., 512, 85)` 供 VLM 缩图复用；
+  - 落地 **V2** 导演台默认档升级 `DIRECTOR_CINEMA_21`（21 步 `res_multistep`、`flow_shift=12.0`、`audio_flow_shift=3.0`、`anti_liquify="max"`、`short_edge=768`），修复 `fl2v_turbo8` 降级、`SelfLift` 误切 `euler`，智能联动 `h3-realism-people`/`h3-locked-stab`，补齐 `effAudIDs` 与连续复用 `trimStartFrames=1`；
+  - **V4 实机拦阻**：昇腾 910B `:29102` 实测 `guidance_scale`/`boundary_ratio`/`enable_frame_interpolation` 四组与基线字节级完全一致（MD5 `2feeeed04924d54bbc05ea52654e29f5`），严守不接入；
+  - **V3 实机定界与防 500 闭环**：`media-worker` 放宽 `/internal/v1/video/extract-tail-clip` `tail_sec` 至 `1.0–5.0s`（默认 `2.2s`）并精确探测视频轨时长；导演台传 `TailSec: 2.2` 且 `< 2.0s` 自动降级静态尾帧 `fl2va`；因 3 组 NPU A/B 对照实测 `V1+V2` 第 0 帧 100% 锁帧清晰而 `V3`（`ref2va`）耗时增 `2.82x–4.52x` 且易跳切重影，将 V3 收归前端二期置灰区（保留 `tail_clip_inertia` 默认 `false` 兼容）。
+- **[Concurrency, Security, Transparent PNG, Ecom 28-Step & Media Worker] 全栈并发、安全与侧车治本**：
+  - 消除 [video_grid.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_grid.go) BGM 竞态、加固 [video_grid_segment_ops.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_grid_segment_ops.go) 队列纳管/重启解僵尸锁/`restitching` 版本防覆盖；修复 [video_ref_aspect.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_ref_aspect.go) `a < 65535` 透明 PNG 变黑底；电商套图落地 28 步、`sem=1`、`WithoutCancel`、项目互斥锁、Sync 退分及移除 8000 截断与纯色假图；360° 并发双底 RMBG 异步缓存与互斥防双跑；修复 5 项多租户越权/路径白名单/ZIP 炸弹防护；
+  - [chromium_motion.py](file:///Users/gemini/Projects/Own/OPC/media-worker/src/chromium_motion.py) 修复 9:16 竖屏 3 倍拉伸与流式滑窗防 OOM（`Semaphore(2)`），[presets.py](file:///Users/gemini/Projects/Own/OPC/media-worker/src/templates/presets.py) 补齐扩展模板槽位；[clip_project_render.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_clip_ops/clip_project_render.go) 按 `clip_index` 合并 `face_track_meta`（`video_concat.py` 零改动）。
+- **[Avatar Beat Engine, Smart Clip Sliding Window & Copywriting] 全驱节拍、高光选片、缓存与文案清洗**：
+  - 全驱数字人升级 8 语种 4 级情感打分、防碰撞调度（`>=5s`/`>=12s`/`<=3s`）、`clips` 比例校准与失败降级，[FullDriveStep3.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/digital-human/FullDriveStep3.tsx) 内嵌原台词试听与间隔提示，扩展通道支持独立加密配音密钥；
+  - 智能剪辑改 90 句滑窗枚举防断章 + 2-gram MMR 去重、放开 `translate-zh` 多语种、`clean_master` 纯 FFmpeg 快导；新增 `mtime` 目录缓存与有界内存封顶；前端解除 `location.state` 锁死并保留 `?tab=grid-storyboard` 弹窗、SSE 在线 `20s` 降频轮询、`⌘K` IME 保护与剪贴板兜底；[clip_templates.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_clip_ops/clip_templates.go) 等全站文案去同质化且 100% 保留既有 `id`/`aliases`。
+- **[Verification & Production Rollout]**：全量 Go 17 测试包 `-race` 与 ARM64 交叉编译、`media-worker` `pytest -q`（45 passed）及前端 `typecheck && build` 全绿通过；发布前/后 5 表 `online_task_guard.sh` 均无在途中断任务，`deploy_kungong.sh` 原子上线至 `/mnt/data/opc/frontend-releases/20270102_055831`（`opc-backend` PID `3286845`、`opc-media` PID `3283808`），公网 `/healthz`、前端资源、鉴权与 24 并发压测均 HTTP 200。
+
 ## [2.0.52] - 2027-01-02
 
 ### 宫格分镜图多参考提速（3–4 倍）与实时出图缩略墙回显

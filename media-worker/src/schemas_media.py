@@ -408,12 +408,12 @@ class OtioExportV2Request(BaseModel):
 
 
 class TailClipExtractRequest(BaseModel):
-    """V3 动态尾片惯性接力裁切请求体：精确提取末尾 1.0s–1.5s MP4（严格 < 5MB）。"""
+    """V3 动态尾片惯性接力裁切请求体：精确提取末尾 1.0s–5.0s（默认 2.2s）MP4（严格 < 5MB）。"""
 
     input_path: str = Field(..., min_length=1)
     output_path: str = Field(..., min_length=1)
-    tail_sec: float = Field(default=1.2, ge=1.0, le=1.5)
-    duration_sec: float | None = Field(default=None, ge=1.0, le=1.5)
+    tail_sec: float = Field(default=2.2, ge=1.0, le=5.0)
+    duration_sec: float | None = Field(default=None, ge=1.0, le=5.0)
     keep_audio: bool = Field(default=False)
     preserve_audio: bool | None = Field(default=None)
     mute: bool | None = Field(default=None)

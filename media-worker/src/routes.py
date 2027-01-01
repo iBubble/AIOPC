@@ -443,7 +443,7 @@ def api_media_ecommerce_delivery_pad(req: EcommerceDeliveryPadRequest) -> dict[s
 
 @router.post("/video/extract-tail-clip")
 def api_video_extract_tail_clip(req: TailClipExtractRequest) -> dict[str, Any]:
-    """V3 动态尾片惯性接力：FFmpeg 精确截取末尾 1.0s–1.5s MP4（严格 < 5MB，校验路径安全）。"""
+    """V3 动态尾片惯性接力：FFmpeg 精确截取末尾 1.0s–5.0s（默认 2.2s）MP4（严格 < 5MB，校验路径安全）。"""
     return extract_tail_clip(
         input_path=req.input_path,
         output_path=req.output_path,

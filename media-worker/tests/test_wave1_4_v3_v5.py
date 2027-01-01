@@ -292,22 +292,23 @@ def test_extract_tail_clip_accuracy_audio_size_and_path_security(
     assert r_wl.status_code == 403 and r_wl.json()["error_code"] == "PATH_NOT_ALLOWED"
     monkeypatch.delenv("OPC_MEDIA_ALLOWED_ROOTS", raising=False)
 
-    # 2. 参数范围校验：tail_sec 必须在 1.0s–1.5s
-    r_range = client.post(
-        "/internal/v1/video/extract-tail-clip",
-        headers=auth_headers,
-        json={"input_path": sample_assets["clip_a"], "output_path": str(tmp_path / "bad_dur.mp4"), "tail_sec": 0.4},
-    )
-    assert r_range.status_code == 422
+    # 2. 参数范围校验：tail_sec 必须在 1.0s–5.0s（默认 2.2s）
+    for bad_sec in (0.4, 5.5):
+        r_range = client.post(
+            "/internal/v1/video/extract-tail-clip",
+            headers=auth_headers,
+            json={"input_path": sample_assets["clip_a"], "output_path": str(tmp_path / "bad_dur.mp4"), "tail_sec": bad_sec},
+        )
+        assert r_range.status_code == 422
 
-    # 3. 构造前 1.2s 纯红 + 后 1.2s 纯蓝（带音轨）测试视频，校验精确截取末尾 1.0s 必为纯蓝
+    # 3. 构造前 1.2s 纯红 + 后 2.6s 纯蓝（总长 3.8s，带音轨）测试视频，校验默认 2.2s 精确截取末尾纯蓝段且 actual_duration_sec >= 2.0
     rb_mp4 = tmp_path / "red_then_blue.mp4"
     subprocess.run(
         [
             resolve_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i", "color=c=0xE02020:s=320x180:r=24:d=1.2",
-            "-f", "lavfi", "-i", "color=c=0x2040E0:s=320x180:r=24:d=1.2",
-            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2.4",
+            "-f", "lavfi", "-i", "color=c=0x2040E0:s=320x180:r=24:d=2.6",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=3.8",
             "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]",
             "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-shortest", str(rb_mp4),
@@ -315,35 +316,56 @@ def test_extract_tail_clip_accuracy_audio_size_and_path_security(
         check=True,
     )
 
-    tail_mute = tmp_path / "tail_mute.mp4"
-    r_mute = client.post(
+    tail_default = tmp_path / "tail_default.mp4"
+    r_def = client.post(
         "/internal/v1/video/extract-tail-clip",
         headers=auth_headers,
-        json={"input_path": str(rb_mp4), "output_path": str(tail_mute), "tail_sec": 1.0, "mute": True},
+        json={"input_path": str(rb_mp4), "output_path": str(tail_default), "mute": True},
     )
-    assert r_mute.status_code == 200, r_mute.text
-    dm = r_mute.json()
-    assert dm["keep_audio"] is False and dm["within_size_limit"] is True and dm["size_bytes"] < 5 * 1024 * 1024
-    assert 0.85 <= dm["media"]["duration_sec"] <= 1.15 and dm["media"]["has_audio"] is False
+    assert r_def.status_code == 200, r_def.text
+    dd = r_def.json()
+    assert dd["requested_tail_sec"] == 2.2
+    assert 2.0 <= dd["actual_duration_sec"] <= 2.3 and dd["within_size_limit"] is True and dd["size_bytes"] < 5 * 1024 * 1024
+    assert dd["keep_audio"] is False and dd["media"]["has_audio"] is False
 
     # 抽尾片首帧校验像素主色为蓝色（B >> R），证明精确裁到末尾而非首段红色
     tail_png = tmp_path / "tail_first.png"
-    subprocess.run([resolve_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(tail_mute), "-frames:v", "1", str(tail_png)], check=True)
+    subprocess.run([resolve_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(tail_default), "-frames:v", "1", str(tail_png)], check=True)
     with Image.open(tail_png) as tim:
         mean_rgb = np.asarray(tim.convert("RGB"), dtype=np.float32).mean(axis=(0, 1))
         assert mean_rgb[2] > mean_rgb[0] + 100.0, f"尾片像素未命中末尾蓝段: {mean_rgb}"
 
-    # 4. 保音模式 + 1.4s 尾片 + 严控体积上限测试
+    # 4. 保音模式 + 3.2s 尾片 + 严控体积上限测试（验证 le=5.0 放宽与 <5MB 压缩）
     tail_audio = tmp_path / "tail_audio.mp4"
     r_aud = client.post(
         "/internal/v1/video/extract-tail-clip",
         headers=auth_headers,
-        json={"input_path": str(rb_mp4), "output_path": str(tail_audio), "tail_sec": 1.4, "keep_audio": True, "max_size_mb": 0.25},
+        json={"input_path": str(rb_mp4), "output_path": str(tail_audio), "tail_sec": 3.2, "keep_audio": True, "max_size_mb": 0.25},
     )
     assert r_aud.status_code == 200, r_aud.text
     da = r_aud.json()
     assert da["keep_audio"] is True and da["media"]["has_audio"] is True
-    assert 1.25 <= da["media"]["duration_sec"] <= 1.55 and da["size_bytes"] < int(0.25 * 1024 * 1024)
+    assert 3.0 <= da["actual_duration_sec"] <= 3.35 and da["size_bytes"] < int(0.25 * 1024 * 1024)
+
+    # 5. 短源视频（1.5s < 2.0s）走默认 2.2s 时应如实返回 actual_duration_sec < 2.0，供上层安全降级回静态尾帧
+    short_mp4 = tmp_path / "short_1_5s.mp4"
+    subprocess.run(
+        [
+            resolve_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=0x208060:s=320x180:r=24:d=1.5",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(short_mp4),
+        ],
+        check=True,
+    )
+    tail_short = tmp_path / "tail_short.mp4"
+    r_short = client.post(
+        "/internal/v1/video/extract-tail-clip",
+        headers=auth_headers,
+        json={"input_path": str(short_mp4), "output_path": str(tail_short)},
+    )
+    assert r_short.status_code == 200, r_short.text
+    ds = r_short.json()
+    assert 1.35 <= ds["actual_duration_sec"] <= 1.65 and ds["actual_duration_sec"] < 2.0
 
 
 def test_face_enhance_v5_gate_boundary_no_flicker_and_eval(

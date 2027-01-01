@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import os
 import stat
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from src.config import MediaWorkerError
+from src.media_env import resolve_ffprobe
 from src.probe import ensure_output_parent, probe_media, run_ffmpeg
 
 _FIVE_MB_BYTES = 5 * 1024 * 1024
@@ -104,14 +107,49 @@ def _compute_scaled_dims(src_w: int, src_h: int, max_long_edge: int | None) -> t
     return _even(int(round(src_w * scale))), _even(int(round(src_h * scale)))
 
 
+def _measure_video_duration(video_path: Path, fallback_dur: float) -> float:
+    """优先精确读取视频轨真实时长，防止音轨编码填充（AAC priming）高估尾片实际视频长度。"""
+    ffprobe_bin = resolve_ffprobe()
+    if ffprobe_bin:
+        try:
+            proc = subprocess.run(
+                [ffprobe_bin, "-v", "quiet", "-select_streams", "v:0", "-print_format", "json", "-show_streams", str(video_path)],
+                capture_output=True, text=True, timeout=15,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                streams = (json.loads(proc.stdout) or {}).get("streams") or []
+                if streams and streams[0].get("duration"):
+                    dur = float(streams[0]["duration"])
+                    if dur > 0:
+                        return round(dur, 4)
+        except Exception:
+            pass
+    try:
+        import av  # type: ignore
+
+        with av.open(str(video_path)) as container:
+            if container.streams.video:
+                vs = container.streams.video[0]
+                if vs.duration and vs.time_base:
+                    dur = float(vs.duration * vs.time_base)
+                    if dur > 0:
+                        return round(dur, 4)
+                rate = vs.average_rate or vs.base_rate
+                if vs.frames > 0 and rate:
+                    return round(float(vs.frames / float(rate)), 4)
+    except Exception:
+        pass
+    return round(max(0.0, float(fallback_dur)), 4)
+
+
 def extract_tail_clip(
     input_path: str,
     output_path: str,
-    tail_sec: float = 1.2,
+    tail_sec: float = 2.2,
     keep_audio: bool = False,
     max_size_bytes: int = _FIVE_MB_BYTES,
 ) -> dict[str, Any]:
-    """使用 FFmpeg 精确截出视频末尾 1.0s–1.5s MP4 片段，硬控体积严格 < 5MB。"""
+    """使用 FFmpeg 精确截出视频末尾 1.0s–5.0s（默认 2.2s）MP4 片段，硬控体积严格 < 5MB。"""
     safe_in = validate_safe_media_path(
         input_path,
         must_exist=True,
@@ -129,11 +167,11 @@ def extract_tail_clip(
     meta = probe_media(str(safe_in))
     if not meta.get("has_video"):
         raise MediaWorkerError("输入文件不含有效视频流", status_code=400, error_code="NO_VIDEO_STREAM")
-    src_dur = float(meta.get("duration_sec") or 0.0)
+    src_dur = _measure_video_duration(safe_in, float(meta.get("duration_sec") or 0.0))
     if src_dur <= 0.0:
         raise MediaWorkerError("输入视频时长无效，无法截取尾片", status_code=400, error_code="INVALID_DURATION")
 
-    req_tail = max(0.5, min(float(tail_sec), 5.0))
+    req_tail = max(1.0, min(float(tail_sec), 5.0))
     eff_tail = min(req_tail, src_dur)
     start_sec = max(0.0, src_dur - eff_tail)
     effective_audio = bool(keep_audio and meta.get("has_audio"))
@@ -191,12 +229,13 @@ def extract_tail_clip(
         tmp_path.unlink(missing_ok=True)
 
     out_meta = probe_media(str(safe_out))
+    actual_dur = _measure_video_duration(safe_out, float(out_meta.get("duration_sec") or 0.0))
     return {
         "input_path": str(safe_in),
         "output_path": str(safe_out),
         "start_sec": round(start_sec, 4),
         "requested_tail_sec": round(req_tail, 4),
-        "actual_duration_sec": round(float(out_meta.get("duration_sec") or 0.0), 4),
+        "actual_duration_sec": actual_dur,
         "source_duration_sec": round(src_dur, 4),
         "keep_audio": effective_audio,
         "size_bytes": int(out_meta["size_bytes"]),

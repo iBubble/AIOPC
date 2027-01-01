@@ -58,6 +58,7 @@ func TestDirectorV3TailClipInertiaWiring(t *testing.T) {
 	}
 	var h3Caps []h3Cap
 	var tailReqs []map[string]any
+	mockActualTailDur := 2.2
 
 	pngBytes := makeOpaqueRGBPNG(t, 96, 96)
 	mp4Bytes := []byte("ftypisom-mock-mp4-video")
@@ -101,11 +102,12 @@ func TestDirectorV3TailClipInertiaWiring(t *testing.T) {
 		case "/internal/v1/video/extract-tail-clip":
 			outPath, _ := body["output_path"].(string)
 			_ = os.MkdirAll(filepath.Dir(outPath), 0o755)
-			_ = os.WriteFile(outPath, []byte("ftypisom-mock-tail-1.2s"), 0o644)
+			_ = os.WriteFile(outPath, []byte("ftypisom-mock-tail-2.2s"), 0o644)
 			mu.Lock()
 			tailReqs = append(tailReqs, body)
+			dur := mockActualTailDur
 			mu.Unlock()
-			_ = json.NewEncoder(w).Encode(map[string]any{"output_path": outPath, "actual_duration_sec": 1.2})
+			_ = json.NewEncoder(w).Encode(map[string]any{"output_path": outPath, "actual_duration_sec": dur})
 		case "/internal/v1/video/concat":
 			outPath, _ := body["output_path"].(string)
 			_ = os.MkdirAll(filepath.Dir(outPath), 0o755)
@@ -138,8 +140,8 @@ func TestDirectorV3TailClipInertiaWiring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("V3 导演台执行失败: %v", err)
 	}
-	if len(tailReqs) != 1 || tailReqs[0]["tail_sec"] != float64(1.2) {
-		t.Fatalf("期望调用 1 次 extract-tail-clip (1.2s)，实际: %+v", tailReqs)
+	if len(tailReqs) != 1 || tailReqs[0]["tail_sec"] != float64(2.2) {
+		t.Fatalf("期望调用 1 次 extract-tail-clip (2.2s)，实际: %+v", tailReqs)
 	}
 	if len(h3Caps) != 2 || h3Caps[1].Task != "ref2va" {
 		t.Fatalf("期望第 2 段升级为 ref2va，实际: %+v", h3Caps)
@@ -153,6 +155,29 @@ func TestDirectorV3TailClipInertiaWiring(t *testing.T) {
 	}
 	if b, _ := doneSegs[1].Meta["used_tail_clip_inertia"].(bool); !b {
 		t.Fatalf("第 2 段元数据应标记 used_tail_clip_inertia=true: %+v", doneSegs[1].Meta)
+	}
+
+	// 验证尾片实际时长 < 2.0s 时安全降级为静态尾帧 fl2va，绝不传入 :29102 触发 HTTP 500
+	mu.Lock()
+	h3Caps = nil
+	tailReqs = nil
+	mockActualTailDur = 1.5
+	mu.Unlock()
+	_, doneFallback, err := executeDirectorPipelineWithOptions(
+		context.Background(), d, "ws_v3", "usr_v3", "tsk_v3_fb", "DIRECTOR_CINEMA_21", "", 21, 768, cp, segs, directorExecOptions{},
+	)
+	if err != nil {
+		t.Fatalf("V3 尾片 <2.0s 降级场景执行失败: %v", err)
+	}
+	if len(h3Caps) != 2 || h3Caps[1].Task != "fl2va" {
+		t.Fatalf("尾片 <2.0s 时第 2 段应安全降级为 fl2va，实际: %+v", h3Caps)
+	}
+	fbRefs := strings.Join(h3Caps[1].RefNames, ",")
+	if strings.Contains(fbRefs, "tailclip_01.mp4") || !strings.Contains(fbRefs, "lastframe_01.png") {
+		t.Fatalf("降级场景应仅附带静态尾帧且不附带 <2s 尾片 MP4，实际: %v", h3Caps[1].RefNames)
+	}
+	if b, _ := doneFallback[1].Meta["used_tail_clip_inertia"].(bool); b {
+		t.Fatalf("降级场景 used_tail_clip_inertia 应为 false: %+v", doneFallback[1].Meta)
 	}
 	_ = io.Discard
 	_ = color.White

@@ -667,14 +667,28 @@ func extractDirectorTailClipPart(ctx context.Context, d *common.Deps, wsID, task
 		return nil
 	}
 	defer os.Remove(tailAbs)
-	if _, err := d.Media.ExtractTailClip(ctx, media.TailClipExtractRequest{
+	out, err := d.Media.ExtractTailClip(ctx, media.TailClipExtractRequest{
 		InputPath:  videoAbsPath,
 		OutputPath: tailAbs,
-		TailSec:    1.2,
+		TailSec:    2.2,
 		KeepAudio:  false,
 		MaxSizeMB:  4.9,
-	}); err != nil {
+	})
+	if err != nil {
 		slog.Warn("V3 尾片惯性抽取失败，自动降级为静态尾帧接力", "task_id", taskID, "seg", segNum, "error", err)
+		return nil
+	}
+	var actualDur float64
+	if out != nil {
+		switch v := out["actual_duration_sec"].(type) {
+		case float64:
+			actualDur = v
+		case int:
+			actualDur = float64(v)
+		}
+	}
+	if actualDur < 2.0 {
+		slog.Warn("V3 尾片实际时长不足 2.0s，安全降级为静态尾帧接力避免触发上游 500", "task_id", taskID, "seg", segNum, "actual_duration_sec", actualDur)
 		return nil
 	}
 	data, err := os.ReadFile(tailAbs)

@@ -405,3 +405,40 @@ class OtioExportV2Request(BaseModel):
     subtitles: list[SubtitleCueExtended] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     markers: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class TailClipExtractRequest(BaseModel):
+    """V3 动态尾片惯性接力裁切请求体：精确提取末尾 1.0s–1.5s MP4（严格 < 5MB）。"""
+
+    input_path: str = Field(..., min_length=1)
+    output_path: str = Field(..., min_length=1)
+    tail_sec: float = Field(default=1.2, ge=1.0, le=1.5)
+    duration_sec: float | None = Field(default=None, ge=1.0, le=1.5)
+    keep_audio: bool = Field(default=False)
+    preserve_audio: bool | None = Field(default=None)
+    mute: bool | None = Field(default=None)
+    max_size_mb: float = Field(default=4.9, gt=0.05, le=5.0)
+
+    @model_validator(mode="after")
+    def _reconcile_tail_options(self) -> "TailClipExtractRequest":
+        if self.duration_sec is not None and "tail_sec" not in self.model_fields_set:
+            self.tail_sec = self.duration_sec
+        if self.mute is True:
+            self.keep_audio = False
+        elif self.preserve_audio is not None:
+            self.keep_audio = bool(self.preserve_audio)
+        elif self.mute is False and "keep_audio" not in self.model_fields_set:
+            self.keep_audio = True
+        return self
+
+
+class FaceEnhanceEvalRequest(BaseModel):
+    """V5 轻量人脸增强评估试验请求体（默认 enabled=False 严控门控，零侵入主流程）。"""
+
+    input_path: str = Field(..., min_length=1)
+    output_path: str = Field(..., min_length=1)
+    enabled: bool = Field(default=False)
+    sharpen_strength: float = Field(default=0.35, ge=0.0, le=0.8)
+    contrast_strength: float = Field(default=0.20, ge=0.0, le=0.5)
+    long_shot_only: bool = Field(default=True)
+    crf: int = Field(default=20, ge=10, le=35)

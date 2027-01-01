@@ -19,6 +19,7 @@ from src.ecommerce_compose import (
 from src.edit_render import render_edited_timeline
 from src.exporters.jianying import export_jianying_zip
 from src.exporters.otio import export_otio_timeline
+from src.face_enhance import enhance_video_faces
 from src.ffmpeg_ops import extract_video_frames, generate_thumbnail, split_grid_image
 from src.image_inpaint_ops import composite_inpaint_output, prepare_inpaint_input, split_grid_advanced
 from src.probe import probe_media
@@ -29,6 +30,7 @@ from src.schemas_media import (
     DepthExtractRequest,
     DocExtractTextRequest,
     EditRenderRequest,
+    FaceEnhanceEvalRequest,
     FramesRequest,
     GridSplitRequest,
     InpaintCompositeRequest,
@@ -37,6 +39,7 @@ from src.schemas_media import (
     OtioExportV2Request,
     ProbeRequest,
     SceneDetectRequest,
+    TailClipExtractRequest,
     ThumbnailRequest,
     UpscaleRequest,
     VideoConcatRequest,
@@ -47,6 +50,7 @@ from src.schemas_render import (
     TemplateRenderRequest,
     TranslateZhRequest,
 )
+from src.tail_clip import extract_tail_clip
 from src.templates.presets import list_template_presets
 from src.templates.renderer import render_template_video
 from src.translate_ops import render_translate_zh
@@ -435,3 +439,29 @@ def api_media_ecommerce_long_image(req: EcommerceLongImageRequest) -> dict[str, 
 def api_media_ecommerce_delivery_pad(req: EcommerceDeliveryPadRequest) -> dict[str, Any]:
     """纯 CPU 电商 3:4 交付图高斯模糊无裁剪延展（默认 1080×1440 PNG）。"""
     return pad_ecommerce_delivery(req)
+
+
+@router.post("/video/extract-tail-clip")
+def api_video_extract_tail_clip(req: TailClipExtractRequest) -> dict[str, Any]:
+    """V3 动态尾片惯性接力：FFmpeg 精确截取末尾 1.0s–1.5s MP4（严格 < 5MB，校验路径安全）。"""
+    return extract_tail_clip(
+        input_path=req.input_path,
+        output_path=req.output_path,
+        tail_sec=req.tail_sec,
+        keep_audio=req.keep_audio,
+        max_size_bytes=int(req.max_size_mb * 1024 * 1024),
+    )
+
+
+@router.post("/video/face-enhance-eval")
+def api_video_face_enhance_eval(req: FaceEnhanceEvalRequest) -> dict[str, Any]:
+    """V5 轻量人脸增强内部评估端点（默认门控关闭，零侵入主渲染管线）。"""
+    return enhance_video_faces(
+        input_path=req.input_path,
+        output_path=req.output_path,
+        enabled=req.enabled,
+        sharpen_strength=req.sharpen_strength,
+        contrast_strength=req.contrast_strength,
+        long_shot_only=req.long_shot_only,
+        crf=req.crf,
+    )

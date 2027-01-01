@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from src.config import MediaWorkerError
 from src.templates.presets_catalog import WAVEB_TEMPLATES
+from src.templates.slot_labels import resolve_slot_labels
+
+_PACKS_ROOT = Path(__file__).resolve().parent.parent.parent / "assets" / "motion-packs" / "packs"
 
 LEGACY_TEMPLATES: dict[str, dict[str, Any]] = {
     "glass_star_orbit": {
@@ -137,7 +141,76 @@ TEMPLATE_ALIASES: dict[str, str] = {
     "paper_calendar": "paper-calendar",
     "kinetic_focus": "kinetic-focus",
     "continuous_container": "continuous-container",
+    "continuous-performance": "continuous-container",
+    "continuous_performance": "continuous-container",
+    # Go 后端扩展模板别名映射（防止未命中时回落至 base_preset 退化为普通字幕）
+    "tech_pulse_ring": "kinetic-focus",
+    "finance_data_vision": "presenter-numbers",
+    "neo_chinese_ink": "paper-calendar",
+    "dual_debate_split": "paper-balance",
+    "podcast_wave_card": "podcast-wave",
+    "hero_depth_title": "glass-orbit-presenter",
+    "three_step_capsule": "stage-breakdown",
+    "interview_qa": "stage-performance",
+    "startup_highlight_bar": "continuous-container",
+    "booklist_immersive": "editorial-notebook",
+    "bilingual_caption": "translate-zh",
+    "warm_vlog_diary": "classic-performance",
+    "legal_biz_lower_third": "editorial-performance",
+    "ecommerce_countdown": "kinetic-performance",
+    "vertical_quote_card": "liquid-prism",
+    "vertical_breaking_news": "kinetic-focus",
+    "vertical_review_card": "liquid-dock",
+    "vertical_numbered_tips": "stage-breakdown",
 }
+
+
+_LEGACY_TO_SOURCE_SCENE: dict[str, str] = {
+    "glass_star_orbit": "glass-orbit-presenter",
+    "talking_notes": "editorial-performance",
+    "knowledge_blue_card": "stage-breakdown",
+    "beauty_fast": "kinetic-performance",
+    "minimal_subtitle": "classic-performance",
+    "cinema_margin": "paper-balance",
+}
+
+_PACK_SCENE_TO_TEMPLATE: dict[tuple[str, int], str] = {
+    (str(spec.get("pack", tid)).lower(), int(spec.get("scene", 0))): tid
+    for tid, spec in WAVEB_TEMPLATES.items()
+}
+_PACK_DEFAULT_TEMPLATE: dict[str, str] = {}
+for _tid, _spec in WAVEB_TEMPLATES.items():
+    _pk = str(_spec.get("pack", _tid)).lower()
+    if _pk not in _PACK_DEFAULT_TEMPLATE or int(_spec.get("scene", 0)) == 0:
+        _PACK_DEFAULT_TEMPLATE[_pk] = _tid
+_PACK_DEFAULT_TEMPLATE.setdefault("continuous-performance", "continuous-container")
+
+
+def _resolve_pack_template(pack_name: str, scene_idx: int | None) -> str | None:
+    """根据动效包名与场景序号反查最匹配的 Wave B 规范模板 ID。"""
+    norm_pack = pack_name.strip().lower().replace("_", "-")
+    if not norm_pack:
+        return None
+    if scene_idx is not None:
+        hit = _PACK_SCENE_TO_TEMPLATE.get((norm_pack, int(scene_idx)))
+        if hit:
+            return hit
+    return _PACK_DEFAULT_TEMPLATE.get(norm_pack)
+
+
+def _lookup_canonical(raw_id: str) -> str:
+    s = raw_id.strip()
+    if not s:
+        return ""
+    if s in TEMPLATE_PRESETS:
+        return s
+    low = s.lower()
+    if low in TEMPLATE_ALIASES:
+        return TEMPLATE_ALIASES[low]
+    for cand in (low.replace("_", "-"), low.replace("-", "_")):
+        if cand in TEMPLATE_PRESETS:
+            return cand
+    return ""
 
 
 _RENDERER_ALIASES: dict[str, str] = {
@@ -156,6 +229,14 @@ _RENDERER_ALIASES: dict[str, str] = {
 }
 
 
+def _pack_manifest_exists(pack_name: str) -> bool:
+    """检查本地 motion-packs 目录是否存在对应 1.0.0 动效包清单。"""
+    clean = pack_name.strip()
+    if not clean or "/" in clean or "\\" in clean or ".." in clean:
+        return False
+    return (_PACKS_ROOT / clean / "1.0.0" / "manifest.json").is_file()
+
+
 def resolve_template_spec(
     template_id: str,
     renderer_override: str | None = None,
@@ -163,25 +244,58 @@ def resolve_template_spec(
     scene_override: int | None = None,
     base_preset: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """解析模板 ID（支持规范 ID、Go 后端扩展别名与 base_preset 回退）并返回配置副本。"""
-    raw = template_id.strip()
-    canonical = raw if raw in TEMPLATE_PRESETS else TEMPLATE_ALIASES.get(raw.lower(), "")
+    """解析模板 ID（支持规范 ID、扩展别名、source-scene 动效包与 base_preset 回退）并返回配置副本。"""
+    p_ov = (pack_override or "").strip()
+    r = (renderer_override or "").strip().lower()
+    canonical = _lookup_canonical(template_id)
+    from_fallback = False
+
     if not canonical and base_preset and base_preset.strip():
-        bp_raw = base_preset.strip()
-        canonical = bp_raw if bp_raw in TEMPLATE_PRESETS else TEMPLATE_ALIASES.get(bp_raw.lower(), "")
+        canonical = _lookup_canonical(base_preset)
+        from_fallback = True
+    if not canonical and p_ov:
+        canonical = _resolve_pack_template(p_ov, scene_override) or ""
+        from_fallback = True
     if not canonical or canonical not in TEMPLATE_PRESETS:
         raise MediaWorkerError(
             f"未知动效模板: {template_id}，支持: {', '.join(TEMPLATE_PRESETS.keys())}",
             status_code=400,
             error_code="UNKNOWN_TEMPLATE",
         )
+
     spec = dict(TEMPLATE_PRESETS[canonical])
-    if renderer_override and renderer_override.strip():
-        r = renderer_override.strip().lower()
-        if r not in {"source-scene", "auto"} and r in _RENDERER_ALIASES:
-            spec["renderer"] = _RENDERER_ALIASES[r]
-    if pack_override and pack_override.strip():
-        spec["pack"] = pack_override.strip()
+    eff_scene = scene_override if scene_override is not None else (
+        None if (p_ov and p_ov != str(spec.get("pack") or "")) else spec.get("scene")
+    )
+    if r in {"source-scene", "source_scene"}:
+        # 扩展模板映射至 source-scene 时，优先按目标 pack/scene 或兼容基线映射升级引擎，防止退化为普通字幕
+        target_pack = p_ov or str(spec.get("pack") or "")
+        mapped = _resolve_pack_template(target_pack, eff_scene)
+        if mapped and mapped in TEMPLATE_PRESETS:
+            canonical = mapped
+            spec = dict(TEMPLATE_PRESETS[mapped])
+        elif p_ov and _pack_manifest_exists(p_ov):
+            spec["renderer"] = "chromium_motion"
+            spec["pack"] = p_ov
+        elif canonical in _LEGACY_TO_SOURCE_SCENE or spec.get("renderer") == "pillow_overlay":
+            mapped_ss = _LEGACY_TO_SOURCE_SCENE.get(canonical, "classic-performance")
+            canonical = mapped_ss
+            spec = dict(TEMPLATE_PRESETS[mapped_ss])
+    elif r and r != "auto" and r in _RENDERER_ALIASES:
+        if p_ov and (from_fallback or canonical in LEGACY_TEMPLATES):
+            mapped = _resolve_pack_template(p_ov, eff_scene)
+            if mapped and mapped in TEMPLATE_PRESETS:
+                canonical = mapped
+                spec = dict(TEMPLATE_PRESETS[mapped])
+        spec["renderer"] = _RENDERER_ALIASES[r]
+    elif p_ov and (from_fallback or canonical in LEGACY_TEMPLATES):
+        mapped = _resolve_pack_template(p_ov, eff_scene)
+        if mapped and mapped in TEMPLATE_PRESETS:
+            canonical = mapped
+            spec = dict(TEMPLATE_PRESETS[mapped])
+
+    if p_ov:
+        spec["pack"] = p_ov
     if scene_override is not None:
         spec["scene"] = int(scene_override)
     return canonical, spec

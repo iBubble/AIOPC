@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import {
   AdminPagination,
@@ -38,11 +39,10 @@ export const PointsCardsTable: React.FC<PointsCardsTableProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copyCode = async (card: ActivationCardItem) => {
-    try {
-      await navigator.clipboard.writeText(card.code);
+    if (await copyTextToClipboard(card.code)) {
       setCopiedId(card.id);
       window.setTimeout(() => setCopiedId((cur) => (cur === card.id ? null : cur)), 1800);
-    } catch {
+    } else {
       onCopyError('浏览器拒绝访问剪贴板，请手动复制卡密');
     }
   };

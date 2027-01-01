@@ -58,12 +58,26 @@ const ImageGenPage: React.FC = () => {
 
     if (queryTab === 'ecommerce' || queryTab === 'smart-image') setActiveTab(queryTab);
 
-    let mp = state?.masterPrompt;
+    let mp = state?.masterPrompt as {
+      id?: string;
+      prompt_zh?: string;
+      prompt_en?: string;
+      negative_prompt?: string;
+      recommended_lora?: string | { name?: string; scale?: number };
+      modality?: string;
+    } | undefined;
     if (!mp) {
       try {
         const cached = window.sessionStorage.getItem('opc-selected-prompt');
         if (cached) {
-          const parsed = JSON.parse(cached) as { modality?: string; prompt_zh?: string; prompt_en?: string; recommended_lora?: string | { name?: string; scale?: number } };
+          const parsed = JSON.parse(cached) as {
+            id?: string;
+            modality?: string;
+            prompt_zh?: string;
+            prompt_en?: string;
+            negative_prompt?: string;
+            recommended_lora?: string | { name?: string; scale?: number };
+          };
           if (parsed && (!parsed.modality || parsed.modality === 't2i' || parsed.modality === 'i2i')) {
             mp = parsed;
             window.sessionStorage.removeItem('opc-selected-prompt');
@@ -89,6 +103,10 @@ const ImageGenPage: React.FC = () => {
       setParams((prev) => ({
         ...prev,
         prompt: mp?.prompt_zh || mp?.prompt_en || prev.prompt,
+        negativePrompt: mp?.negative_prompt || prev.negativePrompt,
+        craftItemIds: mp?.id && String(mp.id).startsWith('craft_')
+          ? Array.from(new Set([...(prev.craftItemIds ?? []), String(mp.id)]))
+          : prev.craftItemIds,
         channel: mp?.modality === 'i2i' ? 'qwen_image_edit' : prev.channel,
         loraId: loraName || prev.loraId,
         loraScale: loraScale ?? prev.loraScale,
@@ -111,7 +129,11 @@ const ImageGenPage: React.FC = () => {
             : prev.refImages,
       }));
     }
-  }, [searchParams, location.state, navigate]);
+    // 消费完 location.state 后立即清空，防止切回「电商制图」Tab 时被重复锁死在智能图片页
+    if (location.state !== null) {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [searchParams, location.pathname, location.search, location.state, navigate]);
 
   const fetchTasks = useCallback(async () => {
     try {

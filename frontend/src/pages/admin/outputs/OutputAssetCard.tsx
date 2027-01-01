@@ -13,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { BatchSelectCheckbox } from '@/components/common/BatchSelectionToolbar';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import type { AdminMediaAssetItem } from '@/types/adminResources';
@@ -56,12 +57,9 @@ export const OutputAssetCard: React.FC<OutputAssetCardProps> = ({
   const handleCopyPrompt = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!item.prompt) return;
-    try {
-      await navigator.clipboard.writeText(item.prompt);
+    if (await copyTextToClipboard(item.prompt)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // 忽略剪贴板权限异常
     }
   };
 

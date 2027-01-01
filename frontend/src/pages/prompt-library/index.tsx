@@ -171,9 +171,12 @@ const PromptLibraryPage: React.FC = () => {
   };
 
   const handleSendCraftToStudio = (item: PromptCraftItem, route: string) => {
+    const isDirectorConsole = route.includes('director-console');
+    const isDirectorStoryboard = route.includes('director-storyboard');
     const payload = {
       id: item.id,
-      modality: route.includes('image-gen') ? 't2i' : 'video',
+      domain: item.domain,
+      modality: route.includes('image-gen') ? 't2i' : isDirectorConsole ? 'director' : 'video',
       title: item.title,
       category: item.category,
       prompt_zh: item.prompt_zh,
@@ -181,11 +184,24 @@ const PromptLibraryPage: React.FC = () => {
       negative_prompt: item.negative_prompt,
     };
     try {
-      window.sessionStorage.setItem('opc-selected-prompt', JSON.stringify(payload));
+      // 仅对依赖 sessionStorage 兜底的模块写入，防止污染导演台/导演分镜
+      if (!isDirectorConsole && !isDirectorStoryboard) {
+        window.sessionStorage.setItem('opc-selected-prompt', JSON.stringify(payload));
+      } else {
+        window.sessionStorage.removeItem('opc-selected-prompt');
+      }
     } catch {
       // 忽略存储限制
     }
-    navigate(route, { state: { masterPrompt: payload, brief: item.prompt_zh || item.prompt_en, title: item.title } });
+    navigate(route, {
+      state: {
+        tab: isDirectorConsole ? 'director-console' : isDirectorStoryboard ? 'director-desk' : undefined,
+        masterPrompt: payload,
+        craftItem: item,
+        brief: item.prompt_zh || item.prompt_en,
+        title: item.title,
+      },
+    });
   };
 
   return (

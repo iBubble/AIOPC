@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Clapperboard, Copy, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { PROMPT_CRAFT_DOMAIN_META, type PromptCraftDomain, type PromptCraftItem } from '@/lib/promptCraftApi';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 
@@ -34,12 +35,9 @@ export const CraftDetailModal: React.FC<CraftDetailModalProps> = ({ item, onClos
 
   const handleCopy = async (key: string, text: string) => {
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(''), 1500);
-    } catch {
-      // 忽略剪贴板受限
     }
   };
 

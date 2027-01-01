@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Loader2, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Loader2, Play, Plus, Sparkles, Trash2, Volume2, Wand2 } from 'lucide-react';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTriggerButton';
-import { api } from '@/lib/api';
+import { api, getAuthToken } from '@/lib/api';
+import type { StitchedAudioClip } from './audioMixer';
 import {
   LOCAL_LIVING_ENGINES,
   MOTION_PROMPT_PRESETS,
@@ -35,6 +36,9 @@ interface FullDriveStep3Props {
   timeline: TimelineCue[];
   onTimelineChange: (next: TimelineCue[]) => void;
   matchAudioAssetId?: string;
+  matchAudioPreviewUrl?: string;
+  matchClips?: StitchedAudioClip[];
+  matchAudioDurationSec?: number;
   matchScriptFallback?: string;
   summary?: {
     avatarName: string;
@@ -66,6 +70,9 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
   timeline,
   onTimelineChange,
   matchAudioAssetId,
+  matchAudioPreviewUrl,
+  matchClips,
+  matchAudioDurationSec,
   matchScriptFallback,
   summary,
   submitting,
@@ -74,10 +81,29 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
 }) => {
   const [matching, setMatching] = useState(false);
   const [matchMsg, setMatchMsg] = useState<string | null>(null);
+  const [currentPlaySec, setCurrentPlaySec] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const audioSrc = useMemo(() => {
+    if (matchAudioPreviewUrl) return matchAudioPreviewUrl;
+    if (!matchAudioAssetId) return '';
+    const base = `/api/v1/assets/${encodeURIComponent(matchAudioAssetId)}/download?inline=1`;
+    const token = getAuthToken();
+    return token ? `${base}&token=${encodeURIComponent(token)}` : base;
+  }, [matchAudioPreviewUrl, matchAudioAssetId]);
+
+  const seekAndPlay = (sec: number) => {
+    const el = previewAudioRef.current;
+    if (!el || !audioSrc) return;
+    el.currentTime = Math.max(0, sec);
+    setCurrentPlaySec(Math.max(0, sec));
+    void el.play().catch(() => undefined);
+  };
 
   const handleAiMatchActions = async () => {
     if (!matchAudioAssetId && !matchScriptFallback?.trim()) {
-      setMatchMsg('请先在第 2 步合成试听音频或上传本地音频后再匹配动作');
+      setMatchMsg('请先在第 2 步合成试听音频或上传本地音频后再编排动作');
       return;
     }
     setMatching(true);
@@ -96,19 +122,26 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         stop?: number;
         action?: string;
         text?: string;
+        quote?: string;
+        line_id?: string;
       }
       const res = await api.post<{
         actions?: MatchActionItem[];
         timeline_actions?: MatchActionItem[];
+        fallback?: boolean;
       }>('/api/v1/digital-human/full-drive/match-actions', {
         audio_asset_id: matchAudioAssetId || undefined,
         script: matchScriptFallback?.trim() || undefined,
+        proofread_script: matchScriptFallback?.trim() || undefined,
+        clips: matchClips && matchClips.length > 0 ? matchClips : undefined,
+        duration: matchAudioDurationSec && matchAudioDurationSec > 0 ? matchAudioDurationSec : undefined,
+        duration_sec: matchAudioDurationSec && matchAudioDurationSec > 0 ? matchAudioDurationSec : undefined,
         visibility: visibilityParam,
         visible_body: visibleBody,
       });
       const raw = res.actions ?? res.timeline_actions ?? [];
       if (raw.length === 0) {
-        setMatchMsg('当前口播暂未匹配到显著动作落点，可保留自动动作或手动新增片段');
+        setMatchMsg('当前口播暂未匹配到显著动作落点，可保留自动动作或手动新增节拍');
         return;
       }
       const mapped: TimelineCue[] = raw.map((it, idx) => ({
@@ -116,12 +149,18 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         start_sec: Math.max(0, Math.round(Number(it.start_sec ?? it.start ?? 0))),
         end_sec: Math.max(1, Math.round(Number(it.end_sec ?? it.stop ?? 2))),
         action: String(it.action ?? it.text ?? '').trim() || '自然微笑并配合手势讲解',
+        quote: typeof it.quote === 'string' && it.quote.trim() ? it.quote.trim() : undefined,
+        line_id: typeof it.line_id === 'string' ? it.line_id : undefined,
       }));
       onTimelineChange(mapped);
       onMotionModeChange('timeline');
-      setMatchMsg(`已自动匹配 ${mapped.length} 条整秒动作时间轴，可微调后提交`);
+      setMatchMsg(
+        res.fallback
+          ? `已采用本地规则生成 ${mapped.length} 条表演节拍（模型服务降级），可点击试听并微调`
+          : `已智能编排 ${mapped.length} 条表演节拍轨，点击节拍可定位试听`,
+      );
     } catch (e) {
-      setMatchMsg(e instanceof Error ? e.message : 'AI 匹配动作失败，请先确认已生成/上传音频');
+      setMatchMsg(e instanceof Error ? e.message : '台词智能编排失败，请先确认已生成/上传音频');
     } finally {
       setMatching(false);
     }
@@ -155,8 +194,8 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
         <div className="grid grid-cols-3 gap-1.5">
           {([
             ['local', '本地免费引擎'],
-            ['main', '创想主站 (API)'],
-            ['relay', '创想中转 (API)'],
+            ['main', '云端主通道'],
+            ['relay', '云端扩展通道'],
           ] as const).map(([ch, lbl]) => (
             <button
               key={ch}
@@ -256,7 +295,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
 
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <label className="text-xs font-medium text-[var(--text-secondary)]">动作驱动编排</label>
+          <label className="text-xs font-medium text-[var(--text-secondary)]">表演节拍轨</label>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -265,7 +304,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
               className="inline-flex items-center gap-1 rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--avatar-accent)] hover:opacity-90 disabled:opacity-45"
             >
               {matching ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
-              <span>{matching ? '识别匹配中...' : 'AI 自动匹配动作'}</span>
+              <span>{matching ? '智能编排中...' : '台词智能编排'}</span>
             </button>
             <div className="inline-flex rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] p-0.5">
               <button
@@ -280,7 +319,7 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
                 onClick={() => onMotionModeChange('timeline')}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium ${motionMode === 'timeline' ? 'bg-[var(--avatar-accent)] text-[var(--accent-fg)]' : 'text-[var(--text-secondary)]'}`}
               >
-                自定义整秒时间轴
+                自定义表演节拍轨
               </button>
             </div>
           </div>
@@ -322,45 +361,103 @@ export const FullDriveStep3: React.FC<FullDriveStep3Props> = ({
           </div>
         ) : (
           <div className="space-y-2.5 rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] p-3.5">
-            {timeline.map((cue, idx) => (
-              <div key={cue.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5">
-                <span className="font-mono text-[11px] font-semibold text-[var(--avatar-accent)]">#{idx + 1}</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={cue.start_sec}
-                  onChange={(e) => updateCue(cue.id, { start_sec: Math.max(0, Math.round(Number(e.target.value))) })}
-                  className="studio-input w-16 rounded-lg px-2 py-1 font-mono text-xs"
+            {audioSrc && (
+              <div className="flex items-center gap-2 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] px-3 py-1.5">
+                <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--avatar-accent)]" />
+                <audio
+                  ref={previewAudioRef}
+                  src={audioSrc}
+                  controls
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onEnded={() => { setIsPlaying(false); setCurrentPlaySec(null); }}
+                  onTimeUpdate={(e) => setCurrentPlaySec(e.currentTarget.currentTime)}
+                  className="h-7 w-full"
                 />
-                <span className="text-xs text-[var(--text-muted)]">s —</span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={cue.end_sec}
-                  onChange={(e) => updateCue(cue.id, { end_sec: Math.max(1, Math.round(Number(e.target.value))) })}
-                  className="studio-input w-16 rounded-lg px-2 py-1 font-mono text-xs"
-                />
-                <span className="text-xs text-[var(--text-muted)]">s</span>
-                <input
-                  type="text"
-                  value={cue.action}
-                  onChange={(e) => updateCue(cue.id, { action: e.target.value })}
-                  placeholder="描述该整秒区间的表情与手势动作..."
-                  className="studio-input min-w-[140px] flex-1 rounded-lg px-2.5 py-1 text-xs"
-                />
-                <button type="button" onClick={() => removeCue(cue.id)} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
               </div>
-            ))}
+            )}
+            {timeline.map((cue, idx) => {
+              const isActiveCue =
+                isPlaying &&
+                currentPlaySec !== null &&
+                currentPlaySec >= cue.start_sec &&
+                currentPlaySec < cue.end_sec;
+              const startGap = idx > 0 ? cue.start_sec - timeline[idx - 1].start_sec : null;
+              const hasTightGap =
+                startGap !== null && cue.start_sec >= timeline[idx - 1].end_sec && startGap < 5;
+              return (
+                <div
+                  key={cue.id}
+                  className={`rounded-xl border p-2.5 transition-colors ${
+                    isActiveCue
+                      ? 'border-[var(--avatar-accent)] bg-[var(--avatar-surface)] ring-1 ring-[var(--avatar-border)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-[var(--avatar-accent)]">#{idx + 1}</span>
+                    {audioSrc && (
+                      <button
+                        type="button"
+                        onClick={() => seekAndPlay(cue.start_sec)}
+                        title={`定位至 ${cue.start_sec}s 试听本段台词`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--avatar-accent)] hover:opacity-90"
+                      >
+                        <Play className="h-2.5 w-2.5 fill-current" />
+                        <span>试听</span>
+                      </button>
+                    )}
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={cue.start_sec}
+                      onChange={(e) => updateCue(cue.id, { start_sec: Math.max(0, Math.round(Number(e.target.value))) })}
+                      className="studio-input w-16 rounded-lg px-2 py-1 font-mono text-xs"
+                    />
+                    <span className="text-xs text-[var(--text-muted)]">s —</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={cue.end_sec}
+                      onChange={(e) => updateCue(cue.id, { end_sec: Math.max(1, Math.round(Number(e.target.value))) })}
+                      className="studio-input w-16 rounded-lg px-2 py-1 font-mono text-xs"
+                    />
+                    <span className="text-xs text-[var(--text-muted)]">s</span>
+                    <input
+                      type="text"
+                      value={cue.action}
+                      onChange={(e) => updateCue(cue.id, { action: e.target.value })}
+                      placeholder="描述该整秒区间的表情与手势动作..."
+                      className="studio-input min-w-[140px] flex-1 rounded-lg px-2.5 py-1 text-xs"
+                    />
+                    <button type="button" onClick={() => removeCue(cue.id)} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--status-err)]">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {cue.quote && (
+                    <div
+                      onClick={() => audioSrc && seekAndPlay(cue.start_sec)}
+                      className={`mt-1.5 border-t border-[var(--border-subtle)]/60 pt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)] ${audioSrc ? 'cursor-pointer hover:text-[var(--avatar-accent)]' : ''}`}
+                    >
+                      <span className="font-medium text-[var(--text-muted)]">原台词：</span>“{cue.quote}”
+                    </div>
+                  )}
+                  {hasTightGap && (
+                    <div className="mt-1 text-[10px] text-[var(--status-warn)]">
+                      间距轻提示：距上一节拍起点仅 {startGap}s（建议 ≥5s 以免动作过密）
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             <button type="button" onClick={addCue} className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-[var(--avatar-border)] px-3 py-1.5 text-xs font-medium text-[var(--avatar-accent)] hover:bg-[var(--avatar-surface)]">
               <Plus className="h-3.5 w-3.5" />
-              <span>新增整秒动作片段</span>
+              <span>新增表演节拍片段</span>
             </button>
             {hasInvalidCue && (
-              <p className="text-xs text-[var(--status-err)]">请确保每个时间轴片段均为递增整秒、结束秒大于起始秒且无区间重叠。</p>
+              <p className="text-xs text-[var(--status-err)]">请确保每个表演节拍轨片段均为递增整秒、结束秒大于起始秒且无区间重叠。</p>
             )}
           </div>
         )}

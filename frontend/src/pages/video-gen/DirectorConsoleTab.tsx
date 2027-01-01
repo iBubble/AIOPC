@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { revokeBlobUrl } from '@/lib/mediaUrl';
 import type { MentionOption, TaskRecord } from '@/types/api';
 import { CommonAssetsBar } from './CommonAssetsBar';
-import { DEFAULT_DIRECTOR_ADVANCED, DEFAULT_DIRECTOR_ENHANCEMENTS, SEMANTIC_BRIDGE_MODES, createDefaultSegment } from './constants';
+import { DEFAULT_DIRECTOR_ADVANCED, DEFAULT_DIRECTOR_ENHANCEMENTS, SEMANTIC_BRIDGE_MODES, createDefaultSegment, resolveWorkflowAdvancedPreset } from './constants';
 import { DirectorQueueSection } from './DirectorQueueSection';
 import { DirectorSegmentCard } from './DirectorSegmentCard';
 import { DirectorToolbarCard } from './DirectorToolbarCard';
@@ -24,7 +24,15 @@ interface DirectorConsoleTabProps {
   baseMentions: MentionOption[];
   directorTasks?: TaskRecord[];
   initialCommonImages?: import('./types').UploadedMediaSlot[];
+  initialCommonVideos?: import('./types').UploadedMediaSlot[];
+  initialCommonAudios?: import('./types').UploadedMediaSlot[];
+  initialCommonPrompt?: string;
+  initialNegativePrompt?: string;
+  initialCommonEnabled?: boolean;
   initialCommonSeq?: number;
+  initialAdvanced?: Partial<DirectorAdvancedParams>;
+  initialEnhancements?: Partial<DirectorEnhancements>;
+  initialConfigSeq?: number;
   initialSoundMode?: DirectorAdvancedParams['soundMode'];
   initialSoundSeq?: number;
   onRefreshTasks?: () => void;
@@ -50,32 +58,42 @@ function composeDirectorSegmentPrompt(seg: DirectorSegment): string {
 /** 全功能导演台：9图/3视频/3音频公共区 + 局部重跑 + 节点参数/新版增强 + 分段即刻预览 */
 export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
   title, mode, workflowId, aspectRatio, segments, baseMentions, directorTasks = [],
-  initialCommonImages, initialCommonSeq, initialSoundMode, initialSoundSeq,
+  initialCommonImages, initialCommonVideos, initialCommonAudios, initialCommonPrompt,
+  initialNegativePrompt, initialCommonEnabled, initialCommonSeq,
+  initialAdvanced, initialEnhancements, initialConfigSeq, initialSoundMode, initialSoundSeq,
   onRefreshTasks, onDeleteTask, onTitleChange, onModeChange, onWorkflowChange, onAspectRatioChange, onSegmentsChange, onSubmitted,
 }) => {
   const [assets, setAssets] = useState<CommonAssetsState>({ enabled: mode === 'r2v', commonPrompt: '', negativePrompt: '', images: [], videos: [], audios: [] });
 
+  // 同步外部导入的公共提示词、负向约束及公共多模态资产
   React.useEffect(() => {
-    if (!initialCommonSeq || !initialCommonImages?.length) return;
+    if (!initialCommonSeq) return;
     setAssets((prev) => ({
-      ...prev,
-      enabled: true,
-      images: initialCommonImages.slice(0, 9),
+      enabled: initialCommonEnabled ?? true,
+      commonPrompt: initialCommonPrompt !== undefined ? initialCommonPrompt : prev.commonPrompt,
+      negativePrompt: initialNegativePrompt !== undefined ? initialNegativePrompt : prev.negativePrompt,
+      images: initialCommonImages ? initialCommonImages.slice(0, 9) : prev.images,
+      videos: initialCommonVideos ? initialCommonVideos.slice(0, 3) : prev.videos,
+      audios: initialCommonAudios ? initialCommonAudios.slice(0, 3) : prev.audios,
     }));
-  }, [initialCommonSeq, initialCommonImages]);
+  }, [initialCommonSeq, initialCommonEnabled, initialCommonPrompt, initialNegativePrompt, initialCommonImages, initialCommonVideos, initialCommonAudios]);
   const [enhancements, setEnhancements] = useState<DirectorEnhancements>(DEFAULT_DIRECTOR_ENHANCEMENTS);
   const [advanced, setAdvanced] = useState<DirectorAdvancedParams>(DEFAULT_DIRECTOR_ADVANCED);
+  // 还原导演包内保存的高级与增强参数，不触发工作流默认预设覆盖
   React.useEffect(() => {
-    setAdvanced((prev) => {
-      if (workflowId === 'DIRECTOR_CINEMA_21') {
-        return { ...prev, steps: 21, flowShift: 12.0, samplerMode: 'res_multistep', antiLiquify: 'balanced', shortEdge: 768 };
-      }
-      if (workflowId === 'V8_STREAM_1080P') {
-        return { ...prev, steps: 25, flowShift: 12.0, samplerMode: 'res_multistep', antiLiquify: 'max', shortEdge: 768 };
-      }
-      return { ...prev, steps: 9, flowShift: 6.0, samplerMode: 'euler', antiLiquify: 'max', shortEdge: 768 };
-    });
-  }, [workflowId]);
+    if (!initialConfigSeq) return;
+    if (initialEnhancements) {
+      setEnhancements((prev) => ({ ...prev, ...initialEnhancements }));
+    }
+    if (initialAdvanced) {
+      setAdvanced((prev) => ({ ...prev, ...initialAdvanced }));
+    }
+  }, [initialConfigSeq, initialEnhancements, initialAdvanced]);
+  // 仅在用户主动切换工作流下拉框时联动同步推荐步数、采样器与防液化强度
+  const handleWorkflowSelect = (nextWf: DirectorWorkflowId) => {
+    onWorkflowChange(nextWf);
+    setAdvanced((prev) => ({ ...prev, ...resolveWorkflowAdvancedPreset(nextWf) }));
+  };
   React.useEffect(() => {
     if (!initialSoundSeq || !initialSoundMode) return;
     setAdvanced((prev) => ({ ...prev, soundMode: initialSoundMode }));
@@ -149,6 +167,7 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
           semantic_bridge: enhancements.semanticBridge ? enhancements.semanticBridgeStrength : 0,
           semantic_bridge_strength: enhancements.semanticBridge ? enhancements.semanticBridgeStrength : 0,
           face_refine: enhancements.faceRefine,
+          tail_clip_inertia: Boolean(enhancements.tailClipInertia),
           live_preview: enhancements.livePreview,
           anti_crop: enhancements.antiCrop,
           clean_vram: enhancements.cleanVram,
@@ -187,7 +206,7 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
       <SplitScrollGrid breakpoint="xl" gap="6">
         <SplitScrollPane innerScroll className="flex flex-col xl:col-span-7">
           <div className="min-h-0 flex-1 space-y-4 xl:overflow-y-auto xl:overscroll-y-contain xl:pr-1.5 xl:pb-3">
-            <DirectorToolbarCard title={title} mode={mode} workflowId={workflowId} aspectRatio={aspectRatio} enhancements={enhancements} advanced={advanced} onTitleChange={onTitleChange} onModeChange={handleModeChange} onWorkflowChange={onWorkflowChange} onAspectRatioChange={onAspectRatioChange} onEnhancementsChange={(patch) => setEnhancements((p) => ({ ...p, ...patch }))} onAdvancedChange={(patch) => setAdvanced((p) => ({ ...p, ...patch }))} />
+            <DirectorToolbarCard title={title} mode={mode} workflowId={workflowId} aspectRatio={aspectRatio} enhancements={enhancements} advanced={advanced} onTitleChange={onTitleChange} onModeChange={handleModeChange} onWorkflowChange={handleWorkflowSelect} onAspectRatioChange={onAspectRatioChange} onEnhancementsChange={(patch) => setEnhancements((p) => ({ ...p, ...patch }))} onAdvancedChange={(patch) => setAdvanced((p) => ({ ...p, ...patch }))} />
             <CommonAssetsBar assets={assets} mentionOptions={combinedMentions} onChange={setAssets} />
             {reuseTaskId && (
               <div className="flex items-center justify-between rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3.5 py-2 text-xs text-[var(--text-primary)]">
@@ -280,7 +299,7 @@ export const DirectorConsoleTab: React.FC<DirectorConsoleTabProps> = ({
           }} />
         </SplitScrollPane>
       </SplitScrollGrid>
-      <SaveDirectorPackModal open={packModalOpen} defaultName={title || '未命名导演包'} mode={mode} workflowId={workflowId} aspectRatio={aspectRatio} enhancements={enhancements} assets={assets} segments={segments} onClose={() => setPackModalOpen(false)} onSaved={(name) => setNotice({ kind: 'ok', text: `导演包「${name}」已保存至提示词库` })} />
+      <SaveDirectorPackModal open={packModalOpen} defaultName={title || '未命名导演包'} mode={mode} workflowId={workflowId} aspectRatio={aspectRatio} enhancements={enhancements} advanced={advanced} assets={assets} segments={segments} onClose={() => setPackModalOpen(false)} onSaved={(name) => setNotice({ kind: 'ok', text: `导演包「${name}」已保存至提示词库` })} />
     </>
   );
 };

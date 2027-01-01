@@ -3,38 +3,12 @@ import {
   Check, ChevronLeft, ChevronRight, Copy, Flag, Grid3X3, Loader2, Maximize2, RefreshCw, Save, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { copyPlainText } from '@/lib/clipboard';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { GRID_BOARD_META_MAP, type GridStoryboardCount, type GridStoryboardSheetItem, type GridStoryboardShot } from './gridStoryboardTypes';
 import { appendAssetAuthToken, appendAssetVersion } from './helpers';
 
-export function copyPlainText(text: string, onCopied?: () => void): void {
-  const val = text || '';
-  if (!val) return;
-  const finish = () => onCopied?.();
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(val).then(finish).catch(() => {
-      const ta = document.createElement('textarea');
-      ta.value = val;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch { /* ignore */ }
-      document.body.removeChild(ta);
-      finish();
-    });
-    return;
-  }
-  const ta = document.createElement('textarea');
-  ta.value = val;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand('copy'); } catch { /* ignore */ }
-  document.body.removeChild(ta);
-  finish();
-}
+export { copyPlainText };
 
 interface GridStoryboardLightboxModalProps {
   open: boolean;

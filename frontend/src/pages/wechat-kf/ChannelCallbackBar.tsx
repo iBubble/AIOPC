@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Copy, Link2 } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 
 interface ChannelCallbackBarProps {
   callbackUrl: string;
@@ -11,11 +12,10 @@ export const ChannelCallbackBar: React.FC<ChannelCallbackBarProps> = ({ callback
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(callbackUrl);
+    if (await copyTextToClipboard(callbackUrl)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
+    } else {
       onCopyFailed();
     }
   };

@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { formatDuration, type MusicChordEvent, type TranscribeResult } from './types';
@@ -156,9 +157,10 @@ export const TranscribeTab: React.FC = () => {
 
   const copyAbc = async () => {
     if (!result?.abcNotation) return;
-    await navigator.clipboard.writeText(result.abcNotation).catch(() => undefined);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    if (await copyTextToClipboard(result.abcNotation)) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    }
   };
 
   const downloadAbc = () => {

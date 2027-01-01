@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookmarkPlus, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useEscapeKey } from '@/lib/useEscapeKey';
-import type { CommonAssetsState, DirectorEnhancements, DirectorMode, DirectorSegment, DirectorWorkflowId } from './types';
+import type { CommonAssetsState, DirectorAdvancedParams, DirectorEnhancements, DirectorMode, DirectorSegment, DirectorWorkflowId } from './types';
 
 interface SaveDirectorPackModalProps {
   open: boolean;
@@ -11,13 +11,14 @@ interface SaveDirectorPackModalProps {
   workflowId: DirectorWorkflowId;
   aspectRatio: string;
   enhancements: DirectorEnhancements;
+  advanced: DirectorAdvancedParams;
   assets: CommonAssetsState;
   segments: DirectorSegment[];
   onClose: () => void;
   onSaved: (name: string) => void;
 }
 
-/** 「保存为导演包」弹窗：调用 POST /api/v1/prompt-library/packs */
+/** 「保存为导演包」弹窗：调用 POST /api/v1/prompt-library/packs，完整保存公共提示词、公共/分段资产及高级参数 */
 export const SaveDirectorPackModal: React.FC<SaveDirectorPackModalProps> = ({
   open,
   defaultName,
@@ -25,6 +26,7 @@ export const SaveDirectorPackModal: React.FC<SaveDirectorPackModalProps> = ({
   workflowId,
   aspectRatio,
   enhancements,
+  advanced,
   assets,
   segments,
   onClose,
@@ -34,6 +36,13 @@ export const SaveDirectorPackModal: React.FC<SaveDirectorPackModalProps> = ({
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setName(defaultName);
+      setErrorMsg(null);
+    }
+  }, [open, defaultName]);
 
   useEscapeKey(open, onClose);
 
@@ -47,24 +56,67 @@ export const SaveDirectorPackModal: React.FC<SaveDirectorPackModalProps> = ({
     setSaving(true);
     setErrorMsg(null);
     try {
+      // 汇聚公共多模态资产与各分段参考图，便于 ZIP 跨机迁移完整打包
+      const commonAssetRefs = [
+        ...assets.images.filter((a) => a.assetId).map((a) => ({ kind: 'image', asset_id: a.assetId, name: a.name, scope: 'common' })),
+        ...assets.videos.filter((a) => a.assetId).map((a) => ({ kind: 'video', asset_id: a.assetId, name: a.name, scope: 'common' })),
+        ...assets.audios.filter((a) => a.assetId).map((a) => ({ kind: 'audio', asset_id: a.assetId, name: a.name, scope: 'common' })),
+      ];
+      const segAssetRefs = segments.flatMap((s, idx) =>
+        (s.referenceAssets ?? [])
+          .filter((r) => Boolean(r.assetId))
+          .map((r) => ({ kind: 'image', asset_id: r.assetId, name: r.name, scope: 'segment', segment_index: idx + 1 })),
+      );
       await api.post('/api/v1/prompt-library/packs', {
         name: trimmed,
         description: description.trim(),
         workflow_id: workflowId,
-        common_params: { mode, aspect_ratio: aspectRatio, enhancements },
-        segments: segments.map((s, idx) => ({
-          index: idx + 1,
-          enabled: s.enabled,
-          duration_s: s.durationSec,
-          shot_size: s.shotSize,
-          camera_movement: s.cameraMovement,
-          prompt: s.prompt,
-        })),
-        asset_refs: [
-          ...assets.images.map((a) => ({ kind: 'image', asset_id: a.assetId, name: a.name })),
-          ...assets.videos.map((a) => ({ kind: 'video', asset_id: a.assetId, name: a.name })),
-          ...assets.audios.map((a) => ({ kind: 'audio', asset_id: a.assetId, name: a.name })),
-        ],
+        common_params: {
+          mode,
+          aspect_ratio: aspectRatio,
+          common_enabled: assets.enabled,
+          common_prompt: assets.commonPrompt.trim(),
+          negative_prompt: assets.negativePrompt.trim(),
+          image_asset_ids: assets.images.map((a) => a.assetId).filter(Boolean),
+          video_asset_ids: assets.videos.map((a) => a.assetId).filter(Boolean),
+          audio_asset_ids: assets.audios.map((a) => a.assetId).filter(Boolean),
+          enhancements,
+          tail_clip_inertia: Boolean(enhancements.tailClipInertia),
+          advanced,
+          short_edge: advanced.shortEdge,
+          fps: advanced.fps,
+          cfg: advanced.cfg,
+          steps: advanced.steps,
+          num_inference_steps: advanced.steps,
+          sampler_mode: advanced.samplerMode,
+          scheduler: advanced.scheduler,
+          flow_shift: advanced.flowShift,
+          audio_flow_shift: advanced.audioFlowShift,
+          sound_mode: advanced.soundMode,
+          anti_liquify: advanced.antiLiquify,
+          context_frames: advanced.contextFrames,
+          reference_fit_mode: advanced.referenceFitMode,
+          seed: advanced.seed,
+        },
+        segments: segments.map((s, idx) => {
+          const refIds = (s.referenceAssets ?? []).map((r) => r.assetId).filter(Boolean);
+          return {
+            index: idx + 1,
+            enabled: s.enabled,
+            duration_sec: s.durationSec,
+            duration_s: s.durationSec,
+            shot_size: s.shotSize,
+            camera_movement: s.cameraMovement,
+            prompt: s.prompt,
+            negative_prompt: s.negativePrompt?.trim() || undefined,
+            chain_last_frame: s.chainLastFrame,
+            reference_asset_ids: refIds,
+            reference_assets: (s.referenceAssets ?? [])
+              .filter((r) => Boolean(r.assetId))
+              .map((r) => ({ asset_id: r.assetId, name: r.name })),
+          };
+        }),
+        asset_refs: [...commonAssetRefs, ...segAssetRefs],
       });
       onSaved(trimmed);
       onClose();

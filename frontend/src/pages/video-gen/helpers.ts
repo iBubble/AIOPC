@@ -129,10 +129,19 @@ function extractImportedSegmentRefs(seg: IncomingSegmentLike, segIdx: number): U
   if (seg.first_frame_asset_id || seg.first_frame_url) {
     pushSlot(seg.first_frame_asset_id || '', seg.first_frame_url || '', `分段${segIdx + 1}首帧`);
   }
+  /** 扩展导入来源中的分段参考资产对象数组 */
+  if (Array.isArray(seg.reference_assets)) {
+    for (const r of seg.reference_assets) {
+      if (r) pushSlot(r.asset_id || r.id || '', r.url || '', r.name || '参考图');
+    }
+  }
   if (Array.isArray(seg.reference_asset_ids)) {
     for (const aid of seg.reference_asset_ids) {
       if (typeof aid === 'string' && aid.trim()) pushSlot(aid, '', `参考图·${aid.slice(0, 8)}`);
     }
+  }
+  if (typeof seg.asset_id === 'string' && seg.asset_id.trim()) {
+    pushSlot(seg.asset_id, '', `分段参考·${seg.asset_id.slice(0, 8)}`);
   }
   return out.slice(0, 4);
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AtSign, Check, Clapperboard, Eye, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import type { CharacterItem } from './types';
 
@@ -24,11 +25,10 @@ export const CharacterCard: React.FC<CharacterCardProps> = ({ item, onPreview, o
 
   const handleCopyToken = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(`@[character:${item.id}|${item.name}]`);
+    if (await copyTextToClipboard(`@[character:${item.id}|${item.name}]`)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
+    } else {
       setCopied(false);
     }
   };

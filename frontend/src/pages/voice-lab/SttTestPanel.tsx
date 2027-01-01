@@ -3,6 +3,7 @@ import { Check, Copy, FileAudio, History, Keyboard, Loader2, Mic, Square, Trash2
 import { useAuth } from '@/contexts/AuthContext';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { useAudioRecorder } from './useAudioRecorder';
 
 interface SttApiResponse {
@@ -104,9 +105,10 @@ export const SttTestPanel: React.FC = () => {
 
   const copyResult = async () => {
     if (!text) return;
-    await navigator.clipboard.writeText(text).catch(() => undefined);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    if (await copyTextToClipboard(text)) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }
   };
 
   return (

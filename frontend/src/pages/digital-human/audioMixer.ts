@@ -12,6 +12,13 @@ export interface StitchedAudioSegment {
   startSec: number;
 }
 
+export interface StitchedAudioClip {
+  text: string;
+  start: number;
+  end: number;
+  label?: string;
+}
+
 const LANG_LABEL_LOOKUP: Record<string, string> = {
   zh: '中文',
   en: '英语',
@@ -154,11 +161,18 @@ export async function synthesizeMultilineWav(opts: {
   lockedLang?: string;
   voiceId: string;
   onProgress?: (msg: string) => void;
-}): Promise<{ file: File; previewUrl: string; segments: StitchedAudioSegment[]; durationSec: number }> {
+}): Promise<{
+  file: File;
+  previewUrl: string;
+  segments: StitchedAudioSegment[];
+  clips: StitchedAudioClip[];
+  durationSec: number;
+}> {
   const chunks = parseMultilingualLines(opts.script, opts.lockedLang);
   if (chunks.length === 0) throw new Error('请输入有效口播文案或语言标签后内容');
   const blobs: Blob[] = [];
   const segments: StitchedAudioSegment[] = [];
+  const rawClips: StitchedAudioClip[] = [];
   let cursorSec = 0;
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
@@ -177,12 +191,27 @@ export async function synthesizeMultilineWav(opts: {
     if (segments.length === 0 || segments[segments.length - 1].label !== chunk.label) {
       segments.push({ label: chunk.label, startSec: cursorSec });
     }
-    const dur = typeof res.duration_sec === 'number' && res.duration_sec > 0 ? res.duration_sec : 2.5;
+    const probed = await probeMediaDurationSec(blob);
+    const dur = probed > 0 ? probed : typeof res.duration_sec === 'number' && res.duration_sec > 0 ? res.duration_sec : 2.5;
+    rawClips.push({
+      text: chunk.text,
+      start: Number(cursorSec.toFixed(3)),
+      end: Number((cursorSec + dur).toFixed(3)),
+      label: chunk.label,
+    });
     cursorSec += dur + 0.22;
   }
   const wavFile = await stitchAudioBlobsToWav(blobs, '口播录音.wav', 0.22);
-  const durationSec = await probeMediaDurationSec(wavFile);
-  return { file: wavFile, previewUrl: URL.createObjectURL(wavFile), segments, durationSec: durationSec || cursorSec };
+  const realDurationSec = await probeMediaDurationSec(wavFile);
+  const finalDur = realDurationSec > 0 ? realDurationSec : cursorSec;
+  // 按实测成片总时长等比校准各分段边界，供台词智能编排精准对齐动作节拍
+  const scale = cursorSec > 0 && realDurationSec > 0 ? realDurationSec / cursorSec : 1;
+  const clips = rawClips.map((c) => ({
+    ...c,
+    start: Number((c.start * scale).toFixed(3)),
+    end: Number((c.end * scale).toFixed(3)),
+  }));
+  return { file: wavFile, previewUrl: URL.createObjectURL(wavFile), segments, clips, durationSec: finalDur };
 }
 
 export function probeMediaDurationSec(file: Blob): Promise<number> {

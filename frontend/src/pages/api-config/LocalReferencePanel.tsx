@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Code2, Copy, Globe, KeyRound, Terminal } from 'lucide-react';
 import { api } from '@/lib/api';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { FALLBACK_LOCAL_REFERENCE, type LocalReferenceData } from './types';
 
 export const LocalReferencePanel: React.FC = () => {
@@ -72,12 +73,9 @@ resp.raise_for_status()
 print(resp.json()["data"])`;
 
   const copyText = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedId(id);
       window.setTimeout(() => setCopiedId(null), 1600);
-    } catch {
-      // 忽略剪贴板权限异常
     }
   };
 

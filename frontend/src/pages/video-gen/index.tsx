@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Clapperboard, Video } from 'lucide-react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -12,11 +12,13 @@ import type { GridStoryboardIncomingSeed } from '../image-gen/gridStoryboardType
 import type { LoraItem } from '../image-gen/types';
 import { createDefaultSegment } from './constants';
 import { DirectorConsoleTab } from './DirectorConsoleTab';
+import { parseDirectorPackPayload } from './directorPackHelpers';
 import { GridStoryboardMakerModal } from './GridStoryboardMakerModal';
-import { appendAssetAuthToken, normalizeImportedSegments, unwrapVideoList } from './helpers';
+import { normalizeImportedSegments, unwrapVideoList } from './helpers';
 import { SmartVideoTab } from './SmartVideoTab';
 import type {
   DirectorAdvancedParams,
+  DirectorEnhancements,
   DirectorMode,
   DirectorSegment,
   DirectorWorkflowId,
@@ -32,7 +34,9 @@ const filterValidImageLoras = (list: LoraItem[]): LoraItem[] =>
 /** 04 视频生成、宫格分镜图制作与全功能导演台独立入口 */
 const VideoGenPage: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const consumedPackRef = useRef('');
   const [activeTab, setActiveTab] = useState<VideoGenTab>(() =>
     searchParams.get('tab') === 'director-console' ? 'director-console' : 'smart-video',
   );
@@ -62,11 +66,19 @@ const VideoGenPage: React.FC = () => {
 
   const [directorTitle, setDirectorTitle] = useState('');
   const [directorMode, setDirectorMode] = useState<DirectorMode>('t2v');
-  const [directorWorkflow, setDirectorWorkflow] = useState<DirectorWorkflowId>('DIRECTOR_TESTED8');
+  const [directorWorkflow, setDirectorWorkflow] = useState<DirectorWorkflowId>('DIRECTOR_CINEMA_21');
   const [directorRatio, setDirectorRatio] = useState('16:9');
   const [directorSegments, setDirectorSegments] = useState<DirectorSegment[]>([createDefaultSegment(1)]);
   const [incomingCommonImages, setIncomingCommonImages] = useState<UploadedMediaSlot[]>([]);
+  const [incomingCommonVideos, setIncomingCommonVideos] = useState<UploadedMediaSlot[]>([]);
+  const [incomingCommonAudios, setIncomingCommonAudios] = useState<UploadedMediaSlot[]>([]);
+  const [incomingCommonPrompt, setIncomingCommonPrompt] = useState<string | undefined>(undefined);
+  const [incomingNegativePrompt, setIncomingNegativePrompt] = useState<string | undefined>(undefined);
+  const [incomingCommonEnabled, setIncomingCommonEnabled] = useState<boolean | undefined>(undefined);
   const [incomingCommonSeq, setIncomingCommonSeq] = useState(0);
+  const [incomingAdvanced, setIncomingAdvanced] = useState<Partial<DirectorAdvancedParams> | undefined>(undefined);
+  const [incomingEnhancements, setIncomingEnhancements] = useState<Partial<DirectorEnhancements> | undefined>(undefined);
+  const [incomingConfigSeq, setIncomingConfigSeq] = useState(0);
   const [incomingSoundMode, setIncomingSoundMode] = useState<DirectorAdvancedParams['soundMode'] | undefined>(undefined);
   const [incomingSoundSeq, setIncomingSoundSeq] = useState(0);
 
@@ -74,6 +86,7 @@ const VideoGenPage: React.FC = () => {
     setActiveTab(tab);
     const next = new URLSearchParams(searchParams);
     next.set('tab', tab);
+    if (tab !== 'director-console') next.delete('pack');
     setSearchParams(next, { replace: true });
   };
 
@@ -83,26 +96,22 @@ const VideoGenPage: React.FC = () => {
     if (pack.common_params?.mode) setDirectorMode(pack.common_params.mode);
     if (pack.workflow_id) setDirectorWorkflow(pack.workflow_id);
     if (pack.common_params?.aspect_ratio) setDirectorRatio(pack.common_params.aspect_ratio);
-    const commonIds = Array.isArray((pack.common_params as Record<string, unknown> | undefined)?.image_asset_ids)
-      ? ((pack.common_params as Record<string, unknown>).image_asset_ids as unknown[])
-          .map((x) => String(x ?? '').trim())
-          .filter(Boolean)
-      : [];
-    if (commonIds.length > 0) {
-      setIncomingCommonImages(
-        commonIds.slice(0, 9).map((aid, idx) => ({
-          id: `pack_img_${aid}_${idx}`,
-          assetId: aid,
-          name: `公共图${idx + 1}`,
-          url: appendAssetAuthToken(`/api/v1/assets/${encodeURIComponent(aid)}/download?inline=1&thumb=1`),
-          kind: 'image',
-          uploading: false,
-        })),
-      );
-      setIncomingCommonSeq(Date.now());
+
+    const parsed = parseDirectorPackPayload(pack);
+    setIncomingCommonImages(parsed.commonImages);
+    setIncomingCommonVideos(parsed.commonVideos);
+    setIncomingCommonAudios(parsed.commonAudios);
+    setIncomingCommonPrompt(parsed.commonPrompt);
+    setIncomingNegativePrompt(parsed.negativePrompt);
+    setIncomingCommonEnabled(parsed.commonEnabled);
+    setIncomingCommonSeq(Date.now());
+    if (parsed.advanced || parsed.enhancements) {
+      setIncomingAdvanced(parsed.advanced);
+      setIncomingEnhancements(parsed.enhancements);
+      setIncomingConfigSeq(Date.now());
     }
-    if (Array.isArray(pack.segments) && pack.segments.length > 0) {
-      setDirectorSegments(normalizeImportedSegments({ segments: pack.segments }));
+    if (parsed.segments.length > 0) {
+      setDirectorSegments(parsed.segments);
     }
   }, []);
 
@@ -115,6 +124,17 @@ const VideoGenPage: React.FC = () => {
     if (queryTab === 'director-console' || queryTab === 'smart-video') setActiveTab(queryTab);
 
     const state = location.state as IncomingDirectorPayload | null;
+    // 消费完 location.state 后立即同步清空，彻底解除切 Tab 锁死；同时按需同步 query 参数
+    const clearLocationState = (mutateParams?: (next: URLSearchParams) => void) => {
+      const next = new URLSearchParams(searchParams);
+      if (mutateParams) mutateParams(next);
+      const nextQs = next.toString();
+      const targetUrl = `${location.pathname}${nextQs ? `?${nextQs}` : ''}`;
+      if (state !== null || nextQs !== searchParams.toString()) {
+        navigate(targetUrl, { replace: true, state: null });
+      }
+    };
+
     if (
       state?.gridStoryboardSeed ||
       state?.tab === 'grid-storyboard' ||
@@ -126,30 +146,26 @@ const VideoGenPage: React.FC = () => {
         setGridSeed({ ...state.gridStoryboardSeed });
       }
       setGridMakerOpen(true);
-      if (queryTab === 'grid-storyboard' || openMakerQuery === '1') {
-        const next = new URLSearchParams(searchParams);
-        next.set('tab', 'smart-video');
-        next.delete('openGridMaker');
-        setSearchParams(next, { replace: true });
-      }
+      clearLocationState((next) => {
+        if (queryTab === 'grid-storyboard' || openMakerQuery === '1') {
+          next.set('tab', 'smart-video');
+          next.delete('openGridMaker');
+        }
+      });
       return;
     }
     const gridTargetId = (openGridQuery || state?.openGridAssetId || '').trim();
     if (gridTargetId) {
       setActiveTab('smart-video');
       setIncomingGridAssetId(gridTargetId);
-      if (openGridQuery) {
-        const next = new URLSearchParams(searchParams);
-        next.delete('openGrid');
-        setSearchParams(next, { replace: true });
-      }
     }
     if (state?.gridFrames?.firstFrame?.assetId) {
       setActiveTab('smart-video');
       setIncomingGridFrames({ ...state.gridFrames, seq: Date.now() });
     }
 
-    // 1. 18 提示词库大师提示词 -> 智能视频生成
+    // 1. 18 提示词库大师词 / 表演运镜技法 -> 区分送入全功能导演台或智能视频生成
+    const craft = state?.craftItem;
     let mp = state?.masterPrompt;
     if (!mp) {
       try {
@@ -166,6 +182,29 @@ const VideoGenPage: React.FC = () => {
       }
     } else {
       try { window.sessionStorage.removeItem('opc-selected-prompt'); } catch { /* ignore */ }
+    }
+    const isDirectorCraftTarget = queryTab === 'director-console' || state?.tab === 'director-console';
+    const craftPromptText = craft?.prompt_zh || craft?.prompt_en || mp?.prompt_zh || mp?.prompt_en || state?.brief || '';
+    if (isDirectorCraftTarget && craftPromptText && !state?.directorPack && !state?.directorPayload && !state?.segments?.length) {
+      setActiveTab('director-console');
+      if (state?.title || craft?.title || mp?.title) {
+        setDirectorTitle(state?.title || craft?.title || mp?.title || '');
+      }
+      const negText = craft?.negative_prompt || mp?.negative_prompt || '';
+      setDirectorSegments([
+        {
+          ...createDefaultSegment(1),
+          prompt: craftPromptText,
+          negativePrompt: negText,
+        },
+      ]);
+      if (negText) {
+        setIncomingNegativePrompt(negText);
+        setIncomingCommonEnabled(true);
+        setIncomingCommonSeq(Date.now());
+      }
+      clearLocationState();
+      return;
     }
     if (mp && (mp.prompt_zh || mp.prompt_en)) {
       const loraObj = typeof mp.recommended_lora === 'object' && mp.recommended_lora ? mp.recommended_lora : null;
@@ -201,19 +240,29 @@ const VideoGenPage: React.FC = () => {
         });
         setDirectorSegments(normalizeImportedSegments({ segments: mapped }));
       }
+      clearLocationState();
       return;
     }
 
     // 3. 07 导演分镜 / 18 导演包 state 传入
     const pack = state?.directorPack;
+    if (pack) {
+      if (pack.id) consumedPackRef.current = pack.id;
+      applyDirectorPack(pack);
+      clearLocationState((next) => {
+        if (openGridQuery) next.delete('openGrid');
+      });
+      return;
+    }
+
     const inner = state?.directorPayload;
-    const segs = inner?.segments ?? pack?.segments ?? state?.segments;
-    if (state?.tab === 'director-console' || pack || (segs && segs.length > 0)) {
+    const segs = inner?.segments ?? state?.segments;
+    if (state?.tab === 'director-console' || (segs && segs.length > 0)) {
       setActiveTab('director-console');
     }
-    const nextTitle = inner?.title ?? pack?.name ?? state?.title;
+    const nextTitle = inner?.title ?? state?.title;
     if (nextTitle) setDirectorTitle(nextTitle);
-    const nextMode = inner?.mode ?? pack?.common_params?.mode ?? state?.mode;
+    const nextMode = inner?.mode ?? state?.mode;
     const h3Mode = inner?.h3Mode ?? state?.h3Mode;
     let resolvedMode: DirectorMode | undefined = nextMode;
     if (!resolvedMode) {
@@ -222,36 +271,44 @@ const VideoGenPage: React.FC = () => {
       else if (h3Mode === 'fl2va' || h3Mode === 'l2va') resolvedMode = 'fl2v';
       else if (h3Mode === 'ref2va') resolvedMode = 'r2v';
     }
-    const nextWf = inner?.workflowId ?? pack?.workflow_id ?? state?.workflowId;
+    const nextWf = inner?.workflowId ?? state?.workflowId;
     if (nextWf) setDirectorWorkflow(nextWf);
-    const nextRatio = inner?.aspectRatio ?? pack?.common_params?.aspect_ratio ?? state?.aspectRatio ?? state?.aspect_ratio;
+    const nextRatio = inner?.aspectRatio ?? state?.aspectRatio ?? state?.aspect_ratio;
     if (nextRatio) setDirectorRatio(nextRatio);
     const nextSoundMode = inner?.soundMode ?? state?.soundMode;
     if (nextSoundMode) {
       setIncomingSoundMode(nextSoundMode);
       setIncomingSoundSeq(Date.now());
     }
+    // 将资产圣经写入导演台公共提示词（common_prompt），避免向英文首段强行拼接中文前缀
+    const bibleItems = Array.isArray(inner?.assetBible)
+      ? inner.assetBible.map((s) => String(s ?? '').trim()).filter(Boolean)
+      : [];
+    const nextCommonPrompt = [inner?.commonPrompt?.trim(), bibleItems.join('；')].filter(Boolean).join('\n');
+    if (nextCommonPrompt || inner?.negativePrompt) {
+      if (nextCommonPrompt) setIncomingCommonPrompt(nextCommonPrompt);
+      if (inner?.negativePrompt) setIncomingNegativePrompt(inner.negativePrompt);
+      setIncomingCommonEnabled(true);
+      setIncomingCommonSeq(Date.now());
+    }
     if (segs && segs.length > 0) {
-      const biblePrefix =
-        Array.isArray(inner?.assetBible) && inner.assetBible.length > 0
-          ? `[资产圣经: ${inner.assetBible.slice(0, 4).join('；')}] `
-          : '';
-      const enriched = biblePrefix
-        ? segs.map((s, i) => (i === 0 ? { ...s, prompt: `${biblePrefix}${s.prompt || s.prompt_zh || s.prompt_en || ''}` } : s))
-        : segs;
-      const imported = normalizeImportedSegments({ segments: enriched });
+      const imported = normalizeImportedSegments({ segments: segs });
       const hasSegmentKeyframes = imported.some((s) => (s.referenceAssets?.length ?? 0) > 0);
       if (hasSegmentKeyframes && (!resolvedMode || resolvedMode === 't2v')) {
         resolvedMode = 'i2v';
       }
       if (resolvedMode) setDirectorMode(resolvedMode);
       setDirectorSegments(imported);
+      clearLocationState((next) => {
+        if (openGridQuery) next.delete('openGrid');
+      });
       return;
     }
     if (resolvedMode) setDirectorMode(resolvedMode);
 
-    // 4. URL ?pack=<id> 直链/刷新恢复导演包
-    if (packIdFromQuery && !pack) {
+    // 4. URL ?pack=<id> 直链/刷新恢复导演包（单 ID 仅应用一次，防止切 Tab 锁死）
+    if (packIdFromQuery && consumedPackRef.current !== packIdFromQuery) {
+      consumedPackRef.current = packIdFromQuery;
       setActiveTab('director-console');
       try {
         const cached = window.sessionStorage.getItem('opc-director-pack-payload');
@@ -259,6 +316,9 @@ const VideoGenPage: React.FC = () => {
           const parsed = JSON.parse(cached) as NonNullable<IncomingDirectorPayload['directorPack']>;
           if (parsed && parsed.id === packIdFromQuery) {
             applyDirectorPack(parsed);
+            clearLocationState((next) => {
+              if (openGridQuery) next.delete('openGrid');
+            });
             return;
           }
         }
@@ -274,7 +334,11 @@ const VideoGenPage: React.FC = () => {
         })
         .catch(() => undefined);
     }
-  }, [searchParams, location.state, applyDirectorPack]);
+
+    clearLocationState((next) => {
+      if (openGridQuery) next.delete('openGrid');
+    });
+  }, [searchParams, location.pathname, location.state, navigate, applyDirectorPack]);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -516,7 +580,15 @@ const VideoGenPage: React.FC = () => {
           baseMentions={mentionOptions}
           directorTasks={directorTasks}
           initialCommonImages={incomingCommonImages}
+          initialCommonVideos={incomingCommonVideos}
+          initialCommonAudios={incomingCommonAudios}
+          initialCommonPrompt={incomingCommonPrompt}
+          initialNegativePrompt={incomingNegativePrompt}
+          initialCommonEnabled={incomingCommonEnabled}
           initialCommonSeq={incomingCommonSeq}
+          initialAdvanced={incomingAdvanced}
+          initialEnhancements={incomingEnhancements}
+          initialConfigSeq={incomingConfigSeq}
           initialSoundMode={incomingSoundMode}
           initialSoundSeq={incomingSoundSeq}
           onRefreshTasks={() => void fetchTasks()}
@@ -530,7 +602,7 @@ const VideoGenPage: React.FC = () => {
             setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)]);
             setDirectorTitle('');
             setDirectorMode('t2v');
-            setDirectorWorkflow('DIRECTOR_TESTED8');
+            setDirectorWorkflow('DIRECTOR_CINEMA_21');
             setDirectorRatio('16:9');
             setDirectorSegments([createDefaultSegment(1)]);
             void fetchTasks();

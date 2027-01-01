@@ -85,7 +85,7 @@ export const ADMIN_CARD_TYPES: AdminCardTypeSpec[] = [
   },
   {
     card_type: 'avatar_main',
-    label: '全驱数字人·主通道',
+    label: '全驱数字人·云端主通道',
     category: '全驱数字人',
     defaultProtocol: 'async_task',
     baseUrlPlaceholder: 'https://a.apivip.vip',
@@ -95,7 +95,7 @@ export const ADMIN_CARD_TYPES: AdminCardTypeSpec[] = [
   },
   {
     card_type: 'avatar_relay',
-    label: '全驱数字人·中转通道',
+    label: '全驱数字人·云端扩展通道',
     category: '全驱数字人',
     defaultProtocol: 'async_task',
     baseUrlPlaceholder: 'https://api.cnsora2.com',

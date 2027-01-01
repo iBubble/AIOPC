@@ -811,7 +811,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
           <div>
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">选择动效模板（19 套真片样片实时浏览）</h3>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              涵盖玻璃星轨口播 + 11 套阿杜原生场景 + 4 套信息图 + 2 套液态玻璃 + 多语言译中；切换竖/横原片即时对照效果。
+              涵盖流光环绕口播 + 11 套演播厅场景 + 4 套信息图 + 2 套通透折射卡 + 多语言译中；切换竖/横原片即时对照效果。
             </p>
           </div>
           <button

@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAuthToken } from '@/lib/api';
+import { isSseOnline, subscribeSseStatus } from '@/lib/sse';
 
 const ACTIVE_STATUS_SET = new Set([
   'queued',
@@ -41,6 +42,8 @@ export function hasActiveTask(
 export interface ActiveTaskPollingOptions {
   /** 轮询间隔（毫秒），默认 2000ms */
   intervalMs?: number;
+  /** SSE 在线时的低频兜底轮询间隔（毫秒），默认 20000ms */
+  sseFallbackIntervalMs?: number;
   /** 额外开关，默认 true */
   enabled?: boolean;
 }
@@ -48,7 +51,7 @@ export interface ActiveTaskPollingOptions {
 /**
  * 通用活跃任务双保险轮询 Hook：
  * 只要存在 queued / running / segmented 活跃任务（且已登录、页面可见），
- * 每 2 秒自动静默刷新列表；全部进入终态或登出后立即停止，零多余流量。
+ * SSE 离线时按 intervalMs（默认 2s）高频刷新；SSE 在线时自动降频至 20s 兜底轮询。
  */
 export function useActiveTaskPolling(
   source: boolean | ReadonlyArray<ActivePollCandidate>,
@@ -56,13 +59,19 @@ export function useActiveTaskPolling(
   options: ActiveTaskPollingOptions = {},
 ): void {
   const { user } = useAuth();
-  const { intervalMs = 2000, enabled = true } = options;
+  const { intervalMs = 2000, sseFallbackIntervalMs = 20000, enabled = true } = options;
   const hasActive = typeof source === 'boolean' ? source : hasActiveTask(source);
   const isAuthed = Boolean(user?.id) || Boolean(getAuthToken());
+  const [sseOnline, setSseOnline] = useState<boolean>(() => isSseOnline());
+  const effectiveIntervalMs = sseOnline
+    ? Math.max(intervalMs, sseFallbackIntervalMs)
+    : Math.max(500, intervalMs);
 
   const refreshRef = useRef(onRefresh);
   refreshRef.current = onRefresh;
   const inFlightRef = useRef(false);
+
+  useEffect(() => subscribeSseStatus(setSseOnline), []);
 
   useEffect(() => {
     if (!enabled || !hasActive || !isAuthed) return;
@@ -78,7 +87,7 @@ export function useActiveTaskPolling(
         });
     };
 
-    const timer = window.setInterval(tick, Math.max(500, intervalMs));
+    const timer = window.setInterval(tick, effectiveIntervalMs);
     const onVisible = () => {
       if (document.visibilityState === 'visible') tick();
     };
@@ -88,7 +97,7 @@ export function useActiveTaskPolling(
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [enabled, hasActive, isAuthed, intervalMs]);
+  }, [enabled, hasActive, isAuthed, effectiveIntervalMs]);
 }
 
 export interface AuthRefreshOptions {

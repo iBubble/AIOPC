@@ -1,6 +1,35 @@
 import { getAuthToken, subscribeAuthChanged } from './api';
 import type { SseEventType } from '@/types/api';
 
+const SSE_STATUS_EVENT = 'opc:sse-status-changed';
+const onlineClients = new Set<object>();
+
+function setClientOnline(client: object, online: boolean): void {
+  const wasOnline = onlineClients.size > 0;
+  if (online) onlineClients.add(client);
+  else onlineClients.delete(client);
+  const nowOnline = onlineClients.size > 0;
+  if (wasOnline !== nowOnline && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<{ online: boolean }>(SSE_STATUS_EVENT, { detail: { online: nowOnline } }));
+  }
+}
+
+/** 查询当前全局是否至少存在一条已建连成功的 SSE 长连接 */
+export function isSseOnline(): boolean {
+  return onlineClients.size > 0;
+}
+
+/** 订阅全局 SSE 在线状态变更，供轮询 Hook 动态降频使用 */
+export function subscribeSseStatus(listener: (online: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const handler = (ev: Event) => {
+    const detail = (ev as CustomEvent<{ online?: boolean }>).detail;
+    listener(typeof detail?.online === 'boolean' ? detail.online : isSseOnline());
+  };
+  window.addEventListener(SSE_STATUS_EVENT, handler);
+  return () => window.removeEventListener(SSE_STATUS_EVENT, handler);
+}
+
 export interface SseClientOptions {
   /** 订阅路径，如 /api/v1/events/stream 或 /api/v1/tasks/{id}/stream */
   url: string;
@@ -88,6 +117,7 @@ export class SseClient {
     es.onopen = () => {
       if (this.closed || this.source !== es) return;
       this.retries = 0;
+      setClientOnline(this, true);
       this.options.onOpen?.();
     };
 
@@ -170,6 +200,7 @@ export class SseClient {
   }
 
   private closeSource(): void {
+    setClientOnline(this, false);
     if (this.source) {
       this.source.close();
       this.source = null;

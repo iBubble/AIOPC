@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Camera, Check, Clapperboard, Copy, Download, LayoutGrid, Send, Table2, Volume2 } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { downloadDramaProjectJson } from './api';
 import { formatSecRange, type DramaProjectDetail } from './types';
 
@@ -17,13 +18,10 @@ export const StoryboardListPanel: React.FC<StoryboardListPanelProps> = ({ projec
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
 
   const handleCopyH3 = async (shotNo: number, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // 忽略剪贴板权限限制
+    if (await copyTextToClipboard(text)) {
+      setCopiedShot(shotNo);
+      window.setTimeout(() => setCopiedShot((cur) => (cur === shotNo ? null : cur)), 1800);
     }
-    setCopiedShot(shotNo);
-    window.setTimeout(() => setCopiedShot((cur) => (cur === shotNo ? null : cur)), 1800);
   };
 
   const handleSendToDirectorConsole = () => {

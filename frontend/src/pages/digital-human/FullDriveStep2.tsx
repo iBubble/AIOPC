@@ -6,7 +6,7 @@ import { uploadFileDirect } from '@/lib/uploader';
 import { findVoiceCategory } from '@/lib/voiceCatalog';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import { InlineVoiceCloneBox } from './InlineVoiceCloneBox';
-import { parseMultilingualLines, synthesizeMultilineWav, type StitchedAudioSegment } from './audioMixer';
+import { parseMultilingualLines, synthesizeMultilineWav, type StitchedAudioClip, type StitchedAudioSegment } from './audioMixer';
 import {
   FULL_DRIVE_LANGUAGES,
   type FullDriveAudioSource,
@@ -19,6 +19,7 @@ export interface SynthesizedSpeechState {
   previewUrl: string;
   assetId?: string;
   segments: StitchedAudioSegment[];
+  clips?: StitchedAudioClip[];
   durationSec: number;
 }
 
@@ -93,9 +94,10 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = (props) => {
         previewUrl: res.previewUrl,
         assetId: uploaded?.id,
         segments: res.segments,
+        clips: res.clips,
         durationSec: res.durationSec,
       });
-      setMsg(`已以 0.22s 静音间隔拼接为单条 WAV（共 ${res.segments.length} 个语段），可试听或前往下一步 AI 匹配动作`);
+      setMsg(`已以 0.22s 静音间隔拼接为单条 WAV（共 ${res.segments.length} 个语段），可试听或前往下一步执行台词智能编排`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : '多语种合成试听失败');
     } finally {
@@ -200,6 +202,13 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = (props) => {
         <div className="space-y-2.5">
           <MediaUploadField label="上传本地口播音频（WAV/MP3/M4A，≤32 MiB）" hint="保留原节奏 · 最长 60 分钟" accept="audio/*" kind="audio" maxMb={32} value={uploadedAudio} onChange={onUploadedAudioChange} purple />
           {uploadedAudio?.previewUrl && <audio src={uploadedAudio.previewUrl} controls className="h-8 w-full" />}
+          <input
+            type="text"
+            value={script}
+            onChange={(e) => onScriptChange(e.target.value)}
+            placeholder="可选：填入原音校对文案（第 3 步「台词智能编排」可免二次语音识别直接对齐节拍）"
+            className="studio-input w-full rounded-xl px-3 py-1.5 text-xs"
+          />
         </div>
       )}
 
@@ -213,7 +222,7 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = (props) => {
 
       {audioSource === 'tts_task' && (
         <div className="space-y-2">
-          <label className="block text-xs font-medium text-[var(--text-secondary)]">创想 / 本机已完成的 TTS 配音任务编号</label>
+          <label className="block text-xs font-medium text-[var(--text-secondary)]">云端通道 / 本机已完成的 TTS 配音任务编号</label>
           <input type="text" value={ttsTaskId} onChange={(e) => onTtsTaskIdChange(e.target.value)} placeholder="填入同账户已完成的 tts_task_id（勿填视频任务编号）" className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
           <p className="text-[11px] text-[var(--text-muted)]">仅限当前账户与渠道已完成的配音任务编号，可免上传直接复用云端音频。</p>
         </div>

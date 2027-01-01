@@ -19,7 +19,7 @@ interface DirectorAdvancedPanelProps {
   onAdvancedChange: (patch: Partial<DirectorAdvancedParams>) => void;
 }
 
-/** 节点参数与新版导演台增强面板：SelfLift / Semantic Bridge(按模式防呆+0~1) / FaceRefine / 预览画布/Shift/CFG/清显存 */
+/** 节点参数与新版导演台增强面板：FaceRefine / 动态尾片惯性接力 / 预览画布/Shift/清显存，二期参数折叠置灰 */
 export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
   open,
   mode,
@@ -60,44 +60,25 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
 
       {open && (
         <div className="mt-3 space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
-            <label className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs">
-              <input type="checkbox" checked={enhancements.selfLift} onChange={(e) => onEnhancementsChange({ selfLift: e.target.checked })} className="mt-0.5 accent-[var(--accent)]" />
-              <div>
-                <div className="font-semibold text-[var(--text-primary)]">SelfLift 渐进采样</div>
-                <div className="text-[10px] text-[var(--text-muted)]">低清起步、3D 放大后高清收尾，启用 Euler 精修纹理</div>
-              </div>
-            </label>
-
-            <div className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs ${!semanticAllowed ? 'opacity-55' : ''}`}>
-              <label className="flex items-start gap-2">
-                <input
-                  type="checkbox"
-                  disabled={!semanticAllowed}
-                  checked={semanticAllowed && enhancements.semanticBridge}
-                  onChange={(e) => onEnhancementsChange({ semanticBridge: e.target.checked })}
-                  className="mt-0.5 accent-[var(--accent)]"
-                />
-                <div>
-                  <div className="font-semibold text-[var(--text-primary)]">Semantic Bridge 语义桥</div>
-                  <div className="text-[10px] text-[var(--text-muted)]">
-                    {semanticAllowed ? '强化多主体与道具关系（0–1 强度）' : '按模式防呆：仅限 T2V / I2V / FL2V'}
-                  </div>
-                </div>
-              </label>
-              {semanticAllowed && enhancements.semanticBridge && (
-                <div className="mt-2 flex items-center gap-2">
-                  <input type="range" min={0} max={1} step={0.05} value={enhancements.semanticBridgeStrength} onChange={(e) => onEnhancementsChange({ semanticBridgeStrength: Number(e.target.value) })} className="h-1.5 flex-1 accent-[var(--accent)]" />
-                  <span className="w-9 text-right font-mono text-[11px] text-[var(--accent)]">{enhancements.semanticBridgeStrength.toFixed(2)}</span>
-                </div>
-              )}
-            </div>
-
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             <label className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs">
               <input type="checkbox" checked={enhancements.faceRefine} onChange={(e) => onEnhancementsChange({ faceRefine: e.target.checked })} className="mt-0.5 accent-[var(--accent)]" />
               <div>
                 <div className="font-semibold text-[var(--text-primary)]">FaceRefine 人脸精修</div>
-                <div className="text-[10px] text-[var(--text-muted)]">五官区域二次精修贴回，小脸镜头推荐开启</div>
+                <div className="text-[10px] text-[var(--text-muted)]">人物写实与皮肤发丝纹理强化，中近景镜头推荐开启</div>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs">
+              <input
+                type="checkbox"
+                checked={Boolean(enhancements.tailClipInertia)}
+                onChange={(e) => onEnhancementsChange({ tailClipInertia: e.target.checked })}
+                className="mt-0.5 accent-[var(--accent)]"
+              />
+              <div>
+                <div className="font-semibold text-[var(--text-primary)]">动态尾片惯性接力（实验）</div>
+                <div className="text-[10px] text-[var(--text-muted)]">多段续写时附加前段末尾动态视频片段，延续运镜与动作速度</div>
               </div>
             </label>
           </div>
@@ -114,12 +95,8 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
               <input type="number" min={12} max={60} value={advanced.fps} onChange={(e) => onAdvancedChange({ fps: Number(e.target.value) || 24 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
             </label>
             <label className="space-y-1">
-              <span className="text-[10px] text-[var(--text-secondary)]">CFG</span>
-              <input type="number" min={0.5} max={20} step={0.1} value={advanced.cfg} onChange={(e) => onAdvancedChange({ cfg: Number(e.target.value) })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
-            </label>
-            <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">采样步数 (Steps)</span>
-              <input type="number" min={1} max={50} value={advanced.steps} onChange={(e) => onAdvancedChange({ steps: Number(e.target.value) || 9 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
+              <input type="number" min={1} max={50} value={advanced.steps} onChange={(e) => onAdvancedChange({ steps: Number(e.target.value) || 21 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
             </label>
             <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">声音策略</span>
@@ -133,8 +110,8 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
             <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">反液化防畸变</span>
               <select value={advanced.antiLiquify} onChange={(e) => onAdvancedChange({ antiLiquify: e.target.value as DirectorAdvancedParams['antiLiquify'] })} className="studio-input w-full rounded-lg px-2 py-1 text-[11px]">
-                <option value="balanced">balanced · 均衡防液化 (推荐)</option>
-                <option value="max">max · 强力锁五官肢体结构</option>
+                <option value="max">max · 强力锁五官肢体结构 (推荐)</option>
+                <option value="balanced">balanced · 均衡防液化</option>
                 <option value="off">off · 关闭 (极速优先)</option>
               </select>
             </label>
@@ -159,12 +136,6 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
               <input type="number" min={0.1} max={50} step={0.1} value={advanced.audioFlowShift} onChange={(e) => onAdvancedChange({ audioFlowShift: Number(e.target.value) })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
             </label>
             <label className="space-y-1">
-              <span className="text-[10px] text-[var(--text-secondary)]">引导上下文</span>
-              <select value={advanced.contextFrames} onChange={(e) => onAdvancedChange({ contextFrames: Number(e.target.value) as 5 | 22 | 39 | 56 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]">
-                {CONTEXT_FRAME_OPTIONS.map((f) => <option key={f} value={f}>{f} 帧</option>)}
-              </select>
-            </label>
-            <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">参考图比例适配</span>
               <select value={advanced.referenceFitMode} onChange={(e) => onAdvancedChange({ referenceFitMode: e.target.value as DirectorAdvancedParams['referenceFitMode'] })} className="studio-input w-full rounded-lg px-2 py-1 text-[11px]">
                 <option value="auto">智能自动（扩图 / 裁剪防压扁）</option>
@@ -174,6 +145,41 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
               </select>
             </label>
           </div>
+
+          {/* 推理引擎二期支持参数默认收起并置灰，避免误导用户以为已接入当前 SRVOR 管线 */}
+          <details className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+            <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-muted)]">
+              推理引擎二期支持（CFG / SelfLift / Semantic Bridge / ContextFrames · 当前引擎暂未接入）
+            </summary>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 opacity-55 md:grid-cols-2 xl:grid-cols-4">
+              <label className="space-y-1 rounded-lg border border-[var(--border-subtle)] p-2">
+                <span className="text-[10px] font-semibold text-[var(--text-secondary)]">CFG 引导系数 · 推理引擎二期支持</span>
+                <input type="number" disabled value={advanced.cfg} className="studio-input w-full cursor-not-allowed rounded-lg px-2 py-1 font-mono text-[11px]" />
+              </label>
+              <label className="flex cursor-not-allowed items-start gap-2 rounded-lg border border-[var(--border-subtle)] p-2">
+                <input type="checkbox" disabled checked={false} className="mt-0.5" />
+                <div>
+                  <div className="font-semibold text-[var(--text-secondary)]">SelfLift 渐进采样 · 推理引擎二期支持</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">需推理引擎二期集成潜空间残差升频，当前不可用</div>
+                </div>
+              </label>
+              <label className="flex cursor-not-allowed items-start gap-2 rounded-lg border border-[var(--border-subtle)] p-2">
+                <input type="checkbox" disabled checked={false} className="mt-0.5" />
+                <div>
+                  <div className="font-semibold text-[var(--text-secondary)]">Semantic Bridge · 推理引擎二期支持</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {semanticAllowed ? '需推理引擎二期开放语义桥接适配器' : '仅限 T2V/I2V/FL2V 且需二期支持'}
+                  </div>
+                </div>
+              </label>
+              <label className="space-y-1 rounded-lg border border-[var(--border-subtle)] p-2">
+                <span className="text-[10px] font-semibold text-[var(--text-secondary)]">引导上下文 · 推理引擎二期支持</span>
+                <select disabled value={advanced.contextFrames} className="studio-input w-full cursor-not-allowed rounded-lg px-2 py-1 font-mono text-[11px]">
+                  {CONTEXT_FRAME_OPTIONS.map((f) => <option key={f} value={f}>{f} 帧（二期支持）</option>)}
+                </select>
+              </label>
+            </div>
+          </details>
         </div>
       )}
     </div>

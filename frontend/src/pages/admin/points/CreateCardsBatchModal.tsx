@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Ticket } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { AdminModal, createActivationCardsBatch, type ActivationCardItem } from '../api/coreApi';
 
 interface CreateCardsBatchModalProps {
@@ -61,12 +62,9 @@ export const CreateCardsBatchModal: React.FC<CreateCardsBatchModalProps> = ({ op
 
   const handleCopyAll = async () => {
     const text = generated.map((c) => c.code).join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedAll(true);
       window.setTimeout(() => setCopiedAll(false), 2000);
-    } catch {
-      // 忽略无剪贴板权限时的静默降级
     }
   };
 

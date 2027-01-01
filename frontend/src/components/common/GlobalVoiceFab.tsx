@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Mic, Square } from 'lucide-react';
 import { api } from '@/lib/api';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { insertTextIntoInput, isTextInputTarget } from '@/lib/inputInsert';
 
@@ -111,8 +112,8 @@ export const GlobalVoiceFab: React.FC = () => {
           insertTextIntoInput(target, text);
           showNotice(`已回填：${text.slice(0, 24)}${text.length > 24 ? '…' : ''}`);
         } else {
-          await navigator.clipboard?.writeText(text).catch(() => undefined);
-          showNotice(`已识别并复制：${text.slice(0, 24)}`);
+          const copied = await copyTextToClipboard(text);
+          showNotice(copied ? `已识别并复制：${text.slice(0, 24)}` : `已识别：${text.slice(0, 24)}`);
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : '语音识别服务暂不可用';

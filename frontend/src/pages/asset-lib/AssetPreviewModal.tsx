@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Copy, Download, Link2, Loader2, Music, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { buildDownloadHref, downloadBlobWithAuth, formatBytes, formatDuration, type AssetItem } from './types';
 
 interface AssetPreviewModalProps {
@@ -69,9 +70,10 @@ export const AssetPreviewModal: React.FC<AssetPreviewModalProps> = ({ asset, ite
 
   const handleCopy = async () => {
     if (!signedUrl) return;
-    await navigator.clipboard.writeText(signedUrl).catch(() => undefined);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    if (await copyTextToClipboard(signedUrl)) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }
   };
 
   return (

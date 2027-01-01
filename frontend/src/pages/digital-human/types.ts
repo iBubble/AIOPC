@@ -190,6 +190,10 @@ export interface AvatarChannel {
   has_api_key?: boolean;
   api_key_masked?: string;
   is_default?: boolean;
+  has_tts_api_key?: boolean;
+  tts_api_key_masked?: string;
+  tts_base_url?: string;
+  extra_config?: Record<string, unknown>;
 }
 
 export interface TimelineCue {
@@ -197,6 +201,9 @@ export interface TimelineCue {
   start_sec: number;
   end_sec: number;
   action: string;
+  /** 对应口播原台词引用（由台词智能编排返回） */
+  quote?: string;
+  line_id?: string;
 }
 
 export const DH_TABS: { id: DhMode; label: string; desc: string; isPurple?: boolean }[] = [

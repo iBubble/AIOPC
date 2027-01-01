@@ -83,7 +83,7 @@ export const TalkingTemplateModal: React.FC<TalkingTemplateModalProps> = ({ open
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="font-medium text-[var(--text-secondary)]">模板名称 *</span>
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="如：玻璃星轨口播" className="studio-input w-full rounded-lg px-3 py-2" />
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="如：流光环绕口播" className="studio-input w-full rounded-lg px-3 py-2" />
           </label>
           <label className="block space-y-1">
             <span className="font-medium text-[var(--text-secondary)]">模板编码（code） *</span>

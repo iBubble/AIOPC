@@ -21,6 +21,7 @@ import {
   Timer,
   XCircle,
 } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import {
   computeNetDurationMs,
   formatGenDuration,
@@ -185,9 +186,10 @@ export const TaskProgressCard: React.FC<TaskProgressCardProps> = ({
 
   const handleCopyError = async () => {
     if (!errorMessage) return;
-    await navigator.clipboard?.writeText(errorMessage).catch(() => undefined);
-    setCopiedError(true);
-    window.setTimeout(() => setCopiedError(false), 1800);
+    if (await copyTextToClipboard(errorMessage)) {
+      setCopiedError(true);
+      window.setTimeout(() => setCopiedError(false), 1800);
+    }
   };
 
   const elapsedLabel = (() => {

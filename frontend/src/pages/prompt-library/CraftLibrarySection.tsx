@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Copy, Eye, Search, Sparkles } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import {
   fetchPromptCraftList,
   PROMPT_CRAFT_DOMAIN_META,
@@ -58,12 +59,9 @@ export const CraftLibrarySection: React.FC<CraftLibrarySectionProps> = ({ onSend
   const copyPrompt = async (it: PromptCraftItem) => {
     const txt = it.prompt_zh || it.prompt_en;
     if (!txt) return;
-    try {
-      await navigator.clipboard.writeText(txt);
+    if (await copyTextToClipboard(txt)) {
       setCopiedId(it.id);
       window.setTimeout(() => setCopiedId(''), 1400);
-    } catch {
-      // 忽略剪贴板受限
     }
   };
 

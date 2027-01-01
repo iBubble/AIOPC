@@ -213,7 +213,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         generate_sound: form.generateSound,
         num_inference_steps: preset.steps,
         turbo_mode: preset.turboMode || undefined,
-        sampler_mode: preset.turboMode ? undefined : 'euler',
+        sampler_mode: preset.turboMode ? undefined : 'res_multistep',
         lora_id: form.loraId || undefined,
         lora_scale: form.loraId ? form.loraScale : undefined,
         reference_asset_ids: inputAssetIds,

@@ -19,6 +19,10 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, lastTask
   const [relayProto, setRelayProto] = useState<'chuangxiang_v2' | 'legacy_avatar'>('chuangxiang_v2');
   const [relayKey, setRelayKey] = useState('');
   const [relayMask, setRelayMask] = useState('');
+  const [relayTtsUrl, setRelayTtsUrl] = useState('');
+  const [relayTtsKey, setRelayTtsKey] = useState('');
+  const [relayTtsMask, setRelayTtsMask] = useState('');
+  const [clearRelayTtsKey, setClearRelayTtsKey] = useState(false);
   const [defaultCh, setDefaultCh] = useState<'main' | 'relay'>('main');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -53,6 +57,10 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, lastTask
             if (ch.base_url) setRelayUrl(ch.base_url);
             if (ch.protocol) setRelayProto(ch.protocol);
             setRelayMask(ch.api_key_masked || (ch.has_api_key ? '已加密配置' : ''));
+            const ttsBase = ch.tts_base_url || (typeof ch.extra_config?.tts_base_url === 'string' ? ch.extra_config.tts_base_url : '');
+            if (ttsBase) setRelayTtsUrl(ttsBase);
+            setRelayTtsMask(ch.tts_api_key_masked || (ch.has_tts_api_key ? '已加密配置' : ''));
+            setClearRelayTtsKey(false);
             if (ch.is_default) setDefaultCh('relay');
           }
         });
@@ -72,11 +80,23 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, lastTask
       await api.put('/api/v1/digital-human/channels', {
         channels: [
           { channel_type: 'main', protocol: mainProto, base_url: mainUrl.trim(), api_key: mainKey.trim(), is_default: defaultCh === 'main' },
-          { channel_type: 'relay', protocol: relayProto, base_url: relayUrl.trim(), api_key: relayKey.trim(), is_default: defaultCh === 'relay' },
+          {
+            channel_type: 'relay',
+            protocol: relayProto,
+            base_url: relayUrl.trim(),
+            api_key: relayKey.trim(),
+            is_default: defaultCh === 'relay',
+            tts_base_url: relayTtsUrl.trim(),
+            tts_api_key: relayTtsKey.trim(),
+            clear_tts_key: clearRelayTtsKey,
+            extra_config: { tts_base_url: relayTtsUrl.trim() },
+          },
         ],
       });
       setMainKey('');
       setRelayKey('');
+      setRelayTtsKey('');
+      setClearRelayTtsKey(false);
       setSavedMsg('渠道配置已通过 AES-256-GCM 加密保存（留空字段已保留原密钥）');
     } catch (e) {
       setSavedMsg(e instanceof Error ? e.message : '保存渠道配置失败');
@@ -123,27 +143,57 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, lastTask
           {mode === 'channels' ? (
             <form onSubmit={saveChannels} className="space-y-4">
               <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] p-3 text-xs text-[var(--text-secondary)]">
-                支持主站（a.apivip.vip）与中转站（api.cnsora2.com）双渠道加密托管；若未填写 Key，提交任务时将自动使用本地全驱引擎。
+                支持「云端主通道」与「云端扩展通道」（可选配音与声纹独立密钥）双渠道加密托管；若未填写 Key，提交任务时将自动使用本地全驱引擎。
               </div>
 
               {([
-                { key: 'main' as const, title: '官方主站渠道', url: mainUrl, setUrl: setMainUrl, proto: mainProto, setProto: setMainProto, secret: mainKey, setSecret: setMainKey, mask: mainMask },
-                { key: 'relay' as const, title: '高速中转站渠道', url: relayUrl, setUrl: setRelayUrl, proto: relayProto, setProto: setRelayProto, secret: relayKey, setSecret: setRelayKey, mask: relayMask },
+                { key: 'main' as const, title: '云端主通道', url: mainUrl, setUrl: setMainUrl, proto: mainProto, setProto: setMainProto, secret: mainKey, setSecret: setMainKey, mask: mainMask },
+                { key: 'relay' as const, title: '云端扩展通道', url: relayUrl, setUrl: setRelayUrl, proto: relayProto, setProto: setRelayProto, secret: relayKey, setSecret: setRelayKey, mask: relayMask },
               ]).map((ch) => (
                 <div key={ch.key} className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[var(--text-primary)]">{ch.title}</span>
                     <label className="flex items-center gap-1.5 text-[11px] text-[var(--avatar-accent)]">
                       <input type="radio" checked={defaultCh === ch.key} onChange={() => setDefaultCh(ch.key)} className="accent-[var(--avatar-accent)]" />
-                      <span>设为优先渠道</span>
+                      <span>设为优先通道</span>
                     </label>
                   </div>
                   <select value={ch.proto} onChange={(e) => ch.setProto(e.target.value as 'chuangxiang_v2' | 'legacy_avatar')} className="studio-input w-full rounded-xl px-3 py-1.5 text-xs">
-                    <option value="chuangxiang_v2">协议：创想视频 V2（/v1/videos · 推荐）</option>
+                    <option value="chuangxiang_v2">协议：云端标准 V2（/v1/videos · 推荐）</option>
                     <option value="legacy_avatar">协议：Legacy 兼容（/v1/avatar/tasks）</option>
                   </select>
                   <input type="url" value={ch.url} onChange={(e) => ch.setUrl(e.target.value)} placeholder="Base URL" className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
                   <input type="password" value={ch.secret} onChange={(e) => ch.setSecret(e.target.value)} placeholder={ch.mask ? `当前已加密：${ch.mask}（留空保持原密钥）` : '输入 API Key（留空使用本地引擎）'} className="studio-input w-full rounded-xl px-3 py-2 font-mono text-xs" />
+                  {ch.key === 'relay' && (
+                    <div className="space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-medium text-[var(--text-secondary)]">可选：配音与声纹独立密钥</span>
+                        {relayTtsMask && (
+                          <button
+                            type="button"
+                            onClick={() => setClearRelayTtsKey((v) => !v)}
+                            className={`text-[10px] ${clearRelayTtsKey ? 'font-semibold text-[var(--status-err)]' : 'text-[var(--text-muted)] hover:text-[var(--status-err)]'}`}
+                          >
+                            {clearRelayTtsKey ? '保存时清除配音密钥（点此取消）' : '清除独立密钥'}
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="url"
+                        value={relayTtsUrl}
+                        onChange={(e) => setRelayTtsUrl(e.target.value)}
+                        placeholder="可选：配音/声纹服务 Base URL（留空复用扩展通道地址）"
+                        className="studio-input w-full rounded-xl px-3 py-1.5 font-mono text-xs"
+                      />
+                      <input
+                        type="password"
+                        value={relayTtsKey}
+                        onChange={(e) => { setRelayTtsKey(e.target.value); setClearRelayTtsKey(false); }}
+                        placeholder={relayTtsMask ? `配音/声纹密钥已加密：${relayTtsMask}（留空保持原值）` : '可选：配音 / 声纹独立 API Key'}
+                        className="studio-input w-full rounded-xl px-3 py-1.5 font-mono text-xs"
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -168,8 +218,8 @@ export const FullDriveDrawer: React.FC<FullDriveDrawerProps> = ({ mode, lastTask
                 <input type="text" value={remoteId} onChange={(e) => setRemoteId(e.target.value)} placeholder="如 tsk_xxxx 或 remote_id..." className="studio-input min-w-[160px] flex-1 rounded-xl px-3 py-2 font-mono text-xs" />
                 <select value={lookupCh} onChange={(e) => setLookupCh(e.target.value as '' | 'main' | 'relay')} className="studio-input rounded-xl px-2.5 py-2 text-xs">
                   <option value="">自动通道</option>
-                  <option value="main">主站通道</option>
-                  <option value="relay">中转通道</option>
+                  <option value="main">云端主通道</option>
+                  <option value="relay">云端扩展通道</option>
                 </select>
                 <button type="submit" disabled={lookupLoading} className="rounded-xl bg-[var(--avatar-accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)]">
                   {lookupLoading ? '查询中' : '反查'}

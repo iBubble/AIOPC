@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookmarkPlus, Check, ChevronDown, ChevronRight, Copy, ExternalLink, Loader2, Users } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { saveCharacterBibleToLibrary } from './api';
 import type { CharacterBibleItem } from './types';
 
@@ -52,13 +53,10 @@ export const CharacterBiblePanel: React.FC<CharacterBiblePanelProps> = ({
   };
 
   const copyPrompt = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // 忽略剪贴板权限异常
+    if (await copyTextToClipboard(text)) {
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? '' : cur)), 1800);
     }
-    setCopiedKey(key);
-    window.setTimeout(() => setCopiedKey((cur) => (cur === key ? '' : cur)), 1800);
   };
 
   return (

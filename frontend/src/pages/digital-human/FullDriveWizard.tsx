@@ -33,7 +33,7 @@ interface FullDriveWizardProps {
 const STEPS = [
   { no: 1, title: '选定主播形象', sub: '16 位全身/半身公共主播 / 我的角色' },
   { no: 2, title: '4 种口播与混排', sub: '文案混排 WAV / 录音 / 直链 / TTS 号' },
-  { no: 3, title: '画质与动作时间轴', sub: '本地默认 / 云端可选 · AI 匹配动作' },
+  { no: 3, title: '画质与表演节拍轨', sub: '本地默认 / 云端可选 · 台词智能编排' },
 ] as const;
 
 export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
@@ -361,7 +361,10 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
             timeline={timeline}
             onTimelineChange={setTimeline}
             matchAudioAssetId={audioSource === 'upload' ? uploadedAudio?.assetId : synthAudio?.assetId}
-            matchScriptFallback={audioSource === 'tts' ? script : undefined}
+            matchAudioPreviewUrl={audioSource === 'upload' ? uploadedAudio?.previewUrl : synthAudio?.previewUrl}
+            matchClips={audioSource === 'tts' ? synthAudio?.clips : undefined}
+            matchAudioDurationSec={audioSource === 'tts' ? synthAudio?.durationSec : undefined}
+            matchScriptFallback={audioSource === 'tts' || audioSource === 'upload' ? script : undefined}
             summary={{
               avatarName: currentAvatar?.name || roleId,
               voiceLabel: voiceSummaryLabel,

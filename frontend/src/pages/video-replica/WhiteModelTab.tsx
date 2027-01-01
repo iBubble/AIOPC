@@ -42,6 +42,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   const [selectedCharId, setSelectedCharId] = useState('');
   const [selectedMotionId, setSelectedMotionId] = useState(initialMotionId || '');
   const [whiteModelAssetId, setWhiteModelAssetId] = useState('');
+  const [audioAssetId, setAudioAssetId] = useState('');
   const [pickedOptions, setPickedOptions] = useState<MentionOption[]>([]);
   const [pickedMedia, setPickedMedia] = useState<UploadedMediaSlotItem[]>([]);
   const [prompt, setPrompt] = useState('');
@@ -121,9 +122,13 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
 
   const handleAttachLibraryAsset = (picked: PickedLibraryAsset): UploadedMediaSlotItem | void => {
     const refId = (picked.assetId || picked.id || '').trim();
-    if (!refId || picked.kind === 'audio') return undefined;
+    if (!refId) return undefined;
     const opt = toPickedReplicaOption(picked);
     setPickedOptions((prev) => (prev.some((o) => o.id === opt.id) ? prev : [...prev, opt]));
+    if (picked.kind === 'audio') {
+      setAudioAssetId(refId);
+      return undefined;
+    }
     const slot: UploadedMediaSlotItem = {
       kind: picked.kind === 'video' ? 'video' : 'image',
       index: uploadedMedia.filter((m) => m.kind === (picked.kind === 'video' ? 'video' : 'image')).length,
@@ -155,7 +160,18 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
     setSubmitting(true);
     setNotice(null);
     try {
-      const extraCharIds = uploadedMedia.filter((m) => m.kind === 'image').map((m) => m.assetId || m.id || '').filter(Boolean);
+      // 聚合所有通过卡片选中及 @提及 引入的多角色与音频资产 ID，防止同时传参时遗漏
+      const promptCharIds = Array.from(
+        prompt.matchAll(/@\[(?:character|asset|image):([^|\]]+)\|[^\]]+\]/gi),
+        (m) => m[1].trim(),
+      ).filter(Boolean);
+      const promptAudioId = prompt.match(/@\[(?:audio|voice):([^|\]]+)\|[^\]]+\]/i)?.[1]?.trim() || '';
+      const extraCharIds = Array.from(
+        new Set([
+          ...uploadedMedia.filter((m) => m.kind === 'image').map((m) => m.assetId || m.id || '').filter(Boolean),
+          ...promptCharIds,
+        ]),
+      ).slice(0, 9);
       const task = await submitWhiteModelReplica({
         prompt: prompt.trim() || '按所选 @角色 与 @白模 执行全身动作迁移复刻',
         prompt_normalized: promptNormalized || undefined,
@@ -163,6 +179,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
         character_asset_ids: extraCharIds.length > 0 ? extraCharIds : undefined,
         motion_template_id: selectedMotionId || undefined,
         white_model_asset_id: whiteModelAssetId || undefined,
+        audio_asset_id: audioAssetId || promptAudioId || undefined,
         keep_motion_audio: keepMotionAudio,
         aspect_policy: aspectPolicy,
         consistency_strength: consistency,
@@ -180,6 +197,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
       setSelectedCharId('');
       setSelectedMotionId('');
       setWhiteModelAssetId('');
+      setAudioAssetId('');
       setPickedOptions([]);
       setPickedMedia([]);
       setPrompt('');

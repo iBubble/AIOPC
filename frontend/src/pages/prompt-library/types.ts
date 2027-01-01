@@ -19,7 +19,18 @@ export interface DirectorPack {
   workflow_id: string;
   common_params?: Record<string, unknown>;
   segments: DirectorPackSegment[];
-  asset_refs?: string[];
+  asset_refs?: Array<
+    | string
+    | {
+        kind?: string;
+        asset_id?: string;
+        id?: string;
+        name?: string;
+        scope?: string;
+        segment_index?: number;
+        url?: string;
+      }
+  >;
   created_at?: string;
   updated_at?: string;
 }

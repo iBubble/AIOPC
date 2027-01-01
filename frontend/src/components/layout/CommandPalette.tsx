@@ -42,6 +42,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const isComposingRef = useRef(false);
+  const navByKeyboardRef = useRef(false);
 
   const availableModules = useMemo<ModuleMeta[]>(() => {
     const visible = filterVisibleModules(ALL_MODULES, bootstrap, user);
@@ -81,6 +84,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
 
   useEffect(() => {
     if (open) {
+      isComposingRef.current = false;
+      navByKeyboardRef.current = false;
       setQuery('');
       setActiveIndex(0);
       window.setTimeout(() => inputRef.current?.focus(), 10);
@@ -91,6 +96,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
     setActiveIndex(0);
   }, [query]);
 
+  // 键盘上下移动选区时自动将当前高亮项滚动到可视区域内
+  useEffect(() => {
+    if (!open || !navByKeyboardRef.current) return;
+    navByKeyboardRef.current = false;
+    itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, open]);
+
   if (!open) return null;
 
   const selectModule = (mod: ModuleMeta) => {
@@ -99,14 +111,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
   };
 
   const handleKeyDown = (ev: React.KeyboardEvent<HTMLInputElement>) => {
+    // 中文输入法组合期间忽略 Enter/方向键/Esc，防止误触发跳转或关闭
+    if (ev.nativeEvent.isComposing || isComposingRef.current || ev.keyCode === 229) {
+      return;
+    }
     if (ev.key === 'Escape') {
       ev.preventDefault();
       onClose();
     } else if (ev.key === 'ArrowDown') {
       ev.preventDefault();
+      navByKeyboardRef.current = true;
       setActiveIndex((idx) => (filtered.length ? (idx + 1) % filtered.length : 0));
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
+      navByKeyboardRef.current = true;
       setActiveIndex((idx) => (filtered.length ? (idx - 1 + filtered.length) % filtered.length : 0));
     } else if (ev.key === 'Enter' && filtered[activeIndex]) {
       ev.preventDefault();
@@ -133,8 +151,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onCompositionStart={() => { isComposingRef.current = true; }}
+            onCompositionEnd={() => { isComposingRef.current = false; }}
             onKeyDown={handleKeyDown}
-            placeholder="搜索工作台模块、编号（如 08）或子功能（如 玻璃星轨 / 剪映）..."
+            placeholder="搜索工作台模块、编号（如 08）或子功能（如 流光环绕 / 剪映）..."
             className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
@@ -162,8 +182,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
                 return (
                   <li key={mod.slug}>
                     <button
+                      ref={(el) => { itemRefs.current[idx] = el; }}
                       type="button"
-                      onMouseEnter={() => setActiveIndex(idx)}
+                      onMouseEnter={() => {
+                        navByKeyboardRef.current = false;
+                        setActiveIndex(idx);
+                      }}
                       onClick={() => selectModule(mod)}
                       className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
                         isSelected

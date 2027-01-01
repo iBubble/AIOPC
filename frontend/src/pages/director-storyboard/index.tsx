@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Award, BookMarked, BookOpen, Clapperboard } from 'lucide-react';
 import type { UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -29,6 +29,7 @@ function normalizeDirectorTab(raw: string | null): DirectorTabKey {
 
 /** 07 AI影视导演分镜系统（4 大 Tab 1:1 完整闭环） */
 const DirectorStoryboardPage: React.FC = () => {
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<DirectorTabKey>(() => normalizeDirectorTab(searchParams.get('tab')));
@@ -46,6 +47,40 @@ const DirectorStoryboardPage: React.FC = () => {
   useEffect(() => {
     setActiveTab(normalizeDirectorTab(searchParams.get('tab')));
   }, [searchParams]);
+
+  // 接收 18 提示词库技法弹窗「送入导演分镜」等路由 state 并立即清除，防止切 Tab 重入
+  useEffect(() => {
+    const state = location.state as {
+      tab?: DirectorTabKey;
+      title?: string;
+      brief?: string;
+      templateId?: string;
+      masterPrompt?: { title?: string; prompt_zh?: string; prompt_en?: string; negative_prompt?: string };
+      craftItem?: { title?: string; prompt_zh?: string; prompt_en?: string; negative_prompt?: string };
+    } | null;
+    if (!state) return;
+    const rawPrompt =
+      state.brief ||
+      state.craftItem?.prompt_zh ||
+      state.craftItem?.prompt_en ||
+      state.masterPrompt?.prompt_zh ||
+      state.masterPrompt?.prompt_en ||
+      '';
+    const neg = state.craftItem?.negative_prompt || state.masterPrompt?.negative_prompt || '';
+    if (rawPrompt || state.title || state.templateId) {
+      const briefDraft = neg ? `${rawPrompt}\n[负面约束：${neg}]`.trim() : rawPrompt;
+      setDeskPreset({
+        title: state.title || state.craftItem?.title || state.masterPrompt?.title,
+        templateId: state.templateId,
+        briefDraft,
+        nonce: Date.now(),
+      });
+      setActiveTab('director-desk');
+    } else if (state.tab) {
+      setActiveTab(normalizeDirectorTab(state.tab));
+    }
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location.pathname, location.search, location.state, navigate]);
 
   const loadCatalog = useCallback(() => {
     setCatalogLoading(true);

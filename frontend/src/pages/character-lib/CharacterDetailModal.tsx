@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AtSign, Check, ChevronLeft, ChevronRight, Clapperboard, Copy, Image as ImageIcon, Sparkles, X } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { CharacterItem } from './types';
 
@@ -57,11 +58,10 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
   const mentionToken = `@[character:${item.id}|${item.name}]`;
 
   const copyText = async (text: string, field: 'token' | 'prompt') => {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedField(field);
       window.setTimeout(() => setCopiedField(null), 1600);
-    } catch {
+    } else {
       setCopiedField(null);
     }
   };

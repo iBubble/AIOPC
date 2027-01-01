@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Clock, Copy, Sparkles } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { normalizeAssetBibleSections } from './catalogUtils';
 import type { AssetBible, DirectorShot } from './types';
 
@@ -19,18 +20,10 @@ export const CopyActionButton: React.FC<CopyActionButtonProps> = ({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = value;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
+    if (await copyTextToClipboard(value)) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
   };
 
   return (

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileText, Trash2 } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { LineageGraphPanel } from './LineageGraphPanel';
 import { formatDateTime, formatDuration, REPORT_TYPE_META, type HistoryReportItem } from './types';
 import { ReportPayloadView } from './ReportPayloadView';
@@ -47,12 +48,9 @@ export const ReportDetailPanel: React.FC<ReportDetailPanelProps> = ({
   const meta = REPORT_TYPE_META[report.report_type] ?? { label: report.report_type, tone: 'accent' as const };
 
   const handleCopyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+    if (await copyTextToClipboard(JSON.stringify(payload, null, 2))) {
       setCopiedJson(true);
       window.setTimeout(() => setCopiedJson(false), 1800);
-    } catch {
-      // 剪贴板权限受限时静默忽略
     }
   };
 

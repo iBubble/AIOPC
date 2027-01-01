@@ -106,7 +106,7 @@ export const InlineVoiceCloneBox: React.FC<InlineVoiceCloneBoxProps> = ({
   const submitCloudClone = async () => {
     if (!sampleFile || !cloneName.trim()) return;
     if (channelChoice === 'local') {
-      setMsg('当前为本地免费引擎模式；如需提交外部云端克隆，请在顶部切换至创想主站/中转站通道并配置 Key。');
+      setMsg('当前为本地免费引擎模式；如需提交外部云端克隆，请在顶部切换至「云端主通道」或「云端扩展通道」并配置 Key。');
       return;
     }
     setBusy(true);

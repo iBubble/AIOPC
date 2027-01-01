@@ -54,6 +54,7 @@ export interface WhiteModelReplicaPayload {
   character_asset_ids?: string[];
   motion_template_id?: string;
   white_model_asset_id?: string;
+  audio_asset_id?: string;
   keep_motion_audio: boolean;
   aspect_policy: AspectLockPolicy;
   consistency_strength: number;

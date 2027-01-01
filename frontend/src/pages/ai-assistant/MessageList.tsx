@@ -13,6 +13,7 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { PRESET_MODES, type ChatMessage } from './types';
 import { HandoffActionList, ToolCallProgressList } from './ToolHandoffCards';
 
@@ -73,12 +74,9 @@ export const MessageList: React.FC<MessageListProps> = ({
   }, [messages.length, messages[messages.length - 1]?.content]);
 
   const handleCopy = async (msg: ChatMessage) => {
-    try {
-      await navigator.clipboard.writeText(msg.content);
+    if (await copyTextToClipboard(msg.content)) {
       setCopiedId(msg.id);
       window.setTimeout(() => setCopiedId(null), 1600);
-    } catch {
-      // 忽略剪贴板权限错误
     }
   };
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronUp, Copy, Music, Sparkles } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import {
   formatLoraBadge,
   MODALITY_META,
@@ -35,12 +36,9 @@ export const MasterPromptCard: React.FC<MasterPromptCardProps> = ({ item, onUseP
 
   const handleCopy = async (key: 'primary' | 'secondary' | 'all', text: string) => {
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 1600);
-    } catch {
-      // 忽略剪贴板权限异常
     }
   };
 

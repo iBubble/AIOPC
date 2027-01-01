@@ -16,12 +16,12 @@ export const DIRECTOR_MODES: { id: DirectorMode; label: string; desc: string }[]
 ];
 
 export const DIRECTOR_WORKFLOWS: { id: DirectorWorkflowId; name: string; desc: string }[] = [
-  { id: 'DIRECTOR_TESTED8', name: 'DIRECTOR_TESTED8（v1.2 8步均衡加速）', desc: '升级 Turbo v1.2 8 步均衡 + 默认反液化保护，兼顾音画质量与出片速度' },
-  { id: 'DIRECTOR_CINEMA_21', name: 'DIRECTOR_CINEMA_21（21 步电影精绘 · 正式成片推荐）', desc: '21 步 res_multistep 高清渲染 + 反液化保护，大幅减少肢体扭曲与伪人声' },
+  { id: 'DIRECTOR_CINEMA_21', name: 'DIRECTOR_CINEMA_21（21 步电影精修 · 默认推荐）', desc: '21 步原生 res_multistep · 768px · anti_liquify=max，大幅抑制肢体扭曲与伪人声' },
+  { id: 'DIRECTOR_TESTED8', name: 'DIRECTOR_TESTED8（v1.2 8步均衡加速）', desc: '升级 Turbo v1.2 8 步均衡 + 反液化保护，兼顾音画质量与出片速度' },
   { id: 'TURBO_8', name: 'TURBO_8（8 步高速流畅）', desc: '快速生成多镜头串联预演，高吞吐优先' },
   { id: 'VIDEO_REPLICA', name: 'VIDEO_REPLICA（动作与参考复刻）', desc: '强化参考视频/动作白模与多主体锁定' },
   { id: 'V8_STREAM_1080P', name: 'V8_STREAM_1080P（25 步高清精绘）', desc: '1080P 高动态电影材质细节，适合商业终稿' },
-  { id: 'DIRECTOR_COOPERATIVE8', name: 'DIRECTOR_COOPERATIVE8（多段协同）', desc: '强语义桥接，强化跨镜头角色与场景连续性' },
+  { id: 'DIRECTOR_COOPERATIVE8', name: 'DIRECTOR_COOPERATIVE8（多段协同）', desc: '强化跨镜头角色与场景连续性' },
 ];
 
 export const SHORT_EDGE_OPTIONS: { value: number; label: string; mpLabel: string }[] = [
@@ -67,19 +67,21 @@ export const DEFAULT_DIRECTOR_ENHANCEMENTS: DirectorEnhancements = {
   runSelectEnabled: false,
   audioSync: true,
   antiCrop: false,
+  tailClipInertia: false,
 };
 
+/** 导演台默认高级参数（对齐 V2 推荐档位 DIRECTOR_CINEMA_21：21 步 / 768px / res_multistep / anti_liquify=max） */
 export const DEFAULT_DIRECTOR_ADVANCED: DirectorAdvancedParams = {
   shortEdge: 768,
   fps: 24,
   cfg: 1.0,
-  steps: 9,
+  steps: 21,
   samplerMode: 'res_multistep',
   scheduler: 'simple',
   flowShift: 12.0,
   audioFlowShift: 3.0,
   soundMode: 'ambient',
-  antiLiquify: 'balanced',
+  antiLiquify: 'max',
   contextFrames: 22,
   referenceFitMode: 'auto',
   seed: '-1',
@@ -95,5 +97,37 @@ export function createDefaultSegment(index: number): DirectorSegment {
     shotSize: '中景',
     cameraMovement: '缓慢前推 Dolly-in',
     referenceAssets: [],
+  };
+}
+
+/** 根据导演台工作流档位解析推荐步数、采样器与防液化预设 */
+export function resolveWorkflowAdvancedPreset(
+  workflowId?: DirectorWorkflowId | string,
+): Partial<DirectorAdvancedParams> {
+  if (workflowId === 'DIRECTOR_CINEMA_21') {
+    return {
+      steps: 21,
+      flowShift: 12.0,
+      audioFlowShift: 3.0,
+      samplerMode: 'res_multistep',
+      antiLiquify: 'max',
+      shortEdge: 768,
+    };
+  }
+  if (workflowId === 'V8_STREAM_1080P') {
+    return {
+      steps: 25,
+      flowShift: 12.0,
+      samplerMode: 'res_multistep',
+      antiLiquify: 'max',
+      shortEdge: 768,
+    };
+  }
+  return {
+    steps: 9,
+    flowShift: 6.0,
+    samplerMode: 'euler',
+    antiLiquify: 'max',
+    shortEdge: 768,
   };
 }

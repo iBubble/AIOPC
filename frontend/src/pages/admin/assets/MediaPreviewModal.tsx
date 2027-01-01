@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileArchive, FileText, Music } from 'lucide-react';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import type { AdminMediaAssetItem } from '@/types/adminResources';
 import { AdminModal } from '../shared/AdminModal';
 import { formatBytes, formatDateTime, formatDuration, normalizeMediaSrc } from '../shared/formatUtils';
@@ -22,12 +23,9 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({ asset, onC
   if (!asset) return null;
 
   const handleCopyPrompt = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedPrompt(true);
       window.setTimeout(() => setCopiedPrompt(false), 1800);
-    } catch {
-      // 忽略剪贴板权限异常
     }
   };
 

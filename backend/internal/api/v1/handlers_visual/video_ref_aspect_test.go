@@ -314,3 +314,81 @@ func TestDirectorAntiCropMapsToOutpaint(t *testing.T) {
 		t.Fatalf("AntiCrop=true 即使 4:3->16:9 轻微差也应强制走 outpaint 扩图，实际 editCalls=%d", editCalled.Load())
 	}
 }
+
+func TestVideoRefAspectTransparentAlphaWhiteBgAndVLMJPEGThumb(t *testing.T) {
+	resetVideoRefAspectCacheForTest()
+	defer resetVideoRefAspectCacheForTest()
+
+	// 1. 构造含全透明(a=0)和彩色像素的 NRGBA 图像，验证 resizeImageToRGBA 与 cropImageWithFocus 不产生纯黑背景
+	src := image.NewNRGBA(image.Rect(0, 0, 1200, 900))
+	for y := 0; y < 900; y++ {
+		for x := 0; x < 1200; x++ {
+			if x < 600 {
+				src.SetNRGBA(x, y, color.NRGBA{R: 0, G: 0, B: 0, A: 0})
+			} else {
+				src.SetNRGBA(x, y, color.NRGBA{R: 40, G: 160, B: 210, A: 255})
+			}
+		}
+	}
+	resized := resizeImageToRGBA(src, 400, 300)
+	r0, g0, b0, a0 := resized.At(5, 5).RGBA()
+	if (r0>>8) != 255 || (g0>>8) != 255 || (b0>>8) != 255 || (a0>>8) != 255 {
+		t.Fatalf("resizeImageToRGBA 全透明区域应为白底 RGBA(255,255,255,255)，实际 (%d,%d,%d,%d)", r0>>8, g0>>8, b0>>8, a0>>8)
+	}
+	croppedBytes, _, _, cErr := cropImageWithFocus(src, 16.0/9.0, 0.5, 0.5, -1, 1536)
+	if cErr != nil {
+		t.Fatalf("cropImageWithFocus 失败: %v", cErr)
+	}
+	croppedImg, decErr := png.Decode(bytes.NewReader(croppedBytes))
+	if decErr != nil {
+		t.Fatalf("解码裁剪 PNG 失败: %v", decErr)
+	}
+	cr, cg, cb, ca := croppedImg.At(5, 5).RGBA()
+	if (cr>>8) != 255 || (cg>>8) != 255 || (cb>>8) != 255 || (ca>>8) != 255 {
+		t.Fatalf("cropImageWithFocus 全透明区域应为白底 RGBA(255,255,255,255)，实际 (%d,%d,%d,%d)", cr>>8, cg>>8, cb>>8, ca>>8)
+	}
+
+	// 2. 验证 detectSubjectFocusWithVLM 使用 EncodeImageForVLM 发送 <=512px JPEG DataURL
+	var rawBuf bytes.Buffer
+	if err := png.Encode(&rawBuf, src); err != nil {
+		t.Fatalf("编码测试 PNG 失败: %v", err)
+	}
+	var gotImageURL string
+	vlmSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req srvor.ChatRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if len(req.Messages) >= 2 {
+			if parts, ok := req.Messages[1].Content.([]any); ok {
+				for _, p := range parts {
+					if mp, okM := p.(map[string]any); okM && mp["type"] == "image_url" {
+						if iu, okIU := mp["image_url"].(map[string]any); okIU {
+							gotImageURL, _ = iu["url"].(string)
+						}
+					}
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]any{
+				"content": `{"x0":0.2,"y0":0.1,"x1":0.8,"y1":0.9,"focus_x":0.5,"focus_y":0.3}`,
+			}}},
+		})
+	}))
+	defer vlmSrv.Close()
+
+	env := newV2TestEnv(t, "ws_vlm_thumb_check")
+	defer env.closeFn()
+	env.deps.SRVOR = srvor.NewClient(config.SRVORConfig{LLMURL: vlmSrv.URL})
+	box, ok := detectSubjectFocusWithVLM(context.Background(), env.deps, rawBuf.Bytes())
+	if !ok || box.FocusX != 0.5 {
+		t.Fatalf("detectSubjectFocusWithVLM 返回异常: ok=%v box=%+v", ok, box)
+	}
+	if !strings.HasPrefix(gotImageURL, "data:image/jpeg;base64,") {
+		t.Fatalf("VLM 请求应发送 JPEG DataURL，实际前缀: %s", gotImageURL[:min(40, len(gotImageURL))])
+	}
+	jpegRaw, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(gotImageURL, "data:image/jpeg;base64,"))
+	cfg, fmtName, err := image.DecodeConfig(bytes.NewReader(jpegRaw))
+	if err != nil || fmtName != "jpeg" || max(cfg.Width, cfg.Height) > 512 {
+		t.Fatalf("VLM 缩图应为 <=512px JPEG，实际 format=%s size=%dx%d err=%v", fmtName, cfg.Width, cfg.Height, err)
+	}
+}

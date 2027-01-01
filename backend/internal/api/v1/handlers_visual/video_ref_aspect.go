@@ -192,8 +192,8 @@ func resizeImageToRGBA(src image.Image, dstW, dstH int) *image.RGBA {
 		for x := 0; x < sw; x++ {
 			r, g, b, a := src.At(sb.Min.X+x, sb.Min.Y+y).RGBA()
 			off := y*srcRGBA.Stride + x*4
-			if a > 0 && a < 65535 {
-				// 合成到中性灰/浅背景避免透明黑边
+			if a < 65535 {
+				// 全透明与半透明像素统一合成到浅白底，彻底避免 a==0 落入黑底
 				alpha := float64(a) / 65535.0
 				rr := uint8(min(255, int(float64(r>>8)+255.0*(1.0-alpha))))
 				gg := uint8(min(255, int(float64(g>>8)+255.0*(1.0-alpha))))
@@ -452,11 +452,14 @@ func detectSubjectFocusWithVLM(ctx context.Context, d *common.Deps, imgBytes []b
 	}
 	videoRefVLMFocusCache.RUnlock()
 
-	ct := http.DetectContentType(imgBytes)
-	if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
-		ct = "image/png"
+	_, dataURL, encErr := EncodeImageForVLM(imgBytes, 512, 85)
+	if encErr != nil || dataURL == "" {
+		ct := http.DetectContentType(imgBytes)
+		if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
+			ct = "image/png"
+		}
+		dataURL = "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(imgBytes)
 	}
-	dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(imgBytes)
 	sys := "你是摄影构图与主体定位分析师。请定位图中最核心主体（若为人物，重点标出头部/肩部及以上区域，确保裁剪不切头）在 [0,1] 归一化坐标系下的包围盒与视觉焦点。" +
 		"仅输出单行合法 JSON：{\"x0\":0.2,\"y0\":0.1,\"x1\":0.8,\"y1\":0.9,\"focus_x\":0.5,\"focus_y\":0.3}。"
 	temp := 0.1
@@ -532,7 +535,8 @@ func cropImageWithFocus(src image.Image, dstRatio, focusX, focusY, topY float64,
 		for x := 0; x < cropW; x++ {
 			r, g, b, a := src.At(sb.Min.X+ox+x, sb.Min.Y+oy+y).RGBA()
 			off := y*cropped.Stride + x*4
-			if a > 0 && a < 65535 {
+			if a < 65535 {
+				// 全透明与半透明像素统一合成到浅白底，防止裁剪输出产生纯黑背景
 				alpha := float64(a) / 65535.0
 				cropped.Pix[off] = uint8(min(255, int(float64(r>>8)+255.0*(1.0-alpha))))
 				cropped.Pix[off+1] = uint8(min(255, int(float64(g>>8)+255.0*(1.0-alpha))))

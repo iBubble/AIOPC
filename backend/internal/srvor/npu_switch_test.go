@@ -181,3 +181,101 @@ func TestGenerateH3Image4KAutoSwitchAndWithoutSwitchd(t *testing.T) {
 		t.Fatalf("期望 H3 4K 切卡后出图成功，实际 res=%+v err=%v", res, err)
 	}
 }
+
+func TestEnsureNPU2ModeLockPreemptedByCtxDone(t *testing.T) {
+	t.Setenv("SRVOR_NPU5_SWITCHD_TOKEN", "secret-switch-tok")
+	firstEntered := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	switchd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/status" {
+			select {
+			case <-firstEntered:
+			default:
+				close(firstEntered)
+			}
+			<-releaseFirst
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"active_mode": "dual-resident", "switching": false, "stage": "idle",
+				"services": map[string]any{"z_image": map[string]any{"running": true, "healthy": true}},
+			})
+		}
+	}))
+	defer switchd.Close()
+
+	cli := NewClient(config.SRVORConfig{NPU5SwitchdURL: switchd.URL})
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := cli.ensureNPU2Mode(context.Background(), "dual-resident", "z_image", "Z-Image")
+		firstDone <- err
+	}()
+	<-firstEntered
+
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel2()
+	start := time.Now()
+	_, err2 := cli.ensureNPU2Mode(ctx2, "h3-image-4k", "h3_image", "H3-Image")
+	if err2 == nil || !strings.Contains(err2.Error(), "取消或超时") {
+		t.Fatalf("期望第二个协程在等待切卡锁时被 ctx 中断，实际 err=%v", err2)
+	}
+	if time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("ctx 中断抢占等待耗时过长: %v", time.Since(start))
+	}
+
+	close(releaseFirst)
+	if err1 := <-firstDone; err1 != nil {
+		t.Fatalf("第一个切卡协程应正常完成，实际 err=%v", err1)
+	}
+}
+
+func TestGenerateH3Image4KRetries502And503TriggersAutoSwitch(t *testing.T) {
+	prevPoll := npuSwitchPollInterval
+	npuSwitchPollInterval = 15 * time.Millisecond
+	t.Cleanup(func() { npuSwitchPollInterval = prevPoll })
+	t.Setenv("SRVOR_NPU5_SWITCHD_TOKEN", "secret-switch-tok")
+
+	var mu sync.Mutex
+	switchedToH3 := false
+	h3Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		ready := switchedToH3
+		mu.Unlock()
+		if !ready {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"npu2 in dual-resident mode"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"b64_json":"aGVsbG8="}],"output_format":"png"}`))
+	}))
+	defer h3Srv.Close()
+
+	switchd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/switch" {
+			mu.Lock()
+			switchedToH3 = true
+			mu.Unlock()
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		mu.Lock()
+		ready := switchedToH3
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"active_mode": "h3-image-4k", "switching": false, "stage": "idle",
+			"weights_ready": map[string]bool{"h3_image": true},
+			"services":      map[string]any{"h3_image": map[string]any{"running": ready, "healthy": ready}},
+		})
+	}))
+	defer switchd.Close()
+
+	cli := NewClient(config.SRVORConfig{H3ImageURL: h3Srv.URL, NPU5SwitchdURL: switchd.URL})
+	res, err := cli.GenerateH3Image4K(context.Background(), "4K studio product", "2048x2048", nil)
+	if err != nil || res == nil || len(res.Data) != 1 {
+		t.Fatalf("503 应触发 doWithRetry + NPU2 自动切卡并重试成功，实际 res=%+v err=%v", res, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !switchedToH3 {
+		t.Fatalf("503 未触发 NPU 2 切卡至 h3-image-4k")
+	}
+}

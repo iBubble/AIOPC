@@ -27,7 +27,7 @@ func TestSlotGateImmediateAcquire(t *testing.T) {
 
 func TestSlotGateFIFOQueuingAndPositionUpdates(t *testing.T) {
 	gate := newInferenceSlotGate()
-	relA, err := gate.Acquire(context.Background(), "z_image", "Z-Image 图像引擎")
+	relA, err := gate.Acquire(context.Background(), "npu2_image", "Z-Image 图像引擎")
 	if err != nil {
 		t.Fatalf("task A acquire failed: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestSlotGateFIFOQueuingAndPositionUpdates(t *testing.T) {
 		}
 	})
 	go func() {
-		rel, qErr := gate.Acquire(ctxB, "z_image", "Z-Image 图像引擎")
+		rel, qErr := gate.Acquire(ctxB, "npu2_image", "Z-Image 图像引擎")
 		if qErr != nil {
 			t.Errorf("task B acquire err: %v", qErr)
 			return
@@ -74,7 +74,7 @@ func TestSlotGateFIFOQueuingAndPositionUpdates(t *testing.T) {
 		}
 	})
 	go func() {
-		rel, qErr := gate.Acquire(ctxC, "z_image", "Z-Image 图像引擎")
+		rel, qErr := gate.Acquire(ctxC, "npu2_image", "Z-Image 图像引擎")
 		if qErr != nil {
 			t.Errorf("task C acquire err: %v", qErr)
 			return
@@ -113,7 +113,7 @@ func TestSlotGateFIFOQueuingAndPositionUpdates(t *testing.T) {
 
 func TestSlotGateCancelWhileQueuedNoLeak(t *testing.T) {
 	gate := newInferenceSlotGate()
-	relA, err := gate.Acquire(context.Background(), "h3_image", "MiniMax-H3 4K 图像引擎")
+	relA, err := gate.Acquire(context.Background(), "npu2_image", "MiniMax-H3 4K 图像引擎")
 	if err != nil {
 		t.Fatalf("acquire A: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestSlotGateCancelWhileQueuedNoLeak(t *testing.T) {
 					close(bQueued)
 				}
 			}
-		}), "h3_image", "MiniMax-H3 4K 图像引擎")
+		}), "npu2_image", "MiniMax-H3 4K 图像引擎")
 		bErr <- err
 	}()
 	<-bQueued
@@ -151,7 +151,7 @@ func TestSlotGateCancelWhileQueuedNoLeak(t *testing.T) {
 					close(cQueued)
 				}
 			}
-		}), "h3_image", "MiniMax-H3 4K 图像引擎")
+		}), "npu2_image", "MiniMax-H3 4K 图像引擎")
 		if err != nil {
 			t.Errorf("acquire C: %v", err)
 			return
@@ -170,7 +170,7 @@ func TestSlotGateCancelWhileQueuedNoLeak(t *testing.T) {
 	relC()
 
 	// 验证槽位归零，下一次可立即无排队占槽
-	relD, err := gate.Acquire(context.Background(), "h3_image", "MiniMax-H3 4K 图像引擎")
+	relD, err := gate.Acquire(context.Background(), "npu2_image", "MiniMax-H3 4K 图像引擎")
 	if err != nil {
 		t.Fatalf("expected immediate acquire after full drain, got %v", err)
 	}
@@ -218,4 +218,44 @@ func TestSlotGateQwenEditSerialCapOne(t *testing.T) {
 	if len(events) < 2 || events[0].Status != "queued" || events[0].Ahead != 1 || events[len(events)-1].Status != "running" {
 		t.Fatalf("qwen_edit 应严格单槽串行并在第 2 请求排队时回报 Ahead=1，实际: %+v", events)
 	}
+}
+
+func TestSlotGateNPU2ImageSharedPoolMutualExclusion(t *testing.T) {
+	gate := newInferenceSlotGate()
+	// 1. Z-Image 占位期间，H3 4K（无论是 npu2_image 还是历史别名 h3_image）必须严格排队
+	relZ, err := gate.Acquire(context.Background(), "npu2_image", "Z-Image 图像引擎")
+	if err != nil {
+		t.Fatalf("Z-Image 占槽失败: %v", err)
+	}
+
+	// 验证独立物理池 qwen_edit 不受 npu2_image 占位影响
+	relQ, err := gate.Acquire(context.Background(), "qwen_edit", "Qwen-Edit 图像引擎")
+	if err != nil {
+		t.Fatalf("qwen_edit 应独立并行占槽: %v", err)
+	}
+	relQ()
+
+	queuedCh := make(chan struct{})
+	doneCh := make(chan func())
+	ctxH3 := WithInferStatusHook(context.Background(), func(ev InferQueueEvent) {
+		if ev.Status == "queued" && ev.Ahead == 1 {
+			select {
+			case <-queuedCh:
+			default:
+				close(queuedCh)
+			}
+		}
+	})
+	go func() {
+		relH3, hErr := gate.Acquire(ctxH3, "h3_image", "MiniMax-H3 4K 图像引擎")
+		if hErr != nil {
+			t.Errorf("H3 4K 排队获取失败: %v", hErr)
+			return
+		}
+		doneCh <- relH3
+	}()
+	<-queuedCh
+	relZ()
+	relH3 := <-doneCh
+	relH3()
 }

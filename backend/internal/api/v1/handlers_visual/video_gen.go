@@ -74,9 +74,13 @@ func resolveH3TurboAndSteps(h3Task, rawTurbo string, rawSteps int, hasCustomLoRA
 	switch norm {
 	case "fl2v_turbo4", "fl2v_4step", "turbo_4", "turbo4":
 		norm = "fl2v_turbo4"
-	case "ref2v_turbo8", "ref2v_8step", "turbo_8", "turbo8":
+	case "fl2v_turbo8", "fl2v_8step", "h3-turbo8-fl2v-v12":
+		norm = "fl2v_turbo8"
+	case "ref2v_turbo8", "ref2v_8step", "turbo_8", "turbo8", "h3-turbo8-ref2v-v11":
 		norm = "ref2v_turbo8"
-	case "none", "off", "standard", "std", "std_25", "std_28":
+	case "pika_4step", "fl2v_pika4", "h3-pika-flex-4step-lite":
+		norm = "pika_4step"
+	case "none", "off", "standard", "std", "std_21", "std_25", "std_28":
 		explicitNoTurbo = true
 		norm = ""
 	}
@@ -98,6 +102,13 @@ func resolveH3TurboAndSteps(h3Task, rawTurbo string, rawSteps int, hasCustomLoRA
 				steps = 25
 			}
 			return "", steps
+		}
+		// 显式选择 fl2v_turbo8 / fl2v_8step 或 8 步档时不再被劫持降级为 5 步 Turbo4
+		if norm == "fl2v_turbo8" || norm == "ref2v_turbo8" {
+			return "fl2v_turbo8", 9
+		}
+		if norm == "pika_4step" {
+			return "pika_4step", 5
 		}
 		return "fl2v_turbo4", 5
 	case "ref2va":
@@ -149,14 +160,23 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 		}
 		refParts := make([]srvor.FilePart, 0, len(req.ReferenceAssetIDs)+len(promptRes.ImageParts))
 		seenAssetIDs := map[string]bool{}
+		var extraCharDescs []string
 		for _, aid := range req.ReferenceAssetIDs {
-			fp, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, aid)
+			aid = strings.TrimSpace(aid)
+			if aid == "" || seenAssetIDs[aid] {
+				continue
+			}
+			// 接入 loadRefAssetOrCharacter，打通工作空间角色库直连视频参考
+			fp, desc, err := loadRefAssetOrCharacter(r.Context(), d, claims.WorkspaceID, aid)
 			if err != nil {
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 				return
 			}
 			refParts = append(refParts, fp)
-			seenAssetIDs[strings.TrimSpace(aid)] = true
+			seenAssetIDs[aid] = true
+			if desc != "" && !strings.Contains(cleanPrompt, desc) {
+				extraCharDescs = append(extraCharDescs, desc)
+			}
 		}
 		for _, imgRef := range promptRes.Images {
 			if imgRef.ID != "" && seenAssetIDs[imgRef.ID] {
@@ -164,11 +184,21 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 			}
 			if imgRef.FilePart != nil && len(imgRef.FilePart.Data) > 0 {
 				refParts = append(refParts, *imgRef.FilePart)
-			} else if imgRef.ID != "" && imgRef.RawType != "character" {
-				if fp, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, imgRef.ID); err == nil {
+				if imgRef.ID != "" {
+					seenAssetIDs[imgRef.ID] = true
+				}
+			} else if imgRef.ID != "" {
+				if fp, desc, err := loadRefAssetOrCharacter(r.Context(), d, claims.WorkspaceID, imgRef.ID); err == nil {
 					refParts = append(refParts, fp)
+					seenAssetIDs[imgRef.ID] = true
+					if desc != "" && !strings.Contains(cleanPrompt, desc) {
+						extraCharDescs = append(extraCharDescs, desc)
+					}
 				}
 			}
+		}
+		if len(extraCharDescs) > 0 {
+			cleanPrompt = cleanPrompt + " " + strings.Join(extraCharDescs, "；")
 		}
 		if len(refParts) > 9 {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "多图参考视频最多支持 9 张参考图")

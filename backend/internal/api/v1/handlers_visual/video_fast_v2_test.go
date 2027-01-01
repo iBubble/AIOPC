@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/ai-opc/opc-server/internal/sse"
 )
 
@@ -255,4 +257,210 @@ func TestDirectorPartialRerunAndCommonSlotOverrides(t *testing.T) {
 	if !hasConcat {
 		t.Fatalf("局部重跑后未触发 media-worker 视频重拼接")
 	}
+}
+
+func TestResolveH3TurboAndStepsFL2VTurbo8AndCharacterRef(t *testing.T) {
+	if tm, st := resolveH3TurboAndSteps("fl2va", "fl2v_turbo8", 0, false); tm != "fl2v_turbo8" || st != 9 {
+		t.Fatalf("fl2v_turbo8 应保持 9 步不劫持降级 Turbo4，实际 (%q, %d)", tm, st)
+	}
+	if tm, st := resolveH3TurboAndSteps("fl2va", "fl2v_8step", 8, false); tm != "fl2v_turbo8" || st != 9 {
+		t.Fatalf("fl2v_8step 应归一化为 fl2v_turbo8(9步)，实际 (%q, %d)", tm, st)
+	}
+	if tm, st := resolveH3TurboAndSteps("fl2va", "standard", 21, false); tm != "" || st != 21 {
+		t.Fatalf("standard 21步应返回原生非 Turbo，实际 (%q, %d)", tm, st)
+	}
+	if tm, st := resolveH3TurboAndSteps("fl2va", "", 0, false); tm != "fl2v_turbo4" || st != 5 {
+		t.Fatalf("fl2va 默认无显式 turbo 时兼容回落 fl2v_turbo4(5步)，实际 (%q, %d)", tm, st)
+	}
+
+	env := newV2TestEnv(t, "ws_vid_char_ref")
+	defer env.closeFn()
+	ctx := context.Background()
+
+	charAsset, err := saveAndRegisterAsset(ctx, env.deps, env.wsID, "usr_v2", "image", "upload", "hero.png", "image/png", "", "", makeOpaqueRGBPNG(t, 64, 64), nil)
+	if err != nil {
+		t.Fatalf("保存角色测试图失败: %v", err)
+	}
+	charID := "chr_test_hero_01"
+	memPrivateChars.Lock()
+	memPrivateChars.items[charID] = characterItem{
+		ID:          charID,
+		WorkspaceID: env.wsID,
+		Name:        "银发女侠",
+		PromptZH:    "银色长发冷峻女侠",
+		Meta:        map[string]any{"asset_id": charAsset.ID},
+	}
+	memPrivateChars.Unlock()
+	defer func() {
+		memPrivateChars.Lock()
+		delete(memPrivateChars.items, charID)
+		memPrivateChars.Unlock()
+	}()
+
+	rec, envResp := env.doJSON(t, http.MethodPost, "/api/v1/videos/generate", map[string]any{
+		"prompt":              "镜头平稳环绕角色推进",
+		"task":                "fl2va",
+		"turbo_mode":          "fl2v_turbo8",
+		"reference_asset_ids": []string{charID},
+		"sync":                true,
+	})
+	if rec.Code != http.StatusOK || envResp.Code != 0 {
+		t.Fatalf("通过角色 ID 生成视频失败: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	data := envResp.Data.(map[string]any)
+	if data["turbo_mode"] != "fl2v_turbo8" || toInt(data["num_inference_steps"]) != 9 {
+		t.Fatalf("fl2v_turbo8 生成结果步数异常: %+v", data)
+	}
+	env.mu.Lock()
+	defer env.mu.Unlock()
+	if len(env.h3Calls) != 1 || env.h3Calls[0].Steps != 9 || env.h3Calls[0].RefCount != 1 || !strings.Contains(env.h3Calls[0].Prompt, "银色长发冷峻女侠") {
+		t.Fatalf("角色直引或 fl2v_turbo8 上游参数异常: %+v", env.h3Calls)
+	}
+}
+
+func TestDirectorCinema21DefaultsSmartLoRASelfLiftInputAudiosAndContinuity(t *testing.T) {
+	env := newV2TestEnv(t, "ws_dir_cinema21")
+	defer env.closeFn()
+	ctx := context.Background()
+
+	refImg, _ := saveAndRegisterAsset(ctx, env.deps, env.wsID, "usr_v2", "image", "upload", "face.png", "image/png", "", "", makeOpaqueRGBPNG(t, 64, 64), nil)
+	aud, _ := saveAndRegisterAsset(ctx, env.deps, env.wsID, "usr_v2", "audio", "upload", "voice.wav", "audio/wav", "", "", []byte("RIFFmockwav"), nil)
+
+	type dirCap struct {
+		Prompt     string
+		Steps      string
+		FlowShift  string
+		ShortEdge  string
+		LoRA       string
+		Extra      map[string]any
+		RefFiles   int
+		SingleRef  int
+	}
+	var mu sync.Mutex
+	var caps []dirCap
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/videos/sync" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = r.ParseMultipartForm(16 << 20)
+		var ex map[string]any
+		_ = json.Unmarshal([]byte(r.FormValue("extra_params")), &ex)
+		mu.Lock()
+		caps = append(caps, dirCap{
+			Prompt:    r.FormValue("prompt"),
+			Steps:     r.FormValue("num_inference_steps"),
+			FlowShift: r.FormValue("flow_shift"),
+			ShortEdge: r.FormValue("short_edge"),
+			LoRA:      r.FormValue("lora"),
+			Extra:     ex,
+			RefFiles:  len(r.MultipartForm.File["input_references"]),
+			SingleRef: len(r.MultipartForm.File["input_reference"]),
+		})
+		mu.Unlock()
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("ftypisom-cinema21"))
+	}))
+	defer srv.Close()
+
+	cfg := env.deps.Config.SRVOR
+	cfg.VideoURL = srv.URL
+	cfg.GatewayURL = ""
+	env.deps.SRVOR = srvor.NewClient(cfg)
+
+	rec, envResp := env.doJSON(t, http.MethodPost, "/api/v1/videos/director/submit", map[string]any{
+		"title": "影院21步默认精修验证",
+		"common_params": map[string]any{
+			"common_prompt":   "女记者穿红色丝绸风衣，暖金逆光",
+			"image_asset_ids": []string{refImg.ID},
+			"aspect_ratio":    "16:9",
+			"self_lift":       true,
+			"sound_mode":      "mute",
+		},
+		"segments": []map[string]any{
+			{"index": 1, "mode": "r2v", "duration_sec": 4, "prompt": "人物面部特写微笑转身", "audio_asset_ids": []string{aud.ID}},
+			{"index": 2, "mode": "r2v", "duration_sec": 4, "prompt": "建筑外观固定机位稳态推进"},
+		},
+		"sync": true,
+	})
+	if rec.Code != http.StatusOK || envResp.Code != 0 {
+		t.Fatalf("导演台默认提交失败: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	data := envResp.Data.(map[string]any)
+	meta := data["director_meta"].(map[string]any)
+	if meta["anti_liquify"] != "max" || toFloat(meta["flow_shift"]) != 12.0 || toFloat(meta["audio_flow_shift"]) != 3.0 || toInt(meta["short_edge"]) != 768 {
+		t.Fatalf("DIRECTOR_CINEMA_21 默认 director_meta 异常: %+v", meta)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(caps) != 2 {
+		t.Fatalf("期望 2 次 H3 推理，实际 %d", len(caps))
+	}
+	c1, c2 := caps[0], caps[1]
+	if c1.Steps != "21" || c1.FlowShift != "12" || c1.ShortEdge != "768" || c1.Extra["sampler_mode"] != "res_multistep" || c1.Extra["anti_liquify"] != "max" || c1.Extra["audio_flow_shift"] != float64(3) {
+		t.Fatalf("第 1 段未对齐 DIRECTOR_CINEMA_21 或 SelfLift 仍误切 euler: %+v", c1)
+	}
+	if !strings.Contains(c1.LoRA, "h3-realism-people") {
+		t.Fatalf("人物近景未自动挂载 h3-realism-people: %s", c1.LoRA)
+	}
+	if c1.RefFiles != 2 || !strings.Contains(c1.Prompt, "<Audio 1>") {
+		t.Fatalf("分段 effAudIDs 未补齐透传至 InputAudios: refFiles=%d single=%d prompt=%q", c1.RefFiles, c1.SingleRef, c1.Prompt)
+	}
+	if !strings.Contains(c2.LoRA, "h3-locked-stab") {
+		t.Fatalf("固定机位/建筑静物未自动挂载 h3-locked-stab: %s", c2.LoRA)
+	}
+	if !strings.Contains(c2.Prompt, "Established state:") || !strings.Contains(c2.Prompt, "(Visual continuity locks:") {
+		t.Fatalf("第 2 段未接入多段连贯去重策略: %q", c2.Prompt)
+	}
+}
+
+func TestDirectorAdjacentReusedSegmentsTrimStartOneAndAtImageMention(t *testing.T) {
+	if segmentNeedsPrevLastFrame(directorSegmentInput{Mode: "i2v", ChainLastFrame: true, Prompt: "使用 @image1 作为首帧"}) {
+		t.Fatalf("i2v 包含 @image1 时不应再需求前段尾帧")
+	}
+	if segmentNeedsPrevLastFrame(directorSegmentInput{Mode: "i2v", ChainLastFrame: true, Prompt: "使用 @[image:ast_1|主图] 作为首帧"}) {
+		t.Fatalf("i2v 包含 @[image:...] 时不应再需求前段尾帧")
+	}
+	if !segmentNeedsPrevLastFrame(directorSegmentInput{Mode: "i2v", ChainLastFrame: true, Prompt: "联系邮箱 contact@image.png 仅作背景文字"}) {
+		t.Fatalf("普通邮箱 contact@image.png 不应误判为图片引用")
+	}
+
+	env := newV2TestEnv(t, "ws_dir_adj_reuse")
+	defer env.closeFn()
+	ctx := context.Background()
+	taskID := "tsk_adj_reuse"
+	s1, _ := saveAndRegisterAsset(ctx, env.deps, env.wsID, "u_1", "video", "director_seg", "s1.mp4", "video/mp4", taskID, "segment", []byte("ftyp-s1"), nil)
+	s2, _ := saveAndRegisterAsset(ctx, env.deps, env.wsID, "u_1", "video", "director_seg", "s2.mp4", "video/mp4", taskID, "segment", []byte("ftyp-s2"), nil)
+	recordMemDirectorSegment(env.wsID, taskID, reusableDirectorSegment{SegIndex: 1, AssetID: s1.ID, AbsPath: s1.AbsPath, Filename: s1.Filename})
+	recordMemDirectorSegment(env.wsID, taskID, reusableDirectorSegment{SegIndex: 2, AssetID: s2.ID, AbsPath: s2.AbsPath, Filename: s2.Filename})
+	reused, err := loadReusableDirectorSegments(ctx, env.deps, env.wsID, taskID)
+	if err != nil {
+		t.Fatalf("loadReusableDirectorSegments 失败: %v", err)
+	}
+	segs := []directorSegmentInput{
+		{Index: 1, Mode: "i2v", DurationSec: 4, Prompt: "段1", ChainLastFrame: true},
+		{Index: 2, Mode: "i2v", DurationSec: 4, Prompt: "段2", ChainLastFrame: true},
+		{Index: 3, Mode: "i2v", DurationSec: 4, Prompt: "段3", ChainLastFrame: true},
+	}
+	_, done, err := executeDirectorPipelineWithOptions(
+		ctx, env.deps, env.wsID, "u_1", taskID, "DIRECTOR_CINEMA_21", "", 21, 768,
+		directorCommonParams{AspectRatio: "16:9", FPS: 24, SoundMode: "mute"},
+		segs, directorExecOptions{RunMask: map[int]bool{2: true}, ReusedSegments: reused},
+	)
+	if err != nil || len(done) != 3 {
+		t.Fatalf("相邻复用管线失败: err=%v done=%d", err, len(done))
+	}
+	env.mu.Lock()
+	defer env.mu.Unlock()
+	for i := len(env.mCalls) - 1; i >= 0; i-- {
+		if env.mCalls[i].Path == "/internal/v1/video/concat" {
+			tsf, _ := env.mCalls[i].Body["trim_start_frames"].([]any)
+			if len(tsf) != 3 || toInt(tsf[0]) != 0 || toInt(tsf[1]) != 1 || toInt(tsf[2]) != 1 {
+				t.Fatalf("相邻第1、2段均复用且链尾帧时 trim_start_frames 期望 [0,1,1]，实际: %+v", env.mCalls[i].Body["trim_start_frames"])
+			}
+			return
+		}
+	}
+	t.Fatalf("未找到拼接请求记录")
 }

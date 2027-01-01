@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,8 +17,13 @@ import (
 )
 
 func TestWaveC_SRVOR_Ref2VA_ValidationTokensAndSingleLoRA(t *testing.T) {
-	if len(TestedH3PEFTLoRAs) < 11 {
-		t.Fatalf("TestedH3PEFTLoRAs 期望至少 11 个已测 PEFT LoRA，实际 %d", len(TestedH3PEFTLoRAs))
+	if len(TestedH3PEFTLoRAs) != 11 {
+		t.Fatalf("TestedH3PEFTLoRAs 期望精确 11 个宿主机实存 PEFT LoRA，实际 %d", len(TestedH3PEFTLoRAs))
+	}
+	for _, id := range TestedH3PEFTLoRAs {
+		if id == "h3-camera-orbit" || id == "h3-cinematic-grade" {
+			t.Fatalf("TestedH3PEFTLoRAs 严禁包含远端缺失目录: %s", id)
+		}
 	}
 	if cfg := ResolveH3LoRAConfig("h3-dance-motion", 0.85); cfg == nil ||
 		cfg.LocalPath != DefaultH3LoRADir+"/h3-dance-motion" || cfg.Scale != 0.85 {
@@ -415,5 +421,112 @@ func TestWithH3StatusHookAsyncQueueSequence(t *testing.T) {
 	}
 	if len(syncGot) != 1 || syncGot[0] != "running" {
 		t.Fatalf("同步兜底期望回调 [running]，实际 %v", syncGot)
+	}
+}
+
+func TestGenerateH3VideoAsyncContentErrorAndCancelRelease(t *testing.T) {
+	origInterval := h3AsyncPollInterval
+	h3AsyncPollInterval = 10 * time.Millisecond
+	defer func() { h3AsyncPollInterval = origInterval }()
+
+	// 1. /content 返回 404 JSON 时禁止把错误 JSON 写入 MP4
+	badContentSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "vid_err_dl", "status": "completed"})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/vid_err_dl/content":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"detail":"video artifact expired"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer badContentSrv.Close()
+
+	cli := NewClient(config.SRVORConfig{VideoURL: badContentSrv.URL})
+	res, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{Prompt: "test 404 content", Task: "t2va"})
+	if err == nil || !strings.Contains(err.Error(), "HTTP 404") || res != nil {
+		t.Fatalf("下载 /content 返回 404 时应报错且绝不返回 MP4: res=%+v err=%v", res, err)
+	}
+
+	// 2. 轮询期间 ctx 取消时应尝试调用上游取消端点释放 NPU
+	var mu sync.Mutex
+	var cancelMethods []string
+	cancelSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "vid_cancel_1", "status": "queued"})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/vid_cancel_1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "vid_cancel_1", "status": "in_progress"})
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/videos/vid_cancel_1":
+			mu.Lock()
+			cancelMethods = append(cancelMethods, r.Method+" "+r.URL.Path)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNotFound) // 触发 /cancel 兜底
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos/vid_cancel_1/cancel":
+			mu.Lock()
+			cancelMethods = append(cancelMethods, r.Method+" "+r.URL.Path)
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer cancelSrv.Close()
+
+	cancelCli := NewClient(config.SRVORConfig{VideoURL: cancelSrv.URL})
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Millisecond)
+	defer cancel()
+	_, cErr := cancelCli.GenerateH3VideoSync(ctx, H3VideoRequest{Prompt: "test cancel", Task: "t2va"})
+	if cErr == nil {
+		t.Fatalf("期望 ctx 取消退出并返回错误")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(cancelMethods) != 2 || cancelMethods[0] != "DELETE /v1/videos/vid_cancel_1" || cancelMethods[1] != "POST /v1/videos/vid_cancel_1/cancel" {
+		t.Fatalf("轮询取消后未按预期向上游发送取消请求: %v", cancelMethods)
+	}
+}
+
+func TestGenerateH3VideoSyncOptionalInferenceParams(t *testing.T) {
+	var gotForm map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(8 << 20)
+		gotForm = map[string]string{}
+		for k, vs := range r.MultipartForm.Value {
+			if len(vs) > 0 {
+				gotForm[k] = vs[0]
+			}
+		}
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("OPT_MP4"))
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{VideoURL: srv.URL})
+	// 未注入时不发送任何预留字段
+	if _, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{Prompt: "baseline", Task: "t2va"}); err != nil {
+		t.Fatalf("baseline 失败: %v", err)
+	}
+	for _, k := range []string{"guidance_scale", "boundary_ratio", "enable_frame_interpolation"} {
+		if _, exists := gotForm[k]; exists {
+			t.Fatalf("未设置可选参数时不应发送 %s", k)
+		}
+	}
+
+	// 通过 Context 预留接口按需透传
+	gs, br := 1.5, 0.5
+	fi := true
+	ctx := WithH3OptionalParams(context.Background(), H3OptionalInferenceParams{
+		GuidanceScale:            &gs,
+		BoundaryRatio:            &br,
+		EnableFrameInterpolation: &fi,
+	})
+	if _, err := cli.GenerateH3VideoSync(ctx, H3VideoRequest{Prompt: "with opts", Task: "t2va"}); err != nil {
+		t.Fatalf("with opts 失败: %v", err)
+	}
+	if gotForm["guidance_scale"] != "1.5" || gotForm["boundary_ratio"] != "0.5" || gotForm["enable_frame_interpolation"] != "true" {
+		t.Fatalf("可选参数透传不完整: %+v", gotForm)
 	}
 }

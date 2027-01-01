@@ -21,16 +21,16 @@ type directorCommonParams struct {
 	ShortEdge              int      `json:"short_edge"`
 	FPS                    int      `json:"fps"`
 	SoundMode              string   `json:"sound_mode"` // generate | mute | original
-	SelfLift               bool     `json:"self_lift"`
-	SemanticBridge         float64  `json:"semantic_bridge"`          // 0..1
-	SemanticBridgeStrength *float64 `json:"semantic_bridge_strength"` // 0..1 新版别名
+	SelfLift               bool     `json:"self_lift"`                // 二期推理引擎特性（待启用，当前 :29102 暂不修改采样器）
+	SemanticBridge         float64  `json:"semantic_bridge"`          // 0..1 二期推理引擎特性（待启用）
+	SemanticBridgeStrength *float64 `json:"semantic_bridge_strength"` // 0..1 新版别名（二期特性，待启用）
 	FaceRefine             bool     `json:"face_refine"`
 	AntiCrop               bool     `json:"anti_crop"`
 	CleanVRAM              bool     `json:"clean_vram"`
-	CFG                    *float64 `json:"cfg"`
+	CFG                    *float64 `json:"cfg"` // 二期推理引擎特性（待启用）
 	FlowShift              *float64 `json:"flow_shift"`
 	AudioFlowShift         *float64 `json:"audio_flow_shift"`
-	ContextFrames          *int     `json:"context_frames"`
+	ContextFrames          *int     `json:"context_frames"` // 二期推理引擎特性（待启用）
 	NumInferenceSteps      *int     `json:"num_inference_steps"`
 	AntiLiquify            string   `json:"anti_liquify"`
 	SamplerMode            string   `json:"sampler_mode"`
@@ -56,7 +56,7 @@ type directorSegmentInput struct {
 
 type directorSubmitReq struct {
 	Title                  string                 `json:"title"`
-	WorkflowID             string                 `json:"workflow_id"` // TURBO_8 | VIDEO_REPLICA | V8_STREAM_1080P | DIRECTOR_TESTED8 | DIRECTOR_COOPERATIVE8
+	WorkflowID             string                 `json:"workflow_id"` // 默认 DIRECTOR_CINEMA_21，保留 TURBO_8 | VIDEO_REPLICA | V8_STREAM_1080P | DIRECTOR_TESTED8 | DIRECTOR_COOPERATIVE8 向后兼容
 	CommonParams           directorCommonParams   `json:"common_params"`
 	Segments               []directorSegmentInput `json:"segments"`
 	SelectedSegmentIndices []int                  `json:"selected_segment_indices"`
@@ -228,6 +228,23 @@ func buildDirectorMeta(cp directorCommonParams, defaultShortEdge int, selectedIn
 	if strings.TrimSpace(reuseTaskID) != "" {
 		meta["reuse_task_id"] = strings.TrimSpace(reuseTaskID)
 	}
+	// 诚实标注二期暂未由当前 :29102 推理管线消费的高级参数，避免前端误导用户
+	var deferred []string
+	if cp.SelfLift {
+		deferred = append(deferred, "self_lift")
+	}
+	if resolveDirectorSemanticBridge(cp) > 0 {
+		deferred = append(deferred, "semantic_bridge_strength")
+	}
+	if cp.ContextFrames != nil && *cp.ContextFrames > 0 {
+		deferred = append(deferred, "context_frames")
+	}
+	if cp.CFG != nil && *cp.CFG > 0 {
+		deferred = append(deferred, "cfg")
+	}
+	if len(deferred) > 0 {
+		meta["phase2_deferred_features"] = deferred
+	}
 	return meta
 }
 
@@ -248,12 +265,29 @@ func handleDirectorSubmit(d *common.Deps) http.HandlerFunc {
 		}
 		wfID := strings.ToUpper(strings.TrimSpace(req.WorkflowID))
 		if wfID == "" {
-			wfID = "DIRECTOR_TESTED8"
+			wfID = "DIRECTOR_CINEMA_21"
 		}
 		wfSpec, okWF := allowedDirectorWorkflows[wfID]
 		if !okWF {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的工作流方案，仅支持 TURBO_8/VIDEO_REPLICA/V8_STREAM_1080P/DIRECTOR_TESTED8/DIRECTOR_COOPERATIVE8/DIRECTOR_CINEMA_21")
 			return
+		}
+		// 对齐 DIRECTOR_CINEMA_21 默认精修契约（21步 res_multistep / flow_shift=12.0 / audio_flow_shift=3.0 / anti_liquify="max" / short_edge=768）
+		if wfSpec.TurboMode == "" {
+			if strings.TrimSpace(req.CommonParams.AntiLiquify) == "" {
+				req.CommonParams.AntiLiquify = "max"
+			}
+			if strings.TrimSpace(req.CommonParams.SamplerMode) == "" {
+				req.CommonParams.SamplerMode = "res_multistep"
+			}
+			if req.CommonParams.FlowShift == nil {
+				fs := 12.0
+				req.CommonParams.FlowShift = &fs
+			}
+			if req.CommonParams.AudioFlowShift == nil {
+				afs := 3.0
+				req.CommonParams.AudioFlowShift = &afs
+			}
 		}
 		if req.SaveAsPack {
 			if strings.TrimSpace(req.PackName) == "" || len([]rune(strings.TrimSpace(req.PackName))) > 120 {

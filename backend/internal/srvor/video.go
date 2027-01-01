@@ -78,7 +78,7 @@ const (
 	h3MaxRefVideoBytes = 50 << 20
 )
 
-// TestedH3PEFTLoRAs 列出宿主机制造/推理容器 /mnt/data/srvor/weights/loras/minimax-h3 下已测 PEFT LoRA。
+// TestedH3PEFTLoRAs 列出宿主机制造/推理容器 /mnt/data/srvor/weights/loras/minimax-h3 下已测 PEFT LoRA（共 11 个实存目录）。
 var TestedH3PEFTLoRAs = []string{
 	"h3-turbo4-v12",
 	"h3-turbo8-fl2v-v12",
@@ -91,8 +91,69 @@ var TestedH3PEFTLoRAs = []string{
 	"h3-locked-stab",
 	"h3-bullet-time",
 	"h3-age-slider",
-	"h3-camera-orbit",
-	"h3-cinematic-grade",
+}
+
+// H3OptionalInferenceParams 预留 MiniMax-H3 (:29102) 可选隐藏推理参数透传接口，
+// 供 ops-integrator 依据 V4 实机验证结论按需接入；所有指针为 nil 时不发送对应字段。
+type H3OptionalInferenceParams struct {
+	GuidanceScale            *float64       `json:"guidance_scale,omitempty"`
+	GuidanceScale2           *float64       `json:"guidance_scale_2,omitempty"`
+	BoundaryRatio            *float64       `json:"boundary_ratio,omitempty"`
+	TrueCFGScale             *float64       `json:"true_cfg_scale,omitempty"`
+	EnableFrameInterpolation *bool          `json:"enable_frame_interpolation,omitempty"`
+	FrameInterpolationExp    *int           `json:"frame_interpolation_exp,omitempty"`
+	FrameInterpolationScale  *float64       `json:"frame_interpolation_scale,omitempty"`
+	ExtraFields              map[string]any `json:"extra_fields,omitempty"`
+}
+
+type h3OptionalParamsKey struct{}
+
+// WithH3OptionalParams 在上下文中挂载可选 MiniMax-H3 推理透传参数（不修改基础 H3VideoRequest 签名）。
+func WithH3OptionalParams(ctx context.Context, opts H3OptionalInferenceParams) context.Context {
+	return context.WithValue(ctx, h3OptionalParamsKey{}, opts)
+}
+
+// H3OptionalParamsFromContext 从上下文读取已挂载的可选 MiniMax-H3 推理透传参数。
+func H3OptionalParamsFromContext(ctx context.Context) (H3OptionalInferenceParams, bool) {
+	if ctx == nil {
+		return H3OptionalInferenceParams{}, false
+	}
+	opts, ok := ctx.Value(h3OptionalParamsKey{}).(H3OptionalInferenceParams)
+	return opts, ok
+}
+
+func applyH3OptionalParams(mw *multipart.Writer, opts *H3OptionalInferenceParams) {
+	if mw == nil || opts == nil {
+		return
+	}
+	if opts.GuidanceScale != nil {
+		_ = mw.WriteField("guidance_scale", strconv.FormatFloat(*opts.GuidanceScale, 'f', -1, 64))
+	}
+	if opts.GuidanceScale2 != nil {
+		_ = mw.WriteField("guidance_scale_2", strconv.FormatFloat(*opts.GuidanceScale2, 'f', -1, 64))
+	}
+	if opts.BoundaryRatio != nil {
+		_ = mw.WriteField("boundary_ratio", strconv.FormatFloat(*opts.BoundaryRatio, 'f', -1, 64))
+	}
+	if opts.TrueCFGScale != nil {
+		_ = mw.WriteField("true_cfg_scale", strconv.FormatFloat(*opts.TrueCFGScale, 'f', -1, 64))
+	}
+	if opts.EnableFrameInterpolation != nil {
+		_ = mw.WriteField("enable_frame_interpolation", strconv.FormatBool(*opts.EnableFrameInterpolation))
+	}
+	if opts.FrameInterpolationExp != nil {
+		_ = mw.WriteField("frame_interpolation_exp", strconv.Itoa(*opts.FrameInterpolationExp))
+	}
+	if opts.FrameInterpolationScale != nil {
+		_ = mw.WriteField("frame_interpolation_scale", strconv.FormatFloat(*opts.FrameInterpolationScale, 'f', -1, 64))
+	}
+	for k, v := range opts.ExtraFields {
+		key := strings.TrimSpace(k)
+		if key == "" || v == nil {
+			continue
+		}
+		_ = mw.WriteField(key, fmt.Sprint(v))
+	}
 }
 
 // normalizeH3TurboLoRAPath 将会被 vllm-omni 单文件白名单拒绝的 v1.2/v1.1 safetensors 自动纠偏为 NPU 实测通过的 PEFT 目录。
@@ -273,6 +334,16 @@ func resolveH3CanvasFromShortEdge(aspectRatio string, shortEdge int) (int, int, 
 // GenerateH3VideoSync 调用 MiniMax-H3 (:29102/v1/videos/sync)，严格按昇腾推理原厂契约校准 fps/duration/turbo/sampler_mode/画布，
 // 区分单图 input_reference 与多图 input_references，fl2va 双图自动注入 frame_indices:[0,-1]，并直接接收 video/mp4 二进制流。
 func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*H3VideoResult, error) {
+	return c.GenerateH3VideoSyncWithOptions(ctx, req, nil)
+}
+
+// GenerateH3VideoSyncWithOptions 支持通过显式参数或上下文传入可选预留推理字段（V4 实证后按需透传）。
+func (c *Client) GenerateH3VideoSyncWithOptions(ctx context.Context, req H3VideoRequest, opts *H3OptionalInferenceParams) (*H3VideoResult, error) {
+	if opts == nil {
+		if ctxOpts, ok := H3OptionalParamsFromContext(ctx); ok {
+			opts = &ctxOpts
+		}
+	}
 	task := strings.ToLower(strings.TrimSpace(req.Task))
 	if task == "" {
 		task = "t2va"
@@ -482,6 +553,7 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		loraJSON, _ := json.Marshal(lora)
 		_ = mw.WriteField("lora", string(loraJSON))
 	}
+	applyH3OptionalParams(mw, opts)
 
 	// 严格按数量与模态区分表单字段：仅单张参考图用 input_reference，多参考/含视频或音频全部重复使用 input_references
 	if task != "t2va" {
@@ -669,10 +741,14 @@ func (c *Client) generateH3VideoViaAsync(ctx context.Context, bodyBytes []byte, 
 		if consecErrs > 0 {
 			waitDur = min(30*time.Second, time.Duration(consecErrs)*2*time.Second)
 		}
+		timer := time.NewTimer(waitDur)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
+			// 上下文被取消或超时时尽力向上游发送异步取消请求，及时释放 NPU 推理队列
+			c.cancelH3AsyncVideoJob(jobID)
 			return nil, ctx.Err()
-		case <-time.After(waitDur):
+		case <-timer.C:
 		}
 		pollReq, pErr := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.VideoURL+"/v1/videos/"+jobID, nil)
 		if pErr != nil {
@@ -726,6 +802,11 @@ func (c *Client) generateH3VideoViaAsync(ctx context.Context, bodyBytes []byte, 
 		return nil, fmt.Errorf("下载 MiniMax-H3 视频 %s 失败: %w", jobID, err)
 	}
 	defer dlResp.Body.Close()
+	dlCT := strings.ToLower(dlResp.Header.Get("Content-Type"))
+	if dlResp.StatusCode >= 400 || strings.Contains(dlCT, "application/json") {
+		errRaw, _ := io.ReadAll(io.LimitReader(dlResp.Body, 64*1024))
+		return nil, fmt.Errorf("下载 MiniMax-H3 视频 %s 失败 (HTTP %d): %s", jobID, dlResp.StatusCode, strings.TrimSpace(string(errRaw)))
+	}
 	mp4Bytes, err := io.ReadAll(io.LimitReader(dlResp.Body, 512*1024*1024))
 	if err != nil {
 		return nil, fmt.Errorf("读取 MiniMax-H3 视频 %s 内容失败: %w", jobID, err)
@@ -739,4 +820,32 @@ func (c *Client) generateH3VideoViaAsync(ctx context.Context, bodyBytes []byte, 
 		peakMem = fmt.Sprintf("%.1f", *finalStatus.PeakMemoryMB)
 	}
 	return &H3VideoResult{MP4Bytes: mp4Bytes, InferenceTimeS: infTime, PeakMemoryMB: peakMem, RequestID: jobID}, nil
+}
+
+// cancelH3AsyncVideoJob 在本地上下文提前退出时尝试向上游发起任务取消，释放 NPU 队列资源。
+func (c *Client) cancelH3AsyncVideoJob(jobID string) {
+	base := strings.TrimRight(strings.TrimSpace(c.cfg.VideoURL), "/")
+	if base == "" || strings.TrimSpace(jobID) == "" {
+		return
+	}
+	cancelCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	tryCancel := func(method, url string) int {
+		req, err := http.NewRequestWithContext(cancelCtx, method, url, nil)
+		if err != nil {
+			return 0
+		}
+		req.Header.Set("Authorization", "Bearer EMPTY")
+		resp, err := c.getHTTPClient().Do(req)
+		if err != nil {
+			return 0
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8*1024))
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	code := tryCancel(http.MethodDelete, base+"/v1/videos/"+jobID)
+	if code == http.StatusNotFound || code == http.StatusMethodNotAllowed {
+		_ = tryCancel(http.MethodPost, base+"/v1/videos/"+jobID+"/cancel")
+	}
 }

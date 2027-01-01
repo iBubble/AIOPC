@@ -40,9 +40,18 @@ func EmitInferStatus(ctx context.Context, ev InferQueueEvent) {
 var defaultPoolCapacities = map[string]int{
 	"avatar_engine": 1,
 	"lipsync":       1,
-	"z_image":       1,
+	"npu2_image":    1, // 合并共居 NPU 2 的 z_image 与 h3_image 为统一物理互斥池
 	"qwen_edit":     1,
-	"h3_image":      1,
+}
+
+// normalizeSlotPoolKey 将同居 NPU 2 的 z_image 与 h3_image 统一归一化至物理池 "npu2_image"。
+func normalizeSlotPoolKey(key string) string {
+	switch key {
+	case "z_image", "h3_image":
+		return "npu2_image"
+	default:
+		return key
+	}
 }
 
 type slotWaiter struct {
@@ -97,6 +106,7 @@ func newInferenceSlotGate() *inferenceSlotGate {
 }
 
 func (g *inferenceSlotGate) poolLocked(key string) *slotPool {
+	key = normalizeSlotPoolKey(key)
 	if p, ok := g.pools[key]; ok {
 		return p
 	}
@@ -118,6 +128,7 @@ func (g *inferenceSlotGate) Acquire(ctx context.Context, poolKey, engineLabel st
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	poolKey = normalizeSlotPoolKey(poolKey)
 
 	g.mu.Lock()
 	p := g.poolLocked(poolKey)
@@ -166,6 +177,7 @@ type waiterNotice struct {
 }
 
 func (g *inferenceSlotGate) release(poolKey string) {
+	poolKey = normalizeSlotPoolKey(poolKey)
 	var notices []waiterNotice
 	g.mu.Lock()
 	p := g.poolLocked(poolKey)
@@ -185,6 +197,7 @@ func (g *inferenceSlotGate) release(poolKey string) {
 }
 
 func (g *inferenceSlotGate) cancelWaiter(poolKey string, target *slotWaiter) bool {
+	poolKey = normalizeSlotPoolKey(poolKey)
 	var notices []waiterNotice
 	handedOff := false
 	g.mu.Lock()

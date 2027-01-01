@@ -69,12 +69,15 @@ func isUpstreamUnreachableErr(err error) bool {
 }
 
 func (c *Client) fetchNPU2Status(ctx context.Context, baseURL, token string) (*npuSwitchStatus, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/status", nil)
+	reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/status", nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("X-Switch-Token", token)
-	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	// 复用 Client 长连接池，避免高频轮询反复新建 http.Client 引发连接泄漏
+	resp, err := c.getHTTPClient().Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -91,14 +94,17 @@ func (c *Client) fetchNPU2Status(ctx context.Context, baseURL, token string) (*n
 }
 
 func (c *Client) triggerNPU2Switch(ctx context.Context, baseURL, token, targetMode string) error {
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	body, _ := json.Marshal(map[string]string{"mode": targetMode})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/switch", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/switch", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Switch-Token", token)
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	// 复用 Client 长连接池，由外层 reqCtx 精确控制 10s 单次切卡请求超时
+	resp, err := c.getHTTPClient().Do(req)
 	if err != nil {
 		return err
 	}
@@ -129,8 +135,11 @@ func (c *Client) ensureNPU2Mode(ctx context.Context, targetMode, svcKey, engineL
 	if baseURL == "" || token == "" {
 		return false, nil
 	}
-	c.switchMu.Lock()
-	defer c.switchMu.Unlock()
+	unlock, lockErr := c.acquireSwitchLock(ctx)
+	if lockErr != nil {
+		return false, fmt.Errorf("%s 自动切卡等待被取消或超时（%w）", engineLabel, lockErr)
+	}
+	defer unlock()
 
 	st, err := c.fetchNPU2Status(ctx, baseURL, token)
 	if err != nil {
@@ -152,10 +161,12 @@ func (c *Client) ensureNPU2Mode(ctx context.Context, targetMode, svcKey, engineL
 
 	deadline := time.Now().Add(npuSwitchMaxWait)
 	for time.Now().Before(deadline) {
+		timer := time.NewTimer(npuSwitchPollInterval)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return false, fmt.Errorf("%s 自动切卡等待被取消或超时（%w）", engineLabel, ctx.Err())
-		case <-time.After(npuSwitchPollInterval):
+		case <-timer.C:
 		}
 		cur, err := c.fetchNPU2Status(ctx, baseURL, token)
 		if err != nil {

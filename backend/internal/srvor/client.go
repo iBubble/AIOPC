@@ -28,13 +28,47 @@ const (
 
 // Client 封装本机 SRVOR 全模态推理服务与外部自定义 API 适配器。
 type Client struct {
-	cfg          config.SRVORConfig
-	httpClient   *http.Client
-	streamClient *http.Client
-	videoClient  *http.Client
-	switchMu     sync.Mutex
-	slotGate     *inferenceSlotGate
-	slotGateOnce sync.Once
+	cfg           config.SRVORConfig
+	httpClient    *http.Client
+	streamClient  *http.Client
+	videoClient   *http.Client
+	switchSem     chan struct{} // 支持 ctx.Done() 中断抢占的 NPU 切卡互斥通道
+	switchSemOnce sync.Once
+	slotGate      *inferenceSlotGate
+	slotGateOnce  sync.Once
+}
+
+func (c *Client) getHTTPClient() *http.Client {
+	if c != nil && c.httpClient != nil {
+		return c.httpClient
+	}
+	return http.DefaultClient
+}
+
+func (c *Client) getSwitchSem() chan struct{} {
+	c.switchSemOnce.Do(func() {
+		if c.switchSem == nil {
+			c.switchSem = make(chan struct{}, 1)
+		}
+	})
+	return c.switchSem
+}
+
+// acquireSwitchLock 使用容量为 1 的通道互斥锁保护 NPU 切卡流程，支持 ctx 取消时立即中断等待。
+func (c *Client) acquireSwitchLock(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	sem := c.getSwitchSem()
+	select {
+	case sem <- struct{}{}:
+		var once sync.Once
+		return func() {
+			once.Do(func() { <-sem })
+		}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (c *Client) getSlotGate() *inferenceSlotGate {
@@ -76,7 +110,8 @@ func NewClient(cfg config.SRVORConfig) *Client {
 			Transport: videoTransport,
 			Timeout:   90 * time.Minute,
 		},
-		slotGate: newInferenceSlotGate(),
+		switchSem: make(chan struct{}, 1),
+		slotGate:  newInferenceSlotGate(),
 	}
 }
 

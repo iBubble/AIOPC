@@ -3,11 +3,9 @@ package handlers_visual
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -391,11 +389,7 @@ func analyzeSourceExpressionWithVLM(ctx context.Context, d *common.Deps, imgByte
 	}
 	exprVLMSourceCache.RUnlock()
 
-	ct := http.DetectContentType(imgBytes)
-	if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
-		ct = "image/png"
-	}
-	dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(imgBytes)
+	dataURL := encodeImageDataURLForVLM(imgBytes)
 	sys := "你是严谨的面部微表情分析师。请客观识别参考图中主人物当前的面部表情特征，仅输出单行合法 JSON：" +
 		"{\"current_expression\":\"简洁中文描述\",\"mouth_state\":\"闭唇/露齿微笑/微张/抿唇等\",\"eye_state\":\"弯眼笑/平视/微眯等\",\"has_smile\":true,\"teeth_visible\":true}。"
 	temp := 0.1
@@ -497,11 +491,7 @@ func verifyEditedExpressionWithVLM(ctx context.Context, d *common.Deps, imgBytes
 	if plan == nil || d == nil || d.SRVOR == nil || len(imgBytes) == 0 {
 		return true, "", "", ""
 	}
-	ct := http.DetectContentType(imgBytes)
-	if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
-		ct = "image/png"
-	}
-	dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(imgBytes)
+	dataURL := encodeImageDataURLForVLM(imgBytes)
 	forbidRule := ""
 	if plan.ForbidBrightSmile {
 		forbidRule = "；特别注意：当前目标禁止露齿大笑或灿烂弯眼甜笑，若成图依然呈现露齿微笑、苹果肌鼓起或明显友善笑意，必须判定 ok=false"

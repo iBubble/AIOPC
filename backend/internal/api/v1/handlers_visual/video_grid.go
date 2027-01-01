@@ -702,6 +702,16 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 
 	var prevLastFrame *srvor.FilePart
 	visualPlan := analyzeGridShotsVisualContext(ctx, d, wsID, audioOpts.Brief, shots)
+	var gridAssetBible []string
+	if visualPlan != nil {
+		if lock := strings.TrimSpace(visualPlan.GlobalCharacterLock); lock != "" {
+			gridAssetBible = append(gridAssetBible, lock)
+		}
+		if theme := strings.TrimSpace(visualPlan.GlobalStyleTheme); theme != "" {
+			gridAssetBible = append(gridAssetBible, theme)
+		}
+	}
+	prevPrompts := make([]string, 0, len(shots))
 	chainedSegments := 0
 	genSound := audioOpts.AutoSFX
 	for i, shot := range shots {
@@ -757,6 +767,7 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 						reuseMsg, "", aid, map[string]any{
 							"completed_segments": completedSegments, "quality_preset": effPreset,
 						})
+					prevPrompts = append(prevPrompts, strings.TrimSpace(shot.Prompt))
 					continue
 				}
 			}
@@ -815,9 +826,15 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 		}
 		var extraNeg string
 		var shotDiag map[string]any
+		rawShotPrompt := strings.TrimSpace(shot.Prompt)
 		prompt, extraNeg, shotDiag = buildGuardedGridShotPrompts(
 			shot, nextShotPtr, segNum, usedPrevFrame, chainToNext, qualityOpts.FaceRefine, visualPlan,
 		)
+		continuityApplied := false
+		if usedPrevFrame && len(prevPrompts) > 0 {
+			prompt = ApplyMultiSegmentContinuityPolicy(prevPrompts, prompt, gridAssetBible)
+			continuityApplied = true
+		}
 		h3Prompt := buildGridShotH3Prompt(prompt, audioDesign.ShotSFX[segNum], audioOpts.AutoSFX)
 		negGrid := common.BuildDefaultPerformanceNegativeGuard(ctx, d, "en")
 		negGrid = mergeUniquePromptClauses(
@@ -860,9 +877,11 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 		}
 		segMeta := map[string]any{
 			"url": segURL, "duration_sec": targetDur, "chain_prev": usedPrevFrame, "chain_to_next": chainToNext,
-			"subject_type": shotDiag["subject_type"], "face_refine_applied": shotDiag["face_refine_applied"], "vlm_anchored": shotDiag["vlm_anchored"],
+			"subject_type": shotDiag["subject_type"], "face_refine_applied": shotDiag["face_refine_applied"],
+			"vlm_anchored": shotDiag["vlm_anchored"], "continuity_policy_applied": continuityApplied,
 		}
 		upsertTaskSegmentWithMeta(ctx, d, segID, taskID, segNum, queue.StatusCompleted, 0, float64(targetDur), prompt, segIDAsset, "", segMeta)
+		prevPrompts = append(prevPrompts, rawShotPrompt)
 		completedSegments = append(completedSegments, map[string]any{
 			"seg_index": segNum, "index": segNum, "asset_id": segIDAsset, "url": segURL,
 			"filename": segName, "duration_sec": targetDur, "media_type": "video",

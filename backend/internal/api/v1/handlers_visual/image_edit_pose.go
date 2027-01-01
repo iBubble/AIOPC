@@ -2,10 +2,8 @@ package handlers_visual
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -261,11 +259,7 @@ func enrichPoseMetasWithVLM(ctx context.Context, d *common.Deps, wsID string, me
 		if d == nil || d.SRVOR == nil {
 			continue
 		}
-		mime := detectGalleryRasterMIME(parts[i].Data)
-		if mime == "" {
-			mime = "image/png"
-		}
-		dataURL := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(parts[i].Data)
+		dataURL := encodeImageDataURLForVLM(parts[i].Data)
 		sys := "你是严谨的人体运动与三维摄影姿态分析师。请客观精准描述参考图中人物的三维空间动作与解剖位置关系，用于指导真人照片摆拍，严格要求：" +
 			"1) 仅输出一段60到140字的紧凑中文描述，不要使用JSON、Markdown、分点编号或换行；" +
 			"2) 必须说明机位视角（平视/仰视/俯视/侧面）、身体支撑面（站立/坐/跪/俯卧/仰卧）、头部与躯干朝向、双臂与双手支撑或摆位、双腿与脚掌屈伸及前后景深遮挡关系；" +
@@ -502,17 +496,12 @@ func buildRoleAwareImageEditPrompts(rawPrompt, cleanPrompt, negPrompt string, me
 	return sb.String(), mergePoseNegativePrompt(negPrompt)
 }
 
-
 // verifyPoseMannequinReplacedWithVLM 检查「纯白模姿势图+文字主体」成图是否仍残留黑白线稿/无脸白模，或未体现目标人物与表情；仅明确返回 ok=false 时触发 1 次纠错重绘。
 func verifyPoseMannequinReplacedWithVLM(ctx context.Context, d *common.Deps, imgBytes []byte, subjectText string, exprPlan *expressionEditPlan) (bool, string, string, string) {
 	if d == nil || d.SRVOR == nil || len(imgBytes) == 0 {
 		return true, "", "", ""
 	}
-	ct := http.DetectContentType(imgBytes)
-	if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
-		ct = "image/png"
-	}
-	dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(imgBytes)
+	dataURL := encodeImageDataURLForVLM(imgBytes)
 	target := strings.TrimSpace(subjectText)
 	if target == "" {
 		target = "真实人物"

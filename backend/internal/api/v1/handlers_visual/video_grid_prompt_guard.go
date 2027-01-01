@@ -1,13 +1,9 @@
 package handlers_visual
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"image/png"
-	"math"
 	"os"
 	"strings"
 	"time"
@@ -231,27 +227,10 @@ func encodeGridShotThumbnailDataURL(ctx context.Context, d *common.Deps, wsID, a
 	if dErr == nil && (w < 64 || h < 64) {
 		return "", false
 	}
-	img, decErr := decodeProductImage(ctx, d, fp.Data, 512)
-	if decErr != nil || img == nil {
-		return "", false
+	if _, dataURL, encErr := EncodeImageForVLM(fp.Data, 512, 85); encErr == nil && dataURL != "" {
+		return dataURL, true
 	}
-	sb := img.Bounds()
-	sw, sh := sb.Dx(), sb.Dy()
-	if sw < 64 || sh < 64 {
-		return "", false
-	}
-	dstW, dstH := sw, sh
-	if longEdge := max(sw, sh); longEdge > 512 {
-		sc := 512.0 / float64(longEdge)
-		dstW = max(64, int(math.Round(float64(sw)*sc)))
-		dstH = max(64, int(math.Round(float64(sh)*sc)))
-	}
-	rgba := resizeImageToRGBA(img, dstW, dstH)
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, rgba); err != nil {
-		return "", false
-	}
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), true
+	return "", false
 }
 
 // analyzeGridShotsVisualContext 调用本机 Qwen3.8-27B VLM 批量读取关键帧画面，锁定全片人物形象与各镜真实主体类型/媒介画风。

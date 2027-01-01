@@ -358,3 +358,18 @@ func EncodeImageForVLM(raw []byte, maxLong int, jpegQ int) ([]byte, string, erro
 	dataURL := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(outBytes)
 	return outBytes, dataURL, nil
 }
+
+// encodeImageDataURLForVLM 统一将参考/产物图片压缩编码为 ≤512px JPEG DataURL；若入参为非完整解码图片则退回原始 MIME Base64 兜底。
+func encodeImageDataURLForVLM(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	if _, dataURL, err := EncodeImageForVLM(raw, 512, 85); err == nil && dataURL != "" {
+		return dataURL
+	}
+	ct := http.DetectContentType(raw)
+	if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
+		ct = "image/png"
+	}
+	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(raw)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/media"
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/google/uuid"
@@ -404,6 +406,7 @@ func executeDirectorPipelineWithOptions(
 	prevSegPrompts := make([]string, 0, len(segs))
 	var firstSegAsset *savedAsset
 	var prevLastFrame *srvor.FilePart
+	var prevTailClip *srvor.FilePart
 	cursorSec := 0.0
 	reusedCount := 0
 
@@ -417,6 +420,7 @@ func executeDirectorPipelineWithOptions(
 		endSec := cursorSec + segTargetDur
 		shouldRun := len(opts.RunMask) == 0 || opts.RunMask[i]
 		nextNeedsLastFrame := i+1 < len(segs) && (len(opts.RunMask) == 0 || opts.RunMask[i+1]) && segmentNeedsPrevLastFrame(segs[i+1])
+		nextNeedsTailClip := nextNeedsLastFrame && segmentNeedsNextTailClip(cp, segs, i)
 		segFitMode := "trim"
 		if nextNeedsLastFrame {
 			segFitMode = "speed"
@@ -481,14 +485,19 @@ func executeDirectorPipelineWithOptions(
 					}
 				}
 			}
+			if nextNeedsTailClip {
+				prevTailClip = extractDirectorTailClipPart(ctx, d, wsID, taskID, segNum, reused.AbsPath)
+			} else {
+				prevTailClip = nil
+			}
 			continue
 		}
 
-		segAsset, item, nextLastFrame, err := renderDirectorSingleSegment(
+		segAsset, item, nextLastFrame, nextTailClip, err := renderDirectorSingleSegment(
 			ctx, d, wsID, userID, taskID, wfID, turboMode, steps, shortEdge, fps,
 			cp, seg, segNum, len(segs), segID, cursorSec, endSec, commonClean,
 			commonImageIDs, commonVideoIDs, commonAudioIDs, commonSlots, videoFrameCache,
-			prevLastFrame, nextNeedsLastFrame, completedSegments, directorMeta,
+			prevLastFrame, prevTailClip, nextNeedsLastFrame, nextNeedsTailClip, completedSegments, directorMeta,
 			assetBible, prevSegPrompts,
 		)
 		if err != nil {
@@ -513,6 +522,7 @@ func executeDirectorPipelineWithOptions(
 		}
 		cursorSec = endSec
 		prevLastFrame = nextLastFrame
+		prevTailClip = nextTailClip
 		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusSegmented, 10+(segNum*75)/len(segs), segNum, len(segs),
 			fmt.Sprintf("第 %d/%d 段已完成，可立即预览", segNum, len(segs)), "", "", map[string]any{
 				"completed_segments": completedSegments, "latest_segment": item, "director_meta": directorMeta,
@@ -624,6 +634,56 @@ func segmentNeedsPrevLastFrame(seg directorSegmentInput) bool {
 	return true
 }
 
+func segmentNeedsNextTailClip(cp directorCommonParams, segs []directorSegmentInput, i int) bool {
+	if !cp.TailClipInertia || i+1 >= len(segs) {
+		return false
+	}
+	nextSeg := segs[i+1]
+	if !segmentNeedsPrevLastFrame(nextSeg) || nextSeg.Mode == "t2v" {
+		return false
+	}
+	return len(nextSeg.ReferenceAssetIDs) == 0 && len(nextSeg.VideoAssetIDs) == 0 && countPromptImageMentions(nextSeg.Prompt) == 0
+}
+
+func segmentUsesTailClipInertia(
+	cp directorCommonParams, seg directorSegmentInput, usedPrevLastFrame bool, prevTailClip *srvor.FilePart, segParts []srvor.FilePart,
+) bool {
+	if !cp.TailClipInertia || !usedPrevLastFrame || prevTailClip == nil || len(prevTailClip.Data) == 0 || len(segParts) == 0 {
+		return false
+	}
+	if seg.Mode == "t2v" || (seg.Mode == "fl2v" && len(segParts) > 1) {
+		return false
+	}
+	return len(seg.ReferenceAssetIDs) == 0 && len(seg.VideoAssetIDs) == 0 && countPromptImageMentions(seg.Prompt) == 0
+}
+
+func extractDirectorTailClipPart(ctx context.Context, d *common.Deps, wsID, taskID string, segNum int, videoAbsPath string) *srvor.FilePart {
+	if d == nil || d.Media == nil || d.Storage == nil || strings.TrimSpace(videoAbsPath) == "" {
+		return nil
+	}
+	tailRel := filepath.Join("tmp_tail", sanitizeForRel(wsID), fmt.Sprintf("%s_seg%02d_tail.mp4", sanitizeForRel(taskID), segNum))
+	tailAbs, err := d.Storage.SafePath(tailRel)
+	if err != nil {
+		return nil
+	}
+	defer os.Remove(tailAbs)
+	if _, err := d.Media.ExtractTailClip(ctx, media.TailClipExtractRequest{
+		InputPath:  videoAbsPath,
+		OutputPath: tailAbs,
+		TailSec:    1.2,
+		KeepAudio:  false,
+		MaxSizeMB:  4.9,
+	}); err != nil {
+		slog.Warn("V3 尾片惯性抽取失败，自动降级为静态尾帧接力", "task_id", taskID, "seg", segNum, "error", err)
+		return nil
+	}
+	data, err := os.ReadFile(tailAbs)
+	if err != nil || len(data) == 0 {
+		return nil
+	}
+	return &srvor.FilePart{Filename: fmt.Sprintf("tailclip_%02d.mp4", segNum), Data: data}
+}
+
 func hasExplicitDialogueCue(prompt string) bool {
 	low := strings.ToLower(prompt)
 	for _, cue := range []string{"<d>", "台词", "对白", "旁白", "说：", "说道", "dialogue", "voiceover", "speaks:", "speaking", "whispers:"} {
@@ -639,10 +699,10 @@ func renderDirectorSingleSegment(
 	steps, shortEdge, fps int, cp directorCommonParams, seg directorSegmentInput,
 	segNum, segTotal int, segID string, cursorSec, endSec float64, commonClean string,
 	commonImageIDs, commonVideoIDs, commonAudioIDs []string, commonSlots *promptMentionSlots,
-	videoFrameCache map[string][]srvor.FilePart, prevLastFrame *srvor.FilePart, nextNeedsLastFrame bool,
+	videoFrameCache map[string][]srvor.FilePart, prevLastFrame, prevTailClip *srvor.FilePart, nextNeedsLastFrame, nextNeedsTailClip bool,
 	completedSoFar []directorCompletedSegment, directorMeta map[string]any,
 	assetBible, prevSegPrompts []string,
-) (*savedAsset, directorCompletedSegment, *srvor.FilePart, error) {
+) (*savedAsset, directorCompletedSegment, *srvor.FilePart, *srvor.FilePart, error) {
 	segRes := resolvePromptMentionsDetailed(ctx, d, wsID, seg.Prompt, commonSlots)
 	rawSegPrompt := strings.TrimSpace(segRes.CleanPrompt)
 	mergedPrompt := ApplyMultiSegmentContinuityPolicy(prevSegPrompts, rawSegPrompt, assetBible)
@@ -763,7 +823,8 @@ func renderDirectorSingleSegment(
 	return invokeDirectorH3Segment(
 		ctx, d, wsID, userID, taskID, wfID, turboMode, steps, shortEdge, fps,
 		cp, seg, segNum, segTotal, segID, cursorSec, endSec, mergedPrompt, rawSegPrompt, commonClean,
-		segParts, segAudParts, effImgIDs, effVidIDs, effAudIDs, directorMeta, nextNeedsLastFrame, usedPrevLastFrame,
+		segParts, segAudParts, effImgIDs, effVidIDs, effAudIDs, directorMeta,
+		nextNeedsLastFrame, nextNeedsTailClip, usedPrevLastFrame, prevTailClip,
 	)
 }
 
@@ -849,11 +910,21 @@ func invokeDirectorH3Segment(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, wfID, turboMode string,
 	steps, shortEdge, fps int, cp directorCommonParams, seg directorSegmentInput,
 	segNum, segTotal int, segID string, cursorSec, endSec float64, mergedPrompt, rawSegPrompt, commonClean string,
-	segParts, segAudParts []srvor.FilePart, effImgIDs, effVidIDs, effAudIDs []string, directorMeta map[string]any, nextNeedsLastFrame, usedPrevLastFrame bool,
-) (*savedAsset, directorCompletedSegment, *srvor.FilePart, error) {
+	segParts, segAudParts []srvor.FilePart, effImgIDs, effVidIDs, effAudIDs []string, directorMeta map[string]any,
+	nextNeedsLastFrame, nextNeedsTailClip, usedPrevLastFrame bool, prevTailClip *srvor.FilePart,
+) (*savedAsset, directorCompletedSegment, *srvor.FilePart, *srvor.FilePart, error) {
 	h3Task := allowedDirectorModes[seg.Mode]
 	if (h3Task == "fl2va" && len(segParts) == 0) || (h3Task == "ref2va" && len(segParts) == 0 && len(segAudParts) == 0) {
 		h3Task = "t2va"
+	}
+	var segVideos []srvor.FilePart
+	usedTailClipInertia := segmentUsesTailClipInertia(cp, seg, usedPrevLastFrame, prevTailClip, segParts)
+	if usedTailClipInertia {
+		h3Task = "ref2va"
+		segVideos = []srvor.FilePart{*prevTailClip}
+		if !strings.Contains(strings.ToLower(mergedPrompt), "<video 1>") {
+			mergedPrompt = "Continue seamlessly from the ending motion direction, speed, and camera momentum of <Video 1> starting at <Picture 1>, without rewinding or replaying prior actions. " + mergedPrompt
+		}
 	}
 	segTurbo := turboMode
 	segSteps := steps
@@ -863,6 +934,9 @@ func invokeDirectorH3Segment(
 	}
 	if h3Task == "fl2va" && segTurbo == "ref2v_turbo8" {
 		segTurbo = "fl2v_turbo8"
+		segSteps = 9
+	} else if h3Task == "ref2va" && segTurbo == "fl2v_turbo8" {
+		segTurbo = "ref2v_turbo8"
 		segSteps = 9
 	}
 	if h3Task == "t2va" {
@@ -968,13 +1042,14 @@ func invokeDirectorH3Segment(
 		GenerateSound:     &genSound,
 		AntiLiquify:       antiLiquify,
 		InputImages:       segParts,
+		InputVideos:       segVideos,
 		InputAudios:       segAudParts,
 		TurboMode:         segTurbo,
 		LoRA:              loraCfg,
 	})
 	if err != nil {
 		upsertTaskSegmentWithMeta(ctx, d, segID, taskID, segNum, queue.StatusFailed, cursorSec, endSec, mergedPrompt, "", err.Error(), nil)
-		return nil, directorCompletedSegment{}, nil, fmt.Errorf("第 %d 段视频生成失败: %w", segNum, err)
+		return nil, directorCompletedSegment{}, nil, nil, fmt.Errorf("第 %d 段视频生成失败: %w", segNum, err)
 	}
 
 	shortID := taskID
@@ -984,14 +1059,15 @@ func invokeDirectorH3Segment(
 	segAsset, err := saveAndRegisterAsset(ctx, d, wsID, userID, "video", "director_seg",
 		fmt.Sprintf("dir_%s_seg%02d.mp4", shortID, segNum), "video/mp4", taskID, "segment", h3Res.MP4Bytes, nil)
 	if err != nil {
-		return nil, directorCompletedSegment{}, nil, err
+		return nil, directorCompletedSegment{}, nil, nil, err
 	}
 	permURL := fmt.Sprintf("/api/v1/assets/%s/download?inline=1", segAsset.ID)
 	segMeta := map[string]any{
 		"url": permURL, "download_url": fmt.Sprintf("/api/v1/assets/%s/download", segAsset.ID),
 		"mode": seg.Mode, "h3_task": h3Task, "reused": false, "used_prev_last_frame": usedPrevLastFrame,
-		"raw_segment_prompt": rawSegPrompt,
-		"effective_images":   effImgIDs, "effective_videos": effVidIDs, "effective_audios": effAudIDs,
+		"used_tail_clip_inertia": usedTailClipInertia,
+		"raw_segment_prompt":     rawSegPrompt,
+		"effective_images":       effImgIDs, "effective_videos": effVidIDs, "effective_audios": effAudIDs,
 		"director_meta": directorMeta,
 	}
 	if len(adaptRecords) > 0 {
@@ -1016,7 +1092,11 @@ func invokeDirectorH3Segment(
 			nextLastFrame = &cpPart
 		}
 	}
-	return segAsset, doneItem, nextLastFrame, nil
+	var nextTailClip *srvor.FilePart
+	if nextNeedsTailClip {
+		nextTailClip = extractDirectorTailClipPart(ctx, d, wsID, taskID, segNum, segAsset.AbsPath)
+	}
+	return segAsset, doneItem, nextLastFrame, nextTailClip, nil
 }
 
 func upsertTaskSegment(ctx context.Context, d *common.Deps, segID, taskID string, segIdx int, status string, startSec, endSec float64, prompt, outAssetID, errMsg string) {

@@ -20,7 +20,7 @@ type directorCommonParams struct {
 	AspectRatio            string   `json:"aspect_ratio"`
 	ShortEdge              int      `json:"short_edge"`
 	FPS                    int      `json:"fps"`
-	SoundMode              string   `json:"sound_mode"` // generate | mute | original
+	SoundMode              string   `json:"sound_mode"`               // generate | mute | original
 	SelfLift               bool     `json:"self_lift"`                // 二期推理引擎特性（待启用，当前 :29102 暂不修改采样器）
 	SemanticBridge         float64  `json:"semantic_bridge"`          // 0..1 二期推理引擎特性（待启用）
 	SemanticBridgeStrength *float64 `json:"semantic_bridge_strength"` // 0..1 新版别名（二期特性，待启用）
@@ -35,6 +35,7 @@ type directorCommonParams struct {
 	AntiLiquify            string   `json:"anti_liquify"`
 	SamplerMode            string   `json:"sampler_mode"`
 	ReferenceFitMode       string   `json:"reference_fit_mode"`
+	TailClipInertia        bool     `json:"tail_clip_inertia"`
 }
 
 type directorSegmentInput struct {
@@ -197,6 +198,7 @@ func buildDirectorMeta(cp directorCommonParams, defaultShortEdge int, selectedIn
 		"self_lift":                cp.SelfLift,
 		"anti_crop":                cp.AntiCrop,
 		"sound_mode":               cp.SoundMode,
+		"tail_clip_inertia":        cp.TailClipInertia,
 		"common_limits":            map[string]int{"images": 9, "videos": 3, "audios": 3},
 	}
 	if cp.CFG != nil {

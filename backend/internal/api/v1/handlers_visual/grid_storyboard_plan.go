@@ -2,10 +2,8 @@ package handlers_visual
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 	"unicode"
 
@@ -1326,11 +1324,7 @@ func verifyGridCellCharacterPropsWithVLM(ctx context.Context, d *common.Deps, im
 	if len(expectedParts) == 0 {
 		return true, ""
 	}
-	ct := http.DetectContentType(imgBytes)
-	if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
-		ct = "image/png"
-	}
-	dataURL := "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(imgBytes)
+	dataURL := encodeImageDataURLForVLM(imgBytes)
 	temp := 0.1
 	sys := "你是严谨的影视道具与角色一致性核验员。请核对图像中人物发色、人数、各自手持武器是否与预期一致：1）是否有人物错拿对方武器、两人互换武器或单人双手都拿武器；2）是否本应持手枪却画成了突击步枪/长步枪或匕首；3）是否本应单人出镜却错误画出两人同持枪或出现对方武器。仅输出单行合法 JSON：{\"ok\":true,\"issue\":\"\"} 或 {\"ok\":false,\"issue\":\"简洁具体的重绘纠错指令\"}。"
 	userText := fmt.Sprintf("本镜预期出镜：%s；镜头画面描写：%s。请严格检查实际成图是否违反人物与专属武器对应关系。", strings.Join(expectedParts, "｜"), truncateRunes(shot.VisualPrompt, 90))
@@ -1871,11 +1865,9 @@ func loadPlanRefImageDataURLs(ctx context.Context, d *common.Deps, wsID string, 
 		if len(data) == 0 || len(urls) >= 3 {
 			return
 		}
-		ct := http.DetectContentType(data)
-		if ct != "image/png" && ct != "image/jpeg" && ct != "image/webp" {
-			ct = "image/png"
+		if dataURL := encodeImageDataURLForVLM(data); dataURL != "" {
+			urls = append(urls, dataURL)
 		}
-		urls = append(urls, "data:"+ct+";base64,"+base64.StdEncoding.EncodeToString(data))
 	}
 	for _, aid := range refAssetIDs {
 		aid = strings.TrimSpace(aid)

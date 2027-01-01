@@ -22,6 +22,7 @@ func TestClientClipV2_NilGuard(t *testing.T) {
 		func() error { _, err := c.ExportOTIOV2(ctx, OTIOExportV2Request{}); return err }(),
 		func() error { _, err := c.ExtractDocumentText(ctx, "/tmp/a.pdf", 0); return err }(),
 		func() error { _, err := c.AudioSyncOffset(ctx, "/tmp/a.mp4", "/tmp/b.mp4", 0, 0); return err }(),
+		func() error { _, err := c.ExtractTailClip(ctx, TailClipExtractRequest{}); return err }(),
 	}
 	for i, err := range checks {
 		if err == nil || !strings.Contains(err.Error(), "未初始化") {
@@ -102,11 +103,19 @@ func TestClientClipV2_AllEndpointsAndPayloads(t *testing.T) {
 	if _, err := c.AudioSyncOffset(ctx, "/tmp/cam1.mp4", "/tmp/cam2.mp4", 45, 8); err != nil {
 		t.Fatalf("AudioSyncOffset 失败: %v", err)
 	}
+	if _, err := c.ExtractTailClip(ctx, TailClipExtractRequest{
+		InputPath: "/tmp/seg1.mp4", OutputPath: "/tmp/seg1_tail.mp4", TailSec: 1.2, KeepAudio: false, MaxSizeMB: 4.9,
+	}); err != nil {
+		t.Fatalf("ExtractTailClip 失败: %v", err)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(captured) != 8 {
-		t.Fatalf("期望命中 8 个 Wave C 接口，实际 %d", len(captured))
+	if len(captured) != 9 {
+		t.Fatalf("期望命中 9 个接口，实际 %d", len(captured))
+	}
+	if captured["/internal/v1/video/extract-tail-clip"]["tail_sec"] != float64(1.2) {
+		t.Fatalf("ExtractTailClip 参数透传异常: %+v", captured["/internal/v1/video/extract-tail-clip"])
 	}
 	if captured["/internal/v1/doc/extract-text"]["max_chars"] != float64(24000) {
 		t.Fatalf("ExtractDocumentText 默认 max_chars 应为 24000: %+v", captured["/internal/v1/doc/extract-text"])

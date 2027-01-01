@@ -215,6 +215,24 @@ func (c *Client) ExtractDocumentText(ctx context.Context, inputPath string, maxC
 	}, &out)
 }
 
+// TailClipExtractRequest 定义 /internal/v1/video/extract-tail-clip（V3 动态尾片惯性接力裁切）请求体。
+type TailClipExtractRequest struct {
+	InputPath  string  `json:"input_path"`
+	OutputPath string  `json:"output_path"`
+	TailSec    float64 `json:"tail_sec,omitempty"`
+	KeepAudio  bool    `json:"keep_audio"`
+	MaxSizeMB  float64 `json:"max_size_mb,omitempty"`
+}
+
+// ExtractTailClip 调用 /internal/v1/video/extract-tail-clip 截取视频末尾 1.0s–1.5s MP4 片段（< 5MB）。
+func (c *Client) ExtractTailClip(ctx context.Context, req TailClipExtractRequest) (map[string]any, error) {
+	if err := c.ensureInitialized(); err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	return out, c.CallJSON(ctx, "/internal/v1/video/extract-tail-clip", req, &out)
+}
+
 // AudioSyncOffset 调用 /internal/v1/audio/sync-offset 计算多机位音频相对偏移毫秒数。
 func (c *Client) AudioSyncOffset(ctx context.Context, referencePath, targetPath string, maxAnalyzeSec, maxOffsetSec float64) (map[string]any, error) {
 	if err := c.ensureInitialized(); err != nil {

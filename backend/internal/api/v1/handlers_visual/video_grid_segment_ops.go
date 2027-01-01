@@ -249,6 +249,9 @@ func synthesizeGridSingleSegmentWithHook(ctx context.Context, d *common.Deps, ws
 	prompt, extraNeg, shotDiag := buildGuardedGridShotPrompts(
 		shot, nextShotPtr, segIdx, usedPrevFrame, chainToNext, qOpts.FaceRefine, visualPlan,
 	)
+	prevPrompts := collectGridPrevPrompts(normShots, segIdx-1)
+	var continuityApplied bool
+	prompt, continuityApplied = applyGridContinuityIfChained(usedPrevFrame, prevPrompts, prompt, buildGridContinuityAssetBible(visualPlan))
 	h3Dur := targetDur
 	if h3Dur < 4 {
 		h3Dur = 4
@@ -299,7 +302,8 @@ func synthesizeGridSingleSegmentWithHook(ctx context.Context, d *common.Deps, ws
 	segID := fmt.Sprintf("seg_%s_%02d", shortID, segIdx)
 	segMeta := map[string]any{
 		"url": segAsset.SignedURL, "duration_sec": targetDur, "chain_prev": shot.ChainPrev, "chain_to_next": chainToNext,
-		"modified": true, "subject_type": shotDiag["subject_type"], "face_refine_applied": shotDiag["face_refine_applied"], "vlm_anchored": shotDiag["vlm_anchored"],
+		"modified": true, "subject_type": shotDiag["subject_type"], "face_refine_applied": shotDiag["face_refine_applied"],
+		"vlm_anchored": shotDiag["vlm_anchored"], "continuity_policy_applied": continuityApplied,
 	}
 	upsertTaskSegmentWithMeta(ctx, d, segID, taskID, segIdx, queue.StatusCompleted, 0, float64(targetDur), prompt, segAsset.ID, "", segMeta)
 	return map[string]any{

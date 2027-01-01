@@ -419,3 +419,38 @@ func buildGuardedGridShotPrompts(
 	}
 	return strings.Join(parts, ". "), extraNeg, diag
 }
+
+func buildGridContinuityAssetBible(plan *gridVisualContextPlan) []string {
+	if plan == nil {
+		return nil
+	}
+	var bible []string
+	if lock := strings.TrimSpace(plan.GlobalCharacterLock); lock != "" {
+		bible = append(bible, lock)
+	}
+	if theme := strings.TrimSpace(plan.GlobalStyleTheme); theme != "" {
+		bible = append(bible, theme)
+	}
+	return bible
+}
+
+func collectGridPrevPrompts(shots []gridShotItem, count int) []string {
+	if count <= 0 || len(shots) == 0 {
+		return nil
+	}
+	limit := min(count, len(shots))
+	out := make([]string, 0, limit)
+	for i := 0; i < limit; i++ {
+		if p := strings.TrimSpace(shots[i].Prompt); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func applyGridContinuityIfChained(usedPrevFrame bool, prevPrompts []string, guardedPrompt string, assetBible []string) (string, bool) {
+	if !usedPrevFrame || len(prevPrompts) == 0 {
+		return guardedPrompt, false
+	}
+	return ApplyMultiSegmentContinuityPolicy(prevPrompts, guardedPrompt, assetBible), true
+}

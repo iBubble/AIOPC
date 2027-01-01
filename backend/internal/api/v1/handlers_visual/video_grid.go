@@ -702,15 +702,7 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 
 	var prevLastFrame *srvor.FilePart
 	visualPlan := analyzeGridShotsVisualContext(ctx, d, wsID, audioOpts.Brief, shots)
-	var gridAssetBible []string
-	if visualPlan != nil {
-		if lock := strings.TrimSpace(visualPlan.GlobalCharacterLock); lock != "" {
-			gridAssetBible = append(gridAssetBible, lock)
-		}
-		if theme := strings.TrimSpace(visualPlan.GlobalStyleTheme); theme != "" {
-			gridAssetBible = append(gridAssetBible, theme)
-		}
-	}
+	gridAssetBible := buildGridContinuityAssetBible(visualPlan)
 	prevPrompts := make([]string, 0, len(shots))
 	chainedSegments := 0
 	genSound := audioOpts.AutoSFX
@@ -830,11 +822,8 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 		prompt, extraNeg, shotDiag = buildGuardedGridShotPrompts(
 			shot, nextShotPtr, segNum, usedPrevFrame, chainToNext, qualityOpts.FaceRefine, visualPlan,
 		)
-		continuityApplied := false
-		if usedPrevFrame && len(prevPrompts) > 0 {
-			prompt = ApplyMultiSegmentContinuityPolicy(prevPrompts, prompt, gridAssetBible)
-			continuityApplied = true
-		}
+		var continuityApplied bool
+		prompt, continuityApplied = applyGridContinuityIfChained(usedPrevFrame, prevPrompts, prompt, gridAssetBible)
 		h3Prompt := buildGridShotH3Prompt(prompt, audioDesign.ShotSFX[segNum], audioOpts.AutoSFX)
 		negGrid := common.BuildDefaultPerformanceNegativeGuard(ctx, d, "en")
 		negGrid = mergeUniquePromptClauses(

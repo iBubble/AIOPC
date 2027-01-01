@@ -198,3 +198,41 @@ func TestGridComposeContinuousSegmentsAppliesContinuityPolicy(t *testing.T) {
 		t.Fatalf("第 2 段连续拼接应剥离重启词，实际: %s", p2)
 	}
 }
+
+func TestGridSingleSegmentRegenAppliesContinuityPolicy(t *testing.T) {
+	env := newV2TestEnv(t, "ws_grid_seg_v1")
+	defer env.closeFn()
+	env.onChat = func(idx int, req srvor.ChatRequest) (string, string, int) {
+		return `{"global_character_lock":"woman in red silk dress","global_style_theme":"warm golden rim light","shots":[]}`, "stop", http.StatusOK
+	}
+	img1, _ := saveAndRegisterAsset(context.Background(), env.deps, env.wsID, "usr_v2", "image", "grid_cell",
+		"s1.png", "image/png", "g2", "cell1", makeOpaqueRGBPNG(t, 128, 72), nil)
+	img2, _ := saveAndRegisterAsset(context.Background(), env.deps, env.wsID, "usr_v2", "image", "grid_cell",
+		"s2.png", "image/png", "g2", "cell2", makeOpaqueRGBPNG(t, 128, 72), nil)
+	prevClip, _ := saveAndRegisterAsset(context.Background(), env.deps, env.wsID, "usr_v2", "video", "grid_clip_seg",
+		"prev_seg1.mp4", "video/mp4", "tsk_seg_v1", "shot_01", []byte("ftypisom-mock-v2-mp4"), nil)
+
+	shots := []gridShotItem{
+		{Index: 1, AssetID: img1.ID, Prompt: "From the opening pose, she turns around and picks up the porcelain cup", DurationSec: 4},
+		{Index: 2, AssetID: img2.ID, Prompt: "From the initial frame, she raises the teacup calmly", DurationSec: 4, ChainPrev: true},
+	}
+	params := map[string]any{"aspect_ratio": "16:9", "auto_sfx": false, "face_refine": false}
+	res := map[string]any{
+		"completed_segments": []any{map[string]any{"seg_index": 1, "asset_id": prevClip.ID}},
+	}
+	if _, err := synthesizeGridSingleSegmentWithHook(
+		context.Background(), env.deps, env.wsID, "usr_v2", "tsk_seg_v1", "tsk_seg_v1", 2, shots, params, res,
+	); err != nil {
+		t.Fatalf("单段重生成连续分镜失败: %v", err)
+	}
+	if len(env.h3Calls) != 1 {
+		t.Fatalf("期望调用 1 次 H3 视频生成，实际 %d", len(env.h3Calls))
+	}
+	p := env.h3Calls[0].Prompt
+	if !strings.Contains(p, "(Visual continuity locks:") || !strings.Contains(p, "Established state:") {
+		t.Fatalf("单段重生成连续分镜应注入 V1 视觉锁与既定背景态，实际: %s", p)
+	}
+	if strings.Contains(strings.ToLower(p), "opening pose") || strings.Contains(strings.ToLower(p), "initial frame") {
+		t.Fatalf("单段重生成连续分镜应剥离重启词，实际: %s", p)
+	}
+}

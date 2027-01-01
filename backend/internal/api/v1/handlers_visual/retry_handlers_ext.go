@@ -13,7 +13,11 @@ import (
 )
 
 func retryImageEditTask(d *common.Deps, task *queue.Task) error {
-	var snap imageEditReq
+	var snap struct {
+		imageEditReq
+		MaskBase64 string `json:"mask_base64"`
+		HasMask    bool   `json:"has_mask"`
+	}
 	raw, _ := json.Marshal(task.ParamsSnapshot)
 	_ = json.Unmarshal(raw, &snap)
 	if strings.TrimSpace(snap.Prompt) == "" {
@@ -22,12 +26,12 @@ func retryImageEditTask(d *common.Deps, task *queue.Task) error {
 	if snap.N <= 0 {
 		snap.N = 1
 	}
-	loadCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	loadCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	mentionRes := resolvePromptMentionsDetailed(loadCtx, d, task.WorkspaceID, snap.Prompt, nil)
 	cleanPrompt, refs := mentionRes.CleanPrompt, mentionRes.Refs
-	allParts := make([]srvor.FilePart, 0, len(snap.ReferenceAssetIDs)+len(mentionRes.Images))
-	allMetas := make([]imageEditRefMeta, 0, len(snap.ReferenceAssetIDs)+len(mentionRes.Images))
+	allParts := make([]srvor.FilePart, 0, len(snap.ReferenceAssetIDs)+len(snap.ImagesBase64)+len(mentionRes.Images))
+	allMetas := make([]imageEditRefMeta, 0, len(snap.ReferenceAssetIDs)+len(snap.ImagesBase64)+len(mentionRes.Images))
 	seenRefIDs := map[string]bool{}
 	for _, aid := range snap.ReferenceAssetIDs {
 		aid = strings.TrimSpace(aid)
@@ -40,6 +44,12 @@ func retryImageEditTask(d *common.Deps, task *queue.Task) error {
 			meta.SlotIndex = len(allParts) + 1
 			allParts = append(allParts, fp)
 			allMetas = append(allMetas, meta)
+		}
+	}
+	for idx, b64 := range snap.ImagesBase64 {
+		if rawImg, dErr := decodeBase64Payload(b64); dErr == nil && len(rawImg) > 0 {
+			allParts = append(allParts, srvor.FilePart{Filename: fmt.Sprintf("upload_%d.png", idx+1), Data: rawImg})
+			allMetas = append(allMetas, imageEditRefMeta{SlotIndex: len(allParts), Role: "subject"})
 		}
 	}
 	for _, m := range mentionRes.Images {
@@ -88,13 +98,30 @@ func retryImageEditTask(d *common.Deps, task *queue.Task) error {
 		loraCfg, _, _ = resolveLoRAConfig(d, loraKey, "i2i", snap.LoRAScale)
 	}
 	resume := task.RetryMode != queue.RetryModeRestart
-	var maskBytes []byte
-	if snap.MaskAssetID != "" {
-		if mp, _, mErr := loadAssetFilePart(loadCtx, d, task.WorkspaceID, snap.MaskAssetID); mErr == nil {
-			maskBytes = mp.Data
+	maskInput := strings.TrimSpace(snap.Mask)
+	if maskInput == "" {
+		maskInput = strings.TrimSpace(snap.MaskBase64)
+	}
+	expectMask := snap.HasMask || task.SubMode == "i2i_qwen_mask" || strings.TrimSpace(snap.MaskAssetID) != "" || maskInput != ""
+	maskBytes, mErr := resolveMaskBytes(loadCtx, d, task.WorkspaceID, snap.MaskAssetID, maskInput)
+	if expectMask && (mErr != nil || len(maskBytes) == 0) {
+		if mErr != nil {
+			return fmt.Errorf("局部遮罩蒙版恢复失败（禁止退化为全图重绘）: %w", mErr)
+		}
+		return fmt.Errorf("局部遮罩重绘任务的蒙版数据未持久化或已丢失，为防止整图被全图重绘覆盖，请使用「复用参数」重新上传蒙版")
+	}
+	if len(maskBytes) > 0 && strings.TrimSpace(snap.MaskAssetID) == "" && d != nil && d.Storage != nil {
+		if savedMask, sErr := saveAndRegisterAsset(loadCtx, d, task.WorkspaceID, task.UserID, "image", "i2i_mask",
+			fmt.Sprintf("mask_retry_%s.png", task.ID), "image/png", task.ID, "mask", maskBytes, map[string]any{"task_id": task.ID}); sErr == nil && savedMask != nil {
+			if task.ParamsSnapshot == nil {
+				task.ParamsSnapshot = map[string]any{}
+			}
+			task.ParamsSnapshot["mask_asset_id"] = savedMask.ID
+			task.ParamsSnapshot["has_mask"] = true
+			_ = updateTaskParamsAndResult(loadCtx, d, task.WorkspaceID, task.ID, task.ParamsSnapshot, task.ResultPayload, "")
 		}
 	}
-	featherPX := 6.0
+	featherPX := 10.0
 	if snap.FeatherPX != nil {
 		featherPX = *snap.FeatherPX
 	}
@@ -120,7 +147,7 @@ func retryGridStoryboardTask(d *common.Deps, task *queue.Task) error {
 	if _, _, _, _, ok := gridLayoutSpec(snap.GridCount); !ok {
 		snap.GridCount = 9
 	}
-	loadCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	loadCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	allRefs, resolvedRefIDs := resolveGridRefsForGenerate(loadCtx, d, task.WorkspaceID, snap.StoryPrompt, snap.ReferenceAssetIDs)
 	ratio := fallbackStr(snap.AspectRatio, "16:9")
@@ -137,9 +164,15 @@ func retryGridStoryboardTask(d *common.Deps, task *queue.Task) error {
 	}
 	shots := snap.Shots
 	if len(shots) != snap.GridCount {
-		pTitle, pBible, pLock, pShots, _, _ := planGridShotsInternal(loadCtx, d, task.WorkspaceID, gridPlanRequest{
+		planTimeout := 90 * time.Second
+		if snap.GridCount > 9 {
+			planTimeout = 150 * time.Second
+		}
+		planCtx, planCancel := context.WithTimeout(context.Background(), planTimeout)
+		pTitle, pBible, pLock, pShots, _, _ := planGridShotsInternal(planCtx, d, task.WorkspaceID, gridPlanRequest{
 			Title: title, StoryPrompt: snap.StoryPrompt, GridCount: snap.GridCount, AspectRatio: ratio, StyleNotes: bible, ArtStyle: snap.ArtStyle, ReferenceAssetIDs: resolvedRefIDs, SeedShots: shots,
 		})
+		planCancel()
 		if title == "" {
 			title = pTitle
 		}
@@ -171,17 +204,17 @@ func retryGridComposeTask(d *common.Deps, task *queue.Task) error {
 		AspectRatio         string         `json:"aspect_ratio"`
 		AspectRatioExplicit bool           `json:"aspect_ratio_explicit"`
 		FPS                 int            `json:"fps"`
-		ReuseTaskID   string         `json:"reuse_task_id"`
-		RerunIndices  []int          `json:"rerun_indices"`
-		AutoSFX       *bool          `json:"auto_sfx"`
-		AutoBGM       *bool          `json:"auto_bgm"`
-		BGMVolume     float64        `json:"bgm_volume"`
-		QualityPreset string         `json:"quality_preset"`
-		ShortEdge     int            `json:"short_edge"`
-		AntiLiquify   string         `json:"anti_liquify"`
-		FaceRefine    *bool          `json:"face_refine"`
-		CRF           int            `json:"crf"`
-		Shots         []gridShotItem `json:"shots"`
+		ReuseTaskID         string         `json:"reuse_task_id"`
+		RerunIndices        []int          `json:"rerun_indices"`
+		AutoSFX             *bool          `json:"auto_sfx"`
+		AutoBGM             *bool          `json:"auto_bgm"`
+		BGMVolume           float64        `json:"bgm_volume"`
+		QualityPreset       string         `json:"quality_preset"`
+		ShortEdge           int            `json:"short_edge"`
+		AntiLiquify         string         `json:"anti_liquify"`
+		FaceRefine          *bool          `json:"face_refine"`
+		CRF                 int            `json:"crf"`
+		Shots               []gridShotItem `json:"shots"`
 	}
 	raw, _ := json.Marshal(task.ParamsSnapshot)
 	_ = json.Unmarshal(raw, &snap)
@@ -219,9 +252,12 @@ func retryGridComposeTask(d *common.Deps, task *queue.Task) error {
 
 func retryDirectorTask(d *common.Deps, task *queue.Task) error {
 	var snap struct {
-		WorkflowID   string                 `json:"workflow_id"`
-		CommonParams directorCommonParams   `json:"common_params"`
-		Segments     []directorSegmentInput `json:"segments"`
+		WorkflowID             string                 `json:"workflow_id"`
+		CommonParams           directorCommonParams   `json:"common_params"`
+		Segments               []directorSegmentInput `json:"segments"`
+		SelectedSegmentIndices []int                  `json:"selected_segment_indices"`
+		ReuseTaskID            string                 `json:"reuse_task_id"`
+		DirectorMeta           map[string]any         `json:"director_meta"`
 	}
 	raw, _ := json.Marshal(task.ParamsSnapshot)
 	_ = json.Unmarshal(raw, &snap)
@@ -234,33 +270,56 @@ func retryDirectorTask(d *common.Deps, task *queue.Task) error {
 		wfID = "DIRECTOR_TESTED8"
 		wfSpec = allowedDirectorWorkflows[wfID]
 	}
+	runMask, _, maskErr := resolveSelectedSegmentMask(snap.Segments, snap.SelectedSegmentIndices)
+	if maskErr != nil {
+		runMask = make(map[int]bool, len(snap.Segments))
+		for i := range snap.Segments {
+			runMask[i] = true
+		}
+	}
+	reuseTaskID := strings.TrimSpace(snap.ReuseTaskID)
+	reused := map[int]reusableDirectorSegment{}
+	loadCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if reuseTaskID != "" && reuseTaskID != task.ID {
+		if baseMap, bErr := loadReusableDirectorSegments(loadCtx, d, task.WorkspaceID, reuseTaskID); bErr == nil {
+			for k, v := range baseMap {
+				reused[k] = v
+			}
+		}
+	}
 	resume := task.RetryMode != queue.RetryModeRestart
-	var reused map[int]reusableDirectorSegment
-	var runMask map[int]bool
 	if resume {
-		loadCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		rMap, rErr := loadReusableDirectorSegments(loadCtx, d, task.WorkspaceID, task.ID)
-		cancel()
-		if rErr == nil && len(rMap) > 0 {
-			reused = rMap
-			runMask = map[int]bool{-1: true}
+		if selfMap, rErr := loadReusableDirectorSegments(loadCtx, d, task.WorkspaceID, task.ID); rErr == nil && len(selfMap) > 0 {
+			for k, v := range selfMap {
+				reused[k] = v
+			}
 			for i, seg := range snap.Segments {
-				if _, hit := findReusableSegment(reused, i, seg); !hit {
-					runMask[i] = true
+				if _, hit := findReusableSegment(selfMap, i, seg); hit {
+					runMask[i] = false
 				}
 			}
 		}
 	}
-	pendingCount := len(snap.Segments) - len(reused)
-	launchTaskRunner(d, task.WorkspaceID, task.ID, scaledMultiSegmentTimeout(pendingCount, 20*time.Minute, 90*time.Minute, 12*time.Hour), func(ctx context.Context) error {
-		if len(reused) > 0 {
-			_, _, err := executeDirectorPipelineWithOptions(ctx, d, task.WorkspaceID, task.UserID, task.ID, wfID, wfSpec.TurboMode, wfSpec.Steps, wfSpec.ShortEdge, snap.CommonParams, snap.Segments, directorExecOptions{
-				RunMask:        runMask,
-				ReusedSegments: reused,
-			})
-			return err
+	pendingCount := 0
+	for i := range snap.Segments {
+		if runMask[i] {
+			pendingCount++
 		}
-		_, err := executeDirectorPipeline(ctx, d, task.WorkspaceID, task.UserID, task.ID, wfID, wfSpec.TurboMode, wfSpec.Steps, wfSpec.ShortEdge, snap.CommonParams, snap.Segments)
+	}
+	directorMeta := snap.DirectorMeta
+	if len(directorMeta) == 0 {
+		directorMeta = buildDirectorMeta(snap.CommonParams, wfSpec.ShortEdge, snap.SelectedSegmentIndices, reuseTaskID)
+	}
+	execOpts := directorExecOptions{
+		SelectedSegmentIndices: snap.SelectedSegmentIndices,
+		ReuseTaskID:            reuseTaskID,
+		RunMask:                runMask,
+		ReusedSegments:         reused,
+		DirectorMeta:           directorMeta,
+	}
+	launchTaskRunner(d, task.WorkspaceID, task.ID, scaledMultiSegmentTimeout(max(1, pendingCount), 20*time.Minute, 90*time.Minute, 12*time.Hour), func(ctx context.Context) error {
+		_, _, err := executeDirectorPipelineWithOptions(ctx, d, task.WorkspaceID, task.UserID, task.ID, wfID, wfSpec.TurboMode, wfSpec.Steps, wfSpec.ShortEdge, snap.CommonParams, snap.Segments, execOpts)
 		return err
 	})
 	return nil

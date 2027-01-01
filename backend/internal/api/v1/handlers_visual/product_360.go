@@ -239,18 +239,12 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fErr.Error())
 			return
 		}
-		rawPart, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, req.AssetID)
-		if err != nil {
+		if _, _, _, err := resolveAssetRecord(r.Context(), d, claims.WorkspaceID, req.AssetID); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
 		lighting := strings.TrimSpace(req.Lighting)
 		direction := strings.TrimSpace(req.Direction)
-		squarePNG, err := prepareProduct360Canvas(r.Context(), d, rawPart.Data, req.OutputSize, lighting)
-		if err != nil {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
-			return
-		}
 
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
 			WorkspaceID:     claims.WorkspaceID,
@@ -262,7 +256,7 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			PricingQuantity: 1,
 			Title:           fmt.Sprintf("360°商品展示 · %s (%d×%d)", req.ProductName, req.OutputSize, req.OutputSize),
 			SegTotal:        3,
-			Stage:           "已完成智能去背与展台居中构图，排队生成 360° 水平环绕短片",
+			Stage:           "排队执行智能去背与 360° 水平环绕生成",
 			ParamsSnapshot: map[string]any{
 				"asset_id": req.AssetID, "back_asset_id": strings.TrimSpace(req.BackAssetID),
 				"product_name": req.ProductName, "steps": req.Steps,
@@ -289,12 +283,16 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 
 		if req.RequireBackConfirm {
 			runBackPreviewFn := func(ctx context.Context) (*savedAsset, error) {
+				squarePNG, _, prepErr := ensurePreparedProduct360Front(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.AssetID, req.OutputSize, lighting)
+				if prepErr != nil {
+					return nil, prepErr
+				}
 				return prepareProduct360BackPreview(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, req.OutputSize, lighting, "", req.Seed, frameSpec)
 			}
 			if req.Sync {
 				backAsset, bErr := runBackPreviewFn(r.Context())
 				if bErr != nil {
-					updateTaskProgress(r.Context(), d, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 1, 3, "180° 背面预测失败", bErr.Error(), "", nil)
+					updateTaskProgress(context.WithoutCancel(r.Context()), d, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 1, 3, "180° 背面预测失败", bErr.Error(), "", nil)
 					common.Error(w, http.StatusBadGateway, common.CodeUpstream, bErr.Error())
 					return
 				}
@@ -318,12 +316,16 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 		}
 
 		runFn := func(ctx context.Context) (*savedAsset, *savedAsset, error) {
+			squarePNG, _, prepErr := ensurePreparedProduct360Front(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.AssetID, req.OutputSize, lighting)
+			if prepErr != nil {
+				return nil, nil, prepErr
+			}
 			return executeProduct360WithConfirm(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.ProductName, squarePNG, strings.TrimSpace(req.BackAssetID), req.Steps, req.DurationSec, req.OutputSize, lighting, direction, req.Seed, frameSpec)
 		}
 		if req.Sync {
 			videoAsset, backAsset, err := runFn(r.Context())
 			if err != nil {
-				updateTaskProgress(r.Context(), d, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 0, 3, "360°生成失败", err.Error(), "", nil)
+				updateTaskProgress(context.WithoutCancel(r.Context()), d, claims.WorkspaceID, task.ID, queue.StatusFailed, 0, 0, 3, "360°生成失败", err.Error(), "", nil)
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 				return
 			}

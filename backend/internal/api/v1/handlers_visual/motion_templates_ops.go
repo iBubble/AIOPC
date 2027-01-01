@@ -3,6 +3,7 @@ package handlers_visual
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -41,10 +42,25 @@ func persistMotionTemplate(ctx context.Context, d *common.Deps, rec *motionTempl
 		    source_video_asset_id=COALESCE($3::text, source_video_asset_id),
 		    source_audio_asset_id=COALESCE($4::text, source_audio_asset_id),
 		    review_status=$5, review_checklist=$6::jsonb, meta=$7::jsonb, updated_at=NOW()
-		WHERE id=$1
+		WHERE id=$1 AND workspace_id=$8
 	`, rec.ID, nullableStr(rec.OutputAssetID), nullableStr(rec.SourceVideoAssetID), nullableStr(rec.SourceAudioAssetID),
-		rec.ReviewStatus, string(chkB), string(metaB))
+		rec.ReviewStatus, string(chkB), string(metaB), rec.WorkspaceID)
 	return err
+}
+
+// validateMotionSourceAssets 校验动作模板关联的源视频与源音频资产均归属于当前工作空间，防止跨租户 IDOR 绑定。
+func validateMotionSourceAssets(ctx context.Context, d *common.Deps, wsID, videoAssetID, audioAssetID string) error {
+	if vid := strings.TrimSpace(videoAssetID); vid != "" {
+		if _, _, _, err := resolveAssetRecord(ctx, d, wsID, vid); err != nil {
+			return fmt.Errorf("关联源视频资产 %s 无效或无权访问: %w", vid, err)
+		}
+	}
+	if aid := strings.TrimSpace(audioAssetID); aid != "" {
+		if _, _, _, err := resolveAssetRecord(ctx, d, wsID, aid); err != nil {
+			return fmt.Errorf("关联源音频资产 %s 无效或无权访问: %w", aid, err)
+		}
+	}
+	return nil
 }
 
 func handleImportMotionTemplate(d *common.Deps) http.HandlerFunc {
@@ -78,6 +94,12 @@ func handleImportMotionTemplate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
+		srcVideoID := strings.TrimSpace(req.SourceVideoAssetID)
+		srcAudioID := strings.TrimSpace(req.SourceAudioAssetID)
+		if err := validateMotionSourceAssets(r.Context(), d, claims.WorkspaceID, srcVideoID, srcAudioID); err != nil {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, err.Error())
+			return
+		}
 		tType := strings.TrimSpace(req.TemplateType)
 		if tType == "" {
 			tType = "white_model"
@@ -92,7 +114,7 @@ func handleImportMotionTemplate(d *common.Deps) http.HandlerFunc {
 		rec := &motionTemplateRecord{
 			ID: "mot_" + uuid.NewString()[:12], WorkspaceID: claims.WorkspaceID, Name: strings.TrimSpace(req.Name),
 			TemplateType: tType, SourceType: "imported",
-			SourceVideoAssetID: req.SourceVideoAssetID, SourceAudioAssetID: req.SourceAudioAssetID, OutputAssetID: req.AssetID,
+			SourceVideoAssetID: srcVideoID, SourceAudioAssetID: srcAudioID, OutputAssetID: req.AssetID,
 			LongSide: req.LongSide, WindowSec: req.WindowSec, ReviewStatus: queue.StatusPendingReview,
 			Meta: map[string]any{"imported": true}, CreatedAt: now, UpdatedAt: now,
 		}
@@ -159,11 +181,15 @@ func handleApproveMotionTemplate(d *common.Deps) http.HandlerFunc {
 		} else {
 			rec.ReviewStatus = "rejected"
 		}
-		if req.SourceVideoAssetID != "" {
-			rec.SourceVideoAssetID = req.SourceVideoAssetID
+		if sv := strings.TrimSpace(req.SourceVideoAssetID); sv != "" {
+			rec.SourceVideoAssetID = sv
 		}
-		if req.SourceAudioAssetID != "" {
-			rec.SourceAudioAssetID = req.SourceAudioAssetID
+		if sa := strings.TrimSpace(req.SourceAudioAssetID); sa != "" {
+			rec.SourceAudioAssetID = sa
+		}
+		if err := validateMotionSourceAssets(r.Context(), d, claims.WorkspaceID, rec.SourceVideoAssetID, rec.SourceAudioAssetID); err != nil {
+			common.Error(w, http.StatusForbidden, common.CodeForbidden, err.Error())
+			return
 		}
 		if rec.Meta == nil {
 			rec.Meta = map[string]any{}

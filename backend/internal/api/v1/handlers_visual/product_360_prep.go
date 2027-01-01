@@ -9,9 +9,11 @@ import (
 	"image/draw"
 	"image/png"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 )
 
@@ -145,20 +147,85 @@ func removeProductBackgroundDualBG(ctx context.Context, d *common.Deps, src imag
 	rmbgCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 
-	resBlack, errB := d.SRVOR.RemoveBackground(rmbgCtx, srvor.FilePart{Filename: "product.png", Data: pngBytes}, "#000000")
-	if errB != nil || resBlack == nil || !resBlack.IsBinary || len(resBlack.BinaryData) == 0 {
+	type rmbgRes struct {
+		res *srvor.BinaryOrJSONResult
+		err error
+	}
+	chBlack := make(chan rmbgRes, 1)
+	chWhite := make(chan rmbgRes, 1)
+	// 并发调用黑/白双底 RMBG 推理，显著缩短去背等待耗时并保留双底差分 RGBA 精度
+	go func() {
+		res, e := d.SRVOR.RemoveBackground(rmbgCtx, srvor.FilePart{Filename: "product.png", Data: pngBytes}, "#000000")
+		chBlack <- rmbgRes{res: res, err: e}
+	}()
+	go func() {
+		res, e := d.SRVOR.RemoveBackground(rmbgCtx, srvor.FilePart{Filename: "product.png", Data: pngBytes}, "#FFFFFF")
+		chWhite <- rmbgRes{res: res, err: e}
+	}()
+
+	rb := <-chBlack
+	if rb.err != nil || rb.res == nil || !rb.res.IsBinary || len(rb.res.BinaryData) == 0 {
+		cancel()
 		return nil, false
 	}
-	resWhite, errW := d.SRVOR.RemoveBackground(rmbgCtx, srvor.FilePart{Filename: "product.png", Data: pngBytes}, "#FFFFFF")
-	if errW != nil || resWhite == nil || !resWhite.IsBinary || len(resWhite.BinaryData) == 0 {
+	rw := <-chWhite
+	if rw.err != nil || rw.res == nil || !rw.res.IsBinary || len(rw.res.BinaryData) == 0 {
 		return nil, false
 	}
-	imgBlack, _, err1 := image.Decode(bytes.NewReader(resBlack.BinaryData))
-	imgWhite, _, err2 := image.Decode(bytes.NewReader(resWhite.BinaryData))
+	imgBlack, _, err1 := image.Decode(bytes.NewReader(rb.res.BinaryData))
+	imgWhite, _, err2 := image.Decode(bytes.NewReader(rw.res.BinaryData))
 	if err1 != nil || err2 != nil {
 		return nil, false
 	}
 	return extractRMBGCutoutNRGBA(imgBlack, imgWhite)
+}
+
+// ensurePreparedProduct360Front 在异步执行阶段复用或生成并持久化预处理后的正面展台图（prepared_front_asset_id），消除重复同步 RMBG 阻塞。
+func ensurePreparedProduct360Front(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, origAssetID string,
+	outputSize int, lighting string,
+) ([]byte, string, error) {
+	normLight := normalizeOrbitLightingKey(lighting)
+	if info, err := loadProduct360TaskInfo(ctx, d, wsID, taskID); err == nil && info != nil {
+		prepID := firstNonEmptyStr(info.Params, "prepared_front_asset_id")
+		prepLight := firstNonEmptyStr(info.Params, "prepared_front_lighting")
+		prepSize := toInt(info.Params["prepared_front_size"])
+		if prepID != "" && (prepSize == 0 || prepSize == outputSize) && (prepLight == "" || normalizeOrbitLightingKey(prepLight) == normLight) {
+			if fp, _, lErr := loadAssetFilePart(ctx, d, wsID, prepID); lErr == nil && len(fp.Data) > 0 {
+				return fp.Data, prepID, nil
+			}
+		}
+	}
+	if strings.TrimSpace(origAssetID) == "" {
+		return nil, "", fmt.Errorf("缺少商品母图 asset_id，无法执行 360° 去背预处理")
+	}
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 12, 1, 3, "正在执行并发双底去背与 78% 安全区展台构图", "", "", nil)
+	rawPart, _, err := loadAssetFilePart(ctx, d, wsID, origAssetID)
+	if err != nil {
+		return nil, "", fmt.Errorf("加载原始商品图失败: %w", err)
+	}
+	squarePNG, err := prepareProduct360Canvas(ctx, d, rawPart.Data, outputSize, lighting)
+	if err != nil {
+		return nil, "", err
+	}
+	suffix := taskID
+	if len(suffix) > 6 {
+		suffix = suffix[len(suffix)-6:]
+	}
+	prepAsset, sErr := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "orbit_360_prep",
+		fmt.Sprintf("orbit_front_%s_%s_%d.png", suffix, normLight, outputSize), "image/png",
+		taskID, "front_prep", squarePNG, map[string]any{
+			"task_id": taskID, "role": "prepared_front", "lighting": normLight, "output_size": outputSize,
+		})
+	if sErr != nil || prepAsset == nil {
+		return squarePNG, "", nil
+	}
+	updateProduct360TaskSnapshot(ctx, d, wsID, taskID, "", "", map[string]any{
+		"prepared_front_asset_id": prepAsset.ID,
+		"prepared_front_lighting": normLight,
+		"prepared_front_size":     outputSize,
+	})
+	return squarePNG, prepAsset.ID, nil
 }
 
 func encodeSourceForRMBG(src image.Image, maxEdge int) ([]byte, error) {
@@ -207,7 +274,7 @@ func extractRMBGCutoutNRGBA(imgBlack, imgWhite image.Image) (*image.NRGBA, bool)
 		for x := 0; x < w; x++ {
 			cb := color.NRGBAModel.Convert(imgBlack.At(bb.Min.X+x, bb.Min.Y+y)).(color.NRGBA)
 			cw := color.NRGBAModel.Convert(imgWhite.At(wb.Min.X+x, wb.Min.Y+y)).(color.NRGBA)
-			diff := (float64(cw.R)-float64(cb.R) + float64(cw.G)-float64(cb.G) + float64(cw.B)-float64(cb.B)) / (3.0 * 255.0)
+			diff := (float64(cw.R) - float64(cb.R) + float64(cw.G) - float64(cb.G) + float64(cw.B) - float64(cb.B)) / (3.0 * 255.0)
 			alpha := min(1.0, max(0.0, 1.0-diff))
 			if alpha < 0.04 {
 				out.SetNRGBA(x, y, color.NRGBA{0, 0, 0, 0})

@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
@@ -120,16 +122,63 @@ func loadWorkspaceImageWithMeta(ctx context.Context, d *common.Deps, wsID, asset
 	}, nil
 }
 
+var gridSheetMutationMu struct {
+	sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+func getGridSheetMutationLock(assetID string) *sync.Mutex {
+	gridSheetMutationMu.Lock()
+	defer gridSheetMutationMu.Unlock()
+	if gridSheetMutationMu.locks == nil {
+		gridSheetMutationMu.locks = map[string]*sync.Mutex{}
+	}
+	m := gridSheetMutationMu.locks[assetID]
+	if m == nil {
+		m = &sync.Mutex{}
+		gridSheetMutationMu.locks[assetID] = m
+	}
+	return m
+}
+
+// writeGridFileAtomically 使用随机唯一临时文件名原子写入并替换目标整图，彻底消除固定 .tmp 路径并发冲突。
+func writeGridFileAtomically(absPath string, data []byte) error {
+	dir := filepath.Dir(absPath)
+	base := filepath.Base(absPath)
+	tmpFile, err := os.CreateTemp(dir, base+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("创建整图临时文件失败: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		return fmt.Errorf("写入整图临时文件失败: %w", err)
+	}
+	if err := tmpFile.Chmod(0o644); err != nil {
+		_ = tmpFile.Close()
+		return fmt.Errorf("设置整图权限失败: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("关闭整图临时文件失败: %w", err)
+	}
+	if err := os.Rename(tmpPath, absPath); err != nil {
+		return fmt.Errorf("覆盖原整图文件失败: %w", err)
+	}
+	cleanup = false
+	return nil
+}
+
 func updateGridAssetInStore(ctx context.Context, d *common.Deps, wsID, assetID string, meta map[string]any, absPath string, newBytes []byte, width, height int) error {
 	if hasDB(d) {
 		if len(newBytes) > 0 && absPath != "" {
-			tmpPath := absPath + ".tmp"
-			if err := os.WriteFile(tmpPath, newBytes, 0o644); err != nil {
-				return fmt.Errorf("写入更新整图失败: %w", err)
-			}
-			if err := os.Rename(tmpPath, absPath); err != nil {
-				_ = os.Remove(tmpPath)
-				return fmt.Errorf("覆盖原整图文件失败: %w", err)
+			if err := writeGridFileAtomically(absPath, newBytes); err != nil {
+				return err
 			}
 			if d.Storage != nil {
 				_ = os.Remove(d.Storage.ThumbnailPath(assetID))
@@ -156,7 +205,7 @@ func updateGridAssetInStore(ctx context.Context, d *common.Deps, wsID, assetID s
 	}
 
 	if len(newBytes) > 0 && absPath != "" {
-		if err := os.WriteFile(absPath, newBytes, 0o644); err != nil {
+		if err := writeGridFileAtomically(absPath, newBytes); err != nil {
 			return err
 		}
 	}
@@ -554,6 +603,9 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
+		sheetMu := getGridSheetMutationLock(assetID)
+		sheetMu.Lock()
+		defer sheetMu.Unlock()
 		rec, err := loadWorkspaceImageWithMeta(r.Context(), d, claims.WorkspaceID, assetID)
 		if err != nil {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
@@ -580,6 +632,7 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 			v := *req.HasProtagonist
 			targetShot.HasProtagonist = &v
 		}
+
 		ratio := fallbackStr(firstNonEmptyStr(rec.Meta, "aspect_ratio"), "16:9")
 		layoutMode := fallbackStr(firstNonEmptyStr(rec.Meta, "layout_mode"), "seamless")
 		cellSize := resolveCellSizeForGrid(gridCount, ratio)
@@ -597,8 +650,8 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		visualLock, normalizedBible := normalizeVisualLock(parseVisualLockFromMeta(rec.Meta), styleBible, artStyle, storyPrompt, styleBible)
 		refAssetIDs := parseStringSliceFromMeta(rec.Meta, "reference_asset_ids")
 		userRefs, _ := resolveGridRefsForGenerate(r.Context(), d, claims.WorkspaceID, storyPrompt, refAssetIDs)
-		if len(userRefs) > 3 {
-			userRefs = userRefs[:3]
+		if len(userRefs) > 9 {
+			userRefs = userRefs[:9]
 		}
 		isPureEnv := !shotNeedsProtagonistAnchor(targetShot)
 		if useAnchor && !isPureEnv {
@@ -611,6 +664,8 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 					anchorPart = &fp
 				}
 			}
+		}
+		if useAnchor {
 			if sceneID := firstNonEmptyStr(rec.Meta, "scene_anchor_asset_id"); sceneID != "" && sceneID != targetShot.AssetID {
 				isEmptyAnchor, _ := rec.Meta["scene_anchor_is_empty"].(bool)
 				usedAsShot := false
@@ -626,8 +681,6 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 					}
 				}
 			}
-		}
-		if useAnchor {
 			if propID := firstNonEmptyStr(rec.Meta, "prop_anchor_asset_id"); propID != "" && propID != targetShot.AssetID {
 				if fp, _, pErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, propID); pErr == nil && len(fp.Data) > 0 {
 					propAnchorPart = &fp
@@ -644,14 +697,34 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		if regenSeed < 0 {
 			regenSeed = -regenSeed
 		}
+		var refIdentities []*gridRefIdentity
+		if len(userRefs) >= 2 && len(visualLock.Characters) < 2 {
+			if refDataURLs := loadPlanRefImageDataURLs(r.Context(), d, claims.WorkspaceID, refAssetIDs, nil); len(refDataURLs) > 0 {
+				refIdentities = inspectRefIdentitiesWithVLM(r.Context(), d, refDataURLs)
+			}
+		}
 		atmosphereTail := truncateRunes(extractAtmosphereStyleOnly(normalizedBible), 60)
-		multiChar := len(visualLock.Characters) >= 2 || isMultiCharacterGridStory(storyPrompt, nil, len(userRefs))
-		refCharSummary := buildRefCharacterRoleSummary(visualLock, nil)
+		multiChar := len(visualLock.Characters) >= 2 || isMultiCharacterGridStory(storyPrompt, refIdentities, len(userRefs))
+		refCharSummary := buildRefCharacterRoleSummary(visualLock, refIdentities)
 		activeIndices := resolveShotActiveRefIndices(targetShot, visualLock, len(userRefs), multiChar)
-		raw, genErr := generateSingleGridCellImageWithOptions(r.Context(), d, targetShot.VisualPrompt, atmosphereTail, cellSize, &regenSeed, userRefs, anchorPart, t2iLora, i2iLora, gridCellGenOptions{
+		if multiChar && len(activeIndices) > 0 {
+			targetShot.ActiveRefIndices = activeIndices
+		}
+		// 若单镜活跃参考图与空镜锚点将占满 4 图上限且本镜明确涉及专属道具，优先腾出槽位保留 Props 锚点防道具结构漂移
+		effSceneAnchor := sceneAnchorPart
+		if !isPureEnv && propAnchorPart != nil && effSceneAnchor != nil && shotMentionsCanonicalProp(targetShot.VisualPrompt, visualLock) {
+			usedRefCount := len(cleanActiveRefIndices(activeIndices, len(userRefs)))
+			if usedRefCount == 0 || !multiChar {
+				usedRefCount = len(userRefs)
+			}
+			if usedRefCount >= 3 {
+				effSceneAnchor = nil
+			}
+		}
+		cellOpts := gridCellGenOptions{
 			VisualLock:          visualLock,
 			StyleBible:          normalizedBible,
-			SceneAnchor:         sceneAnchorPart,
+			SceneAnchor:         effSceneAnchor,
 			PropAnchor:          propAnchorPart,
 			ActiveRefIndices:    activeIndices,
 			IsPureEnvOrProp:     isPureEnv,
@@ -659,10 +732,20 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 			MultiCharacter:      multiChar,
 			RefCharacterSummary: refCharSummary,
 			GridCount:           gridCount,
-		})
+		}
+		raw, genErr := generateSingleGridCellImageWithOptions(r.Context(), d, targetShot.VisualPrompt, atmosphereTail, cellSize, &regenSeed, userRefs, anchorPart, t2iLora, i2iLora, cellOpts)
 		if genErr != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "单格分镜重绘失败: "+genErr.Error())
 			return
+		}
+		if multiChar && hasCanonicalProps(visualLock) && !isPureEnv {
+			if okProp, issue := verifyGridCellCharacterPropsWithVLM(r.Context(), d, raw, targetShot, visualLock, activeIndices); !okProp && issue != "" {
+				cellOpts.RetryFeedback = issue
+				retrySeed := regenSeed + 31337
+				if retryRaw, rErr := generateSingleGridCellImageWithOptions(r.Context(), d, targetShot.VisualPrompt, atmosphereTail, cellSize, &retrySeed, userRefs, anchorPart, t2iLora, i2iLora, cellOpts); rErr == nil && len(retryRaw) > 0 {
+					raw = retryRaw
+				}
+			}
 		}
 		gridProjectID := fallbackStr(firstNonEmptyStr(rec.Meta, "grid_project_id"), "gs_"+assetID)
 		cellMeta := map[string]any{
@@ -733,6 +816,9 @@ func handleGridStoryboardUpdateShots(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
+		sheetMu := getGridSheetMutationLock(assetID)
+		sheetMu.Lock()
+		defer sheetMu.Unlock()
 		rec, err := loadWorkspaceImageWithMeta(r.Context(), d, claims.WorkspaceID, assetID)
 		if err != nil {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())

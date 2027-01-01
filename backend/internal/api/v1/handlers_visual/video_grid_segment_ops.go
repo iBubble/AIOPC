@@ -17,7 +17,11 @@ import (
 	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
+
+// gridProcessInstanceID 用于在单段重生成或重拼持久化锁中识别当前服务进程，重启后自动识别旧进程僵尸锁并解锁。
+var gridProcessInstanceID = "inst_" + uuid.NewString()[:12]
 
 var gridTaskMutationMu struct {
 	sync.Mutex
@@ -189,7 +193,37 @@ func prepareSegmentInputImages(ctx context.Context, d *common.Deps, wsID, taskID
 }
 
 func synthesizeGridSingleSegment(ctx context.Context, d *common.Deps, wsID, userID, taskID string, segIdx int, shots []gridShotItem, params, res map[string]any) (map[string]any, error) {
-	shot := shots[segIdx-1]
+	return synthesizeGridSingleSegmentWithHook(ctx, d, wsID, userID, taskID, taskID, segIdx, shots, params, res)
+}
+
+func resolveGridSegmentSFXDesc(ctx context.Context, d *common.Deps, params, res map[string]any, segIdx int, shots []gridShotItem) string {
+	if res != nil {
+		if rawMap, ok := res["shot_sfx_map"].(map[string]any); ok {
+			if s := readStringAny(rawMap, strconv.Itoa(segIdx)); s != "" {
+				return s
+			}
+		} else if rawStrMap, ok := res["shot_sfx_map"].(map[int]string); ok {
+			if s := strings.TrimSpace(rawStrMap[segIdx]); s != "" {
+				return s
+			}
+		}
+	}
+	design := planGridAudioDesign(ctx, d, readStringAny(params, "brief"), shots)
+	return strings.TrimSpace(design.ShotSFX[segIdx])
+}
+
+func synthesizeGridSingleSegmentWithHook(ctx context.Context, d *common.Deps, wsID, userID, taskID, hookTaskID string, segIdx int, shots []gridShotItem, params, res map[string]any) (map[string]any, error) {
+	normShots := make([]gridShotItem, len(shots))
+	copy(normShots, shots)
+	for i := range normShots {
+		if normShots[i].Index <= 0 {
+			normShots[i].Index = i + 1
+		}
+	}
+	shot := normShots[segIdx-1]
+	if shot.Index <= 0 {
+		shot.Index = segIdx
+	}
 	targetDur := shot.DurationSec
 	if targetDur <= 0 {
 		targetDur = 4
@@ -199,17 +233,18 @@ func synthesizeGridSingleSegment(ctx context.Context, d *common.Deps, wsID, user
 	}
 	ratio, fps, autoSFX, qOpts := readGridComposeSettings(params)
 	explicitRatio, _ := params["aspect_ratio_explicit"].(bool)
-	ratio, _, _ = reconcileGridComposeAspectRatio(ctx, d, wsID, ratio, explicitRatio, shots)
+	ratio, _, _ = reconcileGridComposeAspectRatio(ctx, d, wsID, ratio, explicitRatio, normShots)
 	_, effTurbo, effSteps, effFlowShift, effSampler, effAntiLiq, effShortEdge, _ := resolveGridQualitySettings(qOpts)
-	inputImgs, chainToNext, err := prepareSegmentInputImages(ctx, d, wsID, taskID, segIdx, shots, res)
+	inputImgs, chainToNext, err := prepareSegmentInputImages(ctx, d, wsID, taskID, segIdx, normShots, res)
 	if err != nil {
 		return nil, err
 	}
 	usedPrevFrame := len(inputImgs) > 0 && strings.HasPrefix(inputImgs[0].Filename, "lastframe_")
-	visualPlan := analyzeGridShotsVisualContext(ctx, d, wsID, readStringAny(params, "brief"), []gridShotItem{shot})
+	// 传完整规范化切片以修复 shot.Index==0 传单元素导致写入 Shots[1] 而后续分段查空的问题，并锁定全局角色/画风上下文
+	visualPlan := analyzeGridShotsVisualContext(ctx, d, wsID, readStringAny(params, "brief"), normShots)
 	var nextShotPtr *gridShotItem
-	if chainToNext && segIdx < len(shots) {
-		nextShotPtr = &shots[segIdx]
+	if chainToNext && segIdx < len(normShots) {
+		nextShotPtr = &normShots[segIdx]
 	}
 	prompt, extraNeg, shotDiag := buildGuardedGridShotPrompts(
 		shot, nextShotPtr, segIdx, usedPrevFrame, chainToNext, qOpts.FaceRefine, visualPlan,
@@ -217,6 +252,10 @@ func synthesizeGridSingleSegment(ctx context.Context, d *common.Deps, wsID, user
 	h3Dur := targetDur
 	if h3Dur < 4 {
 		h3Dur = 4
+	}
+	sfxDesc := ""
+	if autoSFX {
+		sfxDesc = resolveGridSegmentSFXDesc(ctx, d, params, res, segIdx, normShots)
 	}
 	negGrid := common.BuildDefaultPerformanceNegativeGuard(ctx, d, "en")
 	negGrid = mergeUniquePromptClauses(
@@ -233,8 +272,13 @@ func synthesizeGridSingleSegment(ctx context.Context, d *common.Deps, wsID, user
 	}
 	inputImgs, _ = adaptVideoReferenceImages(ctx, d, "fl2va", videoRefFitAuto, ratio, 0, 0, effShortEdge, inputImgs, skipAdapt, nil)
 	genSound := autoSFX
-	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
-		Prompt: buildGridShotH3Prompt(prompt, "", autoSFX), Task: "fl2va", Duration: h3Dur, FPS: fps,
+	if strings.TrimSpace(hookTaskID) == "" {
+		hookTaskID = taskID
+	}
+	h3Ctx := attachH3QueueTimingHook(ctx, d, wsID, hookTaskID, 35, segIdx, len(normShots),
+		fmt.Sprintf("正在重生成第 %d/%d 格视频片段", segIdx, len(normShots)))
+	h3Res, err := d.SRVOR.GenerateH3VideoSync(h3Ctx, srvor.H3VideoRequest{
+		Prompt: buildGridShotH3Prompt(prompt, sfxDesc, autoSFX), Task: "fl2va", Duration: h3Dur, FPS: fps,
 		AspectRatio: ratio, ShortEdge: effShortEdge, NumInferenceSteps: effSteps, FlowShift: effFlowShift,
 		SamplerMode: effSampler, TurboMode: effTurbo, AntiLiquify: effAntiLiq, NegativePrompt: negGrid,
 		GenerateSound: &genSound, InputImages: inputImgs,
@@ -277,6 +321,86 @@ func setSegmentRegenState(res map[string]any, segIdx int, state map[string]any) 
 	res["segment_regen_state"] = states
 }
 
+func isActiveRestitching(res map[string]any) bool {
+	if res == nil {
+		return false
+	}
+	flag, ok := res["restitching"].(bool)
+	if !ok || !flag {
+		return false
+	}
+	inst := readStringAny(res, "restitching_instance_id")
+	return inst == "" || inst == gridProcessInstanceID
+}
+
+func isQueueTaskStillActive(ctx context.Context, d *common.Deps, wsID, subTaskID string) bool {
+	subTaskID = strings.TrimSpace(subTaskID)
+	if subTaskID == "" {
+		return false
+	}
+	if hasDB(d) {
+		var status string
+		err := d.DB.Pool.QueryRow(ctx, `
+			SELECT status FROM generation_tasks WHERE id=$1 AND workspace_id=$2
+		`, subTaskID, wsID).Scan(&status)
+		if err != nil {
+			return false
+		}
+		return status == queue.StatusQueued || status == queue.StatusRunning || status == queue.StatusSegmented
+	}
+	memTaskMetaStore.RLock()
+	rec := memTaskMetaStore.items[wsID+"::"+subTaskID]
+	memTaskMetaStore.RUnlock()
+	if rec == nil {
+		return false
+	}
+	return rec.Status == queue.StatusQueued || rec.Status == queue.StatusRunning || rec.Status == queue.StatusSegmented
+}
+
+// reconcileSegmentRegenState 在服务重启 RecoverStaleTasks 将在途子任务置为 failed 后，自动重置父任务残留的 running 状态与僵尸重拼锁防永久 409 锁死。
+func reconcileSegmentRegenState(ctx context.Context, d *common.Deps, wsID, taskID string, rec *memGridTaskRecord) {
+	if rec == nil || rec.ResultPayload == nil {
+		return
+	}
+	changed := false
+	if flag, ok := rec.ResultPayload["restitching"].(bool); ok && flag {
+		if inst := readStringAny(rec.ResultPayload, "restitching_instance_id"); inst != gridProcessInstanceID {
+			rec.ResultPayload["restitching"] = false
+			delete(rec.ResultPayload, "restitching_instance_id")
+			changed = true
+		}
+	}
+	if states, ok := rec.ResultPayload["segment_regen_state"].(map[string]any); ok {
+		for k, v := range states {
+			m, okMap := v.(map[string]any)
+			if !okMap || !strings.EqualFold(readStringAny(m, "status"), "running") {
+				continue
+			}
+			subTaskID := readStringAny(m, "regen_task_id")
+			inst := readStringAny(m, "instance_id")
+			stillActive := false
+			if subTaskID != "" {
+				stillActive = isQueueTaskStillActive(ctx, d, wsID, subTaskID)
+			} else {
+				stillActive = inst == gridProcessInstanceID
+			}
+			if !stillActive {
+				cp := cloneJSONMap(m)
+				cp["status"] = "failed"
+				if readStringAny(cp, "error") == "" {
+					cp["error"] = "服务重启或异常中断，已自动重置段锁"
+				}
+				cp["updated_at"] = time.Now().Unix()
+				states[k] = cp
+				changed = true
+			}
+		}
+	}
+	if changed {
+		_ = updateTaskParamsAndResult(context.WithoutCancel(ctx), d, wsID, taskID, rec.ParamsSnapshot, rec.ResultPayload, "")
+	}
+}
+
 func broadcastGridTaskState(ctx context.Context, d *common.Deps, wsID, taskID, evType, status, stage, outAssetID string, res map[string]any) {
 	payload := map[string]any{
 		"id": taskID, "task_id": taskID, "module": "video", "status": status, "progress": 100,
@@ -286,6 +410,113 @@ func broadcastGridTaskState(ctx context.Context, d *common.Deps, wsID, taskID, e
 		payload["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outAssetID)
 	}
 	publishTaskSSE(ctx, d, wsID, taskID, evType, payload)
+}
+
+func runGridSegmentRegenExecution(
+	ctx context.Context, d *common.Deps, wsID, userID, parentTaskID, regenTaskID string,
+	segIdx int, shots []gridShotItem, snapCopy, resCopy map[string]any, statusCopy, outCopy string,
+) (map[string]any, error) {
+	mu := getGridTaskMutationLock(parentTaskID)
+	settled := false
+	defer func() {
+		if settled {
+			return
+		}
+		persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		mu.Lock()
+		latest, rErr := loadGridComposeTaskRecord(persistCtx, d, wsID, parentTaskID)
+		if rErr != nil {
+			latest = &memGridTaskRecord{ID: parentTaskID, Status: statusCopy, OutputAssetID: outCopy, ParamsSnapshot: snapCopy, ResultPayload: resCopy}
+		}
+		if states, ok := latest.ResultPayload["segment_regen_state"].(map[string]any); ok {
+			if cur, okCur := states[strconv.Itoa(segIdx)].(map[string]any); okCur && readStringAny(cur, "regen_task_id") == regenTaskID && strings.EqualFold(readStringAny(cur, "status"), "running") {
+				setSegmentRegenState(latest.ResultPayload, segIdx, map[string]any{
+					"status": "failed", "regen_task_id": regenTaskID, "error": "重生成异常中断", "updated_at": time.Now().Unix(),
+				})
+				_ = updateTaskParamsAndResult(persistCtx, d, wsID, parentTaskID, latest.ParamsSnapshot, latest.ResultPayload, "")
+			}
+		}
+		mu.Unlock()
+	}()
+
+	updateTaskProgress(ctx, d, wsID, regenTaskID, queue.StatusRunning, 20, 0, 1, fmt.Sprintf("正在重生成第 %d 段视频片段", segIdx), "", "", nil)
+	newItem, gErr := synthesizeGridSingleSegmentWithHook(ctx, d, wsID, userID, parentTaskID, regenTaskID, segIdx, shots, snapCopy, resCopy)
+	persistCtx, persistCancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer persistCancel()
+
+	mu.Lock()
+	latest, rErr := loadGridComposeTaskRecord(persistCtx, d, wsID, parentTaskID)
+	if rErr != nil {
+		latest = &memGridTaskRecord{ID: parentTaskID, Status: statusCopy, OutputAssetID: outCopy, ParamsSnapshot: snapCopy, ResultPayload: resCopy}
+	}
+	if gErr != nil {
+		setSegmentRegenState(latest.ResultPayload, segIdx, map[string]any{
+			"status": "failed", "regen_task_id": regenTaskID, "error": gErr.Error(), "updated_at": time.Now().Unix(),
+		})
+		_ = updateTaskParamsAndResult(persistCtx, d, wsID, parentTaskID, latest.ParamsSnapshot, latest.ResultPayload, "")
+		mu.Unlock()
+		settled = true
+		updateTaskProgress(persistCtx, d, wsID, regenTaskID, queue.StatusFailed, 0, 0, 1, fmt.Sprintf("第 %d 段重生成失败", segIdx), gErr.Error(), "", nil)
+		if d != nil && d.Points != nil {
+			_, _ = d.Points.RefundForTask(persistCtx, userID, wsID, regenTaskID, fmt.Sprintf("宫格第%d段重生成失败自动退还积分", segIdx))
+		}
+		broadcastGridTaskState(persistCtx, d, wsID, parentTaskID, "task.progress", latest.Status, fmt.Sprintf("第 %d 段重生成失败", segIdx), latest.OutputAssetID, latest.ResultPayload)
+		return nil, gErr
+	}
+	segMap := extractCompletedSegmentMap(latest.ResultPayload)
+	segMap[segIdx] = newItem
+	latest.ResultPayload["completed_segments"] = buildOrderedCompletedSegments(segMap)
+	latest.ResultPayload["needs_restitch"] = true
+	latest.ResultPayload["segment_version"] = toInt(latest.ResultPayload["segment_version"]) + 1
+	setSegmentRegenState(latest.ResultPayload, segIdx, map[string]any{
+		"status": "completed", "regen_task_id": regenTaskID, "asset_id": newItem["asset_id"], "url": newItem["url"], "duration_sec": newItem["duration_sec"], "updated_at": time.Now().Unix(),
+	})
+	_ = updateTaskParamsAndResult(persistCtx, d, wsID, parentTaskID, latest.ParamsSnapshot, latest.ResultPayload, "")
+	mu.Unlock()
+	settled = true
+
+	assetID, _ := newItem["asset_id"].(string)
+	updateTaskProgress(persistCtx, d, wsID, regenTaskID, queue.StatusCompleted, 100, 1, 1, fmt.Sprintf("第 %d 段已重生成", segIdx), "", assetID, map[string]any{
+		"parent_task_id": parentTaskID, "seg_index": segIdx, "segment": newItem,
+	})
+	broadcastGridTaskState(persistCtx, d, wsID, parentTaskID, "task.completed", latest.Status, fmt.Sprintf("第 %d 段已重生成，可点击重新成片", segIdx), latest.OutputAssetID, latest.ResultPayload)
+	return newItem, nil
+}
+
+func retryGridSegmentRegenTask(d *common.Deps, task *queue.Task) error {
+	parentTaskID := readStringAny(task.ParamsSnapshot, "parent_task_id")
+	segIdx := toInt(task.ParamsSnapshot["seg_index"])
+	if parentTaskID == "" || segIdx <= 0 {
+		return fmt.Errorf("缺少父宫格任务快照或分段序号，请回到工作台重新触发单段重生成")
+	}
+	loadCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	mu := getGridTaskMutationLock(parentTaskID)
+	mu.Lock()
+	rec, err := loadGridComposeTaskRecord(loadCtx, d, task.WorkspaceID, parentTaskID)
+	if err != nil {
+		mu.Unlock()
+		return err
+	}
+	shots, shErr := parseGridShotsSnapshot(rec.ParamsSnapshot)
+	if shErr != nil || segIdx > len(shots) {
+		mu.Unlock()
+		return fmt.Errorf("父任务分段快照无效或镜号越界")
+	}
+	setSegmentRegenState(rec.ResultPayload, segIdx, map[string]any{
+		"status": "running", "regen_task_id": task.ID, "instance_id": gridProcessInstanceID, "updated_at": time.Now().Unix(),
+	})
+	_ = updateTaskParamsAndResult(loadCtx, d, task.WorkspaceID, parentTaskID, rec.ParamsSnapshot, rec.ResultPayload, "")
+	snapCopy, resCopy := cloneJSONMap(rec.ParamsSnapshot), cloneJSONMap(rec.ResultPayload)
+	outCopy, statusCopy := rec.OutputAssetID, rec.Status
+	mu.Unlock()
+
+	launchTaskRunner(d, task.WorkspaceID, task.ID, 90*time.Minute, func(ctx context.Context) error {
+		_, rErr := runGridSegmentRegenExecution(ctx, d, task.WorkspaceID, task.UserID, parentTaskID, task.ID, segIdx, shots, snapCopy, resCopy, statusCopy, outCopy)
+		return rErr
+	})
+	return nil
 }
 
 func handleGridStoryboardRegenerateSegment(d *common.Deps) http.HandlerFunc {
@@ -305,9 +536,6 @@ func handleGridStoryboardRegenerateSegment(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		if !common.PrecheckSyncPoints(w, r, d, claims, "video_grid_compose", 1) {
-			return
-		}
 
 		mu := getGridTaskMutationLock(taskID)
 		mu.Lock()
@@ -317,9 +545,15 @@ func handleGridStoryboardRegenerateSegment(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, loadErr.Error())
 			return
 		}
+		reconcileSegmentRegenState(r.Context(), d, claims.WorkspaceID, taskID, rec)
 		if rec.Status == queue.StatusQueued || rec.Status == queue.StatusRunning || rec.Status == queue.StatusSegmented {
 			mu.Unlock()
 			common.Error(w, http.StatusConflict, common.CodeBadRequest, "任务仍在全量合成中，请等待结束后再修改单段")
+			return
+		}
+		if isActiveRestitching(rec.ResultPayload) {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeBadRequest, "正在重新拼接成片中，请等待成片完成后再修改单段")
 			return
 		}
 		if hasRunningSegmentRegen(rec.ResultPayload, segIdx) {
@@ -375,57 +609,63 @@ func handleGridStoryboardRegenerateSegment(d *common.Deps) http.HandlerFunc {
 				totalDur += 4
 			}
 		}
+		// 提交前原子创建 d.Queue 子任务并预扣积分，防止连点透支及重启僵尸锁死
+		regenTask, tErr := createAsyncTask(r.Context(), d, &queue.Task{
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "video",
+			SubMode:         "grid_segment_regen",
+			Engine:          "srvor_local",
+			PricingKey:      "video_grid_compose",
+			PricingQuantity: 1,
+			Title:           fmt.Sprintf("宫格分段重生成 · 第%d段", segIdx),
+			SegTotal:        1,
+			Stage:           fmt.Sprintf("排队重生成第 %d 段", segIdx),
+			ParamsSnapshot: map[string]any{
+				"parent_task_id": taskID, "seg_index": segIdx, "shot": *shot,
+			},
+		})
+		if tErr != nil {
+			mu.Unlock()
+			common.WriteTaskCreateError(w, tErr)
+			return
+		}
 		rec.ParamsSnapshot["shots"] = shots
 		rec.ParamsSnapshot["total_duration_sec"] = totalDur
-		setSegmentRegenState(rec.ResultPayload, segIdx, map[string]any{"status": "running", "updated_at": time.Now().Unix()})
-		_ = updateTaskParamsAndResult(r.Context(), d, claims.WorkspaceID, taskID, rec.ParamsSnapshot, rec.ResultPayload, "")
+		setSegmentRegenState(rec.ResultPayload, segIdx, map[string]any{
+			"status": "running", "regen_task_id": regenTask.ID, "instance_id": gridProcessInstanceID, "updated_at": time.Now().Unix(),
+		})
+		if uErr := updateTaskParamsAndResult(r.Context(), d, claims.WorkspaceID, taskID, rec.ParamsSnapshot, rec.ResultPayload, ""); uErr != nil {
+			mu.Unlock()
+			updateTaskProgress(context.WithoutCancel(r.Context()), d, claims.WorkspaceID, regenTask.ID, queue.StatusFailed, 0, 0, 1, "初始化单段状态失败", uErr.Error(), "", nil)
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, uErr.Error())
+			return
+		}
 		snapCopy, resCopy := cloneJSONMap(rec.ParamsSnapshot), cloneJSONMap(rec.ResultPayload)
 		outCopy, statusCopy := rec.OutputAssetID, rec.Status
 		mu.Unlock()
 		broadcastGridTaskState(r.Context(), d, claims.WorkspaceID, taskID, "task.progress", statusCopy, fmt.Sprintf("正在重生成第 %d 段", segIdx), outCopy, resCopy)
 
-		execSeg := func(ctx context.Context) (map[string]any, error) {
-			newItem, gErr := synthesizeGridSingleSegment(ctx, d, claims.WorkspaceID, claims.UserID, taskID, segIdx, shots, snapCopy, resCopy)
-			mu.Lock()
-			latest, rErr := loadGridComposeTaskRecord(ctx, d, claims.WorkspaceID, taskID)
-			if rErr != nil {
-				latest = &memGridTaskRecord{ID: taskID, Status: statusCopy, OutputAssetID: outCopy, ParamsSnapshot: snapCopy, ResultPayload: resCopy}
-			}
-			if gErr != nil {
-				setSegmentRegenState(latest.ResultPayload, segIdx, map[string]any{"status": "failed", "error": gErr.Error(), "updated_at": time.Now().Unix()})
-				_ = updateTaskParamsAndResult(ctx, d, claims.WorkspaceID, taskID, latest.ParamsSnapshot, latest.ResultPayload, "")
-				mu.Unlock()
-				broadcastGridTaskState(ctx, d, claims.WorkspaceID, taskID, "task.progress", latest.Status, fmt.Sprintf("第 %d 段重生成失败", segIdx), latest.OutputAssetID, latest.ResultPayload)
-				return nil, gErr
-			}
-			segMap := extractCompletedSegmentMap(latest.ResultPayload)
-			segMap[segIdx] = newItem
-			latest.ResultPayload["completed_segments"] = buildOrderedCompletedSegments(segMap)
-			latest.ResultPayload["needs_restitch"] = true
-			setSegmentRegenState(latest.ResultPayload, segIdx, map[string]any{
-				"status": "completed", "asset_id": newItem["asset_id"], "url": newItem["url"], "duration_sec": newItem["duration_sec"], "updated_at": time.Now().Unix(),
-			})
-			_ = updateTaskParamsAndResult(ctx, d, claims.WorkspaceID, taskID, latest.ParamsSnapshot, latest.ResultPayload, "")
-			mu.Unlock()
-			_ = common.CommitSyncPoints(ctx, d, claims, "video_grid_compose", fmt.Sprintf("分段修改重生成 #%d", segIdx), 1)
-			broadcastGridTaskState(ctx, d, claims.WorkspaceID, taskID, "task.completed", latest.Status, fmt.Sprintf("第 %d 段已重生成，可点击重新成片", segIdx), latest.OutputAssetID, latest.ResultPayload)
-			return newItem, nil
-		}
 		if req.Sync {
-			item, gErr := execSeg(r.Context())
+			item, gErr := runGridSegmentRegenExecution(r.Context(), d, claims.WorkspaceID, claims.UserID, taskID, regenTask.ID, segIdx, shots, snapCopy, resCopy, statusCopy, outCopy)
 			if gErr != nil {
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, gErr.Error())
 				return
 			}
-			common.OK(w, map[string]any{"task_id": taskID, "seg_index": segIdx, "status": "completed", "segment": item, "needs_restitch": true})
+			common.OK(w, map[string]any{
+				"task_id": taskID, "regen_task_id": regenTask.ID, "seg_index": segIdx,
+				"status": "completed", "segment": item, "needs_restitch": true,
+			})
 			return
 		}
-		go func() {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
-			defer cancel()
-			_, _ = execSeg(bgCtx)
-		}()
-		common.OK(w, map[string]any{"task_id": taskID, "seg_index": segIdx, "status": "running", "queued": true})
+		launchTaskRunner(d, claims.WorkspaceID, regenTask.ID, 90*time.Minute, func(ctx context.Context) error {
+			_, gErr := runGridSegmentRegenExecution(ctx, d, claims.WorkspaceID, claims.UserID, taskID, regenTask.ID, segIdx, shots, snapCopy, resCopy, statusCopy, outCopy)
+			return gErr
+		})
+		common.OK(w, map[string]any{
+			"task_id": taskID, "regen_task_id": regenTask.ID, "seg_index": segIdx,
+			"status": "running", "queued": true,
+		})
 	}
 }
 
@@ -486,9 +726,15 @@ func handleGridStoryboardRestitch(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, loadErr.Error())
 			return
 		}
+		reconcileSegmentRegenState(r.Context(), d, claims.WorkspaceID, taskID, rec)
 		if rec.Status == queue.StatusQueued || rec.Status == queue.StatusRunning || rec.Status == queue.StatusSegmented {
 			mu.Unlock()
 			common.Error(w, http.StatusConflict, common.CodeBadRequest, "任务仍在执行中，请等待结束后再重新成片")
+			return
+		}
+		if isActiveRestitching(rec.ResultPayload) {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeBadRequest, "正在重新拼接成片中，请勿重复提交")
 			return
 		}
 		if hasRunningSegmentRegen(rec.ResultPayload, 0) {
@@ -502,8 +748,29 @@ func handleGridStoryboardRestitch(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, shErr.Error())
 			return
 		}
+		baseSegVer := toInt(rec.ResultPayload["segment_version"])
+		baseRestitchVer := toInt(rec.ResultPayload["restitch_version"])
+		rec.ResultPayload["restitching"] = true
+		rec.ResultPayload["restitching_instance_id"] = gridProcessInstanceID
+		_ = updateTaskParamsAndResult(r.Context(), d, claims.WorkspaceID, taskID, rec.ParamsSnapshot, rec.ResultPayload, "")
 		paramsCopy, resCopy := cloneJSONMap(rec.ParamsSnapshot), cloneJSONMap(rec.ResultPayload)
 		mu.Unlock()
+
+		restitchSettled := false
+		defer func() {
+			if restitchSettled {
+				return
+			}
+			cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+			defer cancel()
+			mu.Lock()
+			if cur, err := loadGridComposeTaskRecord(cleanCtx, d, claims.WorkspaceID, taskID); err == nil && cur != nil {
+				cur.ResultPayload["restitching"] = false
+				delete(cur.ResultPayload, "restitching_instance_id")
+				_ = updateTaskParamsAndResult(cleanCtx, d, claims.WorkspaceID, taskID, cur.ParamsSnapshot, cur.ResultPayload, "")
+			}
+			mu.Unlock()
+		}()
 
 		clipPaths, trimDurs, trimStarts, fitModes, chained, colErr := collectRestitchInputs(r.Context(), d, claims.WorkspaceID, taskID, shots, resCopy)
 		if colErr != nil {
@@ -569,16 +836,29 @@ func handleGridStoryboardRestitch(d *common.Deps) http.HandlerFunc {
 			paramsCopy = latest.ParamsSnapshot
 			resCopy = latest.ResultPayload
 		}
+		// 版本校验：若重拼窗口期内有新单段完成或被其他重拼更新，禁止静默清除 needs_restitch 吞掉新完成片段
+		if toInt(resCopy["segment_version"]) != baseSegVer || toInt(resCopy["restitch_version"]) != baseRestitchVer {
+			resCopy["restitching"] = false
+			delete(resCopy, "restitching_instance_id")
+			_ = updateTaskParamsAndResult(context.WithoutCancel(r.Context()), d, claims.WorkspaceID, taskID, paramsCopy, resCopy, "")
+			mu.Unlock()
+			restitchSettled = true
+			common.Error(w, http.StatusConflict, common.CodeConflict, "重拼窗口期内有新片段生成完成，请再次点击重新成片以合并最新片段")
+			return
+		}
 		resCopy["asset"] = asset
 		resCopy["needs_restitch"] = false
+		resCopy["restitching"] = false
+		delete(resCopy, "restitching_instance_id")
 		resCopy["bgm_applied"] = bgmApplied
 		resCopy["chained_segments"] = chained
-		resCopy["restitch_version"] = toInt(resCopy["restitch_version"]) + 1
+		resCopy["restitch_version"] = baseRestitchVer + 1
 		if actualDur > 0 {
 			resCopy["duration_sec"] = actualDur
 		}
-		_ = updateTaskParamsAndResult(r.Context(), d, claims.WorkspaceID, taskID, paramsCopy, resCopy, asset.ID)
+		_ = updateTaskParamsAndResult(context.WithoutCancel(r.Context()), d, claims.WorkspaceID, taskID, paramsCopy, resCopy, asset.ID)
 		mu.Unlock()
+		restitchSettled = true
 		broadcastGridTaskState(r.Context(), d, claims.WorkspaceID, taskID, "task.completed", queue.StatusCompleted, "重新拼接成片完成", asset.ID, resCopy)
 		common.OK(w, map[string]any{"task_id": taskID, "output_asset_id": asset.ID, "asset": asset, "needs_restitch": false, "restitch_version": resCopy["restitch_version"]})
 	}

@@ -660,7 +660,12 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 
 	var bgmAsset *savedAsset
 	var bgmErr error
-	var bgmDoneCh chan struct{}
+	// 使用带缓冲的结果通道传递并行 BGM 生成结果，避免主协程超时分支与子协程产生 Data Race
+	type gridBGMResult struct {
+		asset *savedAsset
+		err   error
+	}
+	var bgmResCh chan gridBGMResult
 	bgmCancel := func() {}
 	if audioOpts.AutoBGM {
 		tryReuseBGMFrom := func(srcTaskID string) {
@@ -686,10 +691,10 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 		if bgmAsset == nil {
 			var bgmCtx context.Context
 			bgmCtx, bgmCancel = context.WithTimeout(ctx, 10*time.Minute)
-			bgmDoneCh = make(chan struct{})
+			bgmResCh = make(chan gridBGMResult, 1)
 			go func() {
-				defer close(bgmDoneCh)
-				bgmAsset, bgmErr = generateGridAutoBGM(bgmCtx, d, wsID, userID, taskID, totalVideoDur, audioDesign.BGMStyleEn)
+				asset, err := generateGridAutoBGM(bgmCtx, d, wsID, userID, taskID, totalVideoDur, audioDesign.BGMStyleEn)
+				bgmResCh <- gridBGMResult{asset: asset, err: err}
 			}()
 		}
 	}
@@ -883,13 +888,17 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 		}
 	}
 	bgmWarning := ""
-	if bgmDoneCh != nil {
+	if bgmResCh != nil {
+		bgmTimer := time.NewTimer(4 * time.Minute)
+		defer bgmTimer.Stop()
 		select {
-		case <-bgmDoneCh:
-		case <-time.After(4 * time.Minute):
+		case res := <-bgmResCh:
+			bgmAsset, bgmErr = res.asset, res.err
+		case <-bgmTimer.C:
 			bgmErr = fmt.Errorf("YuE2 并行配乐超时，已平滑降级跳过 BGM")
 			bgmCancel()
 		case <-ctx.Done():
+			bgmCancel()
 			return nil, ctx.Err()
 		}
 	}
@@ -910,6 +919,9 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 		"auto_bgm": audioOpts.AutoBGM, "bgm_mood": audioDesign.BGMMoodZh,
 		"quality_preset": effPreset, "short_edge": effShortEdge, "anti_liquify": effAntiLiq,
 		"chained_segments": chainedSegments,
+	}
+	if len(audioDesign.ShotSFX) > 0 {
+		progressMeta["shot_sfx_map"] = audioDesign.ShotSFX
 	}
 	if bgmAsset != nil {
 		progressMeta["bgm_asset_id"] = bgmAsset.ID
@@ -976,6 +988,9 @@ func executeGridComposeWithReuse(ctx context.Context, d *common.Deps, wsID, user
 	}
 	if bgmAsset != nil {
 		donePayload["bgm_asset_id"] = bgmAsset.ID
+	}
+	if len(audioDesign.ShotSFX) > 0 {
+		donePayload["shot_sfx_map"] = audioDesign.ShotSFX
 	}
 	if bgmWarning != "" {
 		donePayload["bgm_warning"] = bgmWarning

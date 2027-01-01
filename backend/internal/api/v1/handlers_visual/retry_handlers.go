@@ -63,21 +63,21 @@ func retryProduct360Task(d *common.Deps, task *queue.Task) error {
 	if snap.DurationSec < 5 || snap.DurationSec > 8 {
 		snap.DurationSec = 5
 	}
-	loadCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	rawPart, _, err := loadAssetFilePart(loadCtx, d, task.WorkspaceID, snap.AssetID)
-	if err != nil {
+	loadCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if _, _, _, err := resolveAssetRecord(loadCtx, d, task.WorkspaceID, snap.AssetID); err != nil {
+		cancel()
 		return fmt.Errorf("加载商品母图失败: %w", err)
 	}
-	squarePNG, err := prepareProduct360Canvas(loadCtx, d, rawPart.Data, snap.OutputSize, snap.Lighting)
-	if err != nil {
-		return err
-	}
+	cancel()
 	spec, specErr := resolveProduct360FrameSpec(snap.DurationSec, 0)
 	if specErr != nil {
 		spec = product360FrameSpec{DurationSec: snap.DurationSec, TargetFrames: snap.DurationSec * 24, Strict24FPSFrame: snap.DurationSec * 24, ModelFPS: 24}
 	}
 	launchTaskRunner(d, task.WorkspaceID, task.ID, 35*time.Minute, func(ctx context.Context) error {
+		squarePNG, _, prepErr := ensurePreparedProduct360Front(ctx, d, task.WorkspaceID, task.UserID, task.ID, snap.AssetID, snap.OutputSize, snap.Lighting)
+		if prepErr != nil {
+			return prepErr
+		}
 		_, _, err := executeProduct360WithConfirm(ctx, d, task.WorkspaceID, task.UserID, task.ID, snap.ProductName, squarePNG, strings.TrimSpace(snap.BackAssetID), snap.Steps, snap.DurationSec, snap.OutputSize, snap.Lighting, snap.Direction, snap.Seed, spec)
 		return err
 	})
@@ -141,6 +141,9 @@ func retryImageTask(d *common.Deps, task *queue.Task) error {
 func retryVideoTask(d *common.Deps, task *queue.Task) error {
 	if task.SubMode == "grid_storyboard_compose" {
 		return retryGridComposeTask(d, task)
+	}
+	if task.SubMode == "grid_segment_regen" {
+		return retryGridSegmentRegenTask(d, task)
 	}
 	if strings.HasPrefix(task.SubMode, "director_") {
 		return retryDirectorTask(d, task)

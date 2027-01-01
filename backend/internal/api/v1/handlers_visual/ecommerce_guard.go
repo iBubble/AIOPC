@@ -85,7 +85,7 @@ func normalizeCommerceCopyText(value string, maxRunes int) string {
 }
 
 func splitCommerceCopyText(value string, maxItems int) []string {
-	norm := normalizeCommerceCopyText(value, 6000)
+	norm := normalizeCommerceCopyText(value, 0)
 	if norm == "" {
 		return nil
 	}
@@ -107,9 +107,9 @@ func splitCommerceCopyText(value string, maxItems int) []string {
 	return out
 }
 
-// groundedCommerceQuotes 原文子串白名单防幻觉校验：仅允许真实存在于 source 中的候选引文通过，避免模型捏造参数或功效。
+// groundedCommerceQuotes 原文子串白名单防幻觉校验：移除 8000 字符硬截断，确保完整商品长文与规格引文均可真实匹配通过。
 func groundedCommerceQuotes(candidates []string, source string, fallbackItems []string) ([]string, bool) {
-	normSrc := ecomCollapseWSRe.ReplaceAllString(normalizeCommerceCopyText(source, 8000), " ")
+	normSrc := ecomCollapseWSRe.ReplaceAllString(normalizeCommerceCopyText(source, 0), " ")
 	if normSrc == "" {
 		return nil, false
 	}
@@ -117,7 +117,7 @@ func groundedCommerceQuotes(candidates []string, source string, fallbackItems []
 	seen := make(map[string]struct{}, len(candidates))
 	rejected := false
 	for _, raw := range candidates {
-		cand := ecomCollapseWSRe.ReplaceAllString(normalizeCommerceCopyText(raw, 500), " ")
+		cand := ecomCollapseWSRe.ReplaceAllString(normalizeCommerceCopyText(raw, 0), " ")
 		if cand == "" {
 			continue
 		}
@@ -138,11 +138,11 @@ func groundedCommerceQuotes(candidates []string, source string, fallbackItems []
 }
 
 func firstNonEmptyCopySource(primary string, fallbacks ...string) string {
-	if s := normalizeCommerceCopyText(primary, 8000); s != "" {
+	if s := normalizeCommerceCopyText(primary, 0); s != "" {
 		return s
 	}
 	for _, fb := range fallbacks {
-		if s := normalizeCommerceCopyText(fb, 8000); s != "" {
+		if s := normalizeCommerceCopyText(fb, 0); s != "" {
 			return s
 		}
 	}
@@ -154,12 +154,12 @@ func organizeCommerceCopyData(input ecommerceCopyInput, draft *ecommerceCopyDraf
 	if name == "" {
 		name = "未命名商品"
 	}
-	rawSrc := normalizeCommerceCopyText(input.RawText, 6000)
-	sellingSrc := normalizeCommerceCopyText(input.CoreSellingPoints, 3000)
-	audSrc := normalizeCommerceCopyText(input.TargetAudience, 1200)
+	rawSrc := normalizeCommerceCopyText(input.RawText, 0)
+	sellingSrc := normalizeCommerceCopyText(input.CoreSellingPoints, 0)
+	audSrc := normalizeCommerceCopyText(input.TargetAudience, 0)
 	introSrc := firstNonEmptyCopySource(input.ProductIntroduction, rawSrc, sellingSrc)
 	detailSrc := firstNonEmptyCopySource(input.DetailedDescription, sellingSrc, rawSrc)
-	specsSrc := normalizeCommerceCopyText(input.Specifications, 6000)
+	specsSrc := normalizeCommerceCopyText(input.Specifications, 0)
 	fullPool := strings.Join([]string{name, rawSrc, sellingSrc, audSrc, introSrc, detailSrc, specsSrc}, "\n")
 
 	pick := func(quotes []string, textAlt, src string, maxItems int) ([]string, bool) {
@@ -208,7 +208,7 @@ func organizeCommerceCopyData(input ecommerceCopyInput, draft *ecommerceCopyDraf
 		"product-introduction": introStr,
 		"core-selling-points":  sellingStr,
 		"detailed-description": detailStr,
-		"specifications":       normalizeCommerceCopyText(strings.Join(qSpecs, "\n"), 6000),
+		"specifications":       normalizeCommerceCopyText(strings.Join(qSpecs, "\n"), 0),
 		"audience":             audStr,
 		"visual-matrix":        "使用本项目已生成的差异化主图与独立详情模块展示商品；商品外观以用户上传原图为唯一事实来源。",
 		"review":               "发布前请人工复核商品名称、文字、规格、功效、认证、价格、包装清单和平台规则。",

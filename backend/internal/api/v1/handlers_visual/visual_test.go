@@ -182,6 +182,11 @@ func newVisualTestEnv(t *testing.T) *visualTestEnv {
 				frames = append(frames, map[string]any{"index": i, "row": (i - 1) / 3, "col": (i - 1) % 3, "path": fp, "width": 64, "height": 48})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"mode": body["mode"], "cols": 3, "rows": 3, "count": len(frames), "frames": frames})
+		case "/internal/v1/media/ecommerce-delivery-pad", "/internal/v1/media/ecommerce-long-image":
+			outPath, _ := body["output_path"].(string)
+			_ = os.MkdirAll(filepath.Dir(outPath), 0o755)
+			_ = os.WriteFile(outPath, samplePNG, 0o600)
+			_ = json.NewEncoder(w).Encode(map[string]any{"output_path": outPath, "width": 1080, "height": 1440})
 		case "/internal/v1/upscale", "/internal/v1/video/concat":
 			outPath, _ := body["output_path"].(string)
 			_ = os.MkdirAll(filepath.Dir(outPath), 0o755)

@@ -1,6 +1,7 @@
 package handlers_visual
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
@@ -16,6 +18,25 @@ import (
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
 )
+
+var product360TaskLocks struct {
+	sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+func getProduct360TaskLock(taskID string) *sync.Mutex {
+	product360TaskLocks.Lock()
+	defer product360TaskLocks.Unlock()
+	if product360TaskLocks.locks == nil {
+		product360TaskLocks.locks = map[string]*sync.Mutex{}
+	}
+	m := product360TaskLocks.locks[taskID]
+	if m == nil {
+		m = &sync.Mutex{}
+		product360TaskLocks.locks[taskID] = m
+	}
+	return m
+}
 
 func resolveFFmpegBinary() string {
 	if p, err := exec.LookPath("ffmpeg"); err == nil && p != "" {
@@ -239,21 +260,28 @@ func executeProduct360WithConfirm(
 	return runProduct360VideoWithBack(ctx, d, wsID, userID, taskID, productName, squarePNG, backAsset, backBytes, backStatus, steps, durationSec, outputSize, lighting, direction, seed, frameSpec)
 }
 
-func stitchTwoHalfOrbitMP4(ctx context.Context, seg1Bytes, seg2Bytes []byte, durationSec int) []byte {
+// stitchTwoHalfOrbitMP4 使用本地 ffmpeg 拼接前后半周 360° 短片；任何错误均明确返回 error，严禁静默返回 seg1Bytes 半圈视频。
+func stitchTwoHalfOrbitMP4(ctx context.Context, seg1Bytes, seg2Bytes []byte, durationSec int) ([]byte, error) {
 	ffBin := resolveFFmpegBinary()
-	if ffBin == "" || len(seg1Bytes) < 256 || len(seg2Bytes) < 256 {
-		return seg1Bytes
+	if ffBin == "" {
+		return nil, fmt.Errorf("未找到可用的 ffmpeg 可执行程序，无法拼接 360° 前后半周视频")
+	}
+	if len(seg1Bytes) < 256 || len(seg2Bytes) < 256 {
+		return nil, fmt.Errorf("360° 半周视频数据不完整（seg1=%dB, seg2=%dB），拒绝静默交付半圈视频", len(seg1Bytes), len(seg2Bytes))
 	}
 	tmpDir, err := os.MkdirTemp("", "opc_orbit_stitch_*")
 	if err != nil {
-		return seg1Bytes
+		return nil, fmt.Errorf("创建 360° 拼接临时目录失败: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
 	p1 := filepath.Join(tmpDir, "seg1.mp4")
 	p2 := filepath.Join(tmpDir, "seg2.mp4")
 	out := filepath.Join(tmpDir, "stitched.mp4")
-	if os.WriteFile(p1, seg1Bytes, 0o600) != nil || os.WriteFile(p2, seg2Bytes, 0o600) != nil {
-		return seg1Bytes
+	if wErr := os.WriteFile(p1, seg1Bytes, 0o600); wErr != nil {
+		return nil, fmt.Errorf("写入前半周临时视频失败: %w", wErr)
+	}
+	if wErr := os.WriteFile(p2, seg2Bytes, 0o600); wErr != nil {
+		return nil, fmt.Errorf("写入后半周临时视频失败: %w", wErr)
 	}
 	ffCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -266,6 +294,7 @@ func stitchTwoHalfOrbitMP4(ctx context.Context, seg1Bytes, seg2Bytes []byte, dur
 			filter = fmt.Sprintf("[0:v]setpts=PTS-STARTPTS[v0];[1:v]trim=start_frame=1,setpts=PTS-STARTPTS[v1];[v0][v1]concat=n=2:v=1:a=0,setpts=%.4f*PTS,fps=24[outv]", scale)
 		}
 	}
+	var errBuf bytes.Buffer
 	cmd := exec.CommandContext(ffCtx, ffBin,
 		"-hide_banner", "-loglevel", "error", "-y",
 		"-i", p1, "-i", p2,
@@ -274,13 +303,58 @@ func stitchTwoHalfOrbitMP4(ctx context.Context, seg1Bytes, seg2Bytes []byte, dur
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "16",
 		"-movflags", "+faststart", out,
 	)
+	cmd.Stderr = &errBuf
 	if err := cmd.Run(); err != nil {
-		return seg1Bytes
+		detail := strings.TrimSpace(errBuf.String())
+		if detail != "" {
+			return nil, fmt.Errorf("360° 前后半周拼接失败: %w (%s)", err, detail)
+		}
+		return nil, fmt.Errorf("360° 前后半周拼接失败: %w", err)
 	}
-	if merged, rErr := os.ReadFile(out); rErr == nil && len(merged) > 256 {
-		return merged
+	merged, rErr := os.ReadFile(out)
+	if rErr != nil || len(merged) < 256 {
+		return nil, fmt.Errorf("读取 360° 拼接成片失败: %v", rErr)
 	}
-	return seg1Bytes
+	return merged, nil
+}
+
+func stitchTwoHalfOrbitViaMediaWorker(ctx context.Context, d *common.Deps, seg1Bytes, seg2Bytes []byte, durationSec int) ([]byte, error) {
+	if d == nil || d.Media == nil {
+		return nil, fmt.Errorf("媒体侧车未配置，无法拼接 360° 视频")
+	}
+	tmpDir, err := os.MkdirTemp("", "opc_orbit_mw_*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+	p1 := filepath.Join(tmpDir, "seg1.mp4")
+	p2 := filepath.Join(tmpDir, "seg2.mp4")
+	out := filepath.Join(tmpDir, "stitched.mp4")
+	if wErr := os.WriteFile(p1, seg1Bytes, 0o600); wErr != nil {
+		return nil, wErr
+	}
+	if wErr := os.WriteFile(p2, seg2Bytes, 0o600); wErr != nil {
+		return nil, wErr
+	}
+	halfTarget := float64(max(5, durationSec)) / 2.0
+	if _, err := d.Media.ConcatVideo(ctx, map[string]any{
+		"input_paths":       []string{p1, p2},
+		"output_path":       out,
+		"mode":              "concat",
+		"target_fps":        24.0,
+		"crf":               16,
+		"mute":              true,
+		"trim_start_frames": []int{0, 1},
+		"fit_modes":         []string{"speed", "speed"},
+		"trim_durations":    []float64{halfTarget, halfTarget},
+	}); err != nil {
+		return nil, fmt.Errorf("360° 媒体侧车拼接失败: %w", err)
+	}
+	merged, rErr := os.ReadFile(out)
+	if rErr != nil || len(merged) == 0 {
+		return nil, fmt.Errorf("读取 360° 媒体侧车拼接成片失败: %v", rErr)
+	}
+	return merged, nil
 }
 
 func runProduct360VideoWithBack(
@@ -348,7 +422,15 @@ func runProduct360VideoWithBack(
 		if err != nil {
 			return nil, backAsset, fmt.Errorf("360° 后半周生成失败: %w", err)
 		}
-		rawMP4 = stitchTwoHalfOrbitMP4(ctx, res1.MP4Bytes, res2.MP4Bytes, durationSec)
+		var stitchErr error
+		if d != nil && d.Media != nil && (resolveFFmpegBinary() == "" || len(res1.MP4Bytes) < 256 || len(res2.MP4Bytes) < 256) {
+			rawMP4, stitchErr = stitchTwoHalfOrbitViaMediaWorker(ctx, d, res1.MP4Bytes, res2.MP4Bytes, durationSec)
+		} else {
+			rawMP4, stitchErr = stitchTwoHalfOrbitMP4(ctx, res1.MP4Bytes, res2.MP4Bytes, durationSec)
+		}
+		if stitchErr != nil {
+			return nil, backAsset, stitchErr
+		}
 	}
 	mutedMP4, audioStripped := stripAudioTrackLossless(ctx, rawMP4)
 	suffix := taskID
@@ -481,7 +563,7 @@ func buildProduct360TaskInfo(taskID, wsID, userID, status string, params, res ma
 		UserID:         userID,
 		AssetID:        firstNonEmptyStr(params, "asset_id"),
 		BackAssetID:    firstNonEmptyStr(res, "back_view_asset_id"),
-		BackViewStatus: firstNonEmptyStr(res, "back_view_status"),
+		BackViewStatus: firstNonEmptyStr(params, "back_view_status"),
 		ProductName:    firstNonEmptyStr(params, "product_name"),
 		Steps:          toInt(params["steps"]),
 		DurationSec:    toInt(params["duration_sec"]),
@@ -491,8 +573,18 @@ func buildProduct360TaskInfo(taskID, wsID, userID, status string, params, res ma
 		Status:         status,
 		Params:         params,
 	}
+	if info.BackViewStatus == "" {
+		info.BackViewStatus = firstNonEmptyStr(res, "back_view_status")
+	}
 	if info.BackAssetID == "" {
 		info.BackAssetID = firstNonEmptyStr(params, "back_asset_id")
+	}
+	for _, k := range []string{"prepared_front_asset_id", "prepared_front_lighting", "prepared_front_size"} {
+		if _, exists := info.Params[k]; !exists {
+			if v, ok := res[k]; ok {
+				info.Params[k] = v
+			}
+		}
 	}
 	if info.Steps == 0 {
 		info.Steps = 8
@@ -516,7 +608,10 @@ func buildProduct360TaskInfo(taskID, wsID, userID, status string, params, res ma
 
 func updateProduct360TaskSnapshot(ctx context.Context, d *common.Deps, wsID, taskID, backAssetID, backStatus string, extra map[string]any) {
 	if !hasDB(d) {
-		patch := map[string]any{"task_id": taskID, "workspace_id": wsID, "back_view_status": backStatus}
+		patch := map[string]any{"task_id": taskID, "workspace_id": wsID}
+		if backStatus != "" {
+			patch["back_view_status"] = backStatus
+		}
 		if backAssetID != "" {
 			patch["back_view_asset_id"] = backAssetID
 		}
@@ -526,17 +621,25 @@ func updateProduct360TaskSnapshot(ctx context.Context, d *common.Deps, wsID, tas
 		upsertMemOrbitTask(patch)
 		return
 	}
-	patchMap := map[string]any{"back_view_status": backStatus}
+	patchMap := map[string]any{}
+	if backStatus != "" {
+		patchMap["back_view_status"] = backStatus
+	}
 	if backAssetID != "" {
 		patchMap["back_asset_id"] = backAssetID
 	}
 	for k, v := range extra {
 		patchMap[k] = v
 	}
+	if len(patchMap) == 0 {
+		return
+	}
 	b, _ := json.Marshal(patchMap)
 	_, _ = d.DB.Pool.Exec(ctx, `
 		UPDATE generation_tasks
-		SET params_snapshot = COALESCE(params_snapshot, '{}'::jsonb) || $3::jsonb, updated_at = NOW()
+		SET params_snapshot = COALESCE(params_snapshot, '{}'::jsonb) || $3::jsonb,
+		    result_payload = COALESCE(result_payload, '{}'::jsonb) || $3::jsonb,
+		    updated_at = NOW()
 		WHERE id=$1 AND workspace_id=$2
 	`, taskID, wsID, string(b))
 }
@@ -618,11 +721,6 @@ func handleProduct360BackRegenerate(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		taskID := strings.TrimSpace(chi.URLParam(r, "id"))
-		info, err := loadProduct360TaskInfo(r.Context(), d, claims.WorkspaceID, taskID)
-		if err != nil {
-			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
-			return
-		}
 		var req struct {
 			Prompt   string `json:"prompt"`
 			Lighting string `json:"lighting"`
@@ -630,27 +728,66 @@ func handleProduct360BackRegenerate(d *common.Deps) http.HandlerFunc {
 			Sync     bool   `json:"sync"`
 		}
 		_ = common.DecodeJSON(r, &req)
+
+		mu := getProduct360TaskLock(taskID)
+		mu.Lock()
+		info, err := loadProduct360TaskInfo(r.Context(), d, claims.WorkspaceID, taskID)
+		if err != nil {
+			mu.Unlock()
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
+			return
+		}
+		if info.Status == queue.StatusQueued || info.Status == queue.StatusRunning || info.Status == queue.StatusSegmented || info.BackViewStatus == "regenerating" {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该 360° 任务正在执行中，请勿重复重生成背面图")
+			return
+		}
+		if info.Status == queue.StatusCompleted {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该 360° 展示成片已完成，请勿修改背面图")
+			return
+		}
+		if info.Status == queue.StatusFailed || info.Status == queue.StatusCancelled {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该任务已结束或已退还积分，请重新创建 360° 展示任务")
+			return
+		}
+		if _, _, _, aErr := resolveAssetRecord(r.Context(), d, claims.WorkspaceID, info.AssetID); aErr != nil {
+			mu.Unlock()
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载原始商品正面图失败: "+aErr.Error())
+			return
+		}
 		lighting := strings.TrimSpace(req.Lighting)
 		if lighting == "" {
 			lighting = info.Lighting
 		}
-		rawPart, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, info.AssetID)
-		if err != nil {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载原始商品正面图失败: "+err.Error())
-			return
-		}
-		squarePNG, err := prepareProduct360Canvas(r.Context(), d, rawPart.Data, info.OutputSize, lighting)
-		if err != nil {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
-			return
-		}
 		frameSpec, _ := resolveProduct360FrameSpec(info.DurationSec, 0)
+		// 在互斥锁内原子占坑，阻止并发双跑与重复扣分
+		updateProduct360TaskSnapshot(r.Context(), d, claims.WorkspaceID, taskID, "", "regenerating", map[string]any{"status": queue.StatusRunning})
+		updateTaskProgress(r.Context(), d, claims.WorkspaceID, taskID, queue.StatusRunning, 20, 1, 3, "排队重生成 180° 背面预测图", "", "", map[string]any{"back_view_status": "regenerating"})
+		mu.Unlock()
+
 		runFn := func(ctx context.Context) (*savedAsset, error) {
+			squarePNG, _, prepErr := ensurePreparedProduct360Front(ctx, d, claims.WorkspaceID, claims.UserID, taskID, info.AssetID, info.OutputSize, lighting)
+			if prepErr != nil {
+				return nil, prepErr
+			}
 			return prepareProduct360BackPreview(ctx, d, claims.WorkspaceID, claims.UserID, taskID, info.ProductName, squarePNG, info.OutputSize, lighting, req.Prompt, req.Seed, frameSpec)
+		}
+		recoverPendingOnFail := func(bErr error) {
+			persistCtx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), 8*time.Second)
+			defer cancel()
+			updateProduct360TaskSnapshot(persistCtx, d, claims.WorkspaceID, taskID, "", "failed", map[string]any{"status": queue.StatusPendingReview})
+			updateTaskProgress(persistCtx, d, claims.WorkspaceID, taskID, queue.StatusPendingReview, 45, 1, 3,
+				"180° 背面预测重生成失败，请调整提示词后重试", bErr.Error(), "", map[string]any{
+					"back_view_status":   "failed",
+					"back_view_asset_id": info.BackAssetID,
+				})
 		}
 		if req.Sync {
 			backAsset, bErr := runFn(r.Context())
 			if bErr != nil {
+				recoverPendingOnFail(bErr)
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, bErr.Error())
 				return
 			}
@@ -663,7 +800,14 @@ func handleProduct360BackRegenerate(d *common.Deps) http.HandlerFunc {
 		}
 		launchTaskRunner(d, claims.WorkspaceID, taskID, 15*time.Minute, func(ctx context.Context) error {
 			_, bErr := runFn(ctx)
-			return bErr
+			if bErr != nil {
+				if ctx.Err() != nil {
+					return bErr
+				}
+				recoverPendingOnFail(bErr)
+				return nil
+			}
+			return nil
 		})
 		common.OK(w, map[string]any{
 			"task_id": taskID, "status": queue.StatusRunning, "back_view_status": "regenerating",
@@ -679,11 +823,6 @@ func handleProduct360BackConfirm(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		taskID := strings.TrimSpace(chi.URLParam(r, "id"))
-		info, err := loadProduct360TaskInfo(r.Context(), d, claims.WorkspaceID, taskID)
-		if err != nil {
-			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
-			return
-		}
 		var req struct {
 			Approved    *bool  `json:"approved"`
 			BackAssetID string `json:"back_asset_id"`
@@ -694,14 +833,44 @@ func handleProduct360BackConfirm(d *common.Deps) http.HandlerFunc {
 		if req.Approved != nil {
 			approved = *req.Approved
 		}
+
+		mu := getProduct360TaskLock(taskID)
+		mu.Lock()
+		info, err := loadProduct360TaskInfo(r.Context(), d, claims.WorkspaceID, taskID)
+		if err != nil {
+			mu.Unlock()
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, err.Error())
+			return
+		}
+		if info.Status == queue.StatusQueued || info.Status == queue.StatusRunning || info.Status == queue.StatusSegmented || info.BackViewStatus == "regenerating" {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该 360° 任务正在执行中，请勿重复确认或提交")
+			return
+		}
+		if info.Status == queue.StatusCompleted {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该 360° 展示成片已完成，请勿重复确认")
+			return
+		}
+		if info.Status == queue.StatusFailed || info.Status == queue.StatusCancelled {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "该任务已结束或已退还积分，请重新创建 360° 展示任务")
+			return
+		}
 		if !approved {
-			updateProduct360TaskSnapshot(r.Context(), d, claims.WorkspaceID, taskID, info.BackAssetID, "rejected", nil)
+			updateProduct360TaskSnapshot(r.Context(), d, claims.WorkspaceID, taskID, info.BackAssetID, "rejected", map[string]any{"status": queue.StatusPendingReview})
 			updateTaskProgress(r.Context(), d, claims.WorkspaceID, taskID, queue.StatusPendingReview, 45, 1, 3,
 				"已驳回当前 180° 背面预测图，请重生成或上传自定义背面图", "", "", map[string]any{
 					"back_view_status":   "rejected",
 					"back_view_asset_id": info.BackAssetID,
 				})
+			mu.Unlock()
 			common.OK(w, map[string]any{"task_id": taskID, "status": queue.StatusPendingReview, "back_view_status": "rejected", "back_view_asset_id": info.BackAssetID})
+			return
+		}
+		if info.BackViewStatus == "confirmed" {
+			mu.Unlock()
+			common.Error(w, http.StatusConflict, common.CodeConflict, "背面图已确认正在生成成片，请勿重复点击")
 			return
 		}
 		backID := strings.TrimSpace(req.BackAssetID)
@@ -709,29 +878,38 @@ func handleProduct360BackConfirm(d *common.Deps) http.HandlerFunc {
 			backID = info.BackAssetID
 		}
 		if backID == "" {
+			mu.Unlock()
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "缺少可确认的 180° 背面预测图资产 ID，请先生成或传入 back_asset_id")
 			return
 		}
-		rawPart, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, info.AssetID)
-		if err != nil {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载原始商品正面图失败: "+err.Error())
-			return
-		}
-		squarePNG, err := prepareProduct360Canvas(r.Context(), d, rawPart.Data, info.OutputSize, info.Lighting)
-		if err != nil {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
+		if _, _, _, aErr := resolveAssetRecord(r.Context(), d, claims.WorkspaceID, info.AssetID); aErr != nil {
+			mu.Unlock()
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载原始商品正面图失败: "+aErr.Error())
 			return
 		}
 		frameSpec, _ := resolveProduct360FrameSpec(info.DurationSec, 0)
-		updateProduct360TaskSnapshot(r.Context(), d, claims.WorkspaceID, taskID, backID, "confirmed", nil)
+		// 互斥锁内原子占坑，阻止连点 confirm 并发双跑与重复扣分
+		updateProduct360TaskSnapshot(r.Context(), d, claims.WorkspaceID, taskID, backID, "confirmed", map[string]any{"status": queue.StatusRunning})
+		updateTaskProgress(r.Context(), d, claims.WorkspaceID, taskID, queue.StatusRunning, 45, 2, 3, "已确认 180° 背面图，准备生成 360° 环绕短片", "", "", map[string]any{
+			"back_view_status":   "confirmed",
+			"back_view_asset_id": backID,
+		})
+		mu.Unlock()
 
 		runFn := func(ctx context.Context) (*savedAsset, *savedAsset, error) {
+			squarePNG, _, prepErr := ensurePreparedProduct360Front(ctx, d, claims.WorkspaceID, claims.UserID, taskID, info.AssetID, info.OutputSize, info.Lighting)
+			if prepErr != nil {
+				return nil, nil, prepErr
+			}
 			return executeProduct360WithConfirm(ctx, d, claims.WorkspaceID, claims.UserID, taskID, info.ProductName, squarePNG, backID, info.Steps, info.DurationSec, info.OutputSize, info.Lighting, info.Direction, info.Seed, frameSpec)
 		}
 		if req.Sync {
 			videoAsset, backAsset, cErr := runFn(r.Context())
 			if cErr != nil {
-				updateTaskProgress(r.Context(), d, claims.WorkspaceID, taskID, queue.StatusFailed, 0, 2, 3, "360°生成失败", cErr.Error(), "", nil)
+				failCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 8*time.Second)
+				updateProduct360TaskSnapshot(failCtx, d, claims.WorkspaceID, taskID, backID, "failed", map[string]any{"status": queue.StatusFailed})
+				updateTaskProgress(failCtx, d, claims.WorkspaceID, taskID, queue.StatusFailed, 0, 2, 3, "360°生成失败", cErr.Error(), "", nil)
+				cancel()
 				common.Error(w, http.StatusBadGateway, common.CodeUpstream, cErr.Error())
 				return
 			}
@@ -745,6 +923,11 @@ func handleProduct360BackConfirm(d *common.Deps) http.HandlerFunc {
 		}
 		launchTaskRunner(d, claims.WorkspaceID, taskID, 35*time.Minute, func(ctx context.Context) error {
 			_, _, cErr := runFn(ctx)
+			if cErr != nil {
+				failCtx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), 8*time.Second)
+				updateProduct360TaskSnapshot(failCtx, d, claims.WorkspaceID, taskID, backID, "failed", map[string]any{"status": queue.StatusFailed})
+				cancel()
+			}
 			return cErr
 		})
 		common.OK(w, map[string]any{

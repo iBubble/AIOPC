@@ -22,6 +22,72 @@ import (
 	"github.com/ai-opc/opc-server/internal/srvor"
 )
 
+var ecomProjectLocks struct {
+	sync.Mutex
+	exec  map[string]*sync.Mutex
+	state map[string]*sync.Mutex
+}
+
+func getEcommerceProjectExecLock(projID string) *sync.Mutex {
+	ecomProjectLocks.Lock()
+	defer ecomProjectLocks.Unlock()
+	if ecomProjectLocks.exec == nil {
+		ecomProjectLocks.exec = map[string]*sync.Mutex{}
+	}
+	m := ecomProjectLocks.exec[projID]
+	if m == nil {
+		m = &sync.Mutex{}
+		ecomProjectLocks.exec[projID] = m
+	}
+	return m
+}
+
+func getEcommerceProjectStateLock(projID string) *sync.Mutex {
+	ecomProjectLocks.Lock()
+	defer ecomProjectLocks.Unlock()
+	if ecomProjectLocks.state == nil {
+		ecomProjectLocks.state = map[string]*sync.Mutex{}
+	}
+	m := ecomProjectLocks.state[projID]
+	if m == nil {
+		m = &sync.Mutex{}
+		ecomProjectLocks.state[projID] = m
+	}
+	return m
+}
+
+// syncLatestUnchangedSlots 从存储读取最新项目快照，仅覆盖本次 targetIndices，防止整批与单槽重绘互相覆盖彼此已完成槽位。
+func syncLatestUnchangedSlots(ctx context.Context, d *common.Deps, wsID string, proj *ecommerceProjectView, targetIndices []int) {
+	if proj == nil || proj.ID == "" {
+		return
+	}
+	stateMu := getEcommerceProjectStateLock(proj.ID)
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	latest, err := loadEcommerceProject(ctx, d, wsID, proj.ID)
+	if err != nil || latest == nil {
+		return
+	}
+	targetSet := make(map[int]bool, len(targetIndices))
+	for _, idx := range targetIndices {
+		targetSet[idx] = true
+	}
+	for i := range proj.Slots {
+		if !targetSet[i] && i < len(latest.Slots) {
+			proj.Slots[i] = latest.Slots[i]
+		}
+	}
+	for k, ov := range latest.SlotOverrides {
+		if proj.SlotOverrides == nil {
+			proj.SlotOverrides = map[string]ecommerceSlotOverride{}
+		}
+		if _, exists := proj.SlotOverrides[k]; !exists {
+			proj.SlotOverrides[k] = ov
+		}
+	}
+	proj.CategoryProgress = summarizeCategoryProgress(proj.Slots)
+}
+
 func launchEcommerceSlots(d *common.Deps, wsID, userID, taskID string, projSnapshot *ecommerceProjectView, masterPart srvor.FilePart, onlyFailed bool) {
 	indices := make([]int, 0, len(projSnapshot.Slots))
 	for i := range projSnapshot.Slots {
@@ -52,6 +118,12 @@ func executeEcommerceSlotBatch(ctx context.Context, d *common.Deps, wsID, userID
 	if len(targetIndices) == 0 {
 		return nil
 	}
+	// 加项目级执行互斥锁，确保整批、失败继续与单槽重绘串行推进，绝不并发覆写同一项目的 slots 快照
+	execMu := getEcommerceProjectExecLock(proj.ID)
+	execMu.Lock()
+	defer execMu.Unlock()
+
+	syncLatestUnchangedSlots(ctx, d, wsID, proj, targetIndices)
 	var genIndices, longIndices []int
 	for _, idx := range targetIndices {
 		if idx < 0 || idx >= len(proj.Slots) {
@@ -94,7 +166,7 @@ func executeEcommerceSlotBatch(ctx context.Context, d *common.Deps, wsID, userID
 	batchCtx, batchCancel := context.WithCancel(ctx)
 	defer batchCancel()
 
-	sem := make(chan struct{}, 2) // 限并发为 2 保护 NPU 5 显存稳定
+	sem := make(chan struct{}, 1) // 对齐单卡 NPU 5 队列容量，消除虚假双并发排队争抢
 	var wg sync.WaitGroup
 	for _, slotIdx := range genIndices {
 		wg.Add(1)
@@ -138,11 +210,13 @@ func runOneEcommerceGenSlot(
 	if prompt == "" {
 		prompt = slotCopy.Prompt
 	}
+	qwenSteps := 28
 	resp, err := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
-		Prompt: prompt,
-		Images: []srvor.FilePart{masterPart},
-		Size:   slotCopy.Size,
-		N:      1,
+		Prompt:            prompt,
+		Images:            []srvor.FilePart{masterPart},
+		Size:              slotCopy.Size,
+		N:                 1,
+		NumInferenceSteps: &qwenSteps,
 	})
 	var rawBytes []byte
 	if err == nil {
@@ -219,6 +293,21 @@ func markHaltedEcommerceSlots(proj *ecommerceProjectView, targetIndices []int, c
 	}
 }
 
+func markCancelledEcommerceSlots(proj *ecommerceProjectView, targetIndices []int, errMsg string) {
+	retryTrue := true
+	for _, idx := range targetIndices {
+		if idx < 0 || idx >= len(proj.Slots) {
+			continue
+		}
+		if proj.Slots[idx].Status == queue.StatusQueued || proj.Slots[idx].Status == queue.StatusRunning {
+			proj.Slots[idx].Status = queue.StatusFailed
+			proj.Slots[idx].Error = errMsg
+			proj.Slots[idx].ErrorCode = "COMMERCE_BATCH_CANCELLED"
+			proj.Slots[idx].Retryable = &retryTrue
+		}
+	}
+}
+
 func finalizeEcommerceBatch(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID string, proj *ecommerceProjectView,
 	targetIndices, longIndices []int, totalRun int, batchStart time.Time, mu *sync.Mutex, completedCount *atomic.Int32,
@@ -228,12 +317,25 @@ func finalizeEcommerceBatch(
 		mu.Lock()
 		markHaltedEcommerceSlots(proj, targetIndices, *haltCause)
 		mu.Unlock()
+	} else if ctx.Err() != nil {
+		mu.Lock()
+		markCancelledEcommerceSlots(proj, targetIndices, "任务已取消或超时中断，等待重试")
+		mu.Unlock()
 	} else {
 		for _, idx := range longIndices {
+			if ctx.Err() != nil {
+				markCancelledEcommerceSlots(proj, []int{idx}, "任务已取消或超时中断，未执行超长图拼合")
+				continue
+			}
 			runOneEcommerceLongSlot(ctx, d, wsID, userID, taskID, proj, idx, totalRun, completedCount)
 		}
 	}
 
+	// 使用脱离原始 ctx 取消信号的持久化上下文落库，防止取消或超时时项目永远卡死在 running 状态
+	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancelPersist()
+
+	syncLatestUnchangedSlots(persistCtx, d, wsID, proj, targetIndices)
 	failed, runFailed, retryableFailures := 0, 0, 0
 	firstAsset := ""
 	for _, idx := range targetIndices {
@@ -264,23 +366,28 @@ func finalizeEcommerceBatch(
 
 	if (failed > 0 && firstAsset == "") || runFailed == len(targetIndices) {
 		proj.Status = queue.StatusFailed
-		if halted.Load() {
+		if firstAsset != "" && failed < len(proj.Slots) {
+			proj.Status = "partial_completed"
+		}
+		if ctx.Err() != nil && !halted.Load() {
+			proj.ErrorMessage = fmt.Sprintf("电商套图任务已取消或超时: %v", ctx.Err())
+		} else if halted.Load() {
 			proj.ErrorMessage = fmt.Sprintf("批量任务已熔断停止：%s", haltCause.Message)
 		} else {
 			proj.ErrorMessage = fmt.Sprintf("电商套图本轮生成失败 (%d 张)", runFailed)
 		}
-		_ = saveEcommerceProject(ctx, d, userID, proj, false)
+		_ = saveEcommerceProject(persistCtx, d, userID, proj, false)
 		return fmt.Errorf("%s", proj.ErrorMessage)
 	}
 	if runFailed > 0 && d != nil && d.Points != nil {
-		_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, runFailed, fmt.Sprintf("电商套图部分失败自动退还 %d 张积分", runFailed))
+		_, _ = d.Points.RefundPartialForTask(persistCtx, userID, wsID, taskID, runFailed, fmt.Sprintf("电商套图部分失败自动退还 %d 张积分", runFailed))
 	}
 	proj.Status = queue.StatusCompleted
 	if failed > 0 {
 		proj.Status = "partial_completed"
 	}
-	_ = saveEcommerceProject(ctx, d, userID, proj, false)
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, len(proj.Slots), len(proj.Slots),
+	_ = saveEcommerceProject(persistCtx, d, userID, proj, false)
+	updateTaskProgress(persistCtx, d, wsID, taskID, queue.StatusCompleted, 100, len(proj.Slots), len(proj.Slots),
 		fmt.Sprintf("电商套图完成（成功 %d，失败 %d）", len(proj.Slots)-failed, failed), "", firstAsset,
 		map[string]any{"project_id": proj.ID, "category_progress": proj.CategoryProgress, "failed_count": failed, "can_retry": proj.CanRetry})
 	return nil
@@ -324,7 +431,7 @@ func runOneEcommerceLongSlot(ctx context.Context, d *common.Deps, wsID, userID, 
 	doneNow := int(completedCount.Add(1))
 	proj.CategoryProgress = summarizeCategoryProgress(proj.Slots)
 	proj.UpdatedAt = time.Now()
-	_ = saveEcommerceProject(ctx, d, userID, proj, false)
+	_ = saveEcommerceProject(context.WithoutCancel(ctx), d, userID, proj, false)
 	prog := (doneNow * 95) / max(1, totalRun)
 	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, prog, doneNow, totalRun,
 		fmt.Sprintf("电商超长图拼合进度 %d/%d（%s）", doneNow, totalRun, slotCopy.Title), "", "",
@@ -404,7 +511,7 @@ func composeEcommerceLongImageAsset(ctx context.Context, d *common.Deps, wsID st
 		layout = "wechat"
 	}
 	if d == nil || d.Media == nil {
-		return fallbackLongPNG1080()
+		return nil, errors.New("媒体侧车服务未配置或不可用，无法拼合电商超长图")
 	}
 	tmpDir, err := os.MkdirTemp("", "opc_ecom_long_*")
 	if err != nil {
@@ -441,9 +548,6 @@ func composeEcommerceLongImageAsset(ctx context.Context, d *common.Deps, wsID st
 		"copy_sections":     copyRes["sections"],
 	}
 	if _, err := d.Media.EcommerceLongImage(ctx, payload); err != nil {
-		if strings.Contains(err.Error(), "返回错误 404") {
-			return fallbackLongPNG1080()
-		}
 		return nil, fmt.Errorf("电商超长图拼合失败: %w", err)
 	}
 	outBytes, rErr := os.ReadFile(outPath)
@@ -462,16 +566,6 @@ func fallbackPadPNG1080x1440(srcBytes []byte) ([]byte, error) {
 		oy := max(0, (1440-b.Dy())/2)
 		draw.Draw(dst, image.Rect(ox, oy, min(1080, ox+b.Dx()), min(1440, oy+b.Dy())), img, b.Min, draw.Over)
 	}
-	var out bytes.Buffer
-	if err := png.Encode(&out, dst); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
-}
-
-func fallbackLongPNG1080() ([]byte, error) {
-	dst := image.NewRGBA(image.Rect(0, 0, 1080, 1600))
-	draw.Draw(dst, dst.Bounds(), &image.Uniform{C: color.RGBA{R: 7, G: 21, B: 34, A: 255}}, image.Point{}, draw.Src)
 	var out bytes.Buffer
 	if err := png.Encode(&out, dst); err != nil {
 		return nil, err

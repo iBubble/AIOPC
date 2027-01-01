@@ -19,7 +19,7 @@ interface DirectorAdvancedPanelProps {
   onAdvancedChange: (patch: Partial<DirectorAdvancedParams>) => void;
 }
 
-/** 节点参数与新版导演台增强面板：FaceRefine / 动态尾片惯性接力 / 预览画布/Shift/清显存，二期参数折叠置灰 */
+/** 节点参数与新版导演台增强面板：FaceRefine / 预览画布/Shift/清显存，二期参数（含 V3/CFG/SelfLift 等）折叠置灰 */
 export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
   open,
   mode,
@@ -60,28 +60,13 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
 
       {open && (
         <div className="mt-3 space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5">
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-            <label className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs">
-              <input type="checkbox" checked={enhancements.faceRefine} onChange={(e) => onEnhancementsChange({ faceRefine: e.target.checked })} className="mt-0.5 accent-[var(--accent)]" />
-              <div>
-                <div className="font-semibold text-[var(--text-primary)]">FaceRefine 人脸精修</div>
-                <div className="text-[10px] text-[var(--text-muted)]">人物写实与皮肤发丝纹理强化，中近景镜头推荐开启</div>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs">
-              <input
-                type="checkbox"
-                checked={Boolean(enhancements.tailClipInertia)}
-                onChange={(e) => onEnhancementsChange({ tailClipInertia: e.target.checked })}
-                className="mt-0.5 accent-[var(--accent)]"
-              />
-              <div>
-                <div className="font-semibold text-[var(--text-primary)]">动态尾片惯性接力（实验）</div>
-                <div className="text-[10px] text-[var(--text-muted)]">多段续写时附加前段末尾动态视频片段，延续运镜与动作速度</div>
-              </div>
-            </label>
-          </div>
+          <label className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs">
+            <input type="checkbox" checked={enhancements.faceRefine} onChange={(e) => onEnhancementsChange({ faceRefine: e.target.checked })} className="mt-0.5 accent-[var(--accent)]" />
+            <div>
+              <div className="font-semibold text-[var(--text-primary)]">FaceRefine 人脸精修</div>
+              <div className="text-[10px] text-[var(--text-muted)]">人物写实与皮肤发丝纹理强化，中近景镜头推荐开启</div>
+            </div>
+          </label>
 
           <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3 lg:grid-cols-5">
             <label className="space-y-1">
@@ -149,9 +134,16 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
           {/* 推理引擎二期支持参数默认收起并置灰，避免误导用户以为已接入当前 SRVOR 管线 */}
           <details className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
             <summary className="cursor-pointer select-none text-[11px] font-medium text-[var(--text-muted)]">
-              推理引擎二期支持（CFG / SelfLift / Semantic Bridge / ContextFrames · 当前引擎暂未接入）
+              推理引擎二期支持（待 Patch B 潜空间 22 帧续写后开放：动态尾片惯性接力 V3 / CFG / SelfLift / Semantic Bridge / ContextFrames）
             </summary>
-            <div className="mt-2.5 grid grid-cols-1 gap-2 opacity-55 md:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-2.5 grid grid-cols-1 gap-2 opacity-55 md:grid-cols-2 xl:grid-cols-3">
+              <label className="flex cursor-not-allowed items-start gap-2 rounded-lg border border-[var(--border-subtle)] p-2">
+                <input type="checkbox" disabled checked={Boolean(enhancements.tailClipInertia)} className="mt-0.5" />
+                <div>
+                  <div className="font-semibold text-[var(--text-secondary)]">动态尾片惯性接力（V3）· 二期开放</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">当前不支持首帧锁定且耗时会增加约 3 倍，待 Patch B 潜空间 22 帧续写后开放</div>
+                </div>
+              </label>
               <label className="space-y-1 rounded-lg border border-[var(--border-subtle)] p-2">
                 <span className="text-[10px] font-semibold text-[var(--text-secondary)]">CFG 引导系数 · 推理引擎二期支持</span>
                 <input type="number" disabled value={advanced.cfg} className="studio-input w-full cursor-not-allowed rounded-lg px-2 py-1 font-mono text-[11px]" />

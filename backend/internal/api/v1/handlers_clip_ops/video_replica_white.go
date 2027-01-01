@@ -161,9 +161,21 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		parsedMentions := parseReplicaPromptMentions(req.Prompt)
-		roleRefs, motionRefs := parsedMentions.RoleIDs, parsedMentions.MotionIDs
-		if req.CharacterID != "" && len(req.CharacterAssetIDs) == 0 {
-			req.CharacterAssetIDs = []string{req.CharacterID}
+		roleRefs, motionRefs, audioRefs := parsedMentions.RoleIDs, parsedMentions.MotionIDs, parsedMentions.AudioIDs
+		if cid := strings.TrimSpace(req.CharacterID); cid != "" {
+			hasChar := false
+			for _, existing := range req.CharacterAssetIDs {
+				if strings.TrimSpace(existing) == cid {
+					hasChar = true
+					break
+				}
+			}
+			if !hasChar {
+				req.CharacterAssetIDs = append([]string{cid}, req.CharacterAssetIDs...)
+			}
+		}
+		if strings.TrimSpace(req.AudioAssetID) == "" && len(audioRefs) > 0 {
+			req.AudioAssetID = audioRefs[0]
 		}
 		if len(req.CharacterAssetIDs) == 0 && len(roleRefs) == 0 {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请上传角色参考图或在要求中通过 @角色 绑定角色")
@@ -188,13 +200,19 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 		}
 		loraCfg := srvor.ResolveH3LoRAConfig(req.LoRAID, loraScale)
 		cleanPrompt := parsedMentions.CleanPrompt
-		previewPrompt := srvor.InjectRefPromptTokens(cleanPrompt, maxInt(1, len(req.CharacterAssetIDs)+len(roleRefs)), 1, 0)
+		previewCharCount := min(9, maxInt(1, len(req.CharacterAssetIDs)+len(roleRefs)))
+		previewAudioCount := min(3, len(audioRefs))
+		if req.AudioAssetID != "" && previewAudioCount == 0 {
+			previewAudioCount = 1
+		}
+		previewPrompt := srvor.InjectRefPromptTokens(cleanPrompt, previewCharCount, 1, previewAudioCount)
 		execParams := whiteModelExecParams{
 			CharIDs:      req.CharacterAssetIDs,
 			RoleRefs:     roleRefs,
 			MotionTplID:  req.MotionTemplateID,
 			WhiteAssetID: req.WhiteModelAssetID,
 			AudioAssetID: req.AudioAssetID,
+			AudioRefs:    audioRefs,
 			MotionRefs:   motionRefs,
 			CleanPrompt:  cleanPrompt,
 			ShortEdge:    shortEdge,
@@ -210,12 +228,13 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			PricingKey: "replica", PricingQuantity: 1,
 			Title: "白模动作迁移复刻", Stage: "解析 @角色 与 @白模 引用",
 			ParamsSnapshot: map[string]any{
-				"character_asset_ids": req.CharacterAssetIDs, "motion_template_id": req.MotionTemplateID,
-				"white_model_asset_id": req.WhiteModelAssetID, "audio_asset_id": req.AudioAssetID,
+				"character_asset_ids": req.CharacterAssetIDs, "parsed_role_refs": roleRefs,
+				"motion_template_id": req.MotionTemplateID, "white_model_asset_id": req.WhiteModelAssetID,
+				"audio_asset_id": req.AudioAssetID, "parsed_audio_refs": audioRefs,
 				"prompt": req.Prompt, "prompt_normalized": previewPrompt, "short_edge": shortEdge,
 				"keep_motion_audio": keepAudio, "aspect_policy": req.AspectPolicy,
 				"consistency_strength": string(req.ConsistencyStrength),
-				"lora_id": req.LoRAID, "lora_scale": req.LoRAScale, "lora": loraCfg,
+				"lora_id":              req.LoRAID, "lora_scale": req.LoRAScale, "lora": loraCfg,
 				"anti_liquify": req.AntiLiquify, "seed": req.Seed,
 			},
 		})
@@ -226,19 +245,19 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 		go executeWhiteModelReplica(d, claims.WorkspaceID, claims.UserID, task.ID, execParams)
 		common.OK(w, map[string]any{
 			"task_id": task.ID, "parsed_role_refs": roleRefs, "parsed_motion_refs": motionRefs,
-			"prompt_normalized": previewPrompt, "lora": loraCfg, "status": queue.StatusQueued,
+			"parsed_audio_refs": audioRefs, "prompt_normalized": previewPrompt, "lora": loraCfg, "status": queue.StatusQueued,
 		})
 	}
 }
 
 type whiteModelExecParams struct {
-	CharIDs, RoleRefs, MotionRefs           []string
-	MotionTplID, WhiteAssetID, AudioAssetID string
-	CleanPrompt, AspectPolicy, AntiLiquify  string
-	ShortEdge                               int
-	KeepAudio                               bool
-	LoRAConfig                              *srvor.LoRAConfig
-	Seed                                    *int64
+	CharIDs, RoleRefs, MotionRefs, AudioRefs []string
+	MotionTplID, WhiteAssetID, AudioAssetID  string
+	CleanPrompt, AspectPolicy, AntiLiquify   string
+	ShortEdge                                int
+	KeepAudio                                bool
+	LoRAConfig                               *srvor.LoRAConfig
+	Seed                                     *int64
 }
 
 // prepareRef2VAVideoPart 将本地参考视频裁剪规范化为 :29102 支持的 MP4 (2.0-15.0s, <=50MB)。
@@ -309,23 +328,35 @@ func executeWhiteModelReplica(d *common.Deps, workspaceID, userID, taskID string
 	parentAssetIDs := make([]string, 0, 4)
 	charRefIDs := make([]string, 0, 4)
 	refMapping := make([]map[string]any, 0, 12)
+	seenCharKeys := map[string]bool{}
+	seenResolvedAssets := map[string]bool{}
 	addChar := func(cid string) {
-		if len(refImages) >= 9 {
+		k := strings.TrimSpace(cid)
+		if k == "" || seenCharKeys[k] || len(refImages) >= 9 {
 			return
 		}
-		if fp, ok := resolveReplicaCharImage(ctx, d, workspaceID, cid); ok {
-			refImages = append(refImages, fp)
-			refMapping = append(refMapping, map[string]any{"placeholder": fmt.Sprintf("<Picture %d>", len(refImages)), "type": "image", "asset_id": cid, "label": fp.Filename})
-			charRefIDs = append(charRefIDs, cid)
+		seenCharKeys[k] = true
+		if detail, ok := resolveReplicaCharDetail(ctx, d, workspaceID, k); ok {
+			if detail.AssetID != "" {
+				if seenResolvedAssets[detail.AssetID] {
+					return
+				}
+				seenResolvedAssets[detail.AssetID] = true
+			}
+			refImages = append(refImages, detail.File)
+			refMapping = append(refMapping, map[string]any{
+				"placeholder": fmt.Sprintf("<Picture %d>", len(refImages)),
+				"type":        "image", "asset_id": firstNonEmptyStr(detail.AssetID, k), "label": detail.File.Filename,
+			})
+			charRefIDs = append(charRefIDs, k)
 		}
 	}
 	for _, cid := range p.CharIDs {
 		addChar(cid)
 	}
-	if len(refImages) == 0 {
-		for _, name := range p.RoleRefs {
-			addChar(name)
-		}
+	// 同时选角色与 @角色 时必须继续解析 RoleRefs 合并追加，严禁静默丢弃额外角色
+	for _, name := range p.RoleRefs {
+		addChar(name)
 	}
 	if len(refImages) == 0 {
 		fail("未能解析到有效的角色参考图")
@@ -365,15 +396,43 @@ func executeWhiteModelReplica(d *common.Deps, workspaceID, userID, taskID string
 	if ap := strings.TrimSpace(p.AspectPolicy); ap == "16:9" || ap == "9:16" || ap == "1:1" || ap == "3:4" || ap == "4:3" {
 		aspectRatio = ap
 	}
-	if p.AudioAssetID != "" {
-		srcAudioID = p.AudioAssetID
-	}
-	if srcAudioID != "" {
-		if aa, err := loadAsset(ctx, d, workspaceID, srcAudioID); err == nil && aa.AbsPath != "" {
-			audioPath = aa.AbsPath
-			parentAssetIDs = append(parentAssetIDs, aa.ID)
+	// 收集显式音频与全部 @音频 引用，避免同时存在时静默丢弃
+	refAudios := make([]srvor.FilePart, 0, 3)
+	seenAudioIDs := map[string]bool{}
+	explicitAudioPicked := false
+	addAudioID := func(aid string) {
+		aid = strings.TrimSpace(aid)
+		if aid == "" || seenAudioIDs[aid] {
+			return
 		}
-	} else if srcVidID != "" {
+		seenAudioIDs[aid] = true
+		if aa, err := loadAsset(ctx, d, workspaceID, aid); err == nil && aa.AbsPath != "" {
+			if !explicitAudioPicked {
+				audioPath = aa.AbsPath
+				srcAudioID = aa.ID
+				explicitAudioPicked = true
+			}
+			parentAssetIDs = append(parentAssetIDs, aa.ID)
+			if len(refAudios) < 3 {
+				if rawAud, rErr := os.ReadFile(aa.AbsPath); rErr == nil && len(rawAud) > 0 && len(rawAud) <= 32<<20 {
+					refAudios = append(refAudios, srvor.FilePart{Filename: aa.Filename, Data: rawAud})
+					refMapping = append(refMapping, map[string]any{
+						"placeholder": fmt.Sprintf("<Audio %d>", len(refAudios)),
+						"type":        "audio", "asset_id": aa.ID, "label": aa.Filename,
+					})
+				}
+			}
+		}
+	}
+	if p.AudioAssetID != "" {
+		addAudioID(p.AudioAssetID)
+	}
+	for _, aid := range p.AudioRefs {
+		addAudioID(aid)
+	}
+	if !explicitAudioPicked && srcAudioID != "" {
+		addAudioID(srcAudioID)
+	} else if !explicitAudioPicked && srcVidID != "" {
 		if sv, err := loadAsset(ctx, d, workspaceID, srcVidID); err == nil && sv.AbsPath != "" {
 			if audioPath == "" {
 				audioPath = sv.AbsPath
@@ -417,8 +476,13 @@ func executeWhiteModelReplica(d *common.Deps, workspaceID, userID, taskID string
 	if rawPrompt == "" {
 		rawPrompt = "严格保持参考人物面部、发型与服装一致性，完美复现参考白模视频中的全身动作轨迹与镜头节奏。"
 	}
-	promptNormalized := srvor.InjectRefPromptTokens(rawPrompt, len(imgInputs), len(refVideos), 0)
-	refSummary := map[string]int{"images": len(imgInputs), "videos": len(refVideos), "audios": 0, "total": len(imgInputs) + len(refVideos)}
+	// MiniMax-H3 ref2va 多模态总参考数上限 12（图像<=9, 视频<=3, 音频<=3）
+	maxAudios := min(3, max(0, 12-len(imgInputs)-len(refVideos)))
+	if len(refAudios) > maxAudios {
+		refAudios = refAudios[:maxAudios]
+	}
+	promptNormalized := srvor.InjectRefPromptTokens(rawPrompt, len(imgInputs), len(refVideos), len(refAudios))
+	refSummary := map[string]int{"images": len(imgInputs), "videos": len(refVideos), "audios": len(refAudios), "total": len(imgInputs) + len(refVideos) + len(refAudios)}
 
 	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 45, 2, 3, "调用 MiniMax-H3 Ref2VA 执行动作迁移", "", "", map[string]any{
 		"prompt_normalized": promptNormalized, "reference_mapping": refMapping, "input_references_summary": refSummary,
@@ -436,6 +500,7 @@ func executeWhiteModelReplica(d *common.Deps, workspaceID, userID, taskID string
 		GenerateSound: &genSound,
 		InputImages:   imgInputs,
 		InputVideos:   refVideos,
+		InputAudios:   refAudios,
 		AntiLiquify:   p.AntiLiquify,
 		LoRA:          p.LoRAConfig,
 	}
@@ -579,26 +644,29 @@ func findLocalCatalogCharacter(d *common.Deps, key string) (string, string) {
 		resolveAssetFilePath(d, "characters", "avatars.json"),
 		resolveAssetFilePath(d, "catalog", "pose_structures.json"),
 	}
+	lowerKey := strings.ToLower(strings.TrimSpace(key))
 	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
+		entries, ok := loadCachedCatalog(p, func(raw []byte) ([]map[string]any, bool) {
+			var wrap struct {
+				Items []map[string]any `json:"items"`
+				Poses []map[string]any `json:"poses"`
+			}
+			if json.Unmarshal(raw, &wrap) != nil {
+				return nil, false
+			}
+			list := wrap.Items
+			if len(list) == 0 {
+				list = wrap.Poses
+			}
+			return list, len(list) > 0
+		})
+		if !ok {
 			continue
-		}
-		var wrap struct {
-			Items []map[string]any `json:"items"`
-			Poses []map[string]any `json:"poses"`
-		}
-		if json.Unmarshal(raw, &wrap) != nil {
-			continue
-		}
-		entries := wrap.Items
-		if len(entries) == 0 {
-			entries = wrap.Poses
 		}
 		for _, it := range entries {
 			if strings.EqualFold(strFromAny(it["id"]), key) ||
 				strings.EqualFold(strFromAny(it["code"]), key) ||
-				strings.Contains(strings.ToLower(strFromAny(it["name"])), strings.ToLower(key)) {
+				strings.Contains(strings.ToLower(strFromAny(it["name"])), lowerKey) {
 				if ip := strFromAny(it["image_path"]); ip != "" {
 					return strFromAny(it["id"]), ip
 				}
@@ -608,17 +676,77 @@ func findLocalCatalogCharacter(d *common.Deps, key string) (string, string) {
 	return "", ""
 }
 
+func allowedReplicaLocalRoots(d *common.Deps) []string {
+	roots := make([]string, 0, 10)
+	addRoot := func(dir string) {
+		dir = strings.TrimSpace(dir)
+		if dir == "" {
+			return
+		}
+		if abs, err := filepath.Abs(filepath.Clean(dir)); err == nil {
+			roots = append(roots, abs)
+			if realDir, rErr := filepath.EvalSymlinks(abs); rErr == nil && realDir != abs {
+				roots = append(roots, realDir)
+			}
+		}
+	}
+	if d != nil && d.Storage != nil {
+		if root, err := d.Storage.SafePath("."); err == nil {
+			addRoot(root)
+		}
+	}
+	if d != nil && d.Config != nil {
+		if d.Config.AssetsDir != "" {
+			addRoot(d.Config.AssetsDir)
+			addRoot(filepath.Join(filepath.Dir(filepath.Clean(d.Config.AssetsDir)), "output"))
+		}
+		if d.Config.OutputDir != "" {
+			addRoot(d.Config.OutputDir)
+		}
+	}
+	for _, rel := range []string{"assets", "output", "../assets", "../output", "/Users/gemini/Projects/Own/OPC/assets", "/Users/gemini/Projects/Own/OPC/output", "/mnt/data/opc/assets", "/mnt/data/opc/output"} {
+		addRoot(rel)
+	}
+	return roots
+}
+
+func isPathInsideAllowedRoots(candidatePath string, roots []string) bool {
+	absTarget, err := filepath.Abs(filepath.Clean(candidatePath))
+	if err != nil {
+		return false
+	}
+	realTarget, err := filepath.EvalSymlinks(absTarget)
+	if err != nil {
+		return false
+	}
+	for _, root := range roots {
+		rel, rErr := filepath.Rel(root, realTarget)
+		if rErr != nil {
+			continue
+		}
+		if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
+}
+
 func readReplicaLocalImageFile(d *common.Deps, imgPath string) (srvor.FilePart, bool) {
 	rawPath := strings.TrimSpace(imgPath)
 	if rawPath == "" {
 		return srvor.FilePart{}, false
 	}
+	roots := allowedReplicaLocalRoots(d)
 	cands := make([]string, 0, 8)
 	if filepath.IsAbs(rawPath) {
-		cands = append(cands, filepath.Clean(rawPath))
+		clean := filepath.Clean(rawPath)
+		if !isPathInsideAllowedRoots(clean, roots) {
+			return srvor.FilePart{}, false
+		}
+		cands = append(cands, clean)
 	} else {
 		trimmed := strings.TrimPrefix(filepath.Clean(rawPath), "/")
-		if strings.HasPrefix(trimmed, "..") {
+		if strings.HasPrefix(trimmed, "..") || filepath.IsAbs(trimmed) {
 			return srvor.FilePart{}, false
 		}
 		if d != nil && d.Storage != nil {
@@ -635,6 +763,9 @@ func readReplicaLocalImageFile(d *common.Deps, imgPath string) (srvor.FilePart, 
 		cands = append(cands, trimmed, filepath.Join("..", trimmed), filepath.Join("/Users/gemini/Projects/Own/OPC", trimmed), filepath.Join("/mnt/data/opc", trimmed))
 	}
 	for _, p := range cands {
+		if !isPathInsideAllowedRoots(p, roots) {
+			continue
+		}
 		if raw, err := os.ReadFile(p); err == nil && len(raw) > 0 {
 			return srvor.FilePart{Filename: filepath.Base(p), Data: raw}, true
 		}

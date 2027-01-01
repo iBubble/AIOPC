@@ -70,27 +70,26 @@ func (h *Handler) loadVoicesCatalogFile(filename string) []presetVoiceItem {
 		filepath.Join("..", "..", "assets", "catalog", filename),
 	)
 	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil || len(raw) == 0 {
-			continue
-		}
-		var wrap struct {
-			Items  []presetVoiceItem `json:"items"`
-			Voices []presetVoiceItem `json:"voices"`
-		}
-		var list []presetVoiceItem
-		if json.Unmarshal(raw, &wrap) == nil {
-			if len(wrap.Items) > 0 {
-				list = wrap.Items
-			} else if len(wrap.Voices) > 0 {
-				list = wrap.Voices
+		list, ok := loadCachedAvatarCatalog(p, func(raw []byte) ([]presetVoiceItem, bool) {
+			var wrap struct {
+				Items  []presetVoiceItem `json:"items"`
+				Voices []presetVoiceItem `json:"voices"`
 			}
-		}
-		if len(list) == 0 {
-			_ = json.Unmarshal(raw, &list)
-		}
-		if len(list) > 0 {
-			return list
+			var parsed []presetVoiceItem
+			if json.Unmarshal(raw, &wrap) == nil {
+				if len(wrap.Items) > 0 {
+					parsed = wrap.Items
+				} else if len(wrap.Voices) > 0 {
+					parsed = wrap.Voices
+				}
+			}
+			if len(parsed) == 0 {
+				_ = json.Unmarshal(raw, &parsed)
+			}
+			return parsed, len(parsed) > 0
+		})
+		if ok {
+			return append([]presetVoiceItem(nil), list...)
 		}
 	}
 	return nil

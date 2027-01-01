@@ -2,6 +2,7 @@ package handlers_clip_ops
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -501,15 +502,17 @@ func executeProjectEditRender(d *common.Deps, workspaceID, userID, taskID string
 	}
 
 	if d.DB != nil && d.DB.Pool != nil {
-		var ftPatch []byte
-		if ft, ok := renderRes["face_track_meta"]; ok && ft != nil {
-			ftPatch = []byte(marshalJSON(ft, "{}"))
-		}
+		ftPatches := buildCandidateFaceTrackMetaPatches(cands, renderRes["face_track_meta"])
+		updatedCands := map[string]bool{}
 		for _, c := range cands {
-			if c.ID != "" {
-				_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_candidates SET output_asset_id=$2, clean_asset_id=NULLIF($3,''), updated_at=NOW() WHERE id=$1`, c.ID, outAsset.ID, cleanAssetID)
-				if len(ftPatch) > 2 {
-					_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_candidates SET face_track_meta = COALESCE(face_track_meta,'{}'::jsonb) || $2::jsonb WHERE id=$1`, c.ID, string(ftPatch))
+			if c.ID == "" || updatedCands[c.ID] {
+				continue
+			}
+			updatedCands[c.ID] = true
+			_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_candidates SET output_asset_id=$2, clean_asset_id=NULLIF($3,''), updated_at=NOW() WHERE id=$1`, c.ID, outAsset.ID, cleanAssetID)
+			if patch, ok := ftPatches[c.ID]; ok && len(patch) > 0 {
+				if patchStr := marshalJSON(patch, "{}"); len(patchStr) > 2 {
+					_, _ = d.DB.Pool.Exec(ctx, `UPDATE clip_candidates SET face_track_meta = COALESCE(face_track_meta,'{}'::jsonb) || $2::jsonb WHERE id=$1`, c.ID, patchStr)
 				}
 			}
 		}
@@ -532,4 +535,87 @@ func executeProjectEditRender(d *common.Deps, workspaceID, userID, taskID string
 		"srt_asset_id": srtAssetID, "srt_url": assetDownloadURL(srtAssetID),
 		"clip_count": len(cands), "subtitle_count": len(mergedSubs), "mode": "edit_render",
 	})
+}
+
+// buildCandidateFaceTrackMetaPatches 按 clip_index 将侧车返回的 face_track_meta 数组拆分并合并为合法 JSON Object，
+// 防止直接将数组通过 jsonb || 写入导致破坏 clip_candidates.face_track_meta 的对象反序列化结构。
+func buildCandidateFaceTrackMetaPatches(cands []renderCandidateSpec, rawFaceTrackMeta any) map[string]map[string]any {
+	patches := make(map[string]map[string]any)
+	if rawFaceTrackMeta == nil || len(cands) == 0 {
+		return patches
+	}
+	clipIdxToCandID := make([]string, 0, len(cands))
+	for _, c := range cands {
+		if c.EndSec-c.StartSec <= 0.05 {
+			continue
+		}
+		clipIdxToCandID = append(clipIdxToCandID, strings.TrimSpace(c.ID))
+	}
+	if len(clipIdxToCandID) == 0 {
+		return patches
+	}
+
+	rawBytes, err := json.Marshal(rawFaceTrackMeta)
+	if err != nil || len(rawBytes) == 0 {
+		return patches
+	}
+	trimmed := strings.TrimSpace(string(rawBytes))
+	if strings.HasPrefix(trimmed, "{") {
+		var obj map[string]any
+		if json.Unmarshal(rawBytes, &obj) == nil && len(obj) > 0 {
+			for _, cid := range clipIdxToCandID {
+				if cid != "" {
+					patches[cid] = obj
+				}
+			}
+		}
+		return patches
+	}
+	if !strings.HasPrefix(trimmed, "[") {
+		return patches
+	}
+
+	var arr []map[string]any
+	if json.Unmarshal(rawBytes, &arr) != nil || len(arr) == 0 {
+		return patches
+	}
+	grouped := make(map[string][]map[string]any)
+	for i, item := range arr {
+		if item == nil {
+			continue
+		}
+		clipIdx := i
+		if _, hasIdx := item["clip_index"]; hasIdx {
+			clipIdx = intFromAny(item["clip_index"])
+		}
+		if clipIdx < 0 || clipIdx >= len(clipIdxToCandID) {
+			continue
+		}
+		cid := clipIdxToCandID[clipIdx]
+		if cid == "" {
+			continue
+		}
+		grouped[cid] = append(grouped[cid], item)
+	}
+	for cid, tracks := range grouped {
+		if len(tracks) == 0 {
+			continue
+		}
+		obj := make(map[string]any, len(tracks[0])+4)
+		if len(tracks) == 1 {
+			for k, v := range tracks[0] {
+				obj[k] = v
+			}
+		}
+		if mode := strFromAny(tracks[0]["mode"]); mode != "" {
+			obj["mode"] = mode
+			if strFromAny(obj["strategy"]) == "" {
+				obj["strategy"] = mode
+			}
+		}
+		obj["clip_count"] = len(tracks)
+		obj["clip_tracks"] = tracks
+		patches[cid] = obj
+	}
+	return patches
 }

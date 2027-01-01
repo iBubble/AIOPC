@@ -385,7 +385,13 @@ type kfDebounceSlot struct {
 	timer        *time.Timer
 	activeID     string
 	pendingTexts []string
+	lastActive   time.Time
 }
+
+const (
+	kfDebounceSlotMax   = 512
+	kfDebounceRecordMax = 500
+)
 
 var (
 	kfDebounceMu      sync.Mutex
@@ -393,6 +399,32 @@ var (
 	kfDebounceRecords = map[string]*kfPendingReplyRecord{}
 	kfDebounceOrder   []string
 )
+
+// pruneKFDebounceMemoryLocked 清理空闲/过期防抖槽位并限制内存记录总数。
+func pruneKFDebounceMemoryLocked(now time.Time) {
+	for k, s := range kfDebounceSlots {
+		if s == nil || (s.timer == nil && s.activeID == "" && now.Sub(s.lastActive) > 10*time.Minute) {
+			delete(kfDebounceSlots, k)
+		}
+	}
+	for len(kfDebounceSlots) > kfDebounceSlotMax {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, s := range kfDebounceSlots {
+			if s.timer != nil {
+				continue
+			}
+			if oldestKey == "" || s.lastActive.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = s.lastActive
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(kfDebounceSlots, oldestKey)
+	}
+}
 
 func getKFDebounceRecord(recordID string) (kfPendingReplyRecord, bool) {
 	kfDebounceMu.Lock()
@@ -426,12 +458,15 @@ func scheduleKFDebouncedReply(
 	async bool,
 ) string {
 	sessionKey := cfg.WorkspaceID + ":" + convID
+	now := time.Now()
 	kfDebounceMu.Lock()
+	pruneKFDebounceMemoryLocked(now)
 	slot := kfDebounceSlots[sessionKey]
 	if slot == nil {
 		slot = &kfDebounceSlot{}
 		kfDebounceSlots[sessionKey] = slot
 	}
+	slot.lastActive = now
 	var supersededInboundID string
 	if slot.activeID != "" {
 		if prev := kfDebounceRecords[slot.activeID]; prev != nil && prev.Status == "pending" {
@@ -458,12 +493,29 @@ func scheduleKFDebouncedReply(
 	slot.activeID = rec.ID
 	kfDebounceRecords[rec.ID] = rec
 	kfDebounceOrder = append(kfDebounceOrder, rec.ID)
-	if len(kfDebounceOrder) > 500 {
+	for len(kfDebounceOrder) > kfDebounceRecordMax {
 		dropID := kfDebounceOrder[0]
 		kfDebounceOrder = kfDebounceOrder[1:]
-		if old := kfDebounceRecords[dropID]; old != nil && old.Status != "pending" {
+		if old := kfDebounceRecords[dropID]; old != nil && (old.Status != "pending" || now.Sub(old.UpdatedAt) > time.Hour) {
 			delete(kfDebounceRecords, dropID)
 		}
+	}
+	for len(kfDebounceRecords) > kfDebounceRecordMax {
+		var oldestID string
+		var oldestAt time.Time
+		for id, r := range kfDebounceRecords {
+			if r.ID == rec.ID {
+				continue
+			}
+			if oldestID == "" || r.UpdatedAt.Before(oldestAt) {
+				oldestID = id
+				oldestAt = r.UpdatedAt
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		delete(kfDebounceRecords, oldestID)
 	}
 	delay := time.Duration(cfg.ReplyDelayMS) * time.Millisecond
 	if delay <= 0 {
@@ -512,8 +564,10 @@ func executeKFDebouncedDispatch(d *common.Deps, fallbackCfg *kfChannelConfig, se
 	slot.pendingTexts = nil
 	slot.activeID = ""
 	slot.timer = nil
+	slot.lastActive = time.Now()
 	rec.Status = "dispatching"
 	rec.UpdatedAt = time.Now()
+	delete(kfDebounceSlots, sessionKey)
 	kfDebounceMu.Unlock()
 
 	if strings.TrimSpace(mergedText) == "" {

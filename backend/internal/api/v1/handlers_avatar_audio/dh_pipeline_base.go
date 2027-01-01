@@ -266,7 +266,7 @@ func (h *Handler) alignAndMuteH3Bytes(ctx context.Context, rawMP4 []byte, durati
 	return os.ReadFile(outPath)
 }
 
-// loadPublicAvatarsList 从 assets/characters/avatars.json 读取预置高清主播形象清单（16 位含全身/半身/特写）。
+// loadPublicAvatarsList 从 assets/characters/avatars.json 读取预置高清主播形象清单（基于 mtime 缓存）。
 func (h *Handler) loadPublicAvatarsList(ctx context.Context) []map[string]any {
 	var paths []string
 	if h.d != nil && h.d.Config != nil && h.d.Config.AssetsDir != "" {
@@ -274,15 +274,19 @@ func (h *Handler) loadPublicAvatarsList(ctx context.Context) []map[string]any {
 	}
 	paths = append(paths, "assets/characters/avatars.json", "../assets/characters/avatars.json")
 	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		var wrapper struct {
-			Items []map[string]any `json:"items"`
-		}
-		if json.Unmarshal(raw, &wrapper) == nil && len(wrapper.Items) > 0 {
-			return wrapper.Items
+		items, ok := loadCachedAvatarCatalog(p, func(raw []byte) ([]map[string]any, bool) {
+			var wrapper struct {
+				Items []map[string]any `json:"items"`
+			}
+			if json.Unmarshal(raw, &wrapper) != nil || len(wrapper.Items) == 0 {
+				return nil, false
+			}
+			return wrapper.Items, true
+		})
+		if ok {
+			out := make([]map[string]any, len(items))
+			copy(out, items)
+			return out
 		}
 	}
 	return nil

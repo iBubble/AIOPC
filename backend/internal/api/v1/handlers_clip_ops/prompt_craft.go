@@ -10,11 +10,13 @@ import (
 
 func handleListPromptCraft(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := requireClaims(w, r); !ok {
+		claims, ok := requireClaims(w, r)
+		if !ok {
 			return
 		}
 		page, size := common.ParsePagination(r)
 		res := common.SearchPromptCraftItems(r.Context(), d, common.PromptCraftFilter{
+			WorkspaceID:     claims.WorkspaceID,
 			Domain:          r.URL.Query().Get("domain"),
 			Category:        fallbackClipStr(r.URL.Query().Get("category"), r.URL.Query().Get("sub_category")),
 			Module:          r.URL.Query().Get("module"),
@@ -29,11 +31,12 @@ func handleListPromptCraft(d *common.Deps) http.HandlerFunc {
 
 func handleGetPromptCraft(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := requireClaims(w, r); !ok {
+		claims, ok := requireClaims(w, r)
+		if !ok {
 			return
 		}
 		id := strings.TrimSpace(chi.URLParam(r, "id"))
-		item, ok := common.FindPromptCraftByID(r.Context(), d, id)
+		item, ok := common.FindPromptCraftByIDForWorkspace(r.Context(), d, claims.WorkspaceID, id)
 		if !ok || !item.Enabled {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "技法提示词不存在或已停用")
 			return

@@ -11,11 +11,23 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/go-chi/chi/v5"
+)
+
+const (
+	maxDirectorPackZipEntries           = 64
+	maxDirectorPackZipUncompressedBytes = 256 << 20 // 256MB 累计解压上限
+)
+
+var (
+	packURLAssetIDRe  = regexp.MustCompile(`/api/v1/assets/([a-zA-Z0-9_-]+)`)
+	packChipAssetIDRe = regexp.MustCompile(`@\[(?:character|asset|motion|video|audio|voice):([a-zA-Z0-9_-]+)\|`)
 )
 
 type directorPackManifest struct {
@@ -33,6 +45,58 @@ type bundledPackAssetRef struct {
 	MimeType   string `json:"mime_type"`
 }
 
+func isPackAssetKey(k string) bool {
+	lk := strings.ToLower(strings.TrimSpace(k))
+	return lk == "asset_id" || lk == "asset_ids" ||
+		strings.HasSuffix(lk, "_asset_id") || strings.HasSuffix(lk, "_asset_ids")
+}
+
+func collectPackAssetIDs(v any, inAssetKey bool, add func(string)) {
+	switch tv := v.(type) {
+	case string:
+		s := strings.TrimSpace(tv)
+		if s == "" {
+			return
+		}
+		if inAssetKey {
+			add(s)
+		}
+		for _, m := range packURLAssetIDRe.FindAllStringSubmatch(s, -1) {
+			if len(m) > 1 {
+				add(m[1])
+			}
+		}
+		for _, m := range packChipAssetIDRe.FindAllStringSubmatch(s, -1) {
+			if len(m) > 1 {
+				add(m[1])
+			}
+		}
+	case []string:
+		for _, item := range tv {
+			collectPackAssetIDs(item, inAssetKey, add)
+		}
+	case []any:
+		for _, item := range tv {
+			collectPackAssetIDs(item, inAssetKey, add)
+		}
+	case []map[string]any:
+		for _, item := range tv {
+			collectPackAssetIDs(item, inAssetKey, add)
+		}
+	case map[string]any:
+		for k, val := range tv {
+			lk := strings.ToLower(strings.TrimSpace(k))
+			childIsAsset := inAssetKey || isPackAssetKey(lk)
+			if lk == "id" {
+				if idStr, ok := val.(string); ok && (inAssetKey || strings.HasPrefix(strings.TrimSpace(idStr), "ast_") || tv["asset_type"] != nil || tv["role"] != nil || tv["url"] != nil) {
+					add(idStr)
+				}
+			}
+			collectPackAssetIDs(val, childIsAsset, add)
+		}
+	}
+}
+
 func buildDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID string, pack directorPackRecord) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -41,7 +105,7 @@ func buildDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID strin
 	seen := map[string]bool{}
 	collectAsset := func(aid string) {
 		aid = strings.TrimSpace(aid)
-		if aid == "" || seen[aid] {
+		if aid == "" || seen[aid] || len(bundled) >= maxDirectorPackZipEntries-1 {
 			return
 		}
 		seen[aid] = true
@@ -62,15 +126,9 @@ func buildDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID strin
 			})
 		}
 	}
-	for _, ref := range pack.AssetRefs {
-		collectAsset(strFromAny(ref["asset_id"]))
-		collectAsset(strFromAny(ref["id"]))
-	}
-	for _, seg := range pack.Segments {
-		collectAsset(strFromAny(seg["asset_id"]))
-		collectAsset(strFromAny(seg["first_frame_asset_id"]))
-		collectAsset(strFromAny(seg["last_frame_asset_id"]))
-	}
+	collectPackAssetIDs(pack.AssetRefs, true, collectAsset)
+	collectPackAssetIDs(pack.CommonParams, false, collectAsset)
+	collectPackAssetIDs(pack.Segments, false, collectAsset)
 
 	manifest := directorPackManifest{
 		SchemaVersion: "opc-director-pack-v1",
@@ -88,17 +146,54 @@ func buildDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID strin
 	return buf.Bytes(), nil
 }
 
-// importDirectorPackZIP 解压校验导演包 ZIP，注册内嵌素材至当前工作空间并重映射全部旧 asset_id。
+func readZipEntryWithQuota(zf *zip.File, totalRead *int64, maxEntryBytes int64) ([]byte, error) {
+	remaining := int64(maxDirectorPackZipUncompressedBytes) - *totalRead
+	if remaining <= 0 {
+		return nil, fmt.Errorf("导演包 ZIP 累计解压体积超过 %dMB 安全上限", maxDirectorPackZipUncompressedBytes>>20)
+	}
+	limit := remaining
+	if maxEntryBytes > 0 && maxEntryBytes < limit {
+		limit = maxEntryBytes
+	}
+	rc, err := zf.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > remaining {
+		return nil, fmt.Errorf("导演包 ZIP 累计解压体积超过 %dMB 安全上限", maxDirectorPackZipUncompressedBytes>>20)
+	}
+	if maxEntryBytes > 0 && int64(len(data)) > maxEntryBytes {
+		return nil, fmt.Errorf("导演包 ZIP 单条目 %s 超出允许体积上限", zf.Name)
+	}
+	*totalRead += int64(len(data))
+	return data, nil
+}
+
+// importDirectorPackZIP 解压校验导演包 ZIP，防 ZIP 炸弹，注册内嵌素材至当前工作空间并重映射全部旧 asset_id 与内嵌 URL 路径。
 func importDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID, userID string, zipBytes []byte) (*directorPackRecord, map[string]string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
 	if err != nil {
 		return nil, nil, fmt.Errorf("导演包 ZIP 文件无效: %w", err)
 	}
+	if len(zr.File) > maxDirectorPackZipEntries {
+		return nil, nil, fmt.Errorf("导演包 ZIP 文件条目过多（%d > %d）", len(zr.File), maxDirectorPackZipEntries)
+	}
+	var declaredTotal uint64
 	fileMap := make(map[string]*zip.File, len(zr.File))
 	for _, f := range zr.File {
 		clean := filepath.ToSlash(filepath.Clean(f.Name))
-		if strings.HasPrefix(clean, "..") || strings.HasPrefix(clean, "/") {
+		if strings.HasPrefix(clean, "..") || strings.HasPrefix(clean, "/") || filepath.IsAbs(f.Name) {
 			return nil, nil, fmt.Errorf("检测到非法 ZIP 路径（禁止目录穿越）: %s", f.Name)
+		}
+		declaredTotal += f.UncompressedSize64
+		if declaredTotal > uint64(maxDirectorPackZipUncompressedBytes) {
+			return nil, nil, fmt.Errorf("导演包 ZIP 声明解压体积超过 %dMB 安全上限", maxDirectorPackZipUncompressedBytes>>20)
 		}
 		fileMap[clean] = f
 	}
@@ -106,12 +201,8 @@ func importDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID, use
 	if !ok {
 		return nil, nil, fmt.Errorf("导演包缺少核心元数据文件 manifest.json")
 	}
-	mrc, err := mf.Open()
-	if err != nil {
-		return nil, nil, err
-	}
-	rawManifest, err := io.ReadAll(io.LimitReader(mrc, 8*1024*1024))
-	_ = mrc.Close()
+	var totalRead int64
+	rawManifest, err := readZipEntryWithQuota(mf, &totalRead, 8*1024*1024)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -130,14 +221,9 @@ func importDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID, use
 		if !exists {
 			continue
 		}
-		rc, err := zf.Open()
-		if err != nil {
-			continue
-		}
-		data, readErr := io.ReadAll(io.LimitReader(rc, 128*1024*1024))
-		_ = rc.Close()
+		data, readErr := readZipEntryWithQuota(zf, &totalRead, 128*1024*1024)
 		if readErr != nil {
-			continue
+			return nil, nil, readErr
 		}
 		aType := item.AssetType
 		if aType == "" {
@@ -155,7 +241,7 @@ func importDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID, use
 		}
 	}
 
-	// 深度字符串替换重映射所有结构中的旧 asset_id -> 新 asset_id
+	// 深度递归重映射所有结构中的旧 asset_id 与内嵌 URL/芯片路径
 	remapped := remapPackAssetIDs(manifest.Pack, idMapping)
 	remapped.ID = newID("dpk")
 	if remapped.WorkflowID == "" {
@@ -174,20 +260,91 @@ func importDirectorPackZIP(ctx context.Context, d *common.Deps, workspaceID, use
 	return &remapped, idMapping, nil
 }
 
+func isPackIDBodyByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-'
+}
+
+func replacePackAssetIDInText(text, oldID, newIDVal string) string {
+	if oldID == "" || !strings.Contains(text, oldID) {
+		return text
+	}
+	if text == oldID {
+		return newIDVal
+	}
+	var out strings.Builder
+	start := 0
+	for {
+		idx := strings.Index(text[start:], oldID)
+		if idx < 0 {
+			out.WriteString(text[start:])
+			break
+		}
+		abs := start + idx
+		end := abs + len(oldID)
+		leftOK := abs == 0 || !isPackIDBodyByte(text[abs-1])
+		rightOK := end == len(text) || !isPackIDBodyByte(text[end])
+		if leftOK && rightOK {
+			out.WriteString(text[start:abs])
+			out.WriteString(newIDVal)
+		} else {
+			out.WriteString(text[start:end])
+		}
+		start = end
+	}
+	return out.String()
+}
+
+func remapPackAnyValue(v any, oldIDs []string, mapping map[string]string) any {
+	switch tv := v.(type) {
+	case string:
+		res := tv
+		for _, oldID := range oldIDs {
+			res = replacePackAssetIDInText(res, oldID, mapping[oldID])
+		}
+		return res
+	case []any:
+		for i := range tv {
+			tv[i] = remapPackAnyValue(tv[i], oldIDs, mapping)
+		}
+		return tv
+	case map[string]any:
+		for k, val := range tv {
+			tv[k] = remapPackAnyValue(val, oldIDs, mapping)
+		}
+		return tv
+	default:
+		return v
+	}
+}
+
 func remapPackAssetIDs(pack directorPackRecord, mapping map[string]string) directorPackRecord {
 	if len(mapping) == 0 {
 		return pack
 	}
+	oldIDs := make([]string, 0, len(mapping))
+	for k := range mapping {
+		if strings.TrimSpace(k) != "" {
+			oldIDs = append(oldIDs, k)
+		}
+	}
+	sort.Slice(oldIDs, func(i, j int) bool {
+		return len(oldIDs[i]) > len(oldIDs[j])
+	})
 	b, err := json.Marshal(pack)
 	if err != nil {
 		return pack
 	}
-	s := string(b)
-	for oldID, newIDVal := range mapping {
-		s = strings.ReplaceAll(s, `"`+oldID+`"`, `"`+newIDVal+`"`)
+	var generic any
+	if json.Unmarshal(b, &generic) != nil {
+		return pack
+	}
+	remapped := remapPackAnyValue(generic, oldIDs, mapping)
+	nb, err := json.Marshal(remapped)
+	if err != nil {
+		return pack
 	}
 	var out directorPackRecord
-	if json.Unmarshal([]byte(s), &out) == nil {
+	if json.Unmarshal(nb, &out) == nil {
 		return out
 	}
 	return pack

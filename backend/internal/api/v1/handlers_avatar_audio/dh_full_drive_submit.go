@@ -151,7 +151,7 @@ func (h *Handler) handleFullDriveSubmit(w http.ResponseWriter, r *http.Request) 
 	if chChoice == "main" || chChoice == "relay" || chChoice == "auto" {
 		extChan, hasExternal = h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, chChoice)
 		if !hasExternal && (chChoice == "main" || chChoice == "relay") {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "所选外部全驱渠道尚未配置 API Key，请先在全驱渠道设置中填写或切换回本地免费引擎")
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "所选云端通道尚未配置 API Key，请先在全驱通道设置中填写或切换回本地免费引擎")
 			return
 		}
 	}

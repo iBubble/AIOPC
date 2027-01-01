@@ -106,10 +106,47 @@ func (h *Handler) resolveVoiceMeta(ctx context.Context, wsID, voiceID string) vo
 	return meta
 }
 
+const maxLearnedCatalogVoiceEntries = 512
+
 var (
-	learnedCatalogVoices     sync.Map // key: voiceCloneURL + "::" + catalogID -> remote_voice_id
-	learnedCatalogVoiceLocks sync.Map // key: voiceCloneURL + "::" + catalogID -> *sync.Mutex，防止并发首次调用重复学习
+	learnedCatalogMu         sync.RWMutex
+	learnedCatalogVoices     = make(map[string]string, 64)
+	learnedCatalogVoiceOrder []string
+	learnedCatalogShardLocks [64]sync.Mutex
 )
+
+func getLearnedCatalogLock(cacheKey string) *sync.Mutex {
+	var h uint32 = 2166136261
+	for i := 0; i < len(cacheKey); i++ {
+		h ^= uint32(cacheKey[i])
+		h *= 16777619
+	}
+	return &learnedCatalogShardLocks[h%uint32(len(learnedCatalogShardLocks))]
+}
+
+func getLearnedCatalogVoice(cacheKey string) (string, bool) {
+	learnedCatalogMu.RLock()
+	rid, ok := learnedCatalogVoices[cacheKey]
+	learnedCatalogMu.RUnlock()
+	return rid, ok && rid != ""
+}
+
+func setLearnedCatalogVoice(cacheKey, remoteID string) {
+	if cacheKey == "" || remoteID == "" {
+		return
+	}
+	learnedCatalogMu.Lock()
+	defer learnedCatalogMu.Unlock()
+	if _, exists := learnedCatalogVoices[cacheKey]; !exists {
+		if len(learnedCatalogVoiceOrder) >= maxLearnedCatalogVoiceEntries {
+			evict := learnedCatalogVoiceOrder[0]
+			learnedCatalogVoiceOrder = learnedCatalogVoiceOrder[1:]
+			delete(learnedCatalogVoices, evict)
+		}
+		learnedCatalogVoiceOrder = append(learnedCatalogVoiceOrder, cacheKey)
+	}
+	learnedCatalogVoices[cacheKey] = remoteID
+}
 
 func (h *Handler) ensureCatalogVoiceRemoteID(ctx context.Context, catalogID, learnName, samplePath string) string {
 	cacheNS := ""
@@ -117,19 +154,14 @@ func (h *Handler) ensureCatalogVoiceRemoteID(ctx context.Context, catalogID, lea
 		cacheNS = strings.TrimSpace(h.d.Config.SRVOR.VoiceCloneURL)
 	}
 	cacheKey := cacheNS + "::" + catalogID
-	if cached, ok := learnedCatalogVoices.Load(cacheKey); ok {
-		if rid, ok := cached.(string); ok && rid != "" {
-			return rid
-		}
+	if rid, ok := getLearnedCatalogVoice(cacheKey); ok {
+		return rid
 	}
-	lockAny, _ := learnedCatalogVoiceLocks.LoadOrStore(cacheKey, &sync.Mutex{})
-	mu := lockAny.(*sync.Mutex)
+	mu := getLearnedCatalogLock(cacheKey)
 	mu.Lock()
 	defer mu.Unlock()
-	if cached, ok := learnedCatalogVoices.Load(cacheKey); ok {
-		if rid, ok := cached.(string); ok && rid != "" {
-			return rid
-		}
+	if rid, ok := getLearnedCatalogVoice(cacheKey); ok {
+		return rid
 	}
 	targetName := defaultStr(learnName, "共享外部_"+catalogID)
 	if h != nil && h.d != nil && h.d.SRVOR != nil {
@@ -139,7 +171,7 @@ func (h *Handler) ensureCatalogVoiceRemoteID(ctx context.Context, catalogID, lea
 					if m, ok := raw.(map[string]any); ok {
 						if strings.EqualFold(toString(m["name"]), targetName) {
 							if rid := toString(m["id"]); rid != "" {
-								learnedCatalogVoices.Store(cacheKey, rid)
+								setLearnedCatalogVoice(cacheKey, rid)
 								return rid
 							}
 						}
@@ -154,7 +186,7 @@ func (h *Handler) ensureCatalogVoiceRemoteID(ctx context.Context, catalogID, lea
 					Data:     raw,
 				}, targetName); lErr == nil {
 					if rid := extractVoiceIDFromLearn(learned); rid != "" {
-						learnedCatalogVoices.Store(cacheKey, rid)
+						setLearnedCatalogVoice(cacheKey, rid)
 						return rid
 					}
 				}

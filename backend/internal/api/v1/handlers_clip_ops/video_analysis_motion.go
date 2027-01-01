@@ -260,22 +260,25 @@ func executeMotionReplica(
 	})
 }
 
-// HandleAnalysisOpenLicenses GET /analysis/open-licenses：返回开源动作/深度/白模模型许可与本地硬件能力边界。
+type cachedOpenLicenseCatalog struct {
+	SourceGrounding    string           `json:"source_grounding"`
+	OpenSourceModels   []map[string]any `json:"open_source_models"`
+	OpenMotionDatasets []map[string]any `json:"open_motion_datasets"`
+}
+
+// HandleAnalysisOpenLicenses GET /analysis/open-licenses：返回开源动作/深度/白模模型许可与本地硬件能力边界（按 mtime 缓存目录读取）。
 func HandleAnalysisOpenLicenses(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := resolveAssetFilePath(d, "catalog", "lora_catalog.json")
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "读取开源许可目录失败")
-			return
-		}
-		var cat struct {
-			SourceGrounding    string           `json:"source_grounding"`
-			OpenSourceModels   []map[string]any `json:"open_source_models"`
-			OpenMotionDatasets []map[string]any `json:"open_motion_datasets"`
-		}
-		if err := json.Unmarshal(raw, &cat); err != nil {
-			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "解析开源许可目录失败")
+		cat, ok := loadCachedCatalog(p, func(raw []byte) (cachedOpenLicenseCatalog, bool) {
+			var parsed cachedOpenLicenseCatalog
+			if err := json.Unmarshal(raw, &parsed); err != nil {
+				return cachedOpenLicenseCatalog{}, false
+			}
+			return parsed, true
+		})
+		if !ok {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "读取或解析开源许可目录失败")
 			return
 		}
 		models := make([]map[string]any, 0, len(cat.OpenSourceModels))
@@ -283,7 +286,7 @@ func HandleAnalysisOpenLicenses(d *common.Deps) http.HandlerFunc {
 			catStr := strFromAny(m["category"])
 			if strings.Contains(catStr, "姿态") || strings.Contains(catStr, "白模") || strings.Contains(catStr, "动作") ||
 				strings.Contains(catStr, "深度") || strings.Contains(catStr, "分割") || strings.Contains(catStr, "视频") {
-				models = append(models, m)
+				models = append(models, cloneStringAnyMap(m))
 			}
 		}
 		common.OK(w, map[string]any{

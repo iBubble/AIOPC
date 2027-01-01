@@ -392,17 +392,15 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 			if st, sErr := os.Stat(asrSrcPath); sErr == nil && st.Size() > 0 && st.Size() <= 200<<20 {
 				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 12, 1, 4, "Faster-Whisper 自动识别口播字幕", "", "", nil)
 				asrLangs := normalizeTalkingASRLangs(detectedLang, isTranslateZH)
-				if raw, rErr := os.ReadFile(asrSrcPath); rErr == nil {
-					if extracted, extErr := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(asrSrcPath), Data: raw}, asrLangs, req.Title, true); extErr == nil {
-						if l := strFromAny(extracted["language"]); l != "" {
-							detectedLang = l
-						} else if l := strFromAny(extracted["detected_language"]); l != "" {
-							detectedLang = l
-						}
-						if cues := sanitizeSubtitleCues(extractCuesFromMap(extracted)); len(cues) > 0 {
-							req.Subtitles = cues
-							autoSubtitlesExtracted = true
-						}
+				if extracted, extErr := extractTalkingSubtitlesMultiLang(ctx, d, asrSrcPath, asrLangs, req.Title); extErr == nil {
+					if l := strFromAny(extracted["language"]); l != "" {
+						detectedLang = l
+					} else if l := strFromAny(extracted["detected_language"]); l != "" {
+						detectedLang = l
+					}
+					if cues := sanitizeSubtitleCues(extractCuesFromMap(extracted)); len(cues) > 0 {
+						req.Subtitles = cues
+						autoSubtitlesExtracted = true
 					}
 				}
 			}
@@ -503,32 +501,13 @@ func executeTalkingTemplateRender(d *common.Deps, workspaceID, userID, taskID st
 		return
 	}
 
-	// 同时生成无字幕干净母版 MP4 与标准 SRT 字幕文件入库
-	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 75, 3, 4, "生成无字幕干净母版与 SRT 字幕", "", outAsset.ID, nil)
+	// 7. 合成主视频 + 生成 SRT 字幕；先跳过一层缩进收口提取调用后的 else/if 闭括号
+	// 若 extract 逻辑修改了嵌套层级，此处同步替换 clean_master 块为纯 FFmpeg 导出
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 75, 3, 4, "纯 FFmpeg 快速生成无字幕干净母版与 SRT 字幕", "", outAsset.ID, nil)
 	cleanRel := filepath.Join("assets", workspaceID, "clip_output", fmt.Sprintf("clean_%s.mp4", taskID))
 	cleanAbs, _ := d.Storage.SafePath(cleanRel)
-	cleanCfg := map[string]any{"subtitles": []SubtitleCueItem{}, "enable_orbit": false}
-	cleanReq := map[string]any{
-		"template_id": "minimal_subtitle", "output_path": cleanAbs,
-		"fps": req.FPS, "enable_rmbg": false, "config": cleanCfg,
-	}
-	if wDim > 0 && hDim > 0 {
-		cleanReq["width"] = wDim
-		cleanReq["height"] = hDim
-	}
-	if videoPath != "" {
-		cleanReq["video_path"] = videoPath
-	} else {
-		cleanReq["image_path"] = imagePath
-	}
-	if audioPath != "" {
-		cleanReq["audio_path"] = audioPath
-	}
-	if req.DurationSec > 0 {
-		cleanReq["duration_sec"] = req.DurationSec
-	}
 	var cleanAssetID, srtAssetID string
-	if _, err := d.Media.RenderTemplate(ctx, cleanReq); err == nil {
+	if cleanMasterFFmpegExport(ctx, d, cleanAbs, videoPath, imagePath, audioPath, wDim, hDim, req.FPS, req.DurationSec) {
 		if ca, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "clip_output", filepath.Base(cleanAbs), "video/mp4", req.ProjectID, cleanRel, cleanAbs, 0, "", map[string]any{
 			"template_id": tpl.TemplateID, "variant": "clean_master",
 		}); err == nil {
@@ -942,6 +921,32 @@ func mergeReqFromTalkingSnapshot(req *talkingRenderPayload, snap *talkingTaskSna
 	if req.Resolution == "" {
 		req.Resolution = prev.Resolution
 	}
+	if req.SourceKind == "" {
+		req.SourceKind = prev.SourceKind
+	}
+	if req.SourceLang == "" {
+		req.SourceLang = defaultClipStr(strFromAny(snap.Result["detected_language"]), prev.SourceLang)
+	}
+	if req.TranslateZH == nil && prev.TranslateZH != nil {
+		v := *prev.TranslateZH
+		req.TranslateZH = &v
+	}
+	if !req.IsPureMusic && prev.IsPureMusic {
+		req.IsPureMusic = true
+	}
+	if !req.RequireTitleOnMusic && prev.RequireTitleOnMusic {
+		req.RequireTitleOnMusic = true
+	}
+	if req.FPS <= 0 && prev.FPS > 0 {
+		req.FPS = prev.FPS
+	}
+	if req.DurationSec <= 0 && prev.DurationSec > 0 {
+		req.DurationSec = prev.DurationSec
+	}
+	if req.EnableRMBG == nil && prev.EnableRMBG != nil {
+		v := *prev.EnableRMBG
+		req.EnableRMBG = &v
+	}
 	if req.AvatarDriver == "" {
 		req.AvatarDriver = prev.AvatarDriver
 	}
@@ -952,14 +957,51 @@ func mergeReqFromTalkingSnapshot(req *talkingRenderPayload, snap *talkingTaskSna
 		req.AvatarResolution = prev.AvatarResolution
 	}
 	if req.Title == "" {
-		if rt := strFromAny(snap.Result["resolved_title"]); rt != "" {
-			req.Title = rt
-		} else {
-			req.Title = prev.Title
-		}
+		req.Title = defaultClipStr(strFromAny(snap.Result["resolved_title"]), prev.Title)
 	}
 	if req.HeroEyebrow == "" && req.Eyebrow == "" {
 		req.HeroEyebrow = defaultClipStr(strFromAny(snap.Result["resolved_eyebrow"]), prev.HeroEyebrow)
+	}
+	if len(req.Stages) == 0 {
+		if len(prev.Stages) > 0 {
+			req.Stages = append([]string(nil), prev.Stages...)
+		} else {
+			req.Stages = stringSliceFromAny(snap.Result["resolved_stages"])
+		}
+	}
+	if len(req.OrbitTags) == 0 {
+		if len(prev.OrbitTags) > 0 {
+			req.OrbitTags = append([]string(nil), prev.OrbitTags...)
+		} else {
+			req.OrbitTags = stringSliceFromAny(snap.Result["resolved_orbit_tags"])
+		}
+	}
+	if len(req.Points) == 0 {
+		if len(prev.Points) > 0 {
+			req.Points = append([]string(nil), prev.Points...)
+		} else {
+			req.Points = stringSliceFromAny(snap.Result["resolved_points"])
+		}
+	}
+	if len(req.Cards) == 0 && len(prev.Cards) > 0 {
+		if b, err := json.Marshal(prev.Cards); err == nil {
+			_ = json.Unmarshal(b, &req.Cards)
+		}
+	}
+	if len(req.Palette) == 0 && len(prev.Palette) > 0 {
+		if b, err := json.Marshal(prev.Palette); err == nil {
+			_ = json.Unmarshal(b, &req.Palette)
+		}
+	}
+	if len(req.RenderSpec) == 0 && len(prev.RenderSpec) > 0 {
+		if b, err := json.Marshal(prev.RenderSpec); err == nil {
+			_ = json.Unmarshal(b, &req.RenderSpec)
+		}
+	}
+	if len(req.Config) == 0 && len(prev.Config) > 0 {
+		if b, err := json.Marshal(prev.Config); err == nil {
+			_ = json.Unmarshal(b, &req.Config)
+		}
 	}
 	if len(req.Subtitles) == 0 {
 		if len(prev.Subtitles) > 0 {
@@ -1065,26 +1107,42 @@ func HandleReuseTalkingRender(d *common.Deps) http.HandlerFunc {
 	}
 }
 
-// normalizeTalkingASRLangs 将口播 ASR（自动语音识别）语言参数收口至 :29196 白名单（zh/en），防止传入 auto 返回 400。
+// normalizeTalkingASRLangs 解析口播 ASR（自动语音识别）语言参数；放开 translate-zh 多语种限制，支持 20 语种及 auto 检测。
 func normalizeTalkingASRLangs(raw string, isTranslateZH bool) string {
-	seen := make(map[string]struct{}, 2)
-	allowed := make([]string, 0, 2)
-	for _, part := range strings.Split(strings.ToLower(raw), ",") {
-		lang := strings.TrimSpace(part)
-		if lang != "zh" && lang != "en" {
+	validLangs := map[string]string{
+		"zh": "zh", "zh-cn": "zh", "zh_cn": "zh", "zh-hans": "zh",
+		"en": "en", "en-us": "en", "en-gb": "en",
+		"ja": "ja", "jp": "ja",
+		"ko": "ko", "kr": "ko",
+		"yue": "yue", "zh-hk": "yue", "cantonese": "yue",
+		"fr": "fr", "de": "de", "es": "es", "ru": "ru",
+		"th": "th", "ar": "ar", "pt": "pt", "it": "it",
+		"vi": "vi", "id": "id", "ms": "ms", "nl": "nl",
+		"pl": "pl", "tr": "tr", "auto": "auto",
+	}
+	seen := make(map[string]struct{}, 8)
+	allowed := make([]string, 0, 8)
+	for _, part := range strings.FieldsFunc(strings.ToLower(raw), func(r rune) bool {
+		return r == ',' || r == ' ' || r == ';'
+	}) {
+		norm, ok := validLangs[strings.TrimSpace(part)]
+		if !ok {
 			continue
 		}
-		if _, exists := seen[lang]; exists {
+		if norm == "auto" && !isTranslateZH {
 			continue
 		}
-		seen[lang] = struct{}{}
-		allowed = append(allowed, lang)
+		if _, exists := seen[norm]; exists {
+			continue
+		}
+		seen[norm] = struct{}{}
+		allowed = append(allowed, norm)
 	}
 	if len(allowed) > 0 {
 		return strings.Join(allowed, ",")
 	}
 	if isTranslateZH {
-		return "zh,en"
+		return "zh,en,ja,ko,yue"
 	}
 	return "zh"
 }

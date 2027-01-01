@@ -149,16 +149,37 @@ func generateDouyinOAuthState() (rawState, stateHash string, err error) {
 func cleanupOAuthSessionsLocked(now time.Time) {
 	cutoff := now.Add(-24 * time.Hour)
 	for id, sess := range douyinOAuthSessions {
-		if sess.CreatedAt.Before(cutoff) {
+		if sess == nil || sess.CreatedAt.Before(cutoff) || (!sess.ExpiresAt.IsZero() && sess.ExpiresAt.Add(30*time.Minute).Before(now) && sess.Status != "exchanging") {
 			delete(douyinOAuthSessions, id)
 		}
 	}
-	if len(douyinOAuthSessions) > 500 {
+	const maxSessions = 500
+	if len(douyinOAuthSessions) <= maxSessions {
+		return
+	}
+	// 先淘汰非 pending 状态的已完结会话
+	for id, sess := range douyinOAuthSessions {
+		if len(douyinOAuthSessions) <= maxSessions {
+			return
+		}
+		if sess.Status != "pending" && sess.Status != "exchanging" {
+			delete(douyinOAuthSessions, id)
+		}
+	}
+	// 若全为 pending 洪泛会话，按 CreatedAt 从早到晚硬淘汰，防止内存无限增长
+	for len(douyinOAuthSessions) > maxSessions {
+		var oldestID string
+		var oldestAt time.Time
 		for id, sess := range douyinOAuthSessions {
-			if sess.Status != "pending" && len(douyinOAuthSessions) > 400 {
-				delete(douyinOAuthSessions, id)
+			if oldestID == "" || sess.CreatedAt.Before(oldestAt) {
+				oldestID = id
+				oldestAt = sess.CreatedAt
 			}
 		}
+		if oldestID == "" {
+			break
+		}
+		delete(douyinOAuthSessions, oldestID)
 	}
 }
 

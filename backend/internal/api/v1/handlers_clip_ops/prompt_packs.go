@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -34,39 +33,44 @@ type directorPackRecord struct {
 
 func loadDiskPublicDirectorPacks(d *common.Deps) []directorPackRecord {
 	p := resolveAssetFilePath(d, "catalog", "director_packs.json")
-	raw, err := os.ReadFile(p)
-	if err != nil || len(raw) == 0 {
+	list, ok := loadCachedCatalog(p, func(raw []byte) ([]directorPackRecord, bool) {
+		var wrap struct {
+			Items []directorPackRecord `json:"items"`
+			Packs []directorPackRecord `json:"packs"`
+		}
+		var parsed []directorPackRecord
+		if json.Unmarshal(raw, &wrap) == nil {
+			if len(wrap.Items) > 0 {
+				parsed = wrap.Items
+			} else if len(wrap.Packs) > 0 {
+				parsed = wrap.Packs
+			}
+		}
+		if len(parsed) == 0 {
+			_ = json.Unmarshal(raw, &parsed)
+		}
+		if len(parsed) == 0 {
+			return nil, false
+		}
+		for i := range parsed {
+			parsed[i].IsPublic = true
+			parsed[i].Deletable = false
+			if parsed[i].CommonParams == nil {
+				parsed[i].CommonParams = map[string]any{}
+			}
+			if parsed[i].Segments == nil {
+				parsed[i].Segments = []map[string]any{}
+			}
+			if parsed[i].AssetRefs == nil {
+				parsed[i].AssetRefs = []map[string]any{}
+			}
+		}
+		return parsed, true
+	})
+	if !ok {
 		return nil
 	}
-	var wrap struct {
-		Items []directorPackRecord `json:"items"`
-		Packs []directorPackRecord `json:"packs"`
-	}
-	var list []directorPackRecord
-	if json.Unmarshal(raw, &wrap) == nil {
-		if len(wrap.Items) > 0 {
-			list = wrap.Items
-		} else if len(wrap.Packs) > 0 {
-			list = wrap.Packs
-		}
-	}
-	if len(list) == 0 {
-		_ = json.Unmarshal(raw, &list)
-	}
-	for i := range list {
-		list[i].IsPublic = true
-		list[i].Deletable = false
-		if list[i].CommonParams == nil {
-			list[i].CommonParams = map[string]any{}
-		}
-		if list[i].Segments == nil {
-			list[i].Segments = []map[string]any{}
-		}
-		if list[i].AssetRefs == nil {
-			list[i].AssetRefs = []map[string]any{}
-		}
-	}
-	return list
+	return append([]directorPackRecord(nil), list...)
 }
 
 func handleListPromptPacks(d *common.Deps) http.HandlerFunc {
@@ -79,19 +83,29 @@ func handleListPromptPacks(d *common.Deps) http.HandlerFunc {
 		offset := (page - 1) * size
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
 
-		where := `WHERE (workspace_id IS NULL OR workspace_id=$1)`
+		where := `WHERE (d.workspace_id IS NULL OR d.workspace_id=$1)`
 		args := []any{claims.WorkspaceID}
 		if q != "" {
 			args = append(args, "%"+q+"%")
-			where += ` AND (name ILIKE $2 OR description ILIKE $2 OR segments::text ILIKE $2)`
+			where += ` AND (d.name ILIKE $2 OR d.description ILIKE $2 OR d.segments::text ILIKE $2)`
 		}
 		var total int64
-		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM director_packs `+where, args...).Scan(&total)
+		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM director_packs d `+where, args...).Scan(&total)
 
 		listArgs := append(args, size, offset)
+		// 使用聚合左连接一次性带回修订版统计，彻底消除逐条 N+1 查询
 		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT id, COALESCE(workspace_id,''), name, description, workflow_id, common_params, segments, asset_refs, created_at, updated_at
-			FROM director_packs `+where+` ORDER BY (workspace_id IS NULL) ASC, updated_at DESC LIMIT $`+strFromAny(len(args)+1)+` OFFSET $`+strFromAny(len(args)+2), listArgs...)
+			SELECT d.id, COALESCE(d.workspace_id,''), d.name, d.description, d.workflow_id,
+			       d.common_params, d.segments, d.asset_refs, d.created_at, d.updated_at,
+			       COALESCE(rev.latest_no, 0), COALESCE(rev.rev_cnt, 0)
+			FROM director_packs d
+			LEFT JOIN (
+				SELECT pack_id, MAX(revision_no) AS latest_no, COUNT(*) AS rev_cnt
+				FROM director_pack_revisions
+				WHERE workspace_id=$1 OR workspace_id=''
+				GROUP BY pack_id
+			) rev ON rev.pack_id = d.id AND d.workspace_id IS NOT NULL AND d.workspace_id <> ''
+			`+where+` ORDER BY (d.workspace_id IS NULL) ASC, d.updated_at DESC LIMIT $`+strFromAny(len(args)+1)+` OFFSET $`+strFromAny(len(args)+2), listArgs...)
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询导演包列表失败")
 			return
@@ -105,20 +119,16 @@ func handleListPromptPacks(d *common.Deps) http.HandlerFunc {
 			var rec directorPackRecord
 			var wsID string
 			var cpRaw, segRaw, refRaw []byte
-			if rows.Scan(&rec.ID, &wsID, &rec.Name, &rec.Description, &rec.WorkflowID, &cpRaw, &segRaw, &refRaw, &rec.CreatedAt, &rec.UpdatedAt) == nil {
+			if rows.Scan(&rec.ID, &wsID, &rec.Name, &rec.Description, &rec.WorkflowID, &cpRaw, &segRaw, &refRaw, &rec.CreatedAt, &rec.UpdatedAt, &rec.LatestRevisionNo, &rec.RevisionCount) == nil {
 				rec.CommonParams = unmarshalJSONOr(cpRaw, map[string]any{})
 				rec.Segments = unmarshalJSONOr(segRaw, []map[string]any{})
 				rec.AssetRefs = unmarshalJSONOr(refRaw, []map[string]any{})
 				rec.SchemaVersion = "opc-director-pack-v2"
 				rec.IsPublic = wsID == ""
 				rec.Deletable = wsID != "" && wsID == claims.WorkspaceID
-				if !rec.IsPublic {
-					_ = d.DB.Pool.QueryRow(r.Context(), `
-						SELECT COALESCE(MAX(revision_no), 0), COUNT(*)
-						FROM director_pack_revisions WHERE pack_id=$1 AND (workspace_id=$2 OR workspace_id='')
-					`, rec.ID, claims.WorkspaceID).Scan(&rec.LatestRevisionNo, &rec.RevisionCount)
-				}
 				if rec.IsPublic {
+					rec.LatestRevisionNo = 0
+					rec.RevisionCount = 0
 					hasPublicInDB = true
 				}
 				seenIDs[rec.ID] = true
@@ -177,7 +187,7 @@ func handleSavePromptPack(d *common.Deps) http.HandlerFunc {
 		if isCreate {
 			packID = newID("dpk")
 		}
-		_, err := d.DB.Pool.Exec(r.Context(), `
+		tag, err := d.DB.Pool.Exec(r.Context(), `
 			INSERT INTO director_packs(id, workspace_id, user_id, name, description, workflow_id, common_params, segments, asset_refs)
 			VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9::jsonb)
 			ON CONFLICT (id) DO UPDATE SET
@@ -189,6 +199,15 @@ func handleSavePromptPack(d *common.Deps) http.HandlerFunc {
 			marshalJSON(req.CommonParams, "{}"), marshalJSON(req.Segments, "[]"), marshalJSON(req.AssetRefs, "[]"))
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "保存导演包失败")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			var ownerWS string
+			if qErr := d.DB.Pool.QueryRow(r.Context(), `SELECT COALESCE(workspace_id,'') FROM director_packs WHERE id=$1`, packID).Scan(&ownerWS); qErr == nil {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "无权覆盖平台公共导演包或他人工作空间导演包")
+				return
+			}
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "导演包不存在或无权操作")
 			return
 		}
 		if req.CommonParams == nil {

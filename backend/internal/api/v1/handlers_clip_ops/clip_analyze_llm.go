@@ -141,7 +141,7 @@ func analyzeHighlightCandidates(
 	return cands
 }
 
-// analyzeHighlightCandidatesV2 使用 Local-First Qwen3.8-27B 执行口播语义分段、高光评分、风险词标黄与多区间初始化。
+// analyzeHighlightCandidatesV2 使用 90 句滑窗批处理、句号枚举约束、词边界保护、12 项断章审计及 2-gram MMR 选片。
 func analyzeHighlightCandidatesV2(
 	ctx context.Context, d *common.Deps, workspaceID, mode, structure, topicKeywords string,
 	targetDurSec, candCount int, primaryAssetID string, fps float64, cues []SubtitleCueItem, allowExternal bool,
@@ -149,46 +149,106 @@ func analyzeHighlightCandidatesV2(
 	if fps <= 0 {
 		fps = 30.0
 	}
-	var transcriptBuilder strings.Builder
+	if candCount <= 0 {
+		candCount = 3
+	}
+	sentences := buildIndexedSentences(cues)
+	batches := buildSentenceWindows(sentences)
+	allWords := collectWordsFromCues(cues)
+	totalDur := float64(targetDurSec)
 	for _, c := range cues {
-		transcriptBuilder.WriteString(fmt.Sprintf("[%.2fs-%.2fs] %s\n", c.StartSec, c.EndSec, c.Text))
+		if c.EndSec > totalDur {
+			totalDur = c.EndSec
+		}
 	}
-	if transcriptBuilder.Len() == 0 {
-		transcriptBuilder.WriteString("[0.00s-10.00s] 源视频无语音转写，请按画面节奏生成默认候选切点。")
-	}
 
-	sysPrompt := "你是专业新媒体视频总剪辑师。根据带时间戳的全文字幕，挑选最具传播力和语义完整性的高光切片，识别广告法/平台合规敏感风险词并给出标黄建议。必须只输出严格 JSON 数组，不要输出多余说明。"
-	userPrompt := fmt.Sprintf(
-		"处理模式: %s\n内容结构: %s\n主题关键词: %s\n单条目标时长约 %d 秒，最多输出 %d 条候选。\n"+
-			"每条元素 JSON 结构：{\"title\":\"标题\",\"segment_type\":\"golden_hook|core_viewpoint|story_twist|method_step|cta_summary\",\"highlight_reason\":\"高光依据\",\"start_sec\":0.0,\"end_sec\":15.0,\"semantic_score\":0.88,\"risk_flags\":[\"风险提示\"],\"risk_words\":[{\"word\":\"敏感词\",\"category\":\"绝对化/功效词\",\"suggestion\":\"替换建议\"}]}。\n"+
-			"字幕全文：\n%s",
-		mode, structure, topicKeywords, targetDurSec, candCount, transcriptBuilder.String(),
-	)
-
-	content, usedModel, engineSrc, err := runLLMChatLocalFirst(ctx, d, workspaceID, "super_agent", "qwen3.8-27b", allowExternal, []srvor.ChatMessage{
-		{Role: "system", Content: sysPrompt},
-		{Role: "user", Content: userPrompt},
-	}, 0.3, 4096)
-
-	var parsed []analyzedCandidate
-	if err == nil && content != "" {
-		clean := extractJSONBlock(content)
-		if json.Unmarshal([]byte(clean), &parsed) != nil {
-			var wrap struct {
-				Candidates []analyzedCandidate `json:"candidates"`
+	var rawCandidates []analyzedCandidate
+	lastModel, lastEngine := "qwen3.8-27b", "srvor_local"
+	if len(batches) > 0 {
+		perBatchMax := max(2, candCount)
+		for bIdx, batch := range batches {
+			sysP, userP, allowed := buildWindowEnumPrompt(mode, structure, topicKeywords, targetDurSec, bIdx, len(batches), perBatchMax, batch)
+			content, usedModel, engineSrc, err := runLLMChatLocalFirst(ctx, d, workspaceID, "super_agent", "qwen3.8-27b", allowExternal, []srvor.ChatMessage{
+				{Role: "system", Content: sysP},
+				{Role: "user", Content: userP},
+			}, 0.3, 4096)
+			if usedModel != "" {
+				lastModel = usedModel
 			}
-			if json.Unmarshal([]byte(clean), &wrap) == nil {
-				parsed = wrap.Candidates
+			if engineSrc != "" {
+				lastEngine = engineSrc
+			}
+			if err != nil || strings.TrimSpace(content) == "" {
+				continue
+			}
+			clean := extractJSONBlock(content)
+			var batchRaw []rawWindowCandidate
+			if json.Unmarshal([]byte(clean), &batchRaw) != nil {
+				var wrap struct {
+					Candidates []rawWindowCandidate `json:"candidates"`
+				}
+				if json.Unmarshal([]byte(clean), &wrap) == nil {
+					batchRaw = wrap.Candidates
+				}
+			}
+			for _, rw := range batchRaw {
+				sSec, eSec, ok := resolveCandidateWindowBounds(rw, batch, allowed)
+				if !ok {
+					continue
+				}
+				cand := analyzedCandidate{
+					Title:           rw.Title,
+					SegmentType:     rw.SegmentType,
+					HighlightReason: rw.HighlightReason,
+					StartSec:        sSec,
+					EndSec:          eSec,
+					SemanticScore:   rw.SemanticScore,
+					RiskFlags:       []string{},
+				}
+				for _, item := range rw.RiskWords {
+					if strings.TrimSpace(item.Word) != "" {
+						cand.RiskWords = append(cand.RiskWords, RiskWordHighlight{
+							Word:       item.Word,
+							Category:   item.Category,
+							Suggestion: item.Suggestion,
+						})
+					}
+				}
+				rawCandidates = append(rawCandidates, cand)
 			}
 		}
 	}
-	if len(parsed) == 0 {
-		parsed = buildFallbackCandidates(cues, targetDurSec, candCount)
+	if len(rawCandidates) == 0 {
+		rawCandidates = buildFallbackCandidates(cues, targetDurSec, candCount)
 	}
-	for i := range parsed {
-		enrichAnalyzedCandidate(&parsed[i], cues, primaryAssetID, fps, targetDurSec)
+	risksByIdx := make([][]ContextRiskItem, len(rawCandidates))
+	for i := range rawCandidates {
+		prevEnd, nextStart := adjacentCueBounds(cues, rawCandidates[i].StartSec, rawCandidates[i].EndSec)
+		rawCandidates[i].StartSec, rawCandidates[i].EndSec = protectSpokenRange(
+			rawCandidates[i].StartSec, rawCandidates[i].EndSec, prevEnd, nextStart, totalDur, allWords,
+		)
+		enrichAnalyzedCandidate(&rawCandidates[i], cues, primaryAssetID, fps, targetDurSec)
+		risks := auditCandidateContextRisks(&rawCandidates[i], cues, totalDur)
+		risksByIdx[i] = risks
+		if rawCandidates[i].FaceTrackMeta == nil {
+			rawCandidates[i].FaceTrackMeta = map[string]any{}
+		}
+		codes := make([]string, 0, len(risks))
+		for _, r := range risks {
+			codes = append(codes, r.Code)
+			if r.Severity == "review" {
+				rawCandidates[i].RiskFlags = append(rawCandidates[i].RiskFlags, fmt.Sprintf("断章风险:%s", r.Code))
+			}
+		}
+		rawCandidates[i].FaceTrackMeta["context_risks"] = risks
+		rawCandidates[i].FaceTrackMeta["context_risk_codes"] = codes
+		rawCandidates[i].FaceTrackMeta["factual_markers"] = extractFactualMarkers(candidateTranscriptText(rawCandidates[i]))
 	}
-	return parsed, defaultClipStr(usedModel, "qwen3.8-27b"), defaultClipStr(engineSrc, "srvor_local")
+	selected := selectDiverseCandidatesMMR(rawCandidates, topicKeywords, risksByIdx, candCount)
+	if len(selected) == 0 {
+		selected = rawCandidates
+	}
+	return selected, defaultClipStr(lastModel, "qwen3.8-27b"), defaultClipStr(lastEngine, "srvor_local")
 }
 
 func buildFallbackCandidates(cues []SubtitleCueItem, targetDurSec, candCount int) []analyzedCandidate {

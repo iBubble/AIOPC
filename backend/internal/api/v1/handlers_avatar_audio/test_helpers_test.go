@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -46,6 +47,11 @@ func newTestEnv(t *testing.T, srvorURL, mediaURL string) *testEnv {
 	broker := sse.NewBroker(nil)
 	assetsDir, _ := filepath.Abs("../../../../../assets")
 	outputDir, _ := filepath.Abs("../../../../../output")
+	if _, statErr := os.Stat(filepath.Join(outputDir, "avatars")); statErr != nil {
+		if _, fallbackErr := os.Stat("/Users/gemini/Projects/Own/OPC/output/avatars"); fallbackErr == nil {
+			outputDir = "/Users/gemini/Projects/Own/OPC/output"
+		}
+	}
 	cfg := &config.Config{
 		PublicBaseURL: "https://opc.liukun.com",
 		AssetsDir:     assetsDir,

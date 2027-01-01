@@ -21,9 +21,9 @@ func TestWaveB_DHAudioStressAndEdgeCases(t *testing.T) {
 			n := chatBatches.Add(1)
 			w.Header().Set("Content-Type", "application/json")
 			if n == 1 {
-				_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"[{\"start\":0,\"stop\":5,\"text\":\"微笑点头看着镜头\"},{\"start\":10,\"stop\":15,\"text\":\"眼神聚焦温和表达\"}]"}}]}`))
+				_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"actions\":[{\"line_id\":\"L01\",\"text\":\"微笑点头看着镜头\"},{\"line_id\":\"L06\",\"text\":\"眼神聚焦温和表达\"}]}"}}]}`))
 			} else {
-				_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"[{\"start\":20,\"stop\":25,\"text\":\"微微颔首收尾致意\"}]"}}]}`))
+				_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"actions\":[{\"line_id\":\"L38\",\"text\":\"微微颔首收尾致意\"}]}"}}]}`))
 			}
 		case "/v1/music/generate":
 			w.Header().Set("Content-Type", "application/json")

@@ -196,17 +196,19 @@ func (h *Handler) resolveMotionTemplatePoseVideo(ctx context.Context, wsID, moti
 	}
 	catPaths = append(catPaths, "assets/catalog/motion_templates.json", "../assets/catalog/motion_templates.json")
 	for _, p := range catPaths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
+		templates, ok := loadCachedAvatarCatalog(p, func(raw []byte) ([]map[string]any, bool) {
+			var doc struct {
+				Templates []map[string]any `json:"templates"`
+			}
+			if json.Unmarshal(raw, &doc) != nil || len(doc.Templates) == 0 {
+				return nil, false
+			}
+			return doc.Templates, true
+		})
+		if !ok {
 			continue
 		}
-		var doc struct {
-			Templates []map[string]any `json:"templates"`
-		}
-		if json.Unmarshal(raw, &doc) != nil {
-			continue
-		}
-		for _, t := range doc.Templates {
+		for _, t := range templates {
 			if toString(t["id"]) != id {
 				continue
 			}

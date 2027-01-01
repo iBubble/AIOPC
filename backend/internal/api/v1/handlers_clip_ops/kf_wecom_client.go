@@ -33,9 +33,41 @@ var (
 	wecomRefreshMu sync.Mutex
 )
 
+const wecomMemTokenMaxEntries = 512
+
 type wecomTokenEntry struct {
 	Token     string
 	ExpiresAt time.Time
+	UpdatedAt time.Time
+}
+
+// setWecomMemTokenLocked 写入内存企微 token 缓存并清理过期/超容(LRU)条目。
+func setWecomMemTokenLocked(key string, entry wecomTokenEntry) {
+	now := time.Now()
+	entry.UpdatedAt = now
+	for k, v := range wecomMemTokens {
+		if !now.Before(v.ExpiresAt) {
+			delete(wecomMemTokens, k)
+		}
+	}
+	for len(wecomMemTokens) >= wecomMemTokenMaxEntries {
+		if _, exists := wecomMemTokens[key]; exists {
+			break
+		}
+		var oldestKey string
+		var oldestAt time.Time
+		for k, v := range wecomMemTokens {
+			if oldestKey == "" || v.UpdatedAt.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = v.UpdatedAt
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(wecomMemTokens, oldestKey)
+	}
+	wecomMemTokens[key] = entry
 }
 
 // setWecomAPIBaseURLForTest 允许单测并发安全地注入 Mock 企微 API 地址，并返回恢复函数。
@@ -232,7 +264,7 @@ func (c *WecomKFClient) GetAccessToken(ctx context.Context, corpID, secret strin
 		if c.deps != nil && c.deps.Redis != nil {
 			if tok, err := c.deps.Redis.Get(ctx, redisKey).Result(); err == nil && strings.TrimSpace(tok) != "" {
 				wecomMemTokenMu.Lock()
-				wecomMemTokens[key] = wecomTokenEntry{Token: tok, ExpiresAt: time.Now().Add(5 * time.Minute)}
+				setWecomMemTokenLocked(key, wecomTokenEntry{Token: tok, ExpiresAt: time.Now().Add(5 * time.Minute)})
 				wecomMemTokenMu.Unlock()
 				return tok, nil
 			}
@@ -283,7 +315,7 @@ func (c *WecomKFClient) GetAccessToken(ctx context.Context, corpID, secret strin
 	}
 	ttl := time.Duration(ttlSec) * time.Second
 	wecomMemTokenMu.Lock()
-	wecomMemTokens[key] = wecomTokenEntry{Token: parsed.AccessToken, ExpiresAt: time.Now().Add(ttl)}
+	setWecomMemTokenLocked(key, wecomTokenEntry{Token: parsed.AccessToken, ExpiresAt: time.Now().Add(ttl)})
 	wecomMemTokenMu.Unlock()
 	if c.deps != nil && c.deps.Redis != nil {
 		_ = c.deps.Redis.Set(ctx, redisKey, parsed.AccessToken, ttl).Err()

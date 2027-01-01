@@ -271,15 +271,20 @@ func (h *Handler) resolveChuangxiangChannelOrError(w http.ResponseWriter, r *htt
 	}
 	pref := normalizeAvatarChannelType(preferred)
 	if pref == "local" {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "当前指定了本地通道，云端音色克隆与云端 TTS 需选择已配置的主站或中转站渠道")
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "当前指定了本地通道，云端音色克隆与云端 TTS 需选择已配置的云端主通道或云端扩展通道")
 		return nil, false
 	}
 	ch, found := h.resolveActiveExternalChannel(r.Context(), claims.WorkspaceID, pref)
 	if !found || ch == nil {
-		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "未配置可用的外部全驱通道 API Key，请先在全驱通道配置中填写（本地驱动与内置音色可直接使用）")
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "未配置可用的云端全驱通道 API Key，请先在全驱通道设置中填写（本地驱动与内置音色可直接使用）")
 		return nil, false
 	}
-	if !isPublicExternalURL(ch.BaseURL, false) {
+	ttsBase, ttsKey := ch.effectiveTTSAuth()
+	if ttsKey == "" {
+		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "当前通道缺少可用的语音密钥，请先在通道设置中填写")
+		return nil, false
+	}
+	if !isPublicExternalURL(ttsBase, false) {
 		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "外部全驱通道 BaseURL 必须为公网可访问 HTTP/HTTPS 地址")
 		return nil, false
 	}
@@ -372,25 +377,26 @@ func (h *Handler) handleFullDriveCloudVoiceClone(w http.ResponseWriter, r *http.
 	_ = mw.WriteField("name", name)
 	_ = mw.Close()
 
-	endpoint := strings.TrimRight(ch.BaseURL, "/") + "/chuangxiang-tts/v1/voices"
+	ttsBase, ttsKey := ch.effectiveTTSAuth()
+	endpoint := strings.TrimRight(ttsBase, "/") + "/chuangxiang-tts/v1/voices"
 	httpReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, &buf)
 	if err != nil {
 		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "构造云端请求失败")
 		return
 	}
 	httpReq.Header.Set("Content-Type", mw.FormDataContentType())
-	if strings.TrimSpace(ch.APIKey) != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ch.APIKey))
+	if strings.TrimSpace(ttsKey) != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ttsKey))
 	}
 	resp, err := h.extHTTP.Do(httpReq)
 	if err != nil {
-		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "云端音色克隆失败: "+redactChannelSecret(err.Error(), ch.APIKey))
+		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "云端音色克隆失败: "+redactChannelSecret(err.Error(), ttsKey))
 		return
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode >= 300 {
-		common.Error(w, http.StatusBadGateway, common.CodeUpstream, parseChuangxiangError(resp.StatusCode, raw, endpoint, ch.APIKey).Error())
+		common.Error(w, http.StatusBadGateway, common.CodeUpstream, parseChuangxiangError(resp.StatusCode, raw, endpoint, ttsKey).Error())
 		return
 	}
 	var out map[string]any
@@ -413,8 +419,9 @@ func (h *Handler) handleFullDriveCloudVoiceStatus(w http.ResponseWriter, r *http
 	if !ok {
 		return
 	}
-	endpoint := strings.TrimRight(ch.BaseURL, "/") + "/chuangxiang-tts/v1/voices/" + url.PathEscape(voiceID)
-	out, err := h.callChuangxiangJSON(r.Context(), http.MethodGet, endpoint, ch.APIKey, nil)
+	ttsBase, ttsKey := ch.effectiveTTSAuth()
+	endpoint := strings.TrimRight(ttsBase, "/") + "/chuangxiang-tts/v1/voices/" + url.PathEscape(voiceID)
+	out, err := h.callChuangxiangJSON(r.Context(), http.MethodGet, endpoint, ttsKey, nil)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 		return
@@ -460,8 +467,9 @@ func (h *Handler) handleFullDriveCloudSpeech(w http.ResponseWriter, r *http.Requ
 	if em := strings.TrimSpace(req.Emotion); em != "" {
 		payload["emotion"] = em
 	}
-	endpoint := strings.TrimRight(ch.BaseURL, "/") + "/chuangxiang-tts/v1/speech"
-	out, err := h.callChuangxiangJSON(r.Context(), http.MethodPost, endpoint, ch.APIKey, payload)
+	ttsBase, ttsKey := ch.effectiveTTSAuth()
+	endpoint := strings.TrimRight(ttsBase, "/") + "/chuangxiang-tts/v1/speech"
+	out, err := h.callChuangxiangJSON(r.Context(), http.MethodPost, endpoint, ttsKey, payload)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 		return
@@ -484,8 +492,9 @@ func (h *Handler) handleFullDriveCloudSpeechStatus(w http.ResponseWriter, r *htt
 	if !ok {
 		return
 	}
-	endpoint := strings.TrimRight(ch.BaseURL, "/") + "/chuangxiang-tts/v1/speech/" + url.PathEscape(ttsID)
-	out, err := h.callChuangxiangJSON(r.Context(), http.MethodGet, endpoint, ch.APIKey, nil)
+	ttsBase, ttsKey := ch.effectiveTTSAuth()
+	endpoint := strings.TrimRight(ttsBase, "/") + "/chuangxiang-tts/v1/speech/" + url.PathEscape(ttsID)
+	out, err := h.callChuangxiangJSON(r.Context(), http.MethodGet, endpoint, ttsKey, nil)
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, err.Error())
 		return

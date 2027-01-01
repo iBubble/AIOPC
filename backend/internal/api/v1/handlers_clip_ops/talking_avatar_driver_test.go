@@ -130,14 +130,15 @@ func TestNormalizeTalkingASRLangs(t *testing.T) {
 		translateZH bool
 		want        string
 	}{
-		{"", true, "zh,en"},
-		{"auto", true, "zh,en"},
+		{"", true, "zh,en,ja,ko,yue"},
+		{"auto", true, "auto"},
 		{"", false, "zh"},
 		{"auto", false, "zh"},
 		{"en", true, "en"},
-		{"EN, zh, ja", true, "en,zh"},
-		{"ja", true, "zh,en"},
-		{"ja", false, "zh"},
+		{"EN, zh, ja", true, "en,zh,ja"},
+		{"ja", true, "ja"},
+		{"ja", false, "ja"},
+		{"fr,ko,yue", true, "fr,ko,yue"},
 	}
 	for _, tc := range cases {
 		if got := normalizeTalkingASRLangs(tc.raw, tc.translateZH); got != tc.want {

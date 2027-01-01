@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 )
 
 // DialectItem 描述 VoiceClone/CosyVoice3 支持的 19 种中文普通话与方言通道。
@@ -120,8 +119,6 @@ type volcCatalogJSONFile struct {
 	Voices      []VolcVoiceItem `json:"voices"`
 }
 
-var volcCatalogCache sync.Map // key: resolved file path -> volcCatalogJSONFile
-
 func findVolcCatalogPath(assetsDir string) string {
 	candidates := make([]string, 0, 8)
 	if strings.TrimSpace(assetsDir) != "" {
@@ -172,33 +169,29 @@ func computeVolcCatalogCounts(items []VolcVoiceItem) map[string]int {
 	return map[string]int{"total": len(items), "tts2": tts2, "tts2_sichuan_variants": sichuan, "tts1_dialect": tts1}
 }
 
-// loadVolcVoicesCatalog 从 assets/catalog/volc_voices_94.json 加载官方 94 项目录，不存在时回退至内置种子列表。
+// loadVolcVoicesCatalog 从 assets/catalog/volc_voices_94.json 加载官方 94 项目录（基于 mtime 缓存），不存在时回退至内置种子列表。
 func loadVolcVoicesCatalog(assetsDir string) ([]VolcVoiceItem, map[string]int, []string) {
 	p := findVolcCatalogPath(assetsDir)
 	if p != "" {
-		if cached, ok := volcCatalogCache.Load(p); ok {
-			f := cached.(volcCatalogJSONFile)
-			cp := make([]VolcVoiceItem, len(f.Voices))
-			copy(cp, f.Voices)
-			return cp, f.Counts, f.ResourceIDs
-		}
-		if raw, err := os.ReadFile(p); err == nil {
-			var parsed volcCatalogJSONFile
-			if json.Unmarshal(raw, &parsed) == nil && len(parsed.Voices) > 0 {
-				for i := range parsed.Voices {
-					parsed.Voices[i] = normalizeVolcCatalogItem(parsed.Voices[i])
-				}
-				if len(parsed.Counts) == 0 {
-					parsed.Counts = computeVolcCatalogCounts(parsed.Voices)
-				}
-				if len(parsed.ResourceIDs) == 0 {
-					parsed.ResourceIDs = []string{"seed-tts-2.0", "seed-tts-1.0"}
-				}
-				volcCatalogCache.Store(p, parsed)
-				cp := make([]VolcVoiceItem, len(parsed.Voices))
-				copy(cp, parsed.Voices)
-				return cp, parsed.Counts, parsed.ResourceIDs
+		if parsed, ok := loadCachedAvatarCatalog(p, func(raw []byte) (volcCatalogJSONFile, bool) {
+			var f volcCatalogJSONFile
+			if json.Unmarshal(raw, &f) != nil || len(f.Voices) == 0 {
+				return volcCatalogJSONFile{}, false
 			}
+			for i := range f.Voices {
+				f.Voices[i] = normalizeVolcCatalogItem(f.Voices[i])
+			}
+			if len(f.Counts) == 0 {
+				f.Counts = computeVolcCatalogCounts(f.Voices)
+			}
+			if len(f.ResourceIDs) == 0 {
+				f.ResourceIDs = []string{"seed-tts-2.0", "seed-tts-1.0"}
+			}
+			return f, true
+		}); ok {
+			cp := make([]VolcVoiceItem, len(parsed.Voices))
+			copy(cp, parsed.Voices)
+			return cp, parsed.Counts, parsed.ResourceIDs
 		}
 	}
 	fb := make([]VolcVoiceItem, len(volcVoiceCatalog))

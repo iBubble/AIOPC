@@ -21,7 +21,7 @@ func TestWaveBFullDriveChuangxiangAndMatchActions(t *testing.T) {
 		case "/v1/subtitles/extract":
 			whisperCalls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"duration":12.4,"words":[{"text":"大家","start":0.1,"end":0.5},{"text":"好，","start":0.5,"end":0.8},{"text":"今天","start":1.5,"end":1.9},{"text":"演示","start":1.9,"end":2.4},{"text":"全驱。","start":2.4,"end":3.1},{"text":"欢迎","start":6.0,"end":6.5},{"text":"体验","start":6.5,"end":7.1},{"text":"数字人。","start":7.1,"end":7.8}]}`))
+			_, _ = w.Write([]byte(`{"duration":12.4,"words":[{"text":"大家","start":0.1,"end":0.5},{"text":"好，","start":0.5,"end":0.8},{"text":"今天","start":1.5,"end":1.9},{"text":"演示","start":1.9,"end":2.4},{"text":"全驱。","start":2.4,"end":3.1},{"text":"欢迎","start":8.5,"end":9.0},{"text":"体验","start":9.0,"end":9.5},{"text":"数字人。","start":9.5,"end":10.2}]}`))
 		case "/v1/chat/completions":
 			var reqBody map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&reqBody)
@@ -32,8 +32,8 @@ func TestWaveBFullDriveChuangxiangAndMatchActions(t *testing.T) {
 			}
 			qwenCalls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			// 故意输出两条间隔 < 5s 的节点(0 和 3)，检验 sanitizeAndSpaceTimeline 过滤并保证相邻 >=5s
-			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"[{\"start\":0,\"stop\":5,\"text\":\"点头微笑向观众打招呼\"},{\"start\":3,\"stop\":7,\"text\":\"不应出现的过近动作\"},{\"start\":6,\"stop\":11,\"text\":\"身体微倾点头强调重点\"}]"}}]}`))
+			// 仅返回 {line_id, text}，且故意加入过近的 L02 验证 Go 侧防碰撞调度保证间距 >= 5s、单段 <= 3s
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"actions\":[{\"line_id\":\"L01\",\"text\":\"点头微笑向观众打招呼\"},{\"line_id\":\"L02\",\"text\":\"不应出现的过近动作\"},{\"line_id\":\"L03\",\"text\":\"身体微倾点头强调重点\"}]}"}}]}`))
 		case "/v1/voices/tts-clone":
 			ttsCalls.Add(1)
 			w.Header().Set("Content-Type", "audio/wav")
@@ -90,8 +90,8 @@ func TestWaveBFullDriveChuangxiangAndMatchActions(t *testing.T) {
 		t.Fatalf("期望过滤近距节点后剩 2 条 >=5s 动作，实际 %d: %+v", len(acts), acts)
 	}
 	a0, a1 := acts[0].(map[string]any), acts[1].(map[string]any)
-	if toInt(a0["start_sec"]) != 0 || toInt(a1["start_sec"]) != 6 || toInt(a1["start_sec"])-toInt(a0["start_sec"]) < 5 {
-		t.Fatalf("相邻动作时间间隔未满足 >= 5s 整秒: %+v %+v", a0, a1)
+	if toInt(a0["start_sec"]) != 0 || toInt(a1["start_sec"]) != 8 || toInt(a1["start_sec"])-toInt(a0["end_sec"]) < 5 || toInt(a0["end_sec"])-toInt(a0["start_sec"]) > 3 {
+		t.Fatalf("相邻动作时间间隔未满足 >= 5s 净间隔或单段 > 3s: %+v %+v", a0, a1)
 	}
 
 	// 3. chuangxiang_v2 协议适配器校验（防内网 SSRF、timeline 序列化、cnsora 404 错误提示与状态查询）

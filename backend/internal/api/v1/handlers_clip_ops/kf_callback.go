@@ -19,8 +19,8 @@ import (
 )
 
 var (
-	kfSyncLockMu      sync.Mutex
-	kfSyncLocks       = map[string]*sync.Mutex{}
+	// 使用 64 分片固定互斥锁池替代无界 map，防止高并发长周期运行内存泄漏。
+	kfSyncShards      [64]sync.Mutex
 	kfCallbackTestMu  sync.RWMutex
 	kfCallbackTestCfg *kfChannelConfig
 )
@@ -38,13 +38,8 @@ func setKFCallbackTestChannelForTest(cfg *kfChannelConfig) func() {
 }
 
 func acquireKFSyncLock(key string) func() {
-	kfSyncLockMu.Lock()
-	mu := kfSyncLocks[key]
-	if mu == nil {
-		mu = &sync.Mutex{}
-		kfSyncLocks[key] = mu
-	}
-	kfSyncLockMu.Unlock()
+	sum := sha256.Sum256([]byte(key))
+	mu := &kfSyncShards[sum[0]&63]
 	mu.Lock()
 	return mu.Unlock
 }
@@ -381,9 +376,12 @@ type wecomSyncSummary struct {
 	DebounceIDs []string `json:"debounce_ids,omitempty"`
 }
 
+const kfMemDedupMaxEntries = 4096
+
 var (
-	kfMemDedupMu  sync.Mutex
-	kfMemDedupMap = map[string]struct{}{}
+	kfMemDedupMu    sync.Mutex
+	kfMemDedupMap   = map[string]struct{}{}
+	kfMemDedupOrder []string
 )
 
 // syncAndProcessWecomKF 加锁分页调用企微 kf/sync_msg，推进 sync_cursor 与 last_sync_at，按 external_msg_id 去重并触发防抖自动回复。
@@ -504,7 +502,13 @@ func persistWecomSyncMessage(ctx context.Context, d *common.Deps, workspaceID st
 			kfMemDedupMu.Lock()
 			_, exists := kfMemDedupMap[key]
 			if !exists {
+				for len(kfMemDedupOrder) >= kfMemDedupMaxEntries {
+					evict := kfMemDedupOrder[0]
+					kfMemDedupOrder = kfMemDedupOrder[1:]
+					delete(kfMemDedupMap, evict)
+				}
 				kfMemDedupMap[key] = struct{}{}
+				kfMemDedupOrder = append(kfMemDedupOrder, key)
 			}
 			kfMemDedupMu.Unlock()
 			if exists {

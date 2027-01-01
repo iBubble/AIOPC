@@ -3,7 +3,6 @@ package handlers_clip_ops
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -26,7 +25,7 @@ var shortOpsTemplates8 = []map[string]any{
 
 func loadMergedShortOpsTemplates(d *common.Deps) []map[string]any {
 	p := resolveAssetFilePath(d, "catalog", "short_ops_templates.json")
-	if raw, err := os.ReadFile(p); err == nil && len(raw) > 0 {
+	if cached, ok := loadCachedCatalog(p, func(raw []byte) ([]map[string]any, bool) {
 		var wrap struct {
 			Items     []map[string]any `json:"items"`
 			Templates []map[string]any `json:"templates"`
@@ -42,20 +41,26 @@ func loadMergedShortOpsTemplates(d *common.Deps) []map[string]any {
 		if len(list) == 0 {
 			_ = json.Unmarshal(raw, &list)
 		}
-		if len(list) > 0 {
-			for i := range list {
-				if strFromAny(list[i]["preview_image"]) == "" {
-					if cov := strFromAny(list[i]["cover_image"]); cov != "" {
-						list[i]["preview_image"] = cov
-					} else if id := strFromAny(list[i]["id"]); id != "" {
-						list[i]["preview_image"] = "/output/short_ops/" + id + ".png"
-					}
-				}
-				list[i]["width"] = 1080
-				list[i]["height"] = 1920
-			}
-			return list
+		if len(list) == 0 {
+			return nil, false
 		}
+		return list, true
+	}); ok && len(cached) > 0 {
+		out := make([]map[string]any, len(cached))
+		for i, src := range cached {
+			cp := cloneStringAnyMap(src)
+			if strFromAny(cp["preview_image"]) == "" {
+				if cov := strFromAny(cp["cover_image"]); cov != "" {
+					cp["preview_image"] = cov
+				} else if id := strFromAny(cp["id"]); id != "" {
+					cp["preview_image"] = "/output/short_ops/" + id + ".png"
+				}
+			}
+			cp["width"] = 1080
+			cp["height"] = 1920
+			out[i] = cp
+		}
+		return out
 	}
 	res := make([]map[string]any, len(shortOpsTemplates8))
 	for i, item := range shortOpsTemplates8 {

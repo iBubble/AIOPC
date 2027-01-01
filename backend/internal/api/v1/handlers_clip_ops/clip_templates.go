@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,7 +15,7 @@ import (
 )
 
 var builtinMediaWorkerTemplates = []map[string]any{
-	{"id": "glass_star_orbit", "code": "glass_star_orbit", "name": "玻璃星轨口播", "category": "full_motion", "aspect_ratio": "16:9", "base_preset": "glass_star_orbit", "supports_rmbg": true, "description": "开场压头人物前景大字、4 阶段胶囊进度条、3D 椭圆虚线星轨与毛玻璃要点浮卡"},
+	{"id": "glass_star_orbit", "code": "glass_star_orbit", "name": "流光环绕口播", "category": "full_motion", "aspect_ratio": "16:9", "base_preset": "glass_star_orbit", "supports_rmbg": true, "description": "开场人物前景压字标题、阶段胶囊进度条、3D 椭圆流光轨道与通透要点浮卡"},
 	{"id": "talking_notes", "code": "talking_notes", "name": "口播笔记", "category": "full_motion", "aspect_ratio": "16:9", "base_preset": "talking_notes", "supports_rmbg": false, "description": "左上角双行主题标、左右交替编号毛玻璃笔记卡与黑底圆角条字幕"},
 	{"id": "knowledge_blue_card", "code": "knowledge_blue_card", "name": "知识蓝卡", "category": "short_ops", "aspect_ratio": "9:16", "base_preset": "knowledge_blue_card", "supports_rmbg": false, "description": "清爽靛蓝知识标题卡片、重点关键词高亮与结构化步骤条"},
 	{"id": "beauty_fast", "code": "beauty_fast", "name": "美妆快节奏", "category": "full_motion", "aspect_ratio": "16:9", "base_preset": "beauty_fast", "supports_rmbg": true, "description": "快节奏开场压头大字、环绕小窗与右侧毛玻璃勾选清单浮卡"},
@@ -34,24 +33,24 @@ type originalTemplateDef struct {
 }
 
 var originalTemplateDefs = []originalTemplateDef{
-	{"glass-orbit-presenter", "玻璃星轨口播", "full_motion", "glass_orbit", "glass-orbit", "glass-orbit-presenter", 0, "glass_star_orbit", "16:9", "人物居中，玻璃卡片绕行，后半段展示重点。", "#FFA3C0", "#FFE0D6", "#FFFFFF", "#161218", true, []string{"glass_orbit_presenter", "glass_star_orbit", "glass-orbit"}},
-	{"stage-performance", "纵深舞台", "adu_scene", "adu_scene", "adu-scene", "stage-performance", 0, "talking_notes", "16:9", "阿杜原生场景 · 人物窗口横移，为分项卡片和连线让位。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"stage_performance"}},
-	{"editorial-performance", "杂志分屏", "adu_scene", "adu_scene", "adu-scene", "editorial-performance", 0, "talking_notes", "16:9", "阿杜原生场景 · 人物与文字分栏，依次展开内容目录。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"editorial_performance"}},
-	{"kinetic-performance", "节拍字效舞台", "adu_scene", "adu_scene", "adu-scene", "kinetic-performance", 0, "beauty_fast", "16:9", "阿杜原生场景 · 标题分拍入场，人物窗口缩为圆形。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"kinetic_performance"}},
-	{"paper-balance", "纸面天平", "adu_scene", "adu_scene", "adu-scene", "paper-balance", 0, "knowledge_blue_card", "16:9", "阿杜原生场景 · 用天平的运动对照两个概念。", "#2FD3B4", "#F6E7A6", "#16181A", "#F4F2EC", false, []string{"paper_balance"}},
-	{"classic-performance", "原片节奏", "adu_scene", "adu_scene", "adu-scene", "classic-performance", 0, "talking_notes", "16:9", "阿杜原生场景 · 以大字开场，逐层展开内容卡。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"classic_performance"}},
-	{"paper-ball-performance", "纸面聚合", "adu_scene", "adu_scene", "adu-scene", "paper-ball-performance", 0, "knowledge_blue_card", "16:9", "阿杜原生场景 · 多张素材卡收拢为网络，最后聚焦主题。", "#232C29", "#D3CDC0", "#17191A", "#F1EFE9", false, []string{"paper_ball_performance"}},
-	{"stage-breakdown", "三步拆解舞台", "adu_scene", "adu_scene", "adu-scene", "stage-performance", 2, "knowledge_blue_card", "16:9", "阿杜原生场景 · 三个要点分开演示，再汇入结论卡。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"stage_breakdown"}},
-	{"editorial-notebook", "图解手记", "adu_scene", "adu_scene", "adu-scene", "editorial-performance", 2, "talking_notes", "16:9", "阿杜原生场景 · 把口播拆成三栏笔记，收成一页摘要。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"editorial_notebook"}},
-	{"paper-calendar", "纸页日历", "adu_scene", "adu_scene", "adu-scene", "paper-ball-performance", 1, "knowledge_blue_card", "16:9", "阿杜原生场景 · 从日历翻页展开话题标签，再汇成一页。", "#232C29", "#D3CDC0", "#17191A", "#F1EFE9", false, []string{"paper_calendar"}},
-	{"kinetic-focus", "镜头聚焦", "adu_scene", "adu_scene", "adu-scene", "kinetic-performance", 1, "beauty_fast", "16:9", "阿杜原生场景 · 素材窗口切换到局部聚焦，关键词按节拍出现。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"kinetic_focus"}},
-	{"continuous-container", "观点收纳盒", "adu_scene", "adu_scene", "adu-scene", "continuous-performance", 0, "knowledge_blue_card", "16:9", "阿杜原生场景 · 概念卡片连续变形，最后收进同一个内容容器。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"continuous_container"}},
-	{"podcast-wave", "播客声波", "infographic", "infographic", "source-scene", "podcast-wave", 0, "glass_star_orbit", "16:9", "Remotion Audiogram · 官方模板适配。原声驱动金色波形，人物与标题分栏。", "#FFBD70", "#70BDFF", "#F0F5F9", "#141D28", false, []string{"podcast_wave"}},
-	{"podcast-spectrum", "播客频谱", "infographic", "infographic", "source-scene", "podcast-spectrum", 0, "glass_star_orbit", "16:9", "Remotion Audiogram · 官方模板适配。按声音频段绘制紫色动态频谱，适合访谈和播客。", "#E6A4E7", "#E7A4E6", "#F0F5F9", "#211A2E", false, []string{"podcast_spectrum"}},
-	{"presenter-flow", "制作流程图", "infographic", "infographic", "source-scene", "presenter-flow", 0, "knowledge_blue_card", "16:9", "Motion Canvas 缓动 · 自制流程图场景源码。按口播段落提取关键词，连接步骤卡片。", "#5A7111", "#D9E5D5", "#333921", "#F4F2E9", false, []string{"presenter_flow"}},
-	{"presenter-numbers", "数字拆解", "infographic", "infographic", "source-scene", "presenter-numbers", 0, "knowledge_blue_card", "16:9", "ManimGL · 自制 CutMap 场景源码。提取口播中的数值逐段展示，无数字时展开讲述要点。", "#BCCB76", "#514747", "#F0F5F9", "#1E2728", false, []string{"presenter_numbers"}},
-	{"liquid-prism", "液态玻璃 · 棱镜卡", "liquid_glass", "liquid_glass", "source-scene", "liquid-prism", 0, "glass_star_orbit", "16:9", "iOS 风格自制场景 · Liquid Glass React 原版折射组件。浮动标题卡与人物分栏。", "#38BDF8", "#E0F2FE", "#FFFFFF", "#101828", true, []string{"liquid_prism"}},
-	{"liquid-dock", "液态玻璃 · 悬浮胶囊", "liquid_glass", "liquid_glass", "source-scene", "liquid-dock", 0, "minimal_subtitle", "16:9", "iOS 风格自制场景 · Liquid Glass React 原版折射组件。全画幅人物，下方胶囊随口播换字。", "#38BDF8", "#BAE6FD", "#FFFFFF", "#0F172A", false, []string{"liquid_dock"}},
+	{"glass-orbit-presenter", "流光环绕口播", "full_motion", "glass_orbit", "glass-orbit", "glass-orbit-presenter", 0, "glass_star_orbit", "16:9", "人物前景压字标题、阶段进度条与环绕流光浮卡，后半段聚焦展示核心要点。", "#FFA3C0", "#FFE0D6", "#FFFFFF", "#161218", true, []string{"glass_orbit_presenter", "glass_star_orbit", "glass-orbit"}},
+	{"stage-performance", "景深演播台", "adu_scene", "adu_scene", "adu-scene", "stage-performance", 0, "talking_notes", "16:9", "人物窗口平滑横移，为分项卡片与结构连线让出清爽视域。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"stage_performance"}},
+	{"editorial-performance", "刊物双栏排版", "adu_scene", "adu_scene", "adu-scene", "editorial-performance", 0, "talking_notes", "16:9", "人物画面与文字刊物双栏排版，按口播递进展开内容目录。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"editorial_performance"}},
+	{"kinetic-performance", "律动关键词舞台", "adu_scene", "adu_scene", "adu-scene", "kinetic-performance", 0, "beauty_fast", "16:9", "主标题按口播节拍分步入场，人物窗口智能收束为精致圆形。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"kinetic_performance"}},
+	{"paper-balance", "双论点对比卡", "adu_scene", "adu_scene", "adu-scene", "paper-balance", 0, "knowledge_blue_card", "16:9", "以动态天平运动对照双核心观点，直观凸显逻辑反差。", "#2FD3B4", "#F6E7A6", "#16181A", "#F4F2EC", false, []string{"paper_balance"}},
+	{"classic-performance", "极简纪实节奏", "adu_scene", "adu_scene", "adu-scene", "classic-performance", 0, "talking_notes", "16:9", "大字金句开场切入，随口播进程逐层展开核心信息卡片。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"classic_performance"}},
+	{"paper-ball-performance", "多卡片聚合综述", "adu_scene", "adu_scene", "adu-scene", "paper-ball-performance", 0, "knowledge_blue_card", "16:9", "多张观点卡片串联收拢为关联网络，尾声定格全片主旨。", "#232C29", "#D3CDC0", "#17191A", "#F1EFE9", false, []string{"paper_ball_performance"}},
+	{"stage-breakdown", "三段式步骤拆解", "adu_scene", "adu_scene", "adu-scene", "stage-performance", 2, "knowledge_blue_card", "16:9", "三个核心要点分步横移拆解演示，最后自然汇入结论卡收束。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"stage_breakdown"}},
+	{"editorial-notebook", "三栏知识简报", "adu_scene", "adu_scene", "adu-scene", "editorial-performance", 2, "talking_notes", "16:9", "将口播重点拆分成三栏简报笔记，末段聚合成一页结构摘要。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"editorial_notebook"}},
+	{"paper-calendar", "翻页主题卡片", "adu_scene", "adu_scene", "adu-scene", "paper-ball-performance", 1, "knowledge_blue_card", "16:9", "随主题日历翻页逐层展开话题标签，最终汇聚为一页导图。", "#232C29", "#D3CDC0", "#17191A", "#F1EFE9", false, []string{"paper_calendar"}},
+	{"kinetic-focus", "焦距重点特写", "adu_scene", "adu_scene", "adu-scene", "kinetic-performance", 1, "beauty_fast", "16:9", "素材画面切换局部特写推进焦点，重点关键词按节拍触发弹出。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"kinetic_focus"}},
+	{"continuous-container", "概念归档动效", "adu_scene", "adu_scene", "adu-scene", "continuous-performance", 0, "knowledge_blue_card", "16:9", "概念卡片随叙事连续平滑形变，最后统一归档进同一观点容器。", "#2462EA", "#5B8CFF", "#0A0A0A", "#F7F7F5", false, []string{"continuous_container"}},
+	{"podcast-wave", "双色音频声波", "infographic", "infographic", "source-scene", "podcast-wave", 0, "glass_star_orbit", "16:9", "由原声能量实时驱动双色音频声波，人物窗口与专题标题分栏展示。", "#FFBD70", "#70BDFF", "#F0F5F9", "#141D28", false, []string{"podcast_wave"}},
+	{"podcast-spectrum", "动态频谱视效", "infographic", "infographic", "source-scene", "podcast-spectrum", 0, "glass_star_orbit", "16:9", "按语音各频段实时绘制动态频谱柱，适合深度对谈与音频播客成片。", "#E6A4E7", "#E7A4E6", "#F0F5F9", "#211A2E", false, []string{"podcast_spectrum"}},
+	{"presenter-flow", "口播步骤流程图", "infographic", "infographic", "source-scene", "presenter-flow", 0, "knowledge_blue_card", "16:9", "按口播分段提炼核心动作词，自动连线呈现顺滑步骤流程图。", "#5A7111", "#D9E5D5", "#333921", "#F4F2E9", false, []string{"presenter_flow"}},
+	{"presenter-numbers", "核心数据跳动卡", "infographic", "infographic", "source-scene", "presenter-numbers", 0, "knowledge_blue_card", "16:9", "自动提取口播关键数值并逐段动态跳动放大，无数据时展开逻辑要点。", "#BCCB76", "#514747", "#F0F5F9", "#1E2728", false, []string{"presenter_numbers"}},
+	{"liquid-prism", "通透折射卡", "liquid_glass", "liquid_glass", "source-scene", "liquid-prism", 0, "glass_star_orbit", "16:9", "全画幅高透质感光学折射浮动标题卡，与人物口播分栏协同呈现。", "#38BDF8", "#E0F2FE", "#FFFFFF", "#101828", true, []string{"liquid_prism"}},
+	{"liquid-dock", "悬浮字幕胶囊", "liquid_glass", "liquid_glass", "source-scene", "liquid-dock", 0, "minimal_subtitle", "16:9", "全画幅突出人物表达，下方高透质感悬浮胶囊随口播节奏切换金句。", "#38BDF8", "#BAE6FD", "#FFFFFF", "#0F172A", false, []string{"liquid_dock"}},
 	{"translate-zh", "多语言译中", "translate", "translate_zh", "translate-zh", "translate-zh", 0, "minimal_subtitle", "auto", "自动识别英语、日语、韩语、粤语和普通话，使用本机大模型翻译为简体字幕，保留原声和画幅。", "#38BDF8", "#F8FAFC", "#FFFFFF", "#0A0E16", false, []string{"translate_zh"}},
 }
 
@@ -316,7 +315,7 @@ func loadMergedTalkingTemplates(ctx context.Context, d *common.Deps) []map[strin
 		existing["source"] = source
 	}
 
-	// 1. 原版 19 套口播模板体系（glass-orbit-presenter + 11 阿杜 + 4 信息图 + 2 液态玻璃 + translate-zh）
+	// 1. 原版 19 套口播模板体系（流光环绕 + 11 演播/纸艺分屏 + 4 信息图 + 2 高透折射 + translate-zh）
 	for i, def := range originalTemplateDefs {
 		m := buildOriginalTemplateMap(i, def)
 		officialByID[def.ID] = m
@@ -366,25 +365,27 @@ func loadMergedTalkingTemplates(ctx context.Context, d *common.Deps) []map[strin
 		}
 	}
 
-	// 4. 动态读取 assets/templates/talking_templates.json（由 template-forge 产出的 >=24 套模板）
+	// 4. 动态读取 assets/templates/talking_templates.json（按 mtime 读写锁缓存避免高并发重复扫盘）
 	jsonPath := resolveAssetFilePath(d, "templates", "talking_templates.json")
-	if raw, err := os.ReadFile(jsonPath); err == nil {
-		var list []map[string]any
-		if json.Unmarshal(raw, &list) != nil {
-			var wrap struct {
-				Templates []map[string]any `json:"templates"`
-				Items     []map[string]any `json:"items"`
-			}
-			if json.Unmarshal(raw, &wrap) == nil {
-				if len(wrap.Templates) > 0 {
-					list = wrap.Templates
-				} else {
-					list = wrap.Items
-				}
-			}
+	if list, ok := loadCachedCatalog(jsonPath, func(raw []byte) ([]map[string]any, bool) {
+		var parsed []map[string]any
+		if json.Unmarshal(raw, &parsed) == nil {
+			return parsed, true
 		}
+		var wrap struct {
+			Templates []map[string]any `json:"templates"`
+			Items     []map[string]any `json:"items"`
+		}
+		if json.Unmarshal(raw, &wrap) != nil {
+			return nil, false
+		}
+		if len(wrap.Templates) > 0 {
+			return wrap.Templates, true
+		}
+		return wrap.Items, true
+	}); ok {
 		for _, item := range list {
-			mergeItem(item, "catalog_json")
+			mergeItem(cloneStringAnyMap(item), "catalog_json")
 		}
 	}
 

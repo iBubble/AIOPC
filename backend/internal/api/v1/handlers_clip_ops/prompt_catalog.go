@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 
@@ -62,33 +61,44 @@ func loadPromptCatalogItems(ctx context.Context, d *common.Deps, workspaceID str
 		byID[id] = cp
 	}
 
-	// 1. 加载磁盘资产库 assets/catalog/prompt_library.json（兼容 categories 分组结构、prompts 数组及根数组）
+	// 1. 加载磁盘资产库 assets/catalog/prompt_library.json（mtime 读写锁缓存，避免重复全量反序列化）
+	type cachedPromptSeed struct {
+		Modality string
+		Data     map[string]any
+	}
 	jsonPath := resolveAssetFilePath(d, "catalog", "prompt_library.json")
-	if raw, err := os.ReadFile(jsonPath); err == nil {
+	if seeds, ok := loadCachedCatalog(jsonPath, func(raw []byte) ([]cachedPromptSeed, bool) {
 		var rootObj struct {
 			Categories map[string][]map[string]any `json:"categories"`
 			Prompts    []map[string]any            `json:"prompts"`
 			Items      []map[string]any            `json:"items"`
 		}
-		if json.Unmarshal(raw, &rootObj) == nil {
+		var out []cachedPromptSeed
+		if json.Unmarshal(raw, &rootObj) == nil && (len(rootObj.Categories) > 0 || len(rootObj.Prompts) > 0 || len(rootObj.Items) > 0) {
 			for mod, arr := range rootObj.Categories {
 				for _, item := range arr {
-					addItem(item, mod)
+					out = append(out, cachedPromptSeed{Modality: mod, Data: item})
 				}
 			}
 			for _, item := range rootObj.Prompts {
-				addItem(item, "")
+				out = append(out, cachedPromptSeed{Data: item})
 			}
 			for _, item := range rootObj.Items {
-				addItem(item, "")
+				out = append(out, cachedPromptSeed{Data: item})
 			}
-		} else {
-			var arr []map[string]any
-			if json.Unmarshal(raw, &arr) == nil {
-				for _, item := range arr {
-					addItem(item, "")
-				}
+			return out, true
+		}
+		var arr []map[string]any
+		if json.Unmarshal(raw, &arr) == nil {
+			for _, item := range arr {
+				out = append(out, cachedPromptSeed{Data: item})
 			}
+			return out, true
+		}
+		return nil, false
+	}); ok {
+		for _, s := range seeds {
+			addItem(s.Data, s.Modality)
 		}
 	}
 

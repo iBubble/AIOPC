@@ -14,6 +14,10 @@ import (
 
 // runVideoAvatarWorker 执行模式 3 异步任务：video_motion 直调 :29198 对口型，或 first_frame_segmented 抽首帧复用分段管线。
 func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, req videoAvatarReq, videoAsset, audioAsset *assetInfo) {
+	h.runVideoAvatarWorkerWithResume(claims, taskID, req, videoAsset, audioAsset, false)
+}
+
+func (h *Handler) runVideoAvatarWorkerWithResume(claims *security.Claims, taskID string, req videoAvatarReq, videoAsset, audioAsset *assetInfo, resume bool) {
 	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "视频人物口播数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	if h.d != nil && h.d.Queue != nil {
@@ -24,10 +28,16 @@ func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, r
 
 	// 若未提供音频而提供文字，先调用本地 TTS 合成配音
 	if audioAsset == nil {
+		tempPath, tErr := h.resolveTempVoicePath(ctx, claims.WorkspaceID, req.VoiceSource, req.TempAudioAssetID, 3.0, 20.0)
+		if tErr != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 15, 0, 0, "临时参考音色校验失败", tErr.Error(), "", nil)
+			return
+		}
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 15, 0, 0, "正在合成视频口播配音", "", "", nil)
 		synth, err := h.synthesizeVoiceAudio(ctx, claims, synthAudioParams{
 			VoiceSource: defaultStr(req.VoiceSource, "system"), VoiceID: req.VoiceID,
 			Dialect: req.Dialect, Language: req.Language, Text: req.Script, OutputFormat: "wav",
+			TempRefPath: tempPath,
 		})
 		if err != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 15, 0, 0, "合成配音失败", err.Error(), "", nil)
@@ -47,7 +57,6 @@ func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, r
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 20, 0, 0, "原视频时长不足", fmt.Sprintf("原视频 %.1fs 短于音频 %.1fs", vDur, aDur), "", nil)
 			return
 		}
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 45, 0, 0, "正在直调 Lipsync NPU 对齐原视频人物口型", "", "", nil)
 		vBytes, err := os.ReadFile(videoAsset.AbsPath)
 		if err != nil {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "读取原视频失败", err.Error(), "", nil)
@@ -58,7 +67,8 @@ func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, r
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "读取配音失败", err.Error(), "", nil)
 			return
 		}
-		lipRes, err := h.d.SRVOR.ProcessLipsync(ctx,
+		lipCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 45, 0, 0, "正在直调 Lipsync NPU 对齐原视频人物口型")
+		lipRes, err := h.d.SRVOR.ProcessLipsync(lipCtx,
 			srvor.FilePart{Filename: videoAsset.Filename, Data: vBytes},
 			&srvor.FilePart{Filename: audioAsset.Filename, Data: aBytes},
 			req.LipsyncMode, 0, true)
@@ -117,9 +127,12 @@ func (h *Handler) runVideoAvatarWorker(claims *security.Claims, taskID string, r
 		ImagePath: firstFramePath, ImageBytes: frameBytes, AudioPath: audioAsset.AbsPath,
 		SegmentSec: 7.0, PerformanceStyle: req.PerformanceStyle, PerformancePrompt: req.PerformancePrompt,
 		FixedCamera: false, LipsyncMode: req.LipsyncMode, FPS: 24.0,
-		EngineLabel: "video_first_frame_segmented", UseLegacyLipsync: true,
+		EngineLabel: "video_first_frame_segmented", UseLegacyLipsync: true, Resume: resume,
 	})
 	if err != nil {
+		if h.d != nil && h.d.Queue != nil && h.d.Queue.IsShuttingDown() {
+			return
+		}
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 50, 0, segTotal, "首帧分段口播失败", err.Error(), "", nil)
 		return
 	}

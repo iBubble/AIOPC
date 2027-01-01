@@ -105,6 +105,7 @@ func TestEmbeddedMigrationsOrderAndSQLSafety(t *testing.T) {
 		"006_v2_clip_ranges_revisions.sql",
 		"007_rbac_front_menus_and_phone.sql",
 		"008_prompt_craft_skills.sql",
+		"009_task_generation_timing.sql",
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("内嵌 SQL 迁移序列表不一致: got=%v want=%v", got, want)

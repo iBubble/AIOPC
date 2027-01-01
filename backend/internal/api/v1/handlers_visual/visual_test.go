@@ -94,10 +94,17 @@ func newVisualTestEnv(t *testing.T) *visualTestEnv {
 			}
 			var extra map[string]any
 			_ = json.Unmarshal([]byte(r.FormValue("extra_params")), &extra)
-			if r.FormValue("lora") != "" && strings.Contains(r.FormValue("lora"), "turbo") {
-				if _, exists := extra["sampler_mode"]; exists {
-					http.Error(w, "Turbo 模式禁止传 sampler_mode", http.StatusBadRequest)
-					return
+			if loraVal := strings.ToLower(r.FormValue("lora")); loraVal != "" && strings.Contains(loraVal, "turbo") {
+				if strings.Contains(loraVal, ".safetensors") {
+					if _, exists := extra["sampler_mode"]; exists {
+						http.Error(w, "旧版 safetensors Turbo 模式禁止传 sampler_mode", http.StatusBadRequest)
+						return
+					}
+				} else if sm, exists := extra["sampler_mode"]; exists {
+					if sm != "euler" && sm != "res_multistep" {
+						http.Error(w, "PEFT Turbo sampler_mode 非法", http.StatusBadRequest)
+						return
+					}
 				}
 			}
 			if extra["task"] == "fl2va" && len(r.MultipartForm.File["input_references"]) == 2 {

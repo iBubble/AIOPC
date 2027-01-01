@@ -38,6 +38,7 @@ export const DirectorSegmentCard: React.FC<DirectorSegmentCardProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const overLimit = segment.durationSec > 10 || segment.durationSec < 1;
   const segRefs = segment.referenceAssets ?? [];
+  const effectiveChain = typeof segment.chainLastFrame === 'boolean' ? segment.chainLastFrame : segRefs.length === 0 && index > 0;
 
   const segmentUploadedMedia = useMemo<UploadedMediaSlotItem[]>(
     () => [...toUploadedMediaItems(segRefs, false), ...commonUploadedMedia],
@@ -98,6 +99,20 @@ export const DirectorSegmentCard: React.FC<DirectorSegmentCardProps> = ({
           </button>
           <input value={segment.shotSize} onChange={(e) => onChange({ shotSize: e.target.value })} placeholder="景别" className="studio-input w-20 rounded-lg px-2 py-1 text-[11px]" />
           <input value={segment.cameraMovement} onChange={(e) => onChange({ cameraMovement: e.target.value })} placeholder="运镜轨迹" className="studio-input w-32 rounded-lg px-2 py-1 text-[11px]" />
+          {index > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange({ chainLastFrame: !effectiveChain })}
+              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                effectiveChain
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+              }`}
+              title="切换段间衔接策略：独立首帧切镜可杜绝跨景别液化变形"
+            >
+              {effectiveChain ? '衔接上段尾帧' : '独立首帧切镜'}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <label className="inline-flex items-center gap-1.5 text-xs">
@@ -147,7 +162,13 @@ export const DirectorSegmentCard: React.FC<DirectorSegmentCardProps> = ({
             </span>
           ))}
         </div>
-        <span className="text-[10px] text-[var(--text-muted)]">{segRefs.length > 0 ? '已覆盖公共区，下段自动恢复' : '默认沿用公共区素材'}</span>
+        <span className="text-[10px] text-[var(--text-muted)]">
+          {segRefs.length > 0 && effectiveChain
+            ? '当前段已有独立首帧，I2V 模式下将优先以本段首帧起拍避免液化变形'
+            : segRefs.length > 0
+              ? '已覆盖公共区，下段自动恢复'
+              : '默认沿用公共区素材'}
+        </span>
       </div>
 
       <AssetLibraryPickerModal open={pickerOpen} title={`选择第 ${index + 1} 段覆盖参考图`} category="image" onClose={() => setPickerOpen(false)} onSelect={(asset) => {

@@ -3378,9 +3378,9 @@
       "sub_category": "微笑",
       "title": "微笑 / Smile",
       "summary": "眼角微微上扬，嘴唇自然闭合并带有优美的弧度，传达出内心的平静与善意。",
-      "prompt_zh": "温和的微笑，柔和的笑容，嘴唇微微弯曲，面部肌肉放松，明亮的双眼",
-      "prompt_en": "gentle smile, soft smile, slightly curved lips, relaxed facial muscles, bright eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "微笑，双唇轻合不露齿，双侧嘴角柔和等幅上扬，脸颊微抬，眼神温润舒展",
+      "prompt_en": "gentle smile, lips softly closed without showing teeth, bilateral mouth corners curved gently upward, softly raised cheeks, warm relaxed eyes",
+      "negative_prompt": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3396,7 +3396,12 @@
       "sort_order": 1,
       "meta": {
         "en_label": "Smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "温和的微笑，柔和的笑容，嘴唇微微弯曲，面部肌肉放松，明亮的双眼",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12对称轻扬+AU6微收，闭唇不露齿，眉间完全舒展",
+        "visual_edit_zh": "将人物唇部转为柔和闭合微扬弧度且不露牙齿，脸颊轻抬，眉心松弛，眼底带自然暖意",
+        "conflict_negative_zh": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形"
       }
     },
     {
@@ -3406,9 +3411,9 @@
       "sub_category": "露齿大笑",
       "title": "露齿大笑 / Grin",
       "summary": "嘴角大幅度上扬，露出洁白的牙齿，面部肌肉充分调动，极具感染力。",
-      "prompt_zh": "灿烂的咧嘴笑，露出牙齿，宽广的笑容，因喜悦而眯起的眼睛，散发着幸福",
-      "prompt_en": "big grin, showing teeth, broad smile, eyes crinkled with joy, radiating happiness",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "露齿大笑，双唇大幅拉开露出上排洁白牙齿，双侧嘴角高扬，眼角收缩挤出笑纹，苹果肌隆起",
+      "prompt_en": "big grin showing upper teeth, wide upturned mouth corners, crinkled eye corners with Duchenne crow's feet, lifted plump cheeks",
+      "negative_prompt": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3424,7 +3429,12 @@
       "sort_order": 2,
       "meta": {
         "en_label": "Grin",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "灿烂的咧嘴笑，露出牙齿，宽广的笑容，因喜悦而眯起的眼睛，散发着幸福",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12大幅上扬+AU6强烈抬颊+AU25分唇露齿",
+        "visual_edit_zh": "双唇明显分开露出自然上排牙齿，嘴角大幅向两侧上方拉升，苹果肌饱满抬起，外眼角出现自然笑纹",
+        "conflict_negative_zh": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲"
       }
     },
     {
@@ -3434,9 +3444,9 @@
       "sub_category": "开怀大笑",
       "title": "开怀大笑 / Laughing",
       "summary": "头部可能有轻微后仰，嘴巴完全张开，常伴随闭眼或笑出眼泪，适合极度欢乐的动态场景。",
-      "prompt_zh": "大声笑，仰头大笑，嘴巴张开大笑，喜悦的泪水",
-      "prompt_en": "laughing out loud, head thrown back laughing, mouth wide open in laughter, joyous tears",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "开怀大笑，头部微向后仰，嘴巴大张露出上下齿，眉梢上挑、双眼弯眯成缝，眼角泛起笑泪光",
+      "prompt_en": "laughing out loud, head tilted slightly back, mouth wide open showing teeth, raised outer brows, eyes squeezed shut in joy",
+      "negative_prompt": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3452,7 +3462,12 @@
       "sort_order": 3,
       "meta": {
         "en_label": "Laughing",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "大声笑，仰头大笑，嘴巴张开大笑，喜悦的泪水",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12+AU6+AU26张颌+AU43笑眯眼，头部微仰",
+        "visual_edit_zh": "下颌下垂嘴巴明显张开笑出声态，脸颊高高隆起，双眼因笑意眯弯，头颈微微后仰释放动感",
+        "conflict_negative_zh": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲"
       }
     },
     {
@@ -3462,9 +3477,9 @@
       "sub_category": "喜极而泣",
       "title": "喜极而泣 / Tears of joy",
       "summary": "极度感动时的复杂情绪，融合了笑容与泪水，眼中闪烁着光芒。",
-      "prompt_zh": "喜极而泣，笑着流泪，深受感动，闪烁着泪光的双眼",
-      "prompt_en": "tears of joy, laughing with tears rolling down cheeks, deeply moved, shining wet eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "喜极而泣，眼眶泛红蓄满晶莹泪光并有泪水滑落脸颊，同时嘴角上扬呈感动笑容，眉梢微垂",
+      "prompt_en": "tears of joy, reddened glistening eyes with tear tracks down cheeks while mouth corners curve upward in a moved smile",
+      "negative_prompt": "冷漠无情，愤怒咬牙，夸张嚎啕痛哭扭曲，面无表情，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3480,7 +3495,12 @@
       "sort_order": 4,
       "meta": {
         "en_label": "Tears of joy",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "喜极而泣，笑着流泪，深受感动，闪烁着泪光的双眼",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12微笑抬颊+AU6微挤眼+泪光泪痕叠加",
+        "visual_edit_zh": "保留眼眶湿润泛红与脸颊滚落晶莹泪珠，同时双唇向两侧上方柔和牵起呈现克制欣慰的笑弧",
+        "conflict_negative_zh": "冷漠无情，愤怒咬牙，夸张嚎啕痛哭扭曲，面无表情，五官变形"
       }
     },
     {
@@ -3490,9 +3510,9 @@
       "sub_category": "抿嘴笑",
       "title": "抿嘴笑 / Smirk",
       "summary": "带有一种自信、调皮甚至轻微的得意，常表现为单侧嘴角上扬。",
-      "prompt_zh": "抿嘴笑，双唇紧闭带着俏皮的笑意，单侧嘴角上扬",
-      "prompt_en": "smirking, lips pressed together in a playful smile, one corner of mouth raised",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "抿嘴笑，双唇轻抿闭合不露齿，仅单侧嘴角俏皮微扬，下唇微向内收，眼神明亮带一丝促狭",
+      "prompt_en": "playful lip-pressed smirk, lips closed tightly without teeth, one mouth corner lifted playfully, bright mischievous gaze",
+      "negative_prompt": "张嘴露齿大笑，愁眉苦脸，嚎啕哭泣，死寂冷漠眼神，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3508,7 +3528,12 @@
       "sort_order": 5,
       "meta": {
         "en_label": "Smirk",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "抿嘴笑，双唇紧闭带着俏皮的笑意，单侧嘴角上扬",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU12微扬+AU24轻抿闭唇+AU14嘴角轻收",
+        "visual_edit_zh": "双唇紧闭轻抿不露齿，左侧嘴角略高于右侧形成俏皮笑窝，眼神灵动聚焦带轻快调侃感",
+        "conflict_negative_zh": "张嘴露齿大笑，愁眉苦脸，嚎啕哭泣，死寂冷漠眼神，五官变形"
       }
     },
     {
@@ -3518,9 +3543,9 @@
       "sub_category": "傻笑",
       "title": "傻笑 / Silly smile",
       "summary": "无防备的纯真笑容，肌肉放松，眼神可能略显呆萌，极具亲和力。",
-      "prompt_zh": "傻笑，咯咯笑，呆萌的表情，放松而天真的神态",
-      "prompt_en": "silly smile, giggling, goofy expression, relaxed and innocent look",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "傻笑，嘴巴微张轻咧，脸颊松弛微鼓，眉眼弯起带几分天真懵懂，视线略显涣散憨态",
+      "prompt_en": "goofy innocent smile, slightly parted lips grinning softly, relaxed rounded cheeks, crescent eyes with naive carefree gaze",
+      "negative_prompt": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3536,7 +3561,12 @@
       "sort_order": 6,
       "meta": {
         "en_label": "Silly smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "傻笑，咯咯笑，呆萌的表情，放松而天真的神态",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12放松上扬+AU25微张唇+AU6轻柔弯眼",
+        "visual_edit_zh": "面部整体肌肉松弛柔和，嘴唇微张呈天真轻咧状，眉眼舒展弯起，透露纯真不设防神态",
+        "conflict_negative_zh": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形"
       }
     },
     {
@@ -3546,9 +3576,9 @@
       "sub_category": "狂喜",
       "title": "狂喜 / Ecstatic",
       "summary": "超越一般快乐的情感爆发，面部充血泛红，双眼睁大，精神极度亢奋。",
-      "prompt_zh": "狂喜，压倒性的喜悦，容光焕发的脸，满眼纯粹的高兴，泛红的双颊",
-      "prompt_en": "ecstatic, overwhelming joy, radiant face, eyes wide with pure delight, flushed cheeks",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "狂喜，双眼圆睁且瞳孔明亮，双颊泛起明显红晕，嘴角高挑张开，眉弓充分抬起神采飞扬",
+      "prompt_en": "ecstatic look, wide sparkling eyes, visibly flushed cheeks, broad exuberant open smile, raised brows radiating pure thrill",
+      "negative_prompt": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3564,7 +3594,12 @@
       "sort_order": 7,
       "meta": {
         "en_label": "Ecstatic",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "狂喜，压倒性的喜悦，容光焕发的脸，满眼纯粹的高兴，泛红的双颊",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU5+AU1/AU2抬眉+AU12+AU6+面部潮红",
+        "visual_edit_zh": "睁大明亮双眼、眉毛高扬，面颊呈自然兴奋红晕，双唇张开嘴角高度上扬呈现极度兴奋神态",
+        "conflict_negative_zh": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲"
       }
     },
     {
@@ -3574,9 +3609,9 @@
       "sub_category": "温暖的笑",
       "title": "温暖的笑 / Warm smile",
       "summary": "重点在于眼神的温柔与包容，仿佛能融化人心的治愈系笑容。",
-      "prompt_zh": "温暖的笑容，深情的双眼，令人欣慰的表情，温柔的注视",
-      "prompt_en": "warm smile, affectionate eyes, comforting expression, gentle gaze",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "温暖的笑，双唇温和闭合并嘴角微上翘，眼轮匝肌柔和收紧带细微弯弧，目光专注柔和",
+      "prompt_en": "warm gentle smile, softly closed lips upturned, gentle orbicularis contraction around eyes, tender steady gaze",
+      "negative_prompt": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3592,7 +3627,12 @@
       "sort_order": 8,
       "meta": {
         "en_label": "Warm smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "温暖的笑容，深情的双眼，令人欣慰的表情，温柔的注视",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12柔扬+AU6轻柔抬颊+放松额眉",
+        "visual_edit_zh": "保持自然柔和微笑、双唇闭合或微启，眼底流露温和专注目光，面部无紧绷棱角",
+        "conflict_negative_zh": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形"
       }
     },
     {
@@ -3602,9 +3642,9 @@
       "sub_category": "得意的笑",
       "title": "得意的笑 / Smug",
       "summary": "下巴微抬，眼神中带有居高临下的自信，胜利者的专属表情。",
-      "prompt_zh": "得意的笑，胜利的眼神，骄傲的咧嘴笑，微微抬起的下巴",
-      "prompt_en": "smug smile, triumphant look, proud grin, slightly raised chin",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "得意的笑，下巴微微抬高，单侧嘴角明显挑起或轻咧，上眼睑微垂呈俯视笃定神色",
+      "prompt_en": "smug triumphant smirk, chin slightly raised, one side of mouth curled up knowingly, half-hooded confident eyes",
+      "negative_prompt": "卑微怯懦，哭泣哀伤，惊恐睁大眼，呆滞木然，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3620,7 +3660,12 @@
       "sort_order": 9,
       "meta": {
         "en_label": "Smug",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "得意的笑，胜利的眼神，骄傲的咧嘴笑，微微抬起的下巴",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU12上扬+AU17推下巴微仰+AU7眼睑微垂",
+        "visual_edit_zh": "微抬下颌形成居高临下视角，嘴角向一侧挑起显露笃定得意弧度，上眼睑微遮瞳孔",
+        "conflict_negative_zh": "卑微怯懦，哭泣哀伤，惊恐睁大眼，呆滞木然，五官变形"
       }
     },
     {
@@ -3630,9 +3675,9 @@
       "sub_category": "苦笑",
       "title": "苦笑 / Wry smile",
       "summary": "眉头可能微微皱起，但嘴角却强行上扬，表现出无奈、妥协或自我解嘲。",
-      "prompt_zh": "苦笑，勉强的笑，苦乐参半的表情，带着笑容微皱眉头",
-      "prompt_en": "wry smile, forced smile, bittersweet expression, slight frown with a smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "苦笑，内眉端微抬蹙起成轻微八字，双唇闭合勉强向两侧平牵又微微下扯，眼底透出疲惫无奈",
+      "prompt_en": "wry bittersweet smile, inner brows drawn slightly up and inward, closed lips stretched weakly with downward tension, weary eyes",
+      "negative_prompt": "开怀露齿大笑，甜美阳光微笑，凶狠暴怒，面无表情僵硬，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3648,7 +3693,12 @@
       "sort_order": 10,
       "meta": {
         "en_label": "Wry smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "苦笑，勉强的笑，苦乐参半的表情，带着笑容微皱眉头",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1内眉微抬+AU14拉紧嘴角+微弱AU12与AU15拮抗",
+        "visual_edit_zh": "双眉内侧轻蹙显出无奈，嘴角仅极轻微外拉并压紧嘴唇不露齿，眼神疲惫而克制",
+        "conflict_negative_zh": "开怀露齿大笑，甜美阳光微笑，凶狠暴怒，面无表情僵硬，五官变形"
       }
     },
     {
@@ -3658,9 +3708,9 @@
       "sub_category": "假笑",
       "title": "假笑 / Fake smile",
       "summary": "典型的“皮笑肉不笑”，嘴角上扬但眼轮匝肌没有收缩，眼神空洞冷漠。",
-      "prompt_zh": "假笑，礼貌但空洞的笑容，掩饰情绪，眼睛没有笑意",
-      "prompt_en": "fake smile, polite but empty smile, masking emotions, eyes not smiling",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "假笑，双唇紧闭勉强平牵嘴角不露齿，苹果肌与眼周肌肉完全静止无笑纹，眼神空洞疏离",
+      "prompt_en": "fake polite smile, closed lips forced into a shallow curve without teeth, completely static unraised cheeks and eyes, hollow gaze",
+      "negative_prompt": "露齿灿烂大笑，眼角弯眯笑纹，发自内心欢快眼神，甜美娇憨，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3676,7 +3726,12 @@
       "sort_order": 11,
       "meta": {
         "en_label": "Fake smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "假笑，礼貌但空洞的笑容，掩饰情绪，眼睛没有笑意",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "机械AU12微牵嘴角，严格无AU6抬颊与鱼尾纹",
+        "visual_edit_zh": "仅唇线两端极其僵硬地微翘，脸颊与下眼睑肌肉保持平直静止、无任何笑纹，双眼直视无温度",
+        "conflict_negative_zh": "露齿灿烂大笑，眼角弯眯笑纹，发自内心欢快眼神，甜美娇憨，五官变形"
       }
     },
     {
@@ -3686,9 +3741,9 @@
       "sub_category": "灿烂的笑",
       "title": "灿烂的笑 / Beaming",
       "summary": "如同阳光般明媚，整个面容仿佛在发光，极具商业广告质感的标准笑容。",
-      "prompt_zh": "喜气洋洋，灿烂的微笑，明朗的表情，因幸福而发光",
-      "prompt_en": "beaming, radiant smile, bright expression, glowing with happiness",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "灿烂的笑，双唇明亮张开露出整齐上齿，苹果肌饱满隆起，双眸弯起充满阳光生机",
+      "prompt_en": "radiant beaming smile, parted lips revealing bright upper teeth, lifted glowing cheeks, joyful curved eyes",
+      "negative_prompt": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3704,7 +3759,12 @@
       "sort_order": 12,
       "meta": {
         "en_label": "Beaming",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "喜气洋洋，灿烂的微笑，明朗的表情，因幸福而发光",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12+AU6+AU25标准饱满露齿笑",
+        "visual_edit_zh": "展露对称而饱满的露齿微笑，双颊圆润上提，双眼明亮微弯焕发阳光般活力神采",
+        "conflict_negative_zh": "面无表情，紧闭嘴唇不笑，眉头紧锁，悲伤委屈，愤怒怒视，眼神冰冷麻木，五官变形扭曲"
       }
     },
     {
@@ -3714,9 +3774,9 @@
       "sub_category": "嘲笑",
       "title": "嘲笑 / Mocking",
       "summary": "带有攻击性的笑容，眼神轻蔑，通常伴随冷哼或不屑的微表情。",
-      "prompt_zh": "嘲弄的笑，嘲笑声，冷笑，因觉得可笑而眯起眼睛",
-      "prompt_en": "mocking smile, derisive laugh, sneering, eyes narrowed in amusement",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "嘲笑，单侧嘴角轻蔑斜勾、鼻翼微皱，一侧眉梢挑起而下眼睑微眯斜睨，满含讥讽不屑",
+      "prompt_en": "mocking sneer, one mouth corner pulled sharply sideways and up, slight nose wrinkle, one raised brow, narrowed derisive eyes",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3732,7 +3792,12 @@
       "sort_order": 13,
       "meta": {
         "en_label": "Mocking",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "嘲弄的笑，嘲笑声，冷笑，因觉得可笑而眯起眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU12/AU14斜扯+AU9轻微皱鼻+AU7眯眼",
+        "visual_edit_zh": "鼻翼与上唇单侧微皱起，一侧嘴角带讥讽意味向斜上方拉扯，双唇闭合或微露齿缝，眼神斜睨轻蔑",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -3742,9 +3807,9 @@
       "sub_category": "冷笑",
       "title": "冷笑 / Cold smirk",
       "summary": "没有任何温度的笑容，常见于高智商反派或极度理智冷酷的角色。",
-      "prompt_zh": "冷笑，愤世嫉俗的笑容，毫无幽默感的笑，令人不寒而栗的注视",
-      "prompt_en": "cold smirk, cynical smile, humorless laugh, chilling gaze",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "冷笑，双唇闭合不露齿，仅单侧嘴角轻微上勾而另一侧平直，脸颊不上提，下眼睑微收紧，眼神冷峻锐利无笑意",
+      "prompt_en": "cold smirk, closed lips without showing teeth, only one corner of mouth slightly curled upward while the other side stays flat, unraised cheeks, tightened lower eyelids, icy emotionless gaze",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3760,7 +3825,12 @@
       "sort_order": 14,
       "meta": {
         "en_label": "Cold smirk",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "冷笑，愤世嫉俗的笑容，毫无幽默感的笑，令人不寒而栗的注视",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU12微勾+AU14收紧+AU7下睑微收，严格无AU6抬颊与露齿",
+        "visual_edit_zh": "彻底抹平开心笑意：双唇严密闭合不露任何牙齿，左或右单侧嘴角极其克制地冷峻上挑、另一侧平直，脸颊不上抬，眉峰微沉、双眼冷冽审视",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -3770,9 +3840,9 @@
       "sub_category": "甜美的笑",
       "title": "甜美的笑 / Sweet smile",
       "summary": "少女感极强的笑容，面部线条柔和，常伴有酒窝或可爱的微表情。",
-      "prompt_zh": "甜美的笑，纯真的笑，可爱的表情，柔和的面部特征",
-      "prompt_en": "sweet smile, innocent smile, cute expression, soft features",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "甜美的笑，嘴唇柔润闭合微翘或微露少许上齿，苹果肌粉嫩轻抬，眼波弯柔灵动",
+      "prompt_en": "sweet innocent smile, soft upturned lips closed or faintly showing upper teeth, gentle rosy cheeks, bright curved eyes",
+      "negative_prompt": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3788,7 +3858,12 @@
       "sort_order": 15,
       "meta": {
         "en_label": "Sweet smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "甜美的笑，纯真的笑，可爱的表情，柔和的面部特征",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12柔和+AU6轻柔抬颊+AU5微睁明亮眼眸",
+        "visual_edit_zh": "唇线柔和上扬、面部线条圆润轻柔，双眼清澈微弯带亲和甜美感，脸颊保留自然微红弧度",
+        "conflict_negative_zh": "张大嘴夸张大笑，狰狞凶狠，紧锁眉头愤怒，流泪痛苦，面无表情呆滞，五官变形"
       }
     },
     {
@@ -3798,9 +3873,9 @@
       "sub_category": "开心的眨眼",
       "title": "开心的眨眼 / Happy wink",
       "summary": "极具互动感的瞬间定格，一只眼睛闭上，另一只眼睛充满笑意。",
-      "prompt_zh": "俏皮地眨眼，开心的眨眼，闭上一只眼睛，调皮的微笑",
-      "prompt_en": "winking playfully, happy wink, one eye closed, cheeky smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "开心的眨眼，单侧眼睑调皮闭合、同侧脸颊微挤，另一只眼亮晶晶带笑意，嘴角轻翘",
+      "prompt_en": "happy playful wink, one eye squeezed shut while the other shines brightly, upturned playful mouth corners",
+      "negative_prompt": "双眼对称呆滞，哭泣皱眉，冷漠阴沉，愤怒咬牙，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3816,7 +3891,12 @@
       "sort_order": 16,
       "meta": {
         "en_label": "Happy wink",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "俏皮地眨眼，开心的眨眼，闭上一只眼睛，调皮的微笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU46闭合+AU12上扬+另一眼AU6明亮",
+        "visual_edit_zh": "仅单只眼睛自然闭合挤出小弯弧，另一只眼睛清亮睁开，嘴角向两侧上翘呈现俏皮灵动神态",
+        "conflict_negative_zh": "双眼对称呆滞，哭泣皱眉，冷漠阴沉，愤怒咬牙，五官变形"
       }
     },
     {
@@ -3826,9 +3906,9 @@
       "sub_category": "羞涩的笑",
       "title": "羞涩的笑 / Blushing smile",
       "summary": "脸颊绯红，视线可能轻微向下或躲闪，表现出内向与情窦初开。",
-      "prompt_zh": "脸红的微笑，害羞的咧嘴笑，笑着微微低下头",
-      "prompt_en": "blushing smile, shy grin, looking down slightly while smiling",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "羞涩的笑，脸颊与耳根泛起微红，头部微低、视线略向下方或斜侧躲闪，双唇轻合含蓄浅笑",
+      "prompt_en": "shy blushing smile, soft pink blush on cheeks, head slightly lowered with averted downcast gaze, modest closed-lip smile",
+      "negative_prompt": "狂妄大笑，嚣张仰头俯视，凶狠怒目，僵硬面无表情，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3844,7 +3924,12 @@
       "sort_order": 17,
       "meta": {
         "en_label": "Blushing smile",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "脸红的微笑，害羞的咧嘴笑，笑着微微低下头",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU12含蓄微扬+面部羞红+头颈微倾下垂",
+        "visual_edit_zh": "微低头并将视线稍向下侧方回避镜头，双唇闭合含蓄浅弯，双颊浮现自然粉红晕",
+        "conflict_negative_zh": "狂妄大笑，嚣张仰头俯视，凶狠怒目，僵硬面无表情，五官变形"
       }
     },
     {
@@ -3854,9 +3939,9 @@
       "sub_category": "充满希望",
       "title": "充满希望 / Hopeful",
       "summary": "视线望向远方，眼中充满对未来的憧憬，瞳孔中有高光反射。",
-      "prompt_zh": "充满希望的神情，充满期待睁大的双眼，明亮地凝视远方，柔和的微笑",
-      "prompt_en": "hopeful look, eyes wide with anticipation, bright staring into the distance, soft smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "充满希望，双眼微微睁大透出高光、目光略微抬起望向远方，眉弓舒展，双唇闭合带淡淡微翘",
+      "prompt_en": "hopeful look, slightly widened glistening eyes gazing upward toward the distance, relaxed lifted brows, gentle subtle closed-lip curve",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3872,7 +3957,12 @@
       "sort_order": 18,
       "meta": {
         "en_label": "Hopeful",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "充满希望的神情，充满期待睁大的双眼，明亮地凝视远方，柔和的微笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU5微睁亮眼+轻微AU1/2舒展抬眉+温和AU12",
+        "visual_edit_zh": "抬眼凝视远方且瞳孔含清晰高光，双眉温和舒展不皱，唇角仅轻微上扬显露坚定期待",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -3882,9 +3972,9 @@
       "sub_category": "安心",
       "title": "安心 / Relieved",
       "summary": "紧绷的面部肌肉突然放松，通常伴随着轻微的呼气动作，卸下重担。",
-      "prompt_zh": "如释重负的表情，放松的面部肌肉，轻轻呼气，柔和的双眼",
-      "prompt_en": "relieved expression, relaxed facial muscles, exhaling gently, soft eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "安心，紧绷的眉心与下颌彻底放松，双唇微启仿佛轻吐一口气，眼睑柔缓下垂眼神安宁",
+      "prompt_en": "relieved expression, relaxed brow and jaw, lips slightly parted in a gentle exhale, soft calm eyes",
+      "negative_prompt": "紧绷咬牙，惊恐睁大眼，焦躁皱眉，嚎啕哭泣，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3900,7 +3990,12 @@
       "sort_order": 19,
       "meta": {
         "en_label": "Relieved",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "如释重负的表情，放松的面部肌肉，轻轻呼气，柔和的双眼",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "全身肌肉解张+AU25唇微松开+柔缓眼睑",
+        "visual_edit_zh": "额眉与下颌线完全松弛垂落，嘴唇轻微分开呈舒缓吐气态，眼神柔和安定无焦虑紧张",
+        "conflict_negative_zh": "紧绷咬牙，惊恐睁大眼，焦躁皱眉，嚎啕哭泣，五官变形"
       }
     },
     {
@@ -3910,9 +4005,9 @@
       "sub_category": "宠溺",
       "title": "宠溺 / Doting",
       "summary": "眼神极度温柔、专注，只聚焦在特定对象身上，散发着母性或浪漫的光辉。",
-      "prompt_zh": "宠溺的眼神，深情的凝视，充满爱意的柔和双眼",
-      "prompt_en": "doting look, affectionate gaze, soft eyes looking lovingly",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "宠溺，双眼柔和半眯含着细腻暖光直视目标，眉眼向内轻柔聚拢，双唇带一抹温柔包容浅笑",
+      "prompt_en": "doting affectionate gaze, soft warm eyes focused tenderly, relaxed brows, gentle indulgent closed-lip smile",
+      "negative_prompt": "凶狠怒视，冷漠厌恶，惊恐呆滞，夸张张嘴大笑，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3928,7 +4023,12 @@
       "sort_order": 20,
       "meta": {
         "en_label": "Doting",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "宠溺的眼神，深情的凝视，充满爱意的柔和双眼",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU6柔抬+AU12温和闭合浅笑+柔和聚焦眼神",
+        "visual_edit_zh": "保持极柔和专注的凝望眼神与微弯眼角，唇角轻扬不张扬，全体现包容温柔神情",
+        "conflict_negative_zh": "凶狠怒视，冷漠厌恶，惊恐呆滞，夸张张嘴大笑，五官变形"
       }
     },
     {
@@ -3938,9 +4038,9 @@
       "sub_category": "流泪",
       "title": "流泪 / Crying",
       "summary": "眼泪顺着脸颊滑落，眼眶湿润，表情悲凉。",
-      "prompt_zh": "哭泣，眼泪顺着脸颊滚落，湿润的双眼，悲伤的表情",
-      "prompt_en": "crying, tears rolling down cheeks, wet eyes, sad expression",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "流泪，双眉内端上挑紧蹙、眼神哀伤湿润，晶莹泪水溢出眼眶顺脸颊滑落，嘴角自然下撇",
+      "prompt_en": "crying with tears rolling down cheeks, inner brows pulled up and inward, glistening reddened eyes, downturned mouth corners",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3956,7 +4056,12 @@
       "sort_order": 21,
       "meta": {
         "en_label": "Crying",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "哭泣，眼泪顺着脸颊滚落，湿润的双眼，悲伤的表情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1内眉上提+AU4皱眉+AU15嘴角下垂+面部泪痕",
+        "visual_edit_zh": "双眉内侧明显上挑并聚拢，下眼睑微颤蓄泪且颊面见真实细泪痕，嘴角自然微垂呈现真切哀伤",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -3966,9 +4071,9 @@
       "sub_category": "无声落泪",
       "title": "无声落泪 / Silent tears",
       "summary": "极具破碎感的画面，面部表情变化不大，但有一行清泪静静流下，隐忍而克制。",
-      "prompt_zh": "无声的眼泪，静静地哭泣，落下一滴眼泪，压抑悲痛",
-      "prompt_en": "silent tears, crying quietly, single tear falling, restraining grief",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "无声落泪，面部克制平稳不大动，仅眼眶泛红、一行清泪静静滑下颧骨，双唇微抿强忍悲痛",
+      "prompt_en": "silent tears, composed motionless face with reddened eyes and a single clear tear trailing down cheek, subtly pressed lips",
+      "negative_prompt": "嘴角上扬微笑，夸张五官扭曲嚎哭，愤怒咆哮，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -3984,7 +4089,12 @@
       "sort_order": 22,
       "meta": {
         "en_label": "Silent tears",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "无声的眼泪，静静地哭泣，落下一滴眼泪，压抑悲痛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "克制AU1微提+单道清泪轨迹+AU24轻压双唇",
+        "visual_edit_zh": "保持五官大体静止克制、双唇微抿不下撇过甚，仅眼周微红并在颊侧保留清晰单道滚落泪水",
+        "conflict_negative_zh": "嘴角上扬微笑，夸张五官扭曲嚎哭，愤怒咆哮，五官变形"
       }
     },
     {
@@ -3994,9 +4104,9 @@
       "sub_category": "嚎啕大哭",
       "title": "嚎啕大哭 / Sobbing",
       "summary": "五官因极度痛苦而扭曲，眼泪鼻涕横流，情绪的彻底崩溃。",
-      "prompt_zh": "无法控制地抽泣，大哭，脸因痛苦而皱在一起，张着嘴哭",
-      "prompt_en": "sobbing uncontrollably, bawling, face scrunched up in pain, mouth open crying",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "嚎啕大哭，双眉痛苦紧皱拧结，双眼紧闭挤满泪水，嘴巴大张下唇颤抖、鼻翼扩张面容抽搐",
+      "prompt_en": "sobbing uncontrollably, brows tightly knotted in anguish, eyes squeezed shut overflowing with tears, wide open crying mouth",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4012,7 +4122,12 @@
       "sort_order": 23,
       "meta": {
         "en_label": "Sobbing",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "无法控制地抽泣，大哭，脸因痛苦而皱在一起，张着嘴哭",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU4强皱眉+AU6/43挤闭眼+AU26张嘴哭+AU15",
+        "visual_edit_zh": "眉头极度紧锁挤出竖纹、双目紧闭眼角鼻梁湿红，嘴巴明显张开呈痛苦抽泣状态",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4022,9 +4137,9 @@
       "sub_category": "红眼眶",
       "title": "红眼眶 / Teary-eyed",
       "summary": "强忍泪水的倔强，眼白泛红，眼泪在眼眶中打转但未落下。",
-      "prompt_zh": "泪眼朦胧，眼中充满泪水，强忍泪水，眼白泛红",
-      "prompt_en": "teary-eyed, eyes brimming with tears, holding back tears, red sclera",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "红眼眶，巩膜与下睑缘明显泛红充血，眼中蓄满欲坠未落的泪光，内眉微挑强忍克制",
+      "prompt_en": "teary-eyed, visibly reddened sclera and lower eyelids brimming with unshed tears, slightly raised inner brows",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4040,7 +4155,12 @@
       "sort_order": 24,
       "meta": {
         "en_label": "Teary-eyed",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "泪眼朦胧，眼中充满泪水，强忍泪水，眼白泛红",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1内眉微抬+下睑微紧+充血红眼眶与泪膜",
+        "visual_edit_zh": "眼眶周围与眼白轻微充血泛红，下睑边缘亮晶晶蓄着泪水但尚未落颊，双唇微抿强忍",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4050,9 +4170,9 @@
       "sub_category": "委屈",
       "title": "委屈 / Pouting",
       "summary": "下嘴唇微微颤抖并向前突出，眼神如同受惊的小鹿，极易激起保护欲。",
-      "prompt_zh": "防御性地嘟嘴，感到委屈，颤抖的下唇，水汪汪的大眼睛",
-      "prompt_en": "pouting defensively, feeling wronged, quivering lower lip, large wet eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "委屈，水汪汪湿润双眼微微仰视，内眉微蹙如小八字，下巴微抬轻挤使下唇略微翘起微颤",
+      "prompt_en": "wronged pouting look, watery eyes looking slightly up, inner brows pulled up gently, lower lip pushed out and trembling",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4068,7 +4188,12 @@
       "sort_order": 25,
       "meta": {
         "en_label": "Pouting",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "防御性地嘟嘴，感到委屈，颤抖的下唇，水汪汪的大眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1内眉上提+AU17下巴推下唇微嘟+湿润大眼",
+        "visual_edit_zh": "眉心微蹙、下唇微微向外翘嘟带轻颤感，眼中泛着委屈水光略微向上凝望",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4078,9 +4203,9 @@
       "sub_category": "忧郁",
       "title": "忧郁 / Melancholic",
       "summary": "视线低垂，面部缺乏血色或光泽，沉浸在自我的悲伤世界中。",
-      "prompt_zh": "忧郁，阴沉的表情，低垂的双眼，失去焦点",
-      "prompt_en": "melancholic, gloomy expression, downcast eyes, losing focus",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "忧郁，眼神失焦低垂略偏下方，上眼睑沉重半遮瞳孔，眉心浅蹙，双唇闭合毫无弧度",
+      "prompt_en": "melancholic look, unfocused downcast eyes under heavy upper lids, slight inner brow tension, flat closed lips",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4096,7 +4221,12 @@
       "sort_order": 26,
       "meta": {
         "en_label": "Melancholic",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "忧郁，阴沉的表情，低垂的双眼，失去焦点",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "低张力AU1+AU41眼睑微垂+AU15唇角平直微垂",
+        "visual_edit_zh": "视线微向下偏移失焦、上眼皮略显沉重，嘴唇平整闭合不扬起，整体肌肉沉静低落",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4106,9 +4236,9 @@
       "sub_category": "心碎",
       "title": "心碎 / Heartbroken",
       "summary": "遭受重大打击后的神情，双眼失去往日的光彩，充满不可置信与极致的哀痛。",
-      "prompt_zh": "心碎的表情，崩溃的神情，眼中深深的悲伤，颤抖的双唇",
-      "prompt_en": "heartbroken expression, devastated look, deep sorrow in eyes, trembling lips",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "心碎，眼神瞬间破碎涣散，双唇微启轻微发颤，内眉高挑紧蹙、下睑泛红透出深沉绝望",
+      "prompt_en": "heartbroken expression, shattered unfocused eyes, slightly parted trembling lips, raised furrowed inner brows",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4124,7 +4254,12 @@
       "sort_order": 27,
       "meta": {
         "en_label": "Heartbroken",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "心碎的表情，崩溃的神情，眼中深深的悲伤，颤抖的双唇",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU4深度紧蹙+AU25微颤分唇+破碎失神眼神",
+        "visual_edit_zh": "内眉急剧抬蹙、眼眸失去高光泛起深重哀痛，嘴唇微张仿佛气息抽离、面颊失色",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4134,9 +4269,9 @@
       "sub_category": "绝望",
       "title": "绝望 / Desperate",
       "summary": "仿佛灵魂被抽干，双眼空洞无神，面对无法改变的残酷现实。",
-      "prompt_zh": "绝望的眼神，空洞的双眼，凝视虚空，毫无希望的表情，毫无生气的脸",
-      "prompt_en": "desperate look, empty eyes, staring into the void, hopeless expression, lifeless face",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "绝望，眼神彻底空洞僵死直望虚空，眼周肌肉失去全部张力，嘴唇微张苍白无生气",
+      "prompt_en": "desperate hopeless expression, hollow lifeless stare into void, slack facial muscles, pale slightly parted lips",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4152,7 +4287,12 @@
       "sort_order": 28,
       "meta": {
         "en_label": "Desperate",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "绝望的眼神，空洞的双眼，凝视虚空，毫无希望的表情，毫无生气的脸",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "低肌肉张力+呆滞空洞凝视+微垂下颌",
+        "visual_edit_zh": "双目呆滞空洞毫无焦距，面颊与嘴角彻底失力微垂，脸色略显苍白沉寂",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4162,9 +4302,9 @@
       "sub_category": "疲惫",
       "title": "疲惫 / Exhausted",
       "summary": "长期的精神或肉体折磨导致，眼皮沉重，黑眼圈明显，面部肌肉下垂。",
-      "prompt_zh": "疲惫的表情，严重的黑眼圈，沉重下垂的眼皮，苍白的脸",
-      "prompt_en": "exhausted expression, heavy dark circles under eyes, heavy drooping eyelids, pale face",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "疲惫，眼睑沉重低垂半遮双目，眼下呈明显青灰黑眼圈与眼袋，脸色偏苍白，双唇干涩闭合",
+      "prompt_en": "exhausted expression, heavy drooping eyelids, pronounced dark under-eye circles, pale complexion, slack closed lips",
+      "negative_prompt": "神采奕奕，灿烂大笑，精力充沛亮眼，夸张愤怒，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4180,7 +4320,12 @@
       "sort_order": 29,
       "meta": {
         "en_label": "Exhausted",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "疲惫的表情，严重的黑眼圈，沉重下垂的眼皮，苍白的脸",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU41沉重垂睑+黑眼圈眼窝阴影+整体松垮低张力",
+        "visual_edit_zh": "上眼皮沉重下压、眼周呈现疲态暗影与倦怠眼神，嘴角平直微松，神情精疲力竭",
+        "conflict_negative_zh": "神采奕奕，灿烂大笑，精力充沛亮眼，夸张愤怒，五官变形"
       }
     },
     {
@@ -4190,9 +4335,9 @@
       "sub_category": "懊悔",
       "title": "懊悔 / Remorseful",
       "summary": "因做错事而产生的深深自责，不敢直视镜头，眉头紧锁。",
-      "prompt_zh": "懊悔的眼神，内疚的表情，羞愧地移开视线，悲伤紧锁的眉头",
-      "prompt_en": "remorseful look, guilty expression, looking away in shame, furrowed brow of sadness",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "懊悔，羞愧地微微垂头并将视线斜移向一旁，内眉深蹙显出愧疚，下唇被轻微咬紧或抿紧",
+      "prompt_en": "remorseful guilty expression, head slightly bowed with eyes averted sideways in shame, furrowed inner brows, pressed lips",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4208,7 +4353,12 @@
       "sort_order": 30,
       "meta": {
         "en_label": "Remorseful",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "懊悔的眼神，内疚的表情，羞愧地移开视线，悲伤紧锁的眉头",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU4苦恼眉+视线侧下躲闪+AU24紧抿嘴唇",
+        "visual_edit_zh": "视线明显避开镜头转向侧下方，双眉内端紧聚，双唇抿紧显露内疚自责神情",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4218,9 +4368,9 @@
       "sub_category": "沮丧",
       "title": "沮丧 / Depressed",
       "summary": "垂头丧气，缺乏动力，整个面部呈现出一种向下的沉重感。",
-      "prompt_zh": "抑郁沮丧，垂头丧气，微微低着头，颓废的姿势",
-      "prompt_en": "depressed, crestfallen, head bowed down slightly, slumped posture",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "沮丧，头部微微前倾低垂，肩颈微塌，双目垂视地面、眼皮半盖，嘴角明显下撇颓丧",
+      "prompt_en": "depressed crestfallen look, head slightly bowed downward, downcast half-closed eyes, clearly downturned mouth corners",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4236,7 +4386,12 @@
       "sort_order": 31,
       "meta": {
         "en_label": "Depressed",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "抑郁沮丧，垂头丧气，微微低着头，颓废的姿势",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU15嘴角下拉+垂目低头+低肌肉张力",
+        "visual_edit_zh": "微低头垂眸向下看、唇角向斜下方拉垂，神情萎靡消沉",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4246,9 +4401,9 @@
       "sub_category": "失落",
       "title": "失落 / Disappointed",
       "summary": "期望落空后的微表情，常伴随深呼吸或叹气，眼神黯淡。",
-      "prompt_zh": "失望的，叹气的表情，陷入沉思，微微皱眉",
-      "prompt_en": "disappointed, sighing expression, lost in thought, slight frown",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "失落，轻微皱眉叹息状，双唇微启仿佛正轻叹一口气，眼神黯淡略微失焦看向下方",
+      "prompt_en": "disappointed sighing look, slight frown, lips gently parted in quiet exhale, dimmed downcast gaze",
+      "negative_prompt": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4264,7 +4419,12 @@
       "sort_order": 32,
       "meta": {
         "en_label": "Disappointed",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "失望的，叹气的表情，陷入沉思，微微皱眉",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "微弱AU4+AU15微垂+AU25叹气微张唇",
+        "visual_edit_zh": "眉间浅浅锁紧、眼神黯然微垂，唇缝轻启呈无声叹息状，嘴角略微向下",
+        "conflict_negative_zh": "嘴角上扬微笑，露齿大笑，开心愉快，得意傲慢，眼神轻松欢快，五官变形扭曲"
       }
     },
     {
@@ -4274,9 +4434,9 @@
       "sub_category": "楚楚可怜",
       "title": "楚楚可怜 / Pitiful",
       "summary": "由下向上的仰视视角，眼神怯生生且充满恳求，极其惹人怜爱。",
-      "prompt_zh": "可怜的神情，小狗般无辜的眼睛，乞求的表情，怯生生地向上看",
-      "prompt_en": "pitiful look, puppy dog eyes, begging expression, looking up timidly",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "楚楚可怜，微微低头却睁大清澈湿润双眼怯生生仰视镜头，内眉微挑呈八字、双唇微抿微翘",
+      "prompt_en": "pitiful pleading look, head tilted down while large watery eyes gaze timidly upward, raised inner brows, soft closed lips",
+      "negative_prompt": "高傲蔑视，凶狠咆哮，灿烂咧嘴大笑，冷酷无情，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4292,7 +4452,12 @@
       "sort_order": 33,
       "meta": {
         "en_label": "Pitiful",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "可怜的神情，小狗般无辜的眼睛，乞求的表情，怯生生地向上看",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1八字柔眉+AU5睁大湿润仰视瞳孔+轻微低头",
+        "visual_edit_zh": "微低颌抬眼向上怯弱凝望，双眼明亮蓄有湿意、内眉柔和上抬呈现恳求脆弱感",
+        "conflict_negative_zh": "高傲蔑视，凶狠咆哮，灿烂咧嘴大笑，冷酷无情，五官变形"
       }
     },
     {
@@ -4302,9 +4467,9 @@
       "sub_category": "麻木",
       "title": "麻木 / Numb",
       "summary": "哀莫大于心死，面部没有任何情绪波动，犹如戴着一张冰冷的面具。",
-      "prompt_zh": "麻木的表情，茫然的凝视，毫无情感，面无表情，僵硬的脸",
-      "prompt_en": "numb expression, blank stare, emotionless, deadpan, frozen face",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "麻木，整张脸五官完全平直静止无任何起伏，瞳孔散焦空洞呆滞，嘴唇闭合呈水平直线",
+      "prompt_en": "numb deadpan expression, completely flat motionless facial muscles, unfocused blank eyes, straight closed horizontal lips",
+      "negative_prompt": "开心微笑，露齿笑，愤怒皱眉，惊恐瞪眼，夸张表情，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4320,7 +4485,12 @@
       "sort_order": 34,
       "meta": {
         "en_label": "Numb",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "麻木的表情，茫然的凝视，毫无情感，面无表情，僵硬的脸",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "全脸零AU激活，水平直线唇+平直眉+失焦眼神",
+        "visual_edit_zh": "彻底清除全部情绪褶皱与笑意：双唇平直闭合、苹果肌静止、双眉平缓、双眼毫无波动直视前方",
+        "conflict_negative_zh": "开心微笑，露齿笑，愤怒皱眉，惊恐瞪眼，夸张表情，五官变形"
       }
     },
     {
@@ -4330,9 +4500,9 @@
       "sub_category": "强颜欢笑",
       "title": "强颜欢笑 / Smiling through pain",
       "summary": "最虐心的表情之一，嘴角在笑但眼中充满哀伤，笑容显得非常吃力和脆弱。",
-      "prompt_zh": "强颜欢笑忍住泪水，痛并微笑着，颤抖的笑容，苦乐参半",
-      "prompt_en": "holding back tears with a smile, smiling through pain, trembling smile, bittersweet",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "强颜欢笑，眼眶微红含着压抑泪水、内眉微蹙，同时双唇牵强上扯出微颤苦涩浅笑不露齿",
+      "prompt_en": "smiling through pain, reddened misty eyes and slightly furrowed inner brows while lips force a trembling closed-lip smile",
+      "negative_prompt": "无忧无虑灿烂大笑，眼角欢快弯笑，暴怒狰狞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4348,7 +4518,12 @@
       "sort_order": 35,
       "meta": {
         "en_label": "Smiling through pain",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "强颜欢笑忍住泪水，痛并微笑着，颤抖的笑容，苦乐参半",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1/4哀伤眉眼与牵强AU12微扬唇角冲突叠加",
+        "visual_edit_zh": "上半张脸呈现泛红湿润哀伤眼神与微蹙内眉，下半张脸嘴角极其勉强地微微上扯带颤抖感",
+        "conflict_negative_zh": "无忧无虑灿烂大笑，眼角欢快弯笑，暴怒狰狞，五官变形"
       }
     },
     {
@@ -4358,9 +4533,9 @@
       "sub_category": "皱眉",
       "title": "皱眉 / Frowning",
       "summary": "眉心挤压产生深刻的皱纹，是对当前状况表达不悦的第一反应。",
-      "prompt_zh": "紧紧皱眉，深锁的眉头，起皱的额头，不悦的神情",
-      "prompt_en": "frowning intensely, furrowed brows, creased forehead, displeased look",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "皱眉，双眉间强烈向中央下压聚拢挤出深竖纹，额头轻微起皱，上眼睑微压、双唇闭合微抿",
+      "prompt_en": "frowning intensely, brows pulled sharply down and together creating vertical glabellar creases, closed tense lips",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4376,7 +4551,12 @@
       "sort_order": 36,
       "meta": {
         "en_label": "Frowning",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "紧紧皱眉，深锁的眉头，起皱的额头，不悦的神情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "强AU4皱眉肌+AU24紧闭唇+平直或微垂嘴角",
+        "visual_edit_zh": "双眉明显下压并向鼻根挤压出竖向皱纹，双唇闭合微紧呈现明显不满严厉神情",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4386,9 +4566,9 @@
       "sub_category": "怒视",
       "title": "怒视 / Glaring",
       "summary": "视线如刀般锐利，死死盯住目标，充满压迫感与敌意。",
-      "prompt_zh": "深深地怒视，死亡凝视，强烈的愤怒眼神，极其锐利的目光",
-      "prompt_en": "glaring deeply, death stare, intense angry eyes, sharp piercing gaze",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "怒视，双眉锐利倒压、上睑微垂而下睑高度绷紧，瞳孔如针般死死锁住目标，下颌紧咬",
+      "prompt_en": "intense angry glare, sharply lowered brows, tensed lower eyelids, piercing focused eyes locked on target, clenched jaw",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4404,7 +4584,12 @@
       "sort_order": 37,
       "meta": {
         "en_label": "Glaring",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "深深地怒视，死亡凝视，强烈的愤怒眼神，极其锐利的目光",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4压眉+AU7绷紧下眼睑+锐利直视眼神+紧抿双唇",
+        "visual_edit_zh": "眉峰压低聚拢、下眼睑收紧眯成锐利审视状，眼神极具压迫感直盯镜头，嘴唇紧闭下颌紧绷",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4414,9 +4599,9 @@
       "sub_category": "暴怒",
       "title": "暴怒 / Furious",
       "summary": "情绪的最高燃点，面部充血，青筋暴起，嘴巴大张发出怒吼。",
-      "prompt_zh": "狂怒，被激怒，愤怒地尖叫，因愤怒而涨红的脸，青筋暴起",
-      "prompt_en": "furious, enraged, screaming in anger, face flushed red with rage, veins popping",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "暴怒，双眉极度下压拧紧、双眼怒睁布满红丝，鼻孔张大、脸部充血涨红、张大嘴怒吼露齿",
+      "prompt_en": "furious enraged face, brows fiercely lowered, wide bloodshot eyes, flared nostrils, flushed red face, mouth open in rage",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4432,7 +4617,12 @@
       "sort_order": 38,
       "meta": {
         "en_label": "Furious",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "狂怒，被激怒，愤怒地尖叫，因愤怒而涨红的脸，青筋暴起",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "强AU4+AU5怒睁+AU9皱鼻+AU25/26张口露齿怒吼",
+        "visual_edit_zh": "面颊明显涨红、眉峰严厉斜压，鼻翼张大、双唇拉开怒吼露齿且颈部肌肉紧绷",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4442,9 +4632,9 @@
       "sub_category": "咬牙切齿",
       "title": "咬牙切齿 / Gritting teeth",
       "summary": "下颌骨咬紧导致咬肌凸出，强行压抑着即将爆发的火山般的愤怒。",
-      "prompt_zh": "咬牙切齿，紧咬下颌，压抑的强烈愤怒，紧绷的面部肌肉",
-      "prompt_en": "gritting teeth, clenching jaw tightly, suppressed intense anger, tense facial muscles",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "咬牙切齿，双侧咬肌明显鼓起紧绷，嘴角向后绷拉微裂露出紧咬在一起的上下牙齿，眉宇深锁",
+      "prompt_en": "gritting teeth in suppressed rage, visibly clenched masseter jaw muscles, lips pulled tight showing clenched teeth, furrowed brows",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4460,7 +4650,12 @@
       "sort_order": 39,
       "meta": {
         "en_label": "Gritting teeth",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "咬牙切齿，紧咬下颌，压抑的强烈愤怒，紧绷的面部肌肉",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4压眉+AU20拉紧唇角+咬紧牙关鼓起咬肌",
+        "visual_edit_zh": "下颌咬肌紧绷凸显，嘴唇向两侧拉紧露出一排紧咬的上下齿，眼神压抑而充满火药味",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4470,9 +4665,9 @@
       "sub_category": "烦躁",
       "title": "烦躁 / Annoyed",
       "summary": "对琐事或噪音的不耐烦，面部肌肉紧绷，嘴唇紧闭甚至微微发抖。",
-      "prompt_zh": "烦恼，恼怒的表情，轻微翻白眼，紧闭的双唇",
-      "prompt_en": "annoyed, irritated expression, rolling eyes slightly, tight lips",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "烦躁，双唇紧抿成紧绷细线、眉间轻微烦乱皱起，眼球轻微向斜上方偏转透出强烈不耐",
+      "prompt_en": "annoyed irritated face, lips pressed into a tight flat line, slight brow tension, eyes rolling subtly upward",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4488,7 +4683,12 @@
       "sort_order": 40,
       "meta": {
         "en_label": "Annoyed",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "烦恼，恼怒的表情，轻微翻白眼，紧闭的双唇",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU24紧压双唇+轻AU4皱眉+眼球上偏斜视",
+        "visual_edit_zh": "眉头微皱显出不耐烦，眼神向上方微翻斜睨，双唇抿紧并嘴角微微向下拉紧",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4498,9 +4698,9 @@
       "sub_category": "冷酷",
       "title": "冷酷 / Cold stare",
       "summary": "没有怒火但更加致命，眼神冰冷刺骨，没有任何怜悯之心。",
-      "prompt_zh": "冷酷的注视，冰冷的怒视，严肃的脸，不屈的表情，无情的双眼",
-      "prompt_en": "cold stare, icy glare, stern face, unyielding expression, ruthless eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "冷酷，面部线条刀刻般紧绷冷硬，双眉平压、眼神冰寒无波，双唇闭合严密、下颌轮廓刚硬",
+      "prompt_en": "cold ruthless stare, stern rigid facial structure, flat lowered brows, icy unblinking eyes, firmly closed mouth, set jaw",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4516,7 +4716,12 @@
       "sort_order": 41,
       "meta": {
         "en_label": "Cold stare",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "冷酷的注视，冰冷的怒视，严肃的脸，不屈的表情，无情的双眼",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "低眉AU4+冷硬AU24闭唇+零笑意冰冷直视",
+        "visual_edit_zh": "全脸去除任何亲和与笑意弧度：眉脊平压、双唇坚定闭合平直、眼神如冰般冷峻定视",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -4526,9 +4731,9 @@
       "sub_category": "怒吼",
       "title": "怒吼 / Yelling",
       "summary": "伴随强烈的肢体动作，释放出全部的攻击性。",
-      "prompt_zh": "愤怒地大喊，嘴巴张得很大发出猛烈呼喊，具有攻击性的姿态",
-      "prompt_en": "yelling angrily, mouth wide open in a fierce shout, aggressive posture",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "怒吼，嘴巴大张呈现爆发性呼喊口型，鼻翼扩张、面颊肌肉全力向两侧紧拉，双眉倒竖目露凶光",
+      "prompt_en": "fierce yelling, mouth wide open shouting aggressively, flared nostrils, tense pulled cheeks, fiercely angled brows",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4544,7 +4749,12 @@
       "sort_order": 42,
       "meta": {
         "en_label": "Yelling",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "愤怒地大喊，嘴巴张得很大发出猛烈呼喊，具有攻击性的姿态",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4倒竖压眉+AU26/27极大张颌吼叫+AU10提上唇",
+        "visual_edit_zh": "下颌大幅度张开做猛烈呼喊状露出牙齿与口腔，眉梢下压、面颊及颈侧青筋肌理紧绷",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4554,9 +4764,9 @@
       "sub_category": "发脾气",
       "title": "发脾气 / Tantrum",
       "summary": "带有一定情绪化的傲娇或任性，通常并不具备真正的威胁性。",
-      "prompt_zh": "发脾气，生气的撅嘴，恼怒的神情，孩子气的愤怒",
-      "prompt_en": "throwing a tantrum, angry pout, crossed expression, childish anger",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "发脾气，双眉下压鼓起赌气神情，双唇倔强向前撅起同时下颌收紧，眼神恼怒直瞪",
+      "prompt_en": "angry tantrum pout, lowered annoyed brows, stubbornly protruding lips, tight set jaw, glaring stubbornly",
+      "negative_prompt": "温柔微笑，灿烂露齿笑，怯弱胆小，呆滞麻木，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4572,7 +4782,12 @@
       "sort_order": 43,
       "meta": {
         "en_label": "Tantrum",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "发脾气，生气的撅嘴，恼怒的神情，孩子气的愤怒",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4+AU17推下巴+AU22倔强撅嘴+直瞪眼神",
+        "visual_edit_zh": "下巴顶起带动双唇明显生气撅起，眉间下压带闹脾气怒意，双目倔强瞪视",
+        "conflict_negative_zh": "温柔微笑，灿烂露齿笑，怯弱胆小，呆滞麻木，五官变形"
       }
     },
     {
@@ -4582,9 +4797,9 @@
       "sub_category": "杀气腾腾",
       "title": "杀气腾腾 / Murderous",
       "summary": "常伴随顶光或底光照明，眼神中透出致命的危险信号。",
-      "prompt_zh": "充满杀气的神情，致命的凝视，威胁的表情，眼睛上的阴影",
-      "prompt_en": "murderous look, lethal glare, menacing expression, dark shadow over eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "杀气腾腾，头微低垂而额眉压出深阴影遮掩眼窝，双眼自眉弓下射出致命寒光，嘴角冷峻拉平",
+      "prompt_en": "murderous menacing glare, chin lowered slightly casting brow shadow over piercing lethal eyes, flat rigid closed mouth",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4600,7 +4815,12 @@
       "sort_order": 44,
       "meta": {
         "en_label": "Murderous",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "充满杀气的神情，致命的凝视，威胁的表情，眼睛上的阴影",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "低头压眉AU4+AU7紧眼睑冷光+平直紧闭唇",
+        "visual_edit_zh": "下颌微收形成阴沉仰盯压迫视角，双眉极低形成眉眼阴影，眼神冰冷极具威胁感，双唇严密闭合",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -4610,9 +4830,9 @@
       "sub_category": "气鼓鼓",
       "title": "气鼓鼓 / Puffing cheeks",
       "summary": "双颊鼓起，常用于动漫角色，表达一种可爱且无害的生气状态。",
-      "prompt_zh": "生气地鼓起双颊，可爱的生气撅嘴，泛红的脸",
-      "prompt_en": "puffing cheeks in anger, cute angry pout, flushed face",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "气鼓鼓，双颊刻意吸气微微鼓胀、面色略红，双唇闭合向内微聚撅起，眉毛微压带娇憨怒意",
+      "prompt_en": "cute angry puffed cheeks, cheeks inflated slightly with soft flush, tight puckered closed lips, mildly lowered brows",
+      "negative_prompt": "灿烂大笑，惊恐张嘴，苍白痛苦哭泣，冷酷阴沉，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4628,7 +4848,12 @@
       "sort_order": 45,
       "meta": {
         "en_label": "Puffing cheeks",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "生气地鼓起双颊，可爱的生气撅嘴，泛红的脸",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "双颊鼓气膨起+AU22/24紧闭微撅唇+轻AU4",
+        "visual_edit_zh": "左右脸颊明显鼓起圆润、面色带微红，双唇闭紧向前微撅，眉头轻微下压展现可爱恼怒感",
+        "conflict_negative_zh": "灿烂大笑，惊恐张嘴，苍白痛苦哭泣，冷酷阴沉，五官变形"
       }
     },
     {
@@ -4638,9 +4863,9 @@
       "sub_category": "凶狠",
       "title": "凶狠 / Fierce",
       "summary": "如同野兽盯上猎物，充满原始的野性与震慑力。",
-      "prompt_zh": "凶狠的表情，掠食者的神情，攻击性的姿态，露出尖锐的牙齿",
-      "prompt_en": "fierce expression, predatory look, aggressive stance, sharp teeth bared",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "凶狠，鼻梁上方横皱起、上唇向斜上方狠狠撩起露出犬齿，双眉倒竖紧锁、眼神具强烈攻击性",
+      "prompt_en": "fierce predatory snarl, wrinkled nose bridge, upper lip curled upward baring teeth, sharply angled lowered brows",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4656,7 +4881,12 @@
       "sort_order": 46,
       "meta": {
         "en_label": "Fierce",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "凶狠的表情，掠食者的神情，攻击性的姿态，露出尖锐的牙齿",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU9皱鼻+AU10提上唇露齿+AU4倒压眉+AU7收紧眼睑",
+        "visual_edit_zh": "上唇明显掀提露出牙关带掠食感，鼻根紧皱出横纹，眉梢下压如利刃、双目凶戾紧盯",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4666,9 +4896,9 @@
       "sub_category": "不耐烦",
       "title": "不耐烦 / Impatient",
       "summary": "视线游离，频繁叹气，极度渴望离开当前环境。",
-      "prompt_zh": "不耐烦的神情，生气地叹息，紧绷的脸，斜视看向一旁",
-      "prompt_en": "impatient look, sighing angrily, tense face, looking sideways",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "不耐烦，视线冷淡斜睨向画外一侧，眉心微微蹙紧、双唇闭合向左或右轻撇叹息，神色焦躁",
+      "prompt_en": "impatient annoyed look, eyes glancing sideways off-camera, mildly knitted brows, tight pursed lips in exasperation",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4684,7 +4914,12 @@
       "sort_order": 47,
       "meta": {
         "en_label": "Impatient",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "不耐烦的神情，生气地叹息，紧绷的脸，斜视看向一旁",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "侧睨斜视+轻AU4+AU24紧唇微偏",
+        "visual_edit_zh": "眼球明显转向一侧不愿正视，眉心微拧且嘴唇紧抿微微鼓气叹息，透露强烈敷衍与催促感",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4694,9 +4929,9 @@
       "sub_category": "嫉妒",
       "title": "嫉妒 / Jealous",
       "summary": "眼神微眯，暗中观察，充满心理失衡带来的幽怨与敌意。",
-      "prompt_zh": "嫉妒的神情，羡慕的凝视，眯起的双眼，充满怨恨的表情",
-      "prompt_en": "jealous look, envious stare, narrowed eyes, resentful expression",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "嫉妒，下眼睑紧收眯成狭长细缝斜视目标，双眉隐约下压，嘴角紧绷微撇满含怨怼算计",
+      "prompt_en": "jealous resentful stare, narrowed squinting eyes glancing sidelong, slightly lowered brows, tense flat mouth",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4712,7 +4947,12 @@
       "sort_order": 48,
       "meta": {
         "en_label": "Jealous",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "嫉妒的神情，羡慕的凝视，眯起的双眼，充满怨恨的表情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU7收紧眯眼+侧向审视目光+AU14/15收紧嘴角",
+        "visual_edit_zh": "眼神带着阴暗醋意斜向锁定目标、眼睑收窄眯起，嘴唇微抿且一侧略显僵硬下沉",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -4722,9 +4962,9 @@
       "sub_category": "挑衅",
       "title": "挑衅 / Provocative",
       "summary": "下巴高傲地抬起，用轻蔑的眼神和冷笑激怒对手。",
-      "prompt_zh": "挑衅的神情，挑战的注视，傲慢地抬起下巴，嘲弄的冷笑",
-      "prompt_en": "provocative look, challenging stare, raised chin arrogantly, mocking smirk",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "挑衅，下巴傲慢地微微抬高，一侧眉梢挑起，双眼带轻蔑直逼镜头，单侧嘴角挂着挑衅冷翘",
+      "prompt_en": "provocative challenging look, chin tilted arrogantly high, one brow raised, bold defiant eyes, one-sided taunting smirk",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4740,7 +4980,12 @@
       "sort_order": 49,
       "meta": {
         "en_label": "Provocative",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "挑衅的神情，挑战的注视，傲慢地抬起下巴，嘲弄的冷笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "抬下颌+单侧AU2挑眉+单侧AU12/14冷挑嘴角",
+        "visual_edit_zh": "昂起下颌显露桀骜挑战姿态，一侧眉毛轻挑，闭唇而单侧嘴角带挑衅意味轻勾",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -4750,9 +4995,9 @@
       "sub_category": "愠怒",
       "title": "愠怒 / Sullen",
       "summary": "阴郁的怒火，闷闷不乐，周围仿佛环绕着低气压。",
-      "prompt_zh": "愠怒的，沉思的愤怒，阴沉的表情，沉重的眉头",
-      "prompt_en": "sullen, brooding anger, dark expression, heavy brows",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "愠怒，沉重浓眉低垂下压遮盖眼窝，视线阴沉冷冷盯着前方，双唇紧压下垂显出深沉压抑怒气",
+      "prompt_en": "sullen brooding anger, heavy lowered brows shadowing dark resentful eyes, tightly pressed downturned mouth",
+      "negative_prompt": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4768,7 +5013,12 @@
       "sort_order": 50,
       "meta": {
         "en_label": "Sullen",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "愠怒的，沉思的愤怒，阴沉的表情，沉重的眉头",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "持续AU4低压眉+AU15/24紧闭下压双唇+阴郁目光",
+        "visual_edit_zh": "眉骨低沉压暗眼神，脸部静止却紧绷，双唇闭严微向下沉压出憋闷沉重怒意",
+        "conflict_negative_zh": "柔和微笑，露齿大笑，甜美可人，委屈怯懦，眼神柔和迷离，面无表情松弛，五官变形"
       }
     },
     {
@@ -4778,9 +5028,9 @@
       "sub_category": "震惊",
       "title": "震惊 / Shocked",
       "summary": "嘴巴不由自主地张开，大脑短暂失去处理信息的能力。",
-      "prompt_zh": "极度震惊，惊掉下巴，张口结舌，目瞪口呆，彻底僵住",
-      "prompt_en": "shocked, jaw dropped, mouth agape, stunned, completely frozen",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "震惊，双眉极度高高挑起拉出抬头纹，双眼完全圆睁露出四周眼白，下颌骤然下垂嘴巴大张",
+      "prompt_en": "utterly shocked, brows raised high wrinkling forehead, eyes stretched wide showing sclera, jaw dropped wide open",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4796,7 +5046,12 @@
       "sort_order": 51,
       "meta": {
         "en_label": "Shocked",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "极度震惊，惊掉下巴，张口结舌，目瞪口呆，彻底僵住",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU2极高抬眉+AU5睁大眼+AU26/27下颌骤降张口",
+        "visual_edit_zh": "眉毛高高拱起、双眼最大限度睁圆，下巴瞬间掉落使嘴巴张呈O形僵住",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -4806,9 +5061,9 @@
       "sub_category": "睁大双眼",
       "title": "睁大双眼 / Wide-eyed",
       "summary": "纯粹的惊奇，眼睑完全拉开，露出更多的眼白，瞳孔可能因兴奋而放大。",
-      "prompt_zh": "睁大眼睛，眼睛完全睁开，瞳孔放大，绝对惊奇的神情",
-      "prompt_en": "wide-eyed, eyes wide open, pupils dilated, look of absolute wonder",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "睁大双眼，上下眼睑充分撑开露出完整虹膜与更多眼白，眉毛微抬，双唇微启屏息惊叹",
+      "prompt_en": "wide-eyed amazement, upper and lower eyelids stretched wide revealing full iris and extra sclera, slightly parted lips",
+      "negative_prompt": "半闭眼困倦，眯眼算计，咬牙愤怒，愁眉苦脸，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4824,7 +5079,12 @@
       "sort_order": 52,
       "meta": {
         "en_label": "Wide-eyed",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "睁大眼睛，眼睛完全睁开，瞳孔放大，绝对惊奇的神情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "强AU5上睑高提+AU1/2抬眉+AU25微张唇",
+        "visual_edit_zh": "上下眼皮充分打开形成明亮惊奇大眼，眉弓随之微扬，嘴唇轻轻张开一丝显出惊讶好奇",
+        "conflict_negative_zh": "半闭眼困倦，眯眼算计，咬牙愤怒，愁眉苦脸，五官变形"
       }
     },
     {
@@ -4834,9 +5094,9 @@
       "sub_category": "倒吸凉气",
       "title": "倒吸凉气 / Gasping",
       "summary": "极度的意外导致倒吸冷气，常伴随手部捂嘴的防御性动作。",
-      "prompt_zh": "震惊地喘息，猛然吸气，突然可怕地顿悟，手捂着嘴",
-      "prompt_en": "gasping in shock, sharply inhaling, sudden terrifying realization, hand covering mouth",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "倒吸凉气，双眉猛然高挑、双眼骤睁，双唇突然张圆呈急促吸气口型，单手下意识掩在唇边",
+      "prompt_en": "gasping in shock, brows shot upward, wide startled eyes, mouth rounded in sudden sharp inhale with hand raised near lips",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4852,7 +5112,12 @@
       "sort_order": 53,
       "meta": {
         "en_label": "Gasping",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "震惊地喘息，猛然吸气，突然可怕地顿悟，手捂着嘴",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU2+AU5骤睁+AU26倒吸气圆口+手部遮唇动作",
+        "visual_edit_zh": "眼睛陡然睁大、眉峰上扬，嘴巴张开做猛然倒抽一口冷气之势，手指可轻护在唇前增强瞬间感",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -4862,9 +5127,9 @@
       "sub_category": "惊恐",
       "title": "惊恐 / Terrified",
       "summary": "面对巨大威胁时的生理反应，面色惨白，嘴唇发抖，充满无力感。",
-      "prompt_zh": "惊恐万分，极度恐惧，因恐惧而睁大眼睛，面色苍白，颤抖的双唇",
-      "prompt_en": "terrified, horrified, eyes wide with fear, pale face, trembling lips",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "惊恐，脸色霎时失血苍白，双眉内端上拉紧蹙成八字，双眼因极度害怕圆睁、嘴唇微张发颤",
+      "prompt_en": "terrified horrified expression, drained pale complexion, inner brows pulled up and tight, wide fearful eyes, trembling open lips",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4880,7 +5145,12 @@
       "sort_order": 54,
       "meta": {
         "en_label": "Terrified",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "惊恐万分，极度恐惧，因恐惧而睁大眼睛，面色苍白，颤抖的双唇",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU2+AU4恐惧眉+AU5圆睁+AU20横向拉紧颤唇",
+        "visual_edit_zh": "脸色惨白、眉毛紧张斜聚上拉，眼睛大睁透出惊骇，嘴角向耳侧恐惧抽拉微颤",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -4890,9 +5160,9 @@
       "sub_category": "害怕",
       "title": "害怕 / Scared",
       "summary": "弱者面对强敌的退缩，眼神四处游移寻找安全的避风港。",
-      "prompt_zh": "害怕的表情，向后退缩，恐惧的眼神，四处寻找逃路",
-      "prompt_en": "scared expression, shrinking back, fearful eyes, looking for escape",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "害怕，身体与头部微微后缩躲闪，双眉微蹙担忧、双眼睁大闪烁不安环顾，双唇紧抿或微张",
+      "prompt_en": "scared timid look, head and shoulders shrinking slightly back, worried furrowed brows, wide darting eyes, tense lips",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4908,7 +5178,12 @@
       "sort_order": 55,
       "meta": {
         "en_label": "Scared",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "害怕的表情，向后退缩，恐惧的眼神，四处寻找逃路",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "头部后退缩颈+AU1+AU4+AU5警觉睁眼+躲闪视线",
+        "visual_edit_zh": "下颌微收头颈轻微向后退避，内眉紧张拧起，眼神惊惶微偏寻找退路",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -4918,9 +5193,9 @@
       "sub_category": "呆滞",
       "title": "呆滞 / Dumbfounded",
       "summary": "如同被车灯照射的鹿，彻底僵硬，无法做出任何反应。",
-      "prompt_zh": "惊呆了，在震惊中僵住，像车灯下的鹿一样发呆，茫然的表情",
-      "prompt_en": "dumbfounded, frozen in shock, deer in headlights stare, blank expression",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "呆滞，瞬间如被定身般完全僵住，双眼圆睁直愣愣盯着正前方不眨动，嘴巴微开失去反应",
+      "prompt_en": "dumbfounded frozen stare, completely immobilized face, wide unblinking eyes staring straight ahead, slack slightly open mouth",
+      "negative_prompt": "灵动眨眼微笑，开怀大笑，凶狠怒吼，柔和惬意，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4936,7 +5211,12 @@
       "sort_order": 56,
       "meta": {
         "en_label": "Dumbfounded",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "惊呆了，在震惊中僵住，像车灯下的鹿一样发呆，茫然的表情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU5定格圆睁+AU25僵硬微张口+全身零微动",
+        "visual_edit_zh": "全脸如同按下暂停键僵在震惊瞬间，双眼直视固定不动，嘴唇微微张开无力合拢",
+        "conflict_negative_zh": "灵动眨眼微笑，开怀大笑，凶狠怒吼，柔和惬意，五官变形"
       }
     },
     {
@@ -4946,9 +5226,9 @@
       "sub_category": "恍然大悟",
       "title": "恍然大悟 / Epiphany",
       "summary": "眉头高高挑起，眼中闪过一丝光亮，解开谜团的瞬间。",
-      "prompt_zh": "顿悟的表情，突然的领悟，眉毛高挑，完全清醒的神情",
-      "prompt_en": "epiphany expression, sudden realization, eyebrows raised high, wide awake look",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "恍然大悟，双眉骤然高扬舒展，双眼瞬间放亮聚焦，嘴巴略微张开一丝仿佛刚喊出“原来如此”",
+      "prompt_en": "epiphany realization look, brows lifted high abruptly, eyes suddenly brightened and focused, mouth slightly parted in clarity",
+      "negative_prompt": "迷茫困惑皱眉，昏昏欲睡半闭眼，悲伤低头，愤怒怒视，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4964,7 +5244,12 @@
       "sort_order": 57,
       "meta": {
         "en_label": "Epiphany",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "顿悟的表情，突然的领悟，眉毛高挑，完全清醒的神情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1/2瞬时抬眉+AU5亮眼聚焦+AU25启唇",
+        "visual_edit_zh": "双眉明显抬高、眼神由迷茫转为顿悟般清明聚焦，嘴唇微开透出突然想通的瞬间神采",
+        "conflict_negative_zh": "迷茫困惑皱眉，昏昏欲睡半闭眼，悲伤低头，愤怒怒视，五官变形"
       }
     },
     {
@@ -4974,9 +5259,9 @@
       "sub_category": "受惊吓",
       "title": "受惊吓 / Startled",
       "summary": "受到突发声音或动作的惊吓，身体会有瞬间的抽搐或闪躲。",
-      "prompt_zh": "突然受到惊吓，吓得跳起来，退缩畏缩，突然睁大眼睛",
-      "prompt_en": "startled abruptly, jumping in fright, flinching, sudden wide eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "受惊吓，肩颈受惊微耸畏缩、头部轻偏回缩，双眼猛地睁大、双眉突然一跳高扬，嘴微惊张",
+      "prompt_en": "abruptly startled expression, shoulders flinching upward, head recoiling slightly, eyes snapped wide, mouth jarred open",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -4992,7 +5277,12 @@
       "sort_order": 58,
       "meta": {
         "en_label": "Startled",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "突然受到惊吓，吓得跳起来，退缩畏缩，突然睁大眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "瞬间AU5+AU1/2惊跳抬眉+缩肩畏缩+AU26惊张口",
+        "visual_edit_zh": "呈现突发受惊吓的瞬间反应：双肩微耸后躲、眼皮猛然撑大、嘴唇受惊张开",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -5002,9 +5292,9 @@
       "sub_category": "惊奇",
       "title": "惊奇 / Awe-struck",
       "summary": "被宏大或绝美的事物震撼，眼中充满敬畏与赞叹的光芒。",
-      "prompt_zh": "惊叹，充满敬畏，奇妙的神情，眼中闪烁着光芒",
-      "prompt_en": "marvelling, awe-struck, wondrous look, sparkling eyes catching light",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "惊奇，眼眸饱满睁大闪烁赞叹光泽，双眉温和上扬，双唇微启流露由衷惊叹与敬畏",
+      "prompt_en": "awe-struck marvelling expression, bright wide eyes sparkling with wonder, softly lifted brows, gently parted lips",
+      "negative_prompt": "厌恶皱鼻，冷漠鄙视，愤怒咬牙，绝望呆滞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5020,7 +5310,12 @@
       "sort_order": 59,
       "meta": {
         "en_label": "Awe-struck",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "惊叹，充满敬畏，奇妙的神情，眼中闪烁着光芒",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU5清亮大眼+柔AU1/2扬眉+AU25赞叹微启唇",
+        "visual_edit_zh": "双眼清澈睁大映着明显高光，眉弓温柔扬起而非惊恐紧皱，双唇自然轻启显出由衷赞叹",
+        "conflict_negative_zh": "厌恶皱鼻，冷漠鄙视，愤怒咬牙，绝望呆滞，五官变形"
       }
     },
     {
@@ -5030,9 +5325,9 @@
       "sub_category": "不可思议",
       "title": "不可思议 / Disbelieving",
       "summary": "眉头微皱但双眼睁大，理智与眼前发生的事实产生强烈冲突。",
-      "prompt_zh": "不相信的神情，怀疑但感到震惊，微微摇头，皱眉且睁大眼睛",
-      "prompt_en": "disbelieving look, skeptical but shocked, shaking head slightly, furrowed wide eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "不可思议，内眉怀疑微蹙同时上眼睑撑大露出错愕眼神，双唇微张或微歪显出难以置信神色",
+      "prompt_en": "disbelieving expression, brows furrowed skeptically while upper lids open wide in astonishment, lips slightly parted",
+      "negative_prompt": "平静理所当然微笑，开怀大笑，温顺闭眼，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5048,7 +5343,12 @@
       "sort_order": 60,
       "meta": {
         "en_label": "Disbelieving",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "不相信的神情，怀疑但感到震惊，微微摇头，皱眉且睁大眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4微蹙+AU5错愕睁大眼+AU25不可置信微张唇",
+        "visual_edit_zh": "一边挑蹙双眉表示怀疑、一边睁大眼睛显露震惊错愕，嘴角微斜张开呈难以置信神态",
+        "conflict_negative_zh": "平静理所当然微笑，开怀大笑，温顺闭眼，五官变形"
       }
     },
     {
@@ -5058,9 +5358,9 @@
       "sub_category": "恐慌",
       "title": "恐慌 / Panicking",
       "summary": "失去理智的恐惧，眼神极其慌乱，额头可能渗出冷汗。",
-      "prompt_zh": "陷入恐慌，疯狂的眼神，闪烁逃避的目光，沉重的呼吸，满头大汗",
-      "prompt_en": "panicking, frantic look, darting eyes, heavy breathing, sweaty forehead",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "恐慌，呼吸急促胸口起伏、额头鬓角微渗冷汗，瞳孔骤缩目光左右急扫惊惶，嘴唇张开喘气",
+      "prompt_en": "panicking expression, breathless parted mouth, light sweat sheen on forehead, widened frantic eyes darting anxiously",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5076,7 +5376,12 @@
       "sort_order": 61,
       "meta": {
         "en_label": "Panicking",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "陷入恐慌，疯狂的眼神，闪烁逃避的目光，沉重的呼吸，满头大汗",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+2+4+5全面惊慌+AU20拉紧嘴角急喘+冷汗光泽",
+        "visual_edit_zh": "额际带微弱汗光、双眼睁大充满焦虑急躁感并略偏移视，双唇微张急促呼吸显露失控慌乱",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -5086,9 +5391,9 @@
       "sub_category": "极度恐惧",
       "title": "极度恐惧 / Hair-raising fear",
       "summary": "深及灵魂的恐惧，面部肌肉极度扭曲，甚至达到失声的程度。",
-      "prompt_zh": "令人毛骨悚然的恐惧，面部肌肉紧绷，纯粹绝对的恐怖，无声地尖叫",
-      "prompt_en": "hair-raising fear, tense facial muscles, pure absolute terror, screaming silently",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "极度恐惧，面部所有肌腱紧张拉扯，脖颈暴出筋络，双眼极度圆睁、嘴唇恐怖地大张却无声惊叫",
+      "prompt_en": "extreme hair-raising terror, taut neck tendons, eyes stretched maximally wide, mouth open wide in a silent horrified scream",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5104,7 +5409,12 @@
       "sort_order": 62,
       "meta": {
         "en_label": "Hair-raising fear",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "令人毛骨悚然的恐惧，面部肌肉紧绷，纯粹绝对的恐怖，无声地尖叫",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "极限AU1+2+4+5+AU20横扯+AU27极大张颌+颈肌绷紧",
+        "visual_edit_zh": "面容紧绷到极致、双眼最大限度圆睁露出明显眼白，嘴巴大张下唇下拉呈无声惊骇状态",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -5114,9 +5424,9 @@
       "sub_category": "屏住呼吸",
       "title": "屏住呼吸 / Holding breath",
       "summary": "为了避免被发现而强行停止呼吸，全身肌肉紧绷到极点。",
-      "prompt_zh": "在恐惧中屏住呼吸，紧闭双唇，紧张焦虑的神情，一动不动",
-      "prompt_en": "holding breath in fear, tight lips, tense anxious look, perfectly still",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "屏住呼吸，双唇紧抿成一条紧张直线、脸颊微绷屏气凝神，双眼微睁直盯险境纹丝不动",
+      "prompt_en": "holding breath in fear, lips pressed tight in tense stillness, stiffened cheeks, wide watchful unblinking eyes",
+      "negative_prompt": "轻松微笑，打哈欠张大嘴，开怀大笑，松弛惬意，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5132,7 +5442,12 @@
       "sort_order": 63,
       "meta": {
         "en_label": "Holding breath",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "在恐惧中屏住呼吸，紧闭双唇，紧张焦虑的神情，一动不动",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU24严密紧闭屏气唇+AU5警觉凝视+面部静态紧绷",
+        "visual_edit_zh": "嘴唇紧闭憋住呼吸、鼻翼和嘴周肌肉保持绝对静止紧绷，双眼高度警觉微睁不敢移开",
+        "conflict_negative_zh": "轻松微笑，打哈欠张大嘴，开怀大笑，松弛惬意，五官变形"
       }
     },
     {
@@ -5142,9 +5457,9 @@
       "sub_category": "惶恐不安",
       "title": "惶恐不安 / Apprehensive",
       "summary": "对即将发生的不幸感到极度焦虑，表现为细微而频繁的神经质动作。",
-      "prompt_zh": "忧虑惶恐，高度紧张，焦躁不安的眼神，焦虑地咬指甲",
-      "prompt_en": "apprehensive, highly nervous, restless eyes, biting nails anxiously",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "惶恐不安，眼神频繁微颤显出极度忐忑焦虑，内眉紧蹙，指尖轻抵下唇或牙齿不安轻咬唇角",
+      "prompt_en": "apprehensive anxious look, restless flickering eyes, knitted inner brows, fingers or teeth nervously pressing against lower lip",
+      "negative_prompt": "淡定自信微笑，开怀大笑，傲慢俯视，昏睡闭眼，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5160,7 +5475,12 @@
       "sort_order": 64,
       "meta": {
         "en_label": "Apprehensive",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "忧虑惶恐，高度紧张，焦躁不安的眼神，焦虑地咬指甲",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU4焦灼眉+AU24/手部咬唇焦虑动作+不安目光",
+        "visual_edit_zh": "眉头不安拧起、目光游移不定透出忐忑焦灼，唇部紧咬或手部轻触唇边加强神经质紧张感",
+        "conflict_negative_zh": "淡定自信微笑，开怀大笑，傲慢俯视，昏睡闭眼，五官变形"
       }
     },
     {
@@ -5170,9 +5490,9 @@
       "sub_category": "目瞪口呆",
       "title": "目瞪口呆 / Gobsmacked",
       "summary": "带有一定喜剧色彩的极度震惊，超出了常理的认知范围。",
-      "prompt_zh": "极其震惊，完全说不出话，惊愕哑然，夸张的震惊脸",
-      "prompt_en": "gobsmacked, totally speechless, dumbstruck, exaggerated shocked face",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "目瞪口呆，整张下颌愕然直落大张、呈彻底哑口无言状，双眼极度睁圆、眉毛高高拱起僵住",
+      "prompt_en": "gobsmacked speechless face, jaw completely dropped agape, eyes stretched perfectly round, eyebrows arched high",
+      "negative_prompt": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5188,7 +5508,12 @@
       "sort_order": 65,
       "meta": {
         "en_label": "Gobsmacked",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "极其震惊，完全说不出话，惊愕哑然，夸张的震惊脸",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU2+AU5极限惊愕+AU27大张口定格",
+        "visual_edit_zh": "眉毛抬到最高点、双眼完全圆睁定格，整个下巴大幅度坠下张大嘴呈彻底说不出话的震撼态",
+        "conflict_negative_zh": "平静微笑，淡定松弛，半闭困倦，得意自信，傲慢冷笑，五官变形扭曲"
       }
     },
     {
@@ -5198,9 +5523,9 @@
       "sub_category": "翻白眼",
       "title": "翻白眼 / Rolling eyes",
       "summary": "将眼球向上转动，表达极度的无语、不耐烦或不赞同。",
-      "prompt_zh": "重重地翻白眼，戏剧性的翻白眼，极度烦躁地向上看",
-      "prompt_en": "rolling eyes heavily, dramatic eye roll, looking upwards in utter annoyance",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "翻白眼，头微歪而双瞳戏剧性地明显向上方及斜上角翻起露出下缘眼白，双唇微抿满脸无语",
+      "prompt_en": "dramatic eye roll, pupils rolled clearly upward toward upper eyelids showing lower sclera, tight unamused pressed lips",
+      "negative_prompt": "专注温柔直视，开心微笑，惊恐睁大黑眼珠，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5216,7 +5541,12 @@
       "sort_order": 66,
       "meta": {
         "en_label": "Rolling eyes",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "重重地翻白眼，戏剧性的翻白眼，极度烦躁地向上看",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "眼球极致上翻+AU24无语紧抿唇+微歪头",
+        "visual_edit_zh": "黑眼珠大幅度向上翻吊至上眼睑边缘露出清晰下眼白，双唇闭紧微抿呈极度无语耐烦神情",
+        "conflict_negative_zh": "专注温柔直视，开心微笑，惊恐睁大黑眼珠，五官变形"
       }
     },
     {
@@ -5226,9 +5556,9 @@
       "sub_category": "嫌弃",
       "title": "嫌弃 / Disgusted",
       "summary": "典型的生理厌恶反应，鼻梁皱起，上嘴唇因嫌恶而翻卷。",
-      "prompt_zh": "厌恶的神情，皱起鼻子，上唇翻卷，向后退步",
-      "prompt_en": "disgusted look, wrinkled nose, curled upper lip, stepping back",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "嫌弃，鼻梁明显向上抽皱出细纹，上唇向外上方微卷翻起、头微微向后缩偏，眼神鄙夷躲避",
+      "prompt_en": "disgusted expression, nose bridge crinkled upward, upper lip curled in distaste, head recoiling slightly back",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5244,7 +5574,12 @@
       "sort_order": 67,
       "meta": {
         "en_label": "Disgusted",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "厌恶的神情，皱起鼻子，上唇翻卷，向后退步",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "强AU9皱鼻+AU10上唇翻卷+头部微后撤避让",
+        "visual_edit_zh": "鼻翼与鼻梁皱起横纹，上唇嫌恶地向斜上方翻卷，头部微向后倾斜拉开距离避开前方",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5254,9 +5589,9 @@
       "sub_category": "轻蔑",
       "title": "轻蔑 / Contemptuous",
       "summary": "充满优越感的俯视，嘴角常带有一丝讥笑，完全不把对方放在眼里。",
-      "prompt_zh": "轻蔑的，鄙夷的凝视，冷笑嘲讽，居高临下地看人",
-      "prompt_en": "contemptuous, disdainful stare, sneering, looking down at someone",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "轻蔑，下巴高抬而眼睑半垂居高临下俯视，嘴角不对称地向单侧收紧嘲弄撇起，冷酷无笑意",
+      "prompt_en": "contemptuous disdainful look, chin tilted up with half-lidded downward gaze, one mouth corner pulled tight asymmetrically",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5272,7 +5607,12 @@
       "sort_order": 68,
       "meta": {
         "en_label": "Contemptuous",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "轻蔑的，鄙夷的凝视，冷笑嘲讽，居高临下地看人",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "强单侧AU14紧缩嘴角+抬颌俯视+AU7眼睑微垂",
+        "visual_edit_zh": "仰头微垂眼皮从上方俯睨镜头，仅单侧嘴角向侧方紧缩微挑或撇下，全脸绝无丝毫友好笑意",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5282,9 +5622,9 @@
       "sub_category": "鄙视",
       "title": "鄙视 / Despising",
       "summary": "极具侮辱性的眼神，仿佛在看一件令人作呕的垃圾。",
-      "prompt_zh": "鄙视的神情，把人当垃圾一样看，充满优越感的冷笑",
-      "prompt_en": "despising look, looking at someone like trash, superior cold smirk",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "鄙视，上眼皮冷淡半盖露出锋利斜视，鼻翼轻哼般微张，嘴角极度不屑地向一侧下方斜勾",
+      "prompt_en": "despising look of utter scorn, cold half-hooded sidelong gaze, slight nostril flare, scornful asymmetric curl of mouth",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5300,7 +5640,12 @@
       "sort_order": 69,
       "meta": {
         "en_label": "Despising",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "鄙视的神情，把人当垃圾一样看，充满优越感的冷笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU14+AU9微皱鼻+AU7半垂眼皮斜睨",
+        "visual_edit_zh": "目光如看低劣物般冷冷斜睨、眼皮微盖显露强烈优越感，单侧嘴角带讥讽弧度冷硬收紧",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5310,9 +5655,9 @@
       "sub_category": "撇嘴",
       "title": "撇嘴 / Curling lips",
       "summary": "嘴角向下弯曲，表达不以为然或完全不信服的态度。",
-      "prompt_zh": "嘴角向下撇，嘲弄地撅嘴，不屑一顾的表情",
-      "prompt_en": "curling lips downward, mocking pout, dismissive expression",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "撇嘴，双侧嘴角明显向斜下方拉撇、下唇微向外翻拱起，眉毛平压或微蹙呈极度不屑神态",
+      "prompt_en": "curling lips downward in dismissal, mouth corners pulled sharply down, lower lip pushed slightly out, dismissive gaze",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5328,7 +5673,12 @@
       "sort_order": 70,
       "meta": {
         "en_label": "Curling lips",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "嘴角向下撇，嘲弄地撅嘴，不屑一顾的表情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU15明显下拉嘴角+AU17推下唇微拱+平淡冷眼",
+        "visual_edit_zh": "关闭一切笑弧，双侧嘴角大幅向下方撇弯且下唇微微向外凸起，眼神凉薄不以为然",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5338,9 +5688,9 @@
       "sub_category": "作呕",
       "title": "作呕 / Gagging",
       "summary": "强烈的生理不适，面部扭曲，仿佛下一秒就要呕吐。",
-      "prompt_zh": "作呕的表情，感到非常恶心，想吐的神情，面色发青",
-      "prompt_en": "gagging expression, feeling deeply sick, nauseous look, green around the gills",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "作呕，双眉痛苦皱紧、眼睑紧闭或狠眯，鼻梁剧烈抽皱，张嘴作呕干呕状舌根微缩面色发青",
+      "prompt_en": "gagging nauseous expression, brows scrunched painfully, eyes tightly squinted, nose crinkled, mouth open retching",
+      "negative_prompt": "微笑开心，陶醉享受，高傲冷笑，平静淡然，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5356,7 +5706,12 @@
       "sort_order": 71,
       "meta": {
         "en_label": "Gagging",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "作呕的表情，感到非常恶心，想吐的神情，面色发青",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU9+AU10强厌恶+AU4/7紧挤眼+AU26作呕张口",
+        "visual_edit_zh": "五官向鼻梁中线剧烈挤皱，鼻子皱缩、双眼紧眯、嘴巴张开呈强烈恶心反胃状态",
+        "conflict_negative_zh": "微笑开心，陶醉享受，高傲冷笑，平静淡然，五官变形"
       }
     },
     {
@@ -5366,9 +5721,9 @@
       "sub_category": "傲慢",
       "title": "傲慢 / Arrogant",
       "summary": "下巴极度上扬，用鼻孔看人，散发着不可一世的贵族式傲慢。",
-      "prompt_zh": "傲慢的表情，高傲地从鼻孔看人，下巴高高抬起",
-      "prompt_en": "arrogant expression, looking down the nose haughtily, chin raised high",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "傲慢，高高扬起下颌以至鼻孔微露，眼睑半阖斜从上方俯视下方目标，双唇紧闭冷冷一字",
+      "prompt_en": "arrogant haughty expression, chin held high with head tilted back, half-lidded eyes looking down the nose, flat closed lips",
+      "negative_prompt": "谦卑温和微笑，楚楚可怜，灿烂大笑，惊慌失措，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5384,7 +5739,12 @@
       "sort_order": 72,
       "meta": {
         "en_label": "Arrogant",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "傲慢的表情，高傲地从鼻孔看人，下巴高高抬起",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "仰头抬高下巴+半垂眼睑向下俯视+AU24平直冷唇",
+        "visual_edit_zh": "头部微微后仰抬高下巴、目光从半垂的眼睑下方斜睨而来，双唇水平冷漠闭合绝不露笑",
+        "conflict_negative_zh": "谦卑温和微笑，楚楚可怜，灿烂大笑，惊慌失措，五官变形"
       }
     },
     {
@@ -5394,9 +5754,9 @@
       "sub_category": "冷漠",
       "title": "冷漠 / Apathetic",
       "summary": "缺乏共情能力，对周遭一切漠不关心，眼神犹如一潭死水。",
-      "prompt_zh": "冷漠的，完全无动于衷，表现出毫无兴趣，冰冷死寂的双眼",
-      "prompt_en": "apathetic, totally indifferent, showing zero interest, cold dead eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "冷漠，整张脸冰冷毫无表情波澜，上眼睑平静略垂、眼神空冷彻底毫无兴趣，双唇闭合平直",
+      "prompt_en": "apathetic dead-cold stare, completely emotionless frozen face, slightly heavy eyelids showing zero interest, flat closed mouth",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5412,7 +5772,12 @@
       "sort_order": 73,
       "meta": {
         "en_label": "Apathetic",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "冷漠的，完全无动于衷，表现出毫无兴趣，冰冷死寂的双眼",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "零表情AU+半松弛微垂上睑+冰冷无波直视+平直唇",
+        "visual_edit_zh": "彻底清除任何微表情波动：眉眼完全松平、瞳孔冷漠无光采、双唇自然闭合不带任何扬角",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5422,9 +5787,9 @@
       "sub_category": "嘲讽",
       "title": "嘲讽 / Sarcastic",
       "summary": "单侧挑眉配合半个假笑，充满了阴阳怪气的挑衅意味。",
-      "prompt_zh": "讽刺挖苦的表情，嘲弄般地挑眉，苦涩的半个微笑",
-      "prompt_en": "sarcastic expression, mocking eyebrow raise, wry half-smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "嘲讽，仅一侧眉梢明显斜挑起、目光犀利带讥讽，嘴角极浅地偏斜冷勾成半边歪弧不露齿",
+      "prompt_en": "sarcastic look, one eyebrow raised skeptically, sharp knowing eyes, subtle crooked half-smirk without teeth",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5440,7 +5805,12 @@
       "sort_order": 74,
       "meta": {
         "en_label": "Sarcastic",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "讽刺挖苦的表情，嘲弄般地挑眉，苦涩的半个微笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU2挑眉+单侧AU14/12不对称斜勾，不露齿",
+        "visual_edit_zh": "左或右单侧眉毛高挑配锐利审视眼神，双唇紧闭仅同一侧嘴角微微歪勾，不露牙齿亦不笑眼",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5450,9 +5820,9 @@
       "sub_category": "不悦",
       "title": "不悦 / Displeased",
       "summary": "严肃且不高兴的神情，没有任何笑容，警告他人不要靠近。",
-      "prompt_zh": "坚决不悦，阴沉着脸，轻微但严厉的皱眉，觉得毫无乐趣",
-      "prompt_en": "displeased firmly, sour face, slight but stern frown, unamused",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "不悦，眉心沉严微蹙、目光阴冷直视，双唇紧抿成平直线或微往下扯，全脸散发浓重不满气场",
+      "prompt_en": "firmly displeased look, dark serious frown, heavy cold stare, tight downturned lips, zero amusement",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5468,7 +5838,12 @@
       "sort_order": 75,
       "meta": {
         "en_label": "Displeased",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "坚决不悦，阴沉着脸，轻微但严厉的皱眉，觉得毫无乐趣",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4紧眉+AU15/24紧抿微垂双唇+直盯不悦目光",
+        "visual_edit_zh": "双眉严厉向内微压、眼神毫不妥协，嘴角向下沉紧闭合绝不带半点笑意",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -5478,9 +5853,9 @@
       "sub_category": "沉思",
       "title": "沉思 / Pensive",
       "summary": "视线通常偏下或游离，眉头微锁，大脑正在高速运转。",
-      "prompt_zh": "深深地沉思，陷入沉思，低头并看向别处，严肃的脸庞",
-      "prompt_en": "pensive deeply, deep in thought, looking down and away, serious face",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "沉思，目光微微向下或斜向远方失焦沉入思绪，眉间微蹙出一道浅竖纹，双唇自然安静闭合",
+      "prompt_en": "deeply pensive look, eyes gazing slightly down and away lost in thought, faint brow furrow, calm closed lips",
+      "negative_prompt": "夸张露齿大笑，歇斯底里狂怒，五官极度扭曲，卡通夸大表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5496,7 +5871,12 @@
       "sort_order": 76,
       "meta": {
         "en_label": "Pensive",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "深深地沉思，陷入沉思，低头并看向别处，严肃的脸庞",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "轻微AU4沉思纹+斜下方远眺聚焦视线+闭合平唇",
+        "visual_edit_zh": "视线偏离镜头投向斜下方沉思，眉心略聚一丝专注思考纹，唇部自然闭合并完全静止",
+        "conflict_negative_zh": "夸张露齿大笑，歇斯底里狂怒，五官极度扭曲，卡通夸大表情"
       }
     },
     {
@@ -5506,9 +5886,9 @@
       "sub_category": "歪头",
       "title": "歪头 / Tilting head",
       "summary": "极具萌感的探索动作，常用于表现好奇心或未能完全理解。",
-      "prompt_zh": "好奇地歪着头，困惑但可爱的表情，探究的神情",
-      "prompt_en": "tilting head curiously, puzzled but cute expression, inquisitive look",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "歪头，头颈好奇地向一侧轻歪约15度，眼睛微微睁亮聚焦目标，嘴角轻抿或微张透出探究感",
+      "prompt_en": "curious head tilt, head tilted about 15 degrees to one side, bright inquisitive eyes, slightly parted or soft closed lips",
+      "negative_prompt": "凶狠怒视，僵硬正立冷漠，恐怖惊叫，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5524,7 +5904,12 @@
       "sort_order": 77,
       "meta": {
         "en_label": "Tilting head",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "好奇地歪着头，困惑但可爱的表情，探究的神情",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "头颈侧倾15度+AU5温和好奇睁眼+微松唇",
+        "visual_edit_zh": "保留原始脸型同时将头部自然向一侧轻斜，双眼专注清亮透出好奇问询感，唇角柔和微收",
+        "conflict_negative_zh": "凶狠怒视，僵硬正立冷漠，恐怖惊叫，五官变形"
       }
     },
     {
@@ -5534,9 +5919,9 @@
       "sub_category": "单挑眉",
       "title": "单挑眉 / Raising one eyebrow",
       "summary": "充满怀疑、审视或带有调情意味的经典微表情。",
-      "prompt_zh": "尖锐地挑起单侧眉毛，探究的，高度怀疑的，试探性的",
-      "prompt_en": "raising one eyebrow sharply, inquisitive, highly skeptical, testing the waters",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "单挑眉，严格仅抬高一侧外眉梢而另一侧保持平压，目光带着强烈审视与质疑，双唇平直抿紧",
+      "prompt_en": "raising one eyebrow sharply in skepticism, only one outer brow arched high while the other stays flat, questioning gaze, closed lips",
+      "negative_prompt": "双眉对称柔和，露齿大笑，痛苦嚎哭，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5552,7 +5937,12 @@
       "sort_order": 78,
       "meta": {
         "en_label": "Raising one eyebrow",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "尖锐地挑起单侧眉毛，探究的，高度怀疑的，试探性的",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU2高挑眉+对侧眉平压+审视目光+AU24闭唇",
+        "visual_edit_zh": "清晰拉开左右眉毛高度差：一侧眉毛高挑如钩、对侧眉毛微压平稳，眼神怀疑而嘴唇平闭",
+        "conflict_negative_zh": "双眉对称柔和，露齿大笑，痛苦嚎哭，五官变形"
       }
     },
     {
@@ -5562,9 +5952,9 @@
       "sub_category": "眯眼",
       "title": "眯眼 / Squinting",
       "summary": "为了看清细节或表达高度的怀疑与算计，眼睑收缩。",
-      "prompt_zh": "多疑地眯起眼睛，近距离观察，怀疑且充满算计的目光",
-      "prompt_en": "squinting suspiciously, looking closely, suspicious calculating glare",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "眯眼，上下眼睑尤其是下眼睑明显收紧眯成狭长细缝锐利打量，眉头微聚、嘴唇平抿带算计感",
+      "prompt_en": "suspicious squinting gaze, narrowed upper and lower eyelids scrutinizing closely, subtly knitted brows, tight flat lips",
+      "negative_prompt": "笑眼弯月露齿笑，呆滞睁大眼，昏睡闭眼，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5580,7 +5970,12 @@
       "sort_order": 79,
       "meta": {
         "en_label": "Squinting",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "多疑地眯起眼睛，近距离观察，怀疑且充满算计的目光",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "强AU7下眼睑绷紧上提+微AU4+AU24平抿唇",
+        "visual_edit_zh": "仅因怀疑审视而收窄眼裂使眼睛眯成细线（无苹果肌上抬与笑纹），眉头微压、嘴唇闭合平直",
+        "conflict_negative_zh": "笑眼弯月露齿笑，呆滞睁大眼，昏睡闭眼，五官变形"
       }
     },
     {
@@ -5590,9 +5985,9 @@
       "sub_category": "发呆",
       "title": "发呆 / Daydreaming",
       "summary": "灵魂出窍的状态，视线没有落点，表情放松甚至有些涣散。",
-      "prompt_zh": "做白日梦，完全出神放空，目光涣散呆滞，迷失在思绪中",
-      "prompt_en": "daydreaming, spaced out completely, unfocused glazed eyes, lost in mind",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "发呆，目光彻底散焦失神仿佛穿过前方空气，双眼微睁却长时间定格发直，唇缝松弛微开",
+      "prompt_en": "spaced out daydreaming stare, completely unfocused glazed eyes looking past everything, slack relaxed lips slightly parted",
+      "negative_prompt": "锐利专注凝视，灿烂露齿笑，咬牙切齿怒视，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5608,7 +6003,12 @@
       "sort_order": 80,
       "meta": {
         "en_label": "Daydreaming",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "做白日梦，完全出神放空，目光涣散呆滞，迷失在思绪中",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "完全放松眉眼+散焦空洞眼神+微张松弛下唇",
+        "visual_edit_zh": "五官彻底放空松弛，眼神失焦茫然不聚焦任何物体，嘴唇轻微张开一丝呈出神发呆状态",
+        "conflict_negative_zh": "锐利专注凝视，灿烂露齿笑，咬牙切齿怒视，五官变形"
       }
     },
     {
@@ -5618,9 +6018,9 @@
       "sub_category": "专注",
       "title": "专注 / Focused",
       "summary": "全神贯注于某项事务，眼神锐利且稳定，不受外界干扰。",
-      "prompt_zh": "全神贯注极其专注的表情，绝对集中注意力，极其锐利毫不动摇的凝视",
-      "prompt_en": "focused intense expression, absolute concentration, sharp unwavering gaze",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "专注，眉心微沉聚合使眼窝深邃聚神，瞳孔犀利稳如磐石死盯目标，双唇紧闭线条利落坚定",
+      "prompt_en": "intensely focused expression, subtly lowered concentrated brows, razor-sharp unwavering eyes locked on target, firm closed lips",
+      "negative_prompt": "涣散发呆眼神，嬉皮笑脸露齿笑，惊慌逃避视线，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5636,7 +6036,12 @@
       "sort_order": 81,
       "meta": {
         "en_label": "Focused",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "全神贯注极其专注的表情，绝对集中注意力，极其锐利毫不动摇的凝视",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "轻AU4集中注意力+AU7微收下睑+锐利稳定凝视+AU24",
+        "visual_edit_zh": "眉弓微沉聚拢目光、双眼极为锐利且绝不飘忽，面部其余肌肉稳定收紧，双唇干净闭合",
+        "conflict_negative_zh": "涣散发呆眼神，嬉皮笑脸露齿笑，惊慌逃避视线，五官变形"
       }
     },
     {
@@ -5646,9 +6051,9 @@
       "sub_category": "困惑",
       "title": "困惑 / Confused",
       "summary": "眉头纠结在一起，对当前状况感到费解和迷茫。",
-      "prompt_zh": "严重困惑，不解的神情，在脑海中抓耳挠腮，眉毛扭在一起",
-      "prompt_en": "confused heavily, puzzled look, scratching head mentally, scrunched eyebrows",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "困惑，双眉拧结成微乱八字纹，眼神略微斜上或游移搜寻答案，双唇紧抿或一侧轻微嘟起不解",
+      "prompt_en": "heavily confused look, brows scrunched together in puzzlement, searching eyes, lips slightly pursed to one side",
+      "negative_prompt": "笃定傲慢冷笑，开怀大笑，杀气怒视，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5664,7 +6069,12 @@
       "sort_order": 82,
       "meta": {
         "en_label": "Confused",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "严重困惑，不解的神情，在脑海中抓耳挠腮，眉毛扭在一起",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU1+AU4不对称困惑拧眉+微微偏头+撇紧微嘟唇",
+        "visual_edit_zh": "眉头明显拧成不解褶皱、视线略向一旁游移思索，嘴唇轻抿微歪透出抓耳挠腮的疑惑态",
+        "conflict_negative_zh": "笃定傲慢冷笑，开怀大笑，杀气怒视，五官变形"
       }
     },
     {
@@ -5674,9 +6084,9 @@
       "sub_category": "咬嘴唇",
       "title": "咬嘴唇 / Biting lip",
       "summary": "可以是极度紧张焦虑的表现，也可以是极具诱惑力的性感暗示。",
-      "prompt_zh": "轻轻咬着下唇，紧张但充满诱惑力，紧绷的嘴部",
-      "prompt_en": "biting lower lip gently, nervous but seductive, tense mouth",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "咬嘴唇，上排牙齿轻咬住微内收的下唇中央或一侧，唇部轻微受压发红，眼神紧张又含微诱感",
+      "prompt_en": "biting lower lip gently, upper teeth lightly pressing into lower lip, slightly tense chin, nervous alluring gaze",
+      "negative_prompt": "张嘴大笑，打哈欠大张口，愤怒咆哮，面无表情，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5692,7 +6102,12 @@
       "sort_order": 83,
       "meta": {
         "en_label": "Biting lip",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "轻轻咬着下唇，紧张但充满诱惑力，紧绷的嘴部",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU28下唇内卷轻咬+上齿轻抵下唇+微紧下颌",
+        "visual_edit_zh": "保持上排门牙轻咬住饱满下唇的细腻口部姿态，嘴周肌肉微绷、下巴微提，眼神专注微颤",
+        "conflict_negative_zh": "张嘴大笑，打哈欠大张口，愤怒咆哮，面无表情，五官变形"
       }
     },
     {
@@ -5702,9 +6117,9 @@
       "sub_category": "舔嘴唇",
       "title": "舔嘴唇 / Licking lips",
       "summary": "表现出贪婪、对即将到来的事物充满渴望，或单纯的诱惑。",
-      "prompt_zh": "缓慢地舔嘴唇，饥饿或期待的眼神，掠食性",
-      "prompt_en": "licking lips slowly, hungry or anticipatory look, predatory",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "舔嘴唇，双唇微启且舌尖轻巧掠过上唇或嘴角，眼睑微收眼神聚焦透出期待或微妙侵略感",
+      "prompt_en": "slowly licking lips, slightly parted mouth with tip of tongue gliding across lip corner, focused intense predatory gaze",
+      "negative_prompt": "紧闭嘴唇呆滞，灿烂露齿笑，哭泣哀伤，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5720,7 +6135,12 @@
       "sort_order": 84,
       "meta": {
         "en_label": "Licking lips",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "缓慢地舔嘴唇，饥饿或期待的眼神，掠食性",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU25微张唇+舌尖轻触唇缘+锐利聚焦眼神",
+        "visual_edit_zh": "嘴唇微张、一截自然湿润舌尖轻轻舔过一侧嘴唇边缘，眉眼专注定神毫无滑稽夸张",
+        "conflict_negative_zh": "紧闭嘴唇呆滞，灿烂露齿笑，哭泣哀伤，五官变形"
       }
     },
     {
@@ -5730,9 +6150,9 @@
       "sub_category": "嘟嘴",
       "title": "嘟嘴 / Duck face",
       "summary": "故意将嘴唇向前凸起，常用于自拍或向人撒娇索取关注。",
-      "prompt_zh": "俏皮地嘟起嘴唇，鸭子嘴，亲吻的脸，试图装可爱",
-      "prompt_en": "pouting lips playfully, duck face, kissing face, trying to be cute",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "嘟嘴，双唇刻意闭合向前凸起成圆润饱满小嘟嘴，脸颊微收，双眼圆亮微睁带俏皮撒娇感",
+      "prompt_en": "playful pouting lips, lips pushed softly forward in a cute rounded pout, bright wide eyes, cheeky charming look",
+      "negative_prompt": "咧嘴露齿大笑，咬牙切齿怒吼，冷酷扁平唇，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5748,7 +6168,12 @@
       "sort_order": 85,
       "meta": {
         "en_label": "Duck face",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "俏皮地嘟起嘴唇，鸭子嘴，亲吻的脸，试图装可爱",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU22双唇前凸聚拢+圆亮眼神+柔润面颊",
+        "visual_edit_zh": "上下嘴唇向前自然嘟起呈可爱立体弧度，眼眸明亮灵动带几分娇俏撒娇神气",
+        "conflict_negative_zh": "咧嘴露齿大笑，咬牙切齿怒吼，冷酷扁平唇，五官变形"
       }
     },
     {
@@ -5758,9 +6183,9 @@
       "sub_category": "打哈欠",
       "title": "打哈欠 / Yawning",
       "summary": "极度疲倦或无聊的生理反应，嘴巴张大，眼睛常伴有泪水。",
-      "prompt_zh": "张大嘴打哈欠，困倦疲惫的表情，半闭着精疲力尽的眼睛",
-      "prompt_en": "yawning widely, sleepy tired expression, half-closed exhausted eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "打哈欠，上下颌极大张开吸气使嘴呈竖椭圆形，眼皮沉重半闭挤出困倦泪光，脸颊随之拉长",
+      "prompt_en": "yawning widely, jaw dropped open in deep sleepy inhale, heavy half-closed watery eyes, stretched cheek muscles",
+      "negative_prompt": "神采奕奕大笑，紧闭双唇屏息，愤怒皱眉怒视，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5776,7 +6201,12 @@
       "sort_order": 86,
       "meta": {
         "en_label": "Yawning",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "张大嘴打哈欠，困倦疲惫的表情，半闭着精疲力尽的眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU27极度张颌+AU41/43困倦半闭挤眼+湿润眼角",
+        "visual_edit_zh": "下巴大幅度垂直张开做深度打哈欠状，双眼疲惫地微闭半眯甚至眼角微湿",
+        "conflict_negative_zh": "神采奕奕大笑，紧闭双唇屏息，愤怒皱眉怒视，五官变形"
       }
     },
     {
@@ -5786,9 +6216,9 @@
       "sub_category": "咽口水",
       "title": "咽口水 / Swallowing",
       "summary": "因为极度紧张、被抓包或面对巨大诱惑时产生的吞咽动作。",
-      "prompt_zh": "紧张地艰难吞咽，明显的喉部运动，咽下恐惧",
-      "prompt_en": "swallowing hard nervously, visible throat movement, gulping down fear",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "咽口水，双唇紧抿下颌轻微收紧微抬，喉结或颈部前侧呈明显吞咽收缩紧张感，眼神微闪忐忑",
+      "prompt_en": "nervously swallowing hard, firmly pressed lips, tense throat and jawline mid-swallow, anxious darting eyes",
+      "negative_prompt": "张嘴大笑，放松惬意，傲慢仰头俯视，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5804,7 +6234,12 @@
       "sort_order": 87,
       "meta": {
         "en_label": "Swallowing",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "紧张地艰难吞咽，明显的喉部运动，咽下恐惧",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU24紧抿闭唇+颈喉紧张吞咽线条+微扩惶恐瞳孔",
+        "visual_edit_zh": "嘴唇完全紧闭绷直、下颌与喉部线条明显微紧呈艰难吞咽感，目光闪现局促紧张",
+        "conflict_negative_zh": "张嘴大笑，放松惬意，傲慢仰头俯视，五官变形"
       }
     },
     {
@@ -5814,9 +6249,9 @@
       "sub_category": "深呼吸",
       "title": "深呼吸 / Deep breath",
       "summary": "为了平复激烈的情绪而进行的调整，闭眼吸气。",
-      "prompt_zh": "深吸一口气，胸部扩张，平静下来，瞬间闭上眼睛",
-      "prompt_en": "taking a deep breath, chest expanded, calming down, eyes closed momentarily",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "深呼吸，双目轻缓闭合平复心绪，鼻翼微微扩张深吸气息，紧蹙的眉宇随呼吸舒展开，双唇柔合",
+      "prompt_en": "taking a calming deep breath, eyes gently closed, slightly flared nostrils inhaling deeply, relaxed brow, softly closed lips",
+      "negative_prompt": "惊恐圆睁双眼，张嘴咆哮，狡黠嘲笑，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5832,7 +6267,12 @@
       "sort_order": 88,
       "meta": {
         "en_label": "Deep breath",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "深吸一口气，胸部扩张，平静下来，瞬间闭上眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU43柔和闭眼+鼻翼微扩吸气+眉心舒展+放松闭唇",
+        "visual_edit_zh": "双眼安宁轻闭、双眉松展开，鼻翼略张吸气并嘴唇自然闭合，呈现极力平复心绪的瞬间",
+        "conflict_negative_zh": "惊恐圆睁双眼，张嘴咆哮，狡黠嘲笑，五官变形"
       }
     },
     {
@@ -5842,9 +6282,9 @@
       "sub_category": "眼角抽搐",
       "title": "眼角抽搐 / Eye twitching",
       "summary": "精神紧绷到极点，肌肉出现不受控制的痉挛，即将崩溃的前兆。",
-      "prompt_zh": "眼角抽搐，微妙的面部抽动，极度充满压力，压抑狂怒",
-      "prompt_en": "eye twitching, subtle facial tic, extremely stressed, suppressing rage",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "眼角抽搐，一侧下眼睑与外眼角肌肉明显不自觉紧绷微抽，咬肌紧扣压抑极限压力与狂怒",
+      "prompt_en": "subtle eye twitch under extreme stress, visibly tensed spasming lower eyelid on one side, clenched jaw suppressing rage",
+      "negative_prompt": "轻松愉悦微笑，开怀大笑，松弛昏睡，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5860,7 +6300,12 @@
       "sort_order": 89,
       "meta": {
         "en_label": "Eye twitching",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "眼角抽搐，微妙的面部抽动，极度充满压力，压抑狂怒",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU7微痉挛收紧+咬肌紧绷+压抑紧抿直唇",
+        "visual_edit_zh": "保持整张脸极度克制紧绷，一侧外眼角与下眼皮显现细微肌肉抽紧纹，下颌咬紧强压怒火",
+        "conflict_negative_zh": "轻松愉悦微笑，开怀大笑，松弛昏睡，五官变形"
       }
     },
     {
@@ -5870,9 +6315,9 @@
       "sub_category": "吐舌头",
       "title": "吐舌头 / Sticking out tongue",
       "summary": "一种顽皮、捣蛋或略带挑衅的俏皮动作。",
-      "prompt_zh": "俏皮地吐出舌头，傻傻的厚脸皮表情，闹着玩般地嘲弄",
-      "prompt_en": "sticking out tongue playfully, silly cheeky expression, mocking playfully",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "吐舌头，一侧单眼俏皮轻眨或双眼灵动睁亮，双唇微开伸出一段小巧舌尖透出调皮捣蛋感",
+      "prompt_en": "sticking out tongue playfully, cheeky sparkling eyes or slight wink, parted lips with tip of tongue poking out",
+      "negative_prompt": "严肃冷酷闭唇，悲伤落泪，恐怖惊骇，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5888,7 +6333,12 @@
       "sort_order": 90,
       "meta": {
         "en_label": "Sticking out tongue",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "俏皮地吐出舌头，傻傻的厚脸皮表情，闹着玩般地嘲弄",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU25微张唇+舌尖俏皮伸出+灵动眉眼或单眼AU46",
+        "visual_edit_zh": "嘴巴自然微张并向外轻吐出一小截粉润舌尖，眉眼灵动微弯透出毫无恶意的小捣蛋俏皮感",
+        "conflict_negative_zh": "严肃冷酷闭唇，悲伤落泪，恐怖惊骇，五官变形"
       }
     },
     {
@@ -5898,9 +6348,9 @@
       "sub_category": "抛媚眼",
       "title": "抛媚眼 / Winking",
       "summary": "充满自信的魅力释放，单眼眨动传递出明显的暧昧信号。",
-      "prompt_zh": "俏皮地眨眼，调情诱惑的媚眼，迷人的微笑",
-      "prompt_en": "winking playfully, flirty seductive wink, charming smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "抛媚眼，单只眼睛妩媚闭合微弯，另一只眼含笑电眼直望镜头，嘴角柔和勾起一抹迷人魅力笑意",
+      "prompt_en": "flirty seductive wink, one eye closed gracefully while the other gazes alluringly, charming warm closed-lip smile",
+      "negative_prompt": "愤怒狰狞，痛苦闭眼哭泣，呆滞木讷面无表情，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5916,7 +6366,12 @@
       "sort_order": 91,
       "meta": {
         "en_label": "Winking",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "俏皮地眨眼，调情诱惑的媚眼，迷人的微笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "单侧AU46柔眨+电眼聚焦+AU12迷人浅笑",
+        "visual_edit_zh": "一只眼睛柔和闭上呈抛媚眼状、另一只眼波流转凝望镜头，嘴角含蓄迷人上翘",
+        "conflict_negative_zh": "愤怒狰狞，痛苦闭眼哭泣，呆滞木讷面无表情，五官变形"
       }
     },
     {
@@ -5926,9 +6381,9 @@
       "sub_category": "飞吻",
       "title": "飞吻 / Blowing kiss",
       "summary": "将爱意具象化的动作，嘴唇微嘟配合手部的送出姿态。",
-      "prompt_zh": "飞吻，撅起嘴唇配合优雅的手势，充满深情的",
-      "prompt_en": "blowing a kiss, puckered lips with elegant hand gesture, affectionate",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "飞吻，双唇温柔向前轻嘟呈微吻状，手指轻抬至唇畔做出优雅送出吻别姿态，眼含深情笑意",
+      "prompt_en": "blowing a kiss, softly puckered lips with fingers poised gracefully near mouth, affectionate radiant eyes",
+      "negative_prompt": "冷漠厌恶，咬牙切齿，哭泣痛苦，僵硬木然，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5944,7 +6399,12 @@
       "sort_order": 92,
       "meta": {
         "en_label": "Blowing kiss",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "飞吻，撅起嘴唇配合优雅的手势，充满深情的",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU22轻嘟吻唇+手部轻托送吻+温柔含情眉眼",
+        "visual_edit_zh": "双唇轻柔向前聚拢成甜美飞吻口型，手指优雅举近唇边送出，双眼含着温情笑意",
+        "conflict_negative_zh": "冷漠厌恶，咬牙切齿，哭泣痛苦，僵硬木然，五官变形"
       }
     },
     {
@@ -5954,9 +6414,9 @@
       "sub_category": "脸红",
       "title": "脸红 / Blushing",
       "summary": "毛细血管扩张导致的生理泛红，极佳地诠释了内向与羞赧。",
-      "prompt_zh": "严重脸红，通红的双颊，害羞且极其尴尬",
-      "prompt_en": "blushing heavily, bright red cheeks, shy and incredibly embarrassed",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "脸红，双颊与鼻尖浮现大片明显嫣红羞晕，眼神害羞微偏躲闪，双唇轻抿含羞带怯微局促",
+      "prompt_en": "heavily blushing face, pronounced crimson flush across cheeks and nose bridge, shy averted eyes, delicately pressed lips",
+      "negative_prompt": "面无血色惨白，凶神恶煞，冷酷无情，大张嘴狂笑，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -5972,7 +6432,12 @@
       "sort_order": 93,
       "meta": {
         "en_label": "Blushing",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "严重脸红，通红的双颊，害羞且极其尴尬",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "面颊与鼻梁明显潮红+羞赧偏避视线+轻抿羞怯唇",
+        "visual_edit_zh": "双颊至耳尖泛起浓重真实红晕，眼神羞涩不敢直视镜头而微微偏开，嘴唇微抿带窘迫可爱感",
+        "conflict_negative_zh": "面无血色惨白，凶神恶煞，冷酷无情，大张嘴狂笑，五官变形"
       }
     },
     {
@@ -5982,9 +6447,9 @@
       "sub_category": "迷离",
       "title": "迷离 / Bedroom eyes",
       "summary": "极度性感的眼神，眼皮微垂，散发出强烈的荷尔蒙气息。",
-      "prompt_zh": "迷离的双眼，半闭沉重的眼睛，高度性感的凝视，极其诱人",
-      "prompt_en": "bedroom eyes, half-closed heavy eyes, highly sensual gaze, alluring",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "迷离，上眼睑沉重慵懒半阖至瞳孔上缘、目光迷蒙湿润微醺，双唇柔润微启透出极致松弛性感",
+      "prompt_en": "alluring bedroom eyes, heavy half-lidded languid gaze, glossy softly parted lips, relaxed sensual expression",
+      "negative_prompt": "惊恐圆睁双眼，卡通呆萌大笑，咬牙怒吼，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6000,7 +6465,12 @@
       "sort_order": 94,
       "meta": {
         "en_label": "Bedroom eyes",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "迷离的双眼，半闭沉重的眼睛，高度性感的凝视，极其诱人",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU41半垂慵懒眼睑+迷蒙定格眼神+AU25微启柔唇",
+        "visual_edit_zh": "上眼皮慵懒半垂遮住三分之一黑眼珠、眼波略带朦胧雾气，嘴唇自然轻微分开透出松弛撩人感",
+        "conflict_negative_zh": "惊恐圆睁双眼，卡通呆萌大笑，咬牙怒吼，五官变形"
       }
     },
     {
@@ -6010,9 +6480,9 @@
       "sub_category": "含情脉脉",
       "title": "含情脉脉 / Loving gaze",
       "summary": "眼中满溢着爱意，视线交汇时仿佛时间静止，极致的浪漫。",
-      "prompt_zh": "深深地爱恋凝视，深情地注视，极其柔软温存的目光",
-      "prompt_en": "loving gaze deeply, affectionately staring, incredibly soft and tender eyes",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "含情脉脉，双眼水润清澈极其温柔深情地直望对象，眉宇松软，双唇轻合泛起极尽温存浅笑",
+      "prompt_en": "deeply loving tender gaze, soft luminous eyes overflowing with warmth and affection, gentle relaxed smile",
+      "negative_prompt": "冷漠冰冷斜视，凶狠怒视，夸张露齿大笑，嫌弃皱鼻，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6028,7 +6498,12 @@
       "sort_order": 95,
       "meta": {
         "en_label": "Loving gaze",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "深深地爱恋凝视，深情地注视，极其柔软温存的目光",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "柔和水光眼神+放松舒展眉眼+极柔AU12闭合浅笑",
+        "visual_edit_zh": "眼睛充满细腻深情温柔注视、眉心完全柔和舒展，双唇轻柔闭合带着一抹沉静宠爱浅弧",
+        "conflict_negative_zh": "冷漠冰冷斜视，凶狠怒视，夸张露齿大笑，嫌弃皱鼻，五官变形"
       }
     },
     {
@@ -6038,9 +6513,9 @@
       "sub_category": "病娇",
       "title": "病娇 / Yandere",
       "summary": "融合了极度狂热的爱意与危险的疯狂，笑容令人毛骨悚然但极具吸引力。",
-      "prompt_zh": "病娇表情，疯狂偏执的爱之凝视，瞳孔放大，令人不安的笑容",
-      "prompt_en": "yandere expression, crazy obsessive love stare, dilated pupils, unsettling smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "病娇，瞳孔微缩却眼白略显亢奋睁大直勾勾锁死目标，双颊微红而嘴唇扯出一抹偏执诡异甜笑",
+      "prompt_en": "yandere obsessive look, wide unblinking eyes with fixed intense pupils, flushed cheeks, eerie unsettlingly sweet smile",
+      "negative_prompt": "正常柔和自然微笑，悲伤退缩落泪，困倦打哈欠，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6056,7 +6531,12 @@
       "sort_order": 96,
       "meta": {
         "en_label": "Yandere",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "病娇表情，疯狂偏执的爱之凝视，瞳孔放大，令人不安的笑容",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU5亢奋圆睁定视+强对比AU12偏执微颤笑+不眨眼直视",
+        "visual_edit_zh": "双眼极度专注不眨眼地死死盯住镜头透出病态狂热执念，唇角却扬起甜美却令人微寒的诡笑",
+        "conflict_negative_zh": "正常柔和自然微笑，悲伤退缩落泪，困倦打哈欠，五官变形"
       }
     },
     {
@@ -6066,9 +6546,9 @@
       "sub_category": "傲娇",
       "title": "傲娇 / Tsundere",
       "summary": "嘴上说着不要，身体和泛红的脸颊却很诚实，典型的口嫌体正直。",
-      "prompt_zh": "傲娇神情，突然带着轻微红晕移开视线，生气地撅嘴",
-      "prompt_en": "tsundere look, looking away abruptly with a slight blush, pouting angrily",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "傲娇，双颊带着几分倔强红晕却刻意扭脸将视线傲气移向一旁，双唇微撅带一丝假装不满的娇怒",
+      "prompt_en": "tsundere look, flushed cheeks turning face slightly aside with averted proud glance, stubbornly pouting closed lips",
+      "negative_prompt": "温柔顺从微笑，嚎啕大哭，恐怖惊慌，冷酷麻木，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6084,7 +6564,12 @@
       "sort_order": 97,
       "meta": {
         "en_label": "Tsundere",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "傲娇神情，突然带着轻微红晕移开视线，生气地撅嘴",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "侧转偏头避视线+双颊红晕+AU22倔强微撅唇+轻AU4",
+        "visual_edit_zh": "脸颊微红同时略微偏转下颌移开视线装作不理人，嘴唇轻轻向前撅起显露口嫌体正直娇态",
+        "conflict_negative_zh": "温柔顺从微笑，嚎啕大哭，恐怖惊慌，冷酷麻木，五官变形"
       }
     },
     {
@@ -6094,9 +6579,9 @@
       "sub_category": "微醺",
       "title": "微醺 / Tipsy",
       "summary": "酒精作用下的放松状态，脸颊带有红晕，眼神略微迷离但很开心。",
-      "prompt_zh": "微醺的表情，微微泛红温暖的脸，极度放松的柔和微笑",
-      "prompt_en": "tipsy expression, slightly flushed warm face, deeply relaxed soft smile",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "微醺，双颊与鼻梁泛起温热微醉潮红，眼睑微沉眼神略显松弛迷糊，嘴角挂着慵懒柔暖浅笑",
+      "prompt_en": "tipsy warm expression, flushed cheeks and nose from light wine, relaxed heavy-lidded soft eyes, languid gentle smile",
+      "negative_prompt": "清醒锐利怒视，惊恐惨白，苦大仇深哭泣，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6112,7 +6597,12 @@
       "sort_order": 98,
       "meta": {
         "en_label": "Tipsy",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "微醺的表情，微微泛红温暖的脸，极度放松的柔和微笑",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "微醉面颊潮红+AU41微沉松弛眼睑+柔和AU12微笑",
+        "visual_edit_zh": "脸色红润暖和、双眼因酒意微醺而带柔光微沉，唇角放松自然轻弯呈慵懒舒适惬意神态",
+        "conflict_negative_zh": "清醒锐利怒视，惊恐惨白，苦大仇深哭泣，五官变形"
       }
     },
     {
@@ -6122,9 +6612,9 @@
       "sub_category": "沉醉",
       "title": "沉醉 / Intoxicated",
       "summary": "完全沉浸在某种极致的感官享受中，精神达到愉悦的顶峰。",
-      "prompt_zh": "在情感中沉醉，纯粹的极乐，超然的神情，在愉悦中闭上眼睛",
-      "prompt_en": "intoxicated with emotion, pure bliss, transcendent look, eyes closed in pleasure",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "沉醉，双目微仰轻轻闭起享受般眉峰微扬舒展，双唇轻启透出一丝忘我愉悦的叹息",
+      "prompt_en": "intoxicated in pure bliss, eyes softly closed, head tilted slightly back with relaxed raised brows and parted lips",
+      "negative_prompt": "惊恐瞪眼，厌恶皱鼻，咬牙愤怒，冷漠呆滞，五官变形",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6140,7 +6630,12 @@
       "sort_order": 99,
       "meta": {
         "en_label": "Intoxicated",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "在情感中沉醉，纯粹的极乐，超然的神情，在愉悦中闭上眼睛",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU43安然闭眼+头微后仰+放松舒展眉眼+AU25轻启唇",
+        "visual_edit_zh": "头微微仰起闭上双眼沉浸在美妙感受中，眉眼与两颊无比松弛安详，嘴唇轻启呈陶醉叹息",
+        "conflict_negative_zh": "惊恐瞪眼，厌恶皱鼻，咬牙愤怒，冷漠呆滞，五官变形"
       }
     },
     {
@@ -6150,9 +6645,9 @@
       "sub_category": "坚定",
       "title": "坚定 / Determined",
       "summary": "下定决心的神态，下颌线紧绷，眼神犹如磐石般不可动摇。",
-      "prompt_zh": "坚定的强硬神情，坚决的注视，毫不动摇的凶猛眼神，下巴紧绷",
-      "prompt_en": "determined strong look, resolute stare, unwavering fierce eyes, set jaw",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "prompt_zh": "坚定，眉骨微沉刚毅、双眼如炬毫不动摇地直视前方，下颌咬肌清晰收紧而双唇水平稳闭",
+      "prompt_en": "determined resolute expression, firm lowered brows, unwavering fierce focused eyes, set clenched jawline, straight closed lips",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6168,7 +6663,12 @@
       "sort_order": 100,
       "meta": {
         "en_label": "Determined",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "坚定的强硬神情，坚决的注视，毫不动摇的凶猛眼神，下巴紧绷",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "AU4坚定微压眉+锐利直视+下颌线紧绷+AU24平闭唇",
+        "visual_edit_zh": "眼神锐利清澈毫不闪烁直视正前方，下颌线条清晰紧实，双唇稳固闭合毫不露笑显露毅然决心",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {
@@ -6177,10 +6677,10 @@
       "category": "暧昧、特殊风格与状态 (Romantic, Stylized & States)",
       "sub_category": "王者凝视",
       "title": "王者凝视 / Royal gaze",
-      "summary": "自带压倒性的气场，不怒自威，让人产生臣服之心的统治者神态。 这一部分解决“表情之外的身体叙事”。动作提示词的重点不是堆动作名，而是明确起始姿态、动作过程、情绪目的、镜头方式和禁止项。双人镜头还要额外控制空间关系、视线与接触位置。",
-      "prompt_zh": "王者凝视，庄严无上的目光，威严发号施令的表情，带着权威俯视",
-      "prompt_en": "royal gaze, majestic supreme stare, commanding expression, looking down with authority",
-      "negative_prompt": "表情自然克制，无五官崩坏或过度夸张变形",
+      "summary": "自带压倒性的气场，不怒自威，让人产生臣服之心的统治者神态。",
+      "prompt_zh": "王者凝视，下巴微抬稳重居中、眼睑略微沉稳半垂俯视众生，眼神深邃极具压迫威严，唇线平直肃穆",
+      "prompt_en": "royal commanding gaze, subtly elevated chin with calm half-hooded eyes looking down with supreme authority, flat solemn lips",
+      "negative_prompt": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情",
       "applicable_modules": [
         "image-gen",
         "video-gen",
@@ -6196,7 +6696,12 @@
       "sort_order": 101,
       "meta": {
         "en_label": "Royal gaze",
-        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx"
+        "source_file": "AI角色表情动作与镜头表演提示词手册_最终整合版.docx",
+        "legacy_prompt_zh": "王者凝视，庄严无上的目光，威严发号施令的表情，带着权威俯视",
+        "catalog_revision": "expr_facs_v2",
+        "f_action_units": "稳重微扬下颌+威严半垂眼皮俯视+绝对平静AU24直唇",
+        "visual_edit_zh": "全脸去尽浮躁与讨好笑意：端正昂颌从容俯视镜头，双眼沉静自带压迫权威气场，嘴唇平直肃穆",
+        "conflict_negative_zh": "露齿大笑，灿烂微笑，甜美笑容，弯眼月牙笑，苹果肌鼓起，亲和温柔神态，五官变形扭曲，夸张卡通表情"
       }
     },
     {

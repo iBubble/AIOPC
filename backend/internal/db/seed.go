@@ -379,7 +379,17 @@ func (d *Database) importPromptCraftJSON(ctx context.Context, filePath string) {
 				prompt_zh, prompt_en, negative_prompt, applicable_modules, tags, meta, enabled, sort_order
 			)
 			VALUES($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12::jsonb, TRUE, $13)
-			ON CONFLICT (id) DO NOTHING
+			ON CONFLICT (id) DO UPDATE SET
+				summary = EXCLUDED.summary,
+				prompt_zh = EXCLUDED.prompt_zh,
+				prompt_en = EXCLUDED.prompt_en,
+				negative_prompt = EXCLUDED.negative_prompt,
+				meta = EXCLUDED.meta,
+				updated_at = NOW()
+			WHERE prompt_craft_items.workspace_id IS NULL
+			  AND COALESCE(EXCLUDED.meta->>'catalog_revision', '') <> ''
+			  AND COALESCE(prompt_craft_items.meta->>'catalog_revision', '') <> COALESCE(EXCLUDED.meta->>'catalog_revision', '')
+			  AND COALESCE(prompt_craft_items.meta->>'user_edited', 'false') <> 'true'
 		`, id, domain, cat, subCat, title, summary, promptZH, promptEN, neg, modsJSON, tagsJSON, metaJSON, sortOrder)
 	}
 }

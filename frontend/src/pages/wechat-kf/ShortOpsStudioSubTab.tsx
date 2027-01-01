@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { uploadFileChunked, type UploadProgress } from '@/lib/uploader';
 import type { TaskRecord } from '@/types/api';
 import { launchDouyinOAuth, watchDouyinOAuthSession } from './ShortOpsAccountForm';
@@ -114,6 +115,18 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
     pollTimerRef.current = window.setTimeout(() => void check(), 1500);
   }, [onNotice, onRefreshHistory]);
 
+  const resetStudioInputs = useCallback(() => {
+    setSourceAssetId('');
+    setSourceFilename('');
+    setVoiceAssetId('');
+    setVoiceFilename('');
+    setTitle('');
+    setTags(['AI效率', '短视频运营']);
+    setSubtitlesText('');
+    setAudioMix('duck_original');
+    setAutoSubtitles(true);
+  }, []);
+
   const handleRender = async () => {
     if (!sourceAssetId) { onNotice({ tone: 'warn', text: '请先上传或选取主视频/图片素材' }); return; }
     setRendering(true); setRenderedAssetId(''); setRenderProgress(5); setRenderStage('已提交 9:16 竖屏渲染队列...');
@@ -125,8 +138,8 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
         subtitles: cues.length > 0 ? cues : undefined, auto_subtitles: autoSubtitles && cues.length === 0,
       });
       const direct = res.rendered_asset_id || res.output_asset_id || '';
-      if (direct) { setRenderedAssetId(direct); setRendering(false); setRenderProgress(100); onRefreshHistory(); return; }
-      if (res.task_id) { setRenderTaskId(res.task_id); onRefreshHistory(); pollRenderTask(res.task_id); return; }
+      if (direct) { setRenderedAssetId(direct); setRendering(false); setRenderProgress(100); resetStudioInputs(); onRefreshHistory(); return; }
+      if (res.task_id) { setRenderTaskId(res.task_id); resetStudioInputs(); onRefreshHistory(); pollRenderTask(res.task_id); return; }
       setRendering(false);
     } catch (err) {
       setRendering(false); setRenderTaskId('');
@@ -155,6 +168,9 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
         package_asset_id: created.package_asset_id, package_download_url: created.package_download_url,
         meta: created.meta, created_at: created.created_at || new Date().toISOString(),
       });
+      resetStudioInputs();
+      setScheduleAt('');
+      setPublishMode('now');
       onNotice({ tone: 'ok', text: '发布任务已提交，请在任务中心双栏视图核对结果' });
     } catch (err) {
       onNotice({ tone: 'err', text: err instanceof Error ? err.message : '提交发布任务失败' });
@@ -163,31 +179,35 @@ export const ShortOpsStudioSubTab: React.FC<ShortOpsStudioSubTabProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <ShortOpsUploadCard
-          sourceAssetId={sourceAssetId} renderedAssetId={renderedAssetId} sourceFilename={sourceFilename} uploading={uploading} uploadProgress={uploadProgress}
-          voiceAssetId={voiceAssetId} voiceFilename={voiceFilename} uploadingVoice={uploadingVoice} autoSubtitles={autoSubtitles} subtitlesText={subtitlesText}
-          rendering={rendering} renderTaskId={renderTaskId} renderProgress={renderProgress} renderStage={renderStage} title={title} tags={tags}
-          onFileChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUploading(true); try { const a = await uploadFileChunked({ file: f, category: 'short_ops', onProgress: setUploadProgress }); setSourceAssetId(a.id); setSourceFilename(f.name); setRenderedAssetId(''); } catch (err) { onNotice({ tone: 'err', text: err instanceof Error ? err.message : '上传失败' }); } finally { setUploading(false); e.target.value = ''; } }}
-          onSelectSourceAsset={(a) => { setSourceAssetId(a.id); setSourceFilename(a.filename || a.id); setRenderedAssetId(''); }}
-          onVoiceChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUploadingVoice(true); try { const a = await uploadFileChunked({ file: f, category: 'short_ops_voice' }); setVoiceAssetId(a.id); setVoiceFilename(f.name); } catch (err) { onNotice({ tone: 'err', text: err instanceof Error ? err.message : '配音上传失败' }); } finally { setUploadingVoice(false); e.target.value = ''; } }}
-          onSelectVoiceAsset={(a) => { setVoiceAssetId(a.id); setVoiceFilename(a.filename || a.id); }}
-          onClearVoice={() => { setVoiceAssetId(''); setVoiceFilename(''); }}
-          onAutoSubtitlesChange={setAutoSubtitles} onSubtitlesTextChange={setSubtitlesText} onTitleChange={setTitle} onTagsChange={setTags}
-          onVoiceGenerated={(aid, fname) => { setVoiceAssetId(aid); setVoiceFilename(fname); onNotice({ tone: 'ok', text: `已生成配音并存入素材库（${fname}）` }); }}
-          onErrorNotice={(msg) => onNotice({ tone: 'err', text: msg })}
-        />
-        <ShortOpsPublishPanel
-          templates={templates} accounts={accounts} selectedTemplateId={selectedTemplateId} audioMix={audioMix} accountId={accountId}
-          publishMode={publishMode} scheduleAt={scheduleAt} renderedAssetId={renderedAssetId} sourceAssetId={sourceAssetId}
-          recentRenderAsset={recentRenderAsset} rendering={rendering} publishing={publishing} onSelectTemplate={onSelectTemplate}
-          onAudioMixChange={(m) => { setAudioMix(m); if (m === 'keep_original') { setVoiceAssetId(''); setVoiceFilename(''); } }}
-          onAccountChange={setAccountId} onGoAccounts={onGoAccounts} onPublishModeChange={setPublishMode} onScheduleAtChange={setScheduleAt}
-          onUseRecentRender={() => { if (!recentRenderAsset) return; setRenderedAssetId(recentRenderAsset.assetId); if (!title.trim()) setTitle(recentRenderAsset.title); onNotice({ tone: 'ok', text: `已快捷载入最近完成的模板成片（${recentRenderAsset.title}）` }); }}
-          onAuthorizeDouyinPublish={(acc) => void launchDouyinOAuth({ stage: acc.status === 'expired' || acc.auth_status === 'reauthorization_required' ? 'login' : 'publish', accountId: acc.id, clientKey: acc.client_key, accountName: acc.account_name }).then(({ url, sessionId }) => { window.open(url, 'douyin_oauth_pub', 'width=640,height=720,noopener=no'); onNotice({ tone: 'ok', text: '已打开抖音官方授权页，扫码后将自动更新状态' }); watchDouyinOAuthSession(sessionId, (ok, msg) => { onNotice({ tone: ok ? 'ok' : 'err', text: msg }); if (ok) onRefreshAccounts?.(); }); }).catch((err) => onNotice({ tone: 'err', text: err instanceof Error ? err.message : '无法打开抖音授权页' }))}
-          onRender={() => void handleRender()} onPublish={() => void handlePublish()}
-        />
-      </div>
+      <SplitScrollGrid mode="section" breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-7">
+          <ShortOpsUploadCard
+            sourceAssetId={sourceAssetId} renderedAssetId={renderedAssetId} sourceFilename={sourceFilename} uploading={uploading} uploadProgress={uploadProgress}
+            voiceAssetId={voiceAssetId} voiceFilename={voiceFilename} uploadingVoice={uploadingVoice} autoSubtitles={autoSubtitles} subtitlesText={subtitlesText}
+            rendering={rendering} renderTaskId={renderTaskId} renderProgress={renderProgress} renderStage={renderStage} title={title} tags={tags}
+            onFileChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUploading(true); try { const a = await uploadFileChunked({ file: f, category: 'short_ops', onProgress: setUploadProgress }); setSourceAssetId(a.id); setSourceFilename(f.name); setRenderedAssetId(''); } catch (err) { onNotice({ tone: 'err', text: err instanceof Error ? err.message : '上传失败' }); } finally { setUploading(false); e.target.value = ''; } }}
+            onSelectSourceAsset={(a) => { setSourceAssetId(a.id); setSourceFilename(a.filename || a.id); setRenderedAssetId(''); }}
+            onVoiceChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setUploadingVoice(true); try { const a = await uploadFileChunked({ file: f, category: 'short_ops_voice' }); setVoiceAssetId(a.id); setVoiceFilename(f.name); } catch (err) { onNotice({ tone: 'err', text: err instanceof Error ? err.message : '配音上传失败' }); } finally { setUploadingVoice(false); e.target.value = ''; } }}
+            onSelectVoiceAsset={(a) => { setVoiceAssetId(a.id); setVoiceFilename(a.filename || a.id); }}
+            onClearVoice={() => { setVoiceAssetId(''); setVoiceFilename(''); }}
+            onAutoSubtitlesChange={setAutoSubtitles} onSubtitlesTextChange={setSubtitlesText} onTitleChange={setTitle} onTagsChange={setTags}
+            onVoiceGenerated={(aid, fname) => { setVoiceAssetId(aid); setVoiceFilename(fname); onNotice({ tone: 'ok', text: `已生成配音并存入素材库（${fname}）` }); }}
+            onErrorNotice={(msg) => onNotice({ tone: 'err', text: msg })}
+          />
+        </SplitScrollPane>
+        <SplitScrollPane className="lg:col-span-5">
+          <ShortOpsPublishPanel
+            templates={templates} accounts={accounts} selectedTemplateId={selectedTemplateId} audioMix={audioMix} accountId={accountId}
+            publishMode={publishMode} scheduleAt={scheduleAt} renderedAssetId={renderedAssetId} sourceAssetId={sourceAssetId}
+            recentRenderAsset={recentRenderAsset} rendering={rendering} publishing={publishing} onSelectTemplate={onSelectTemplate}
+            onAudioMixChange={(m) => { setAudioMix(m); if (m === 'keep_original') { setVoiceAssetId(''); setVoiceFilename(''); } }}
+            onAccountChange={setAccountId} onGoAccounts={onGoAccounts} onPublishModeChange={setPublishMode} onScheduleAtChange={setScheduleAt}
+            onUseRecentRender={() => { if (!recentRenderAsset) return; setRenderedAssetId(recentRenderAsset.assetId); if (!title.trim()) setTitle(recentRenderAsset.title); onNotice({ tone: 'ok', text: `已快捷载入最近完成的模板成片（${recentRenderAsset.title}）` }); }}
+            onAuthorizeDouyinPublish={(acc) => void launchDouyinOAuth({ stage: acc.status === 'expired' || acc.auth_status === 'reauthorization_required' ? 'login' : 'publish', accountId: acc.id, clientKey: acc.client_key, accountName: acc.account_name }).then(({ url, sessionId }) => { window.open(url, 'douyin_oauth_pub', 'width=640,height=720,noopener=no'); onNotice({ tone: 'ok', text: '已打开抖音官方授权页，扫码后将自动更新状态' }); watchDouyinOAuthSession(sessionId, (ok, msg) => { onNotice({ tone: ok ? 'ok' : 'err', text: msg }); if (ok) onRefreshAccounts?.(); }); }).catch((err) => onNotice({ tone: 'err', text: err instanceof Error ? err.message : '无法打开抖音授权页' }))}
+            onRender={() => void handleRender()} onPublish={() => void handlePublish()}
+          />
+        </SplitScrollPane>
+      </SplitScrollGrid>
       <ShortOpsRenderQueuePanel
         renderHistory={renderHistory} loadingHistory={loadingHistory} renderedAssetId={renderedAssetId} onRefresh={onRefreshHistory}
         onPickAsset={(id, t) => { setRenderedAssetId(id); if (!title.trim() && t) setTitle(t); onNotice({ tone: 'ok', text: `已选用历史成片（${id}）` }); }}

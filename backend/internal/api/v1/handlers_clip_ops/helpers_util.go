@@ -279,6 +279,9 @@ func failTaskSafe(d *common.Deps, workspaceID, taskID, msg string) {
 	if d == nil || d.Queue == nil {
 		return
 	}
+	if d.Queue.IsShuttingDown() {
+		return
+	}
 	fCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = d.Queue.UpdateProgress(fCtx, workspaceID, taskID, queue.StatusFailed, 0, 0, 0, "执行失败", msg, "", nil)

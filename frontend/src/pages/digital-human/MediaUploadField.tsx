@@ -1,9 +1,15 @@
 import React, { useRef, useState } from 'react';
 import { CheckCircle2, FileAudio, FileVideo, FolderOpen, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
-import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
+import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
 import { normalizeMediaUrl } from './types';
+
+const KIND_LABEL: Record<'image' | 'audio' | 'video', string> = {
+  image: '图片',
+  audio: '音频',
+  video: '视频',
+};
 
 export interface UploadedRef {
   assetId: string;
@@ -85,11 +91,15 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
           {hint && <span className="text-[11px] text-[var(--text-muted)]">{hint}</span>}
           <button
             type="button"
-            onClick={() => setPickerOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] hover:border-[var(--accent-border)]"
+            onClick={() => setPickerOpen(true)}
+            className={`inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium ${
+              purple
+                ? 'text-[var(--avatar-accent)] hover:border-[var(--avatar-border)]'
+                : 'text-[var(--accent)] hover:border-[var(--accent-border)]'
+            }`}
           >
             <FolderOpen className="h-3 w-3" />
-            <span>{pickerOpen ? '收起素材库' : '从素材库选择'}</span>
+            <span>从素材库选择</span>
           </button>
         </div>
       </div>
@@ -151,26 +161,23 @@ export const MediaUploadField: React.FC<MediaUploadFieldProps> = ({
         </button>
       )}
 
-      {pickerOpen && (
-        <div className="mt-2">
-          <AssetLibraryPicker
-            category={kind}
-            selectedId={value?.assetId ?? null}
-            onSelect={(asset) => {
-              onChange({
-                assetId: asset.id,
-                filename: asset.filename || asset.id,
-                size: asset.size ?? 0,
-                previewUrl: normalizeMediaUrl(asset.thumbnail_url || asset.url) || undefined,
-              });
-              setPickerOpen(false);
-            }}
-            gridClassName="grid-cols-2"
-            maxHeightClass="max-h-56"
-            showSelectedSummary={false}
-          />
-        </div>
-      )}
+      <AssetLibraryPickerModal
+        open={pickerOpen}
+        title={`从素材库选择${KIND_LABEL[kind]}`}
+        category={kind}
+        selectedId={value?.assetId ?? null}
+        emptyText={`素材库暂无${KIND_LABEL[kind]}，请先点击上传或前往素材库导入`}
+        onClose={() => setPickerOpen(false)}
+        onSelect={(asset) => {
+          const previewSource = kind === 'image' ? asset.thumbnail_url || asset.url : asset.url;
+          onChange({
+            assetId: asset.id,
+            filename: asset.filename || asset.id,
+            size: asset.size ?? 0,
+            previewUrl: normalizeMediaUrl(previewSource) || undefined,
+          });
+        }}
+      />
 
       {error && <p className="mt-1 text-[11px] text-[var(--status-err)]">{error}</p>}
     </div>

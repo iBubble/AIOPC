@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Grid3X3, ListTree, PersonStanding, Wand2 } from 'lucide-react';
+import { ExternalLink, Grid3X3, LayoutGrid, ListTree, PersonStanding, Wand2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PickedLibraryAsset, UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import type { MentionOption, TaskRecord } from '@/types/api';
 import { AiWriteDrawer } from './AiWriteDrawer';
 import { H3_STEP_PRESETS } from './constants';
@@ -29,8 +31,29 @@ interface SmartVideoTabProps {
   onRefreshTasks: () => void;
   onTaskCreated: (task: TaskRecord) => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
+  activeGridTaskCount?: number;
+  onOpenGridMaker?: () => void;
   onSendLongToDirector: (segments: LongWriteSegment[], title: string, extra?: { aspectRatio?: string; h3Mode?: H3WriteMode; refs?: UploadedMediaSlot[] }) => void;
 }
+
+const INITIAL_SMART_VIDEO_FORM: SmartVideoFormState = {
+  mode: 'fast_t2v',
+  engine: 'minimax_h3_local',
+  externalModel: '',
+  stepPreset: 'turbo_4',
+  shortEdge: 544,
+  loraId: '',
+  loraScale: 1.0,
+  aspectRatio: '16:9',
+  referenceFitMode: 'auto',
+  duration: 6,
+  fps: 24,
+  generateSound: true,
+  prompt: '',
+  firstFrame: null,
+  lastFrame: null,
+  refImages: [],
+};
 
 /** 智能视频生成标签页：默认极速文生 17s + 4 大工具抽屉 + 实时首帧/成片队列 */
 export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
@@ -43,32 +66,29 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
   onRefreshTasks,
   onTaskCreated,
   onDeleteTask,
+  activeGridTaskCount = 0,
+  onOpenGridMaker,
   onSendLongToDirector,
 }) => {
   const navigate = useNavigate();
   const [aiDrawer, setAiDrawer] = useState<'single' | 'long' | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
+  const [reuseGridTask, setReuseGridTask] = useState<TaskRecord | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [extraMentions, setExtraMentions] = useState<MentionOption[]>([]);
 
-  const [form, setForm] = useState<SmartVideoFormState>({
-    mode: 'fast_t2v',
-    engine: 'minimax_h3_local',
-    externalModel: '',
-    stepPreset: 'turbo_4',
-    shortEdge: 544,
-    loraId: '',
-    loraScale: 1.0,
-    aspectRatio: '16:9',
-    duration: 6,
-    fps: 24,
-    generateSound: true,
-    prompt: '',
-    firstFrame: null,
-    lastFrame: null,
-    refImages: [],
-  });
+  const reusableGridTasks = useMemo(
+    () =>
+      tasks.filter((t) => {
+        if (t.sub_mode !== 'grid_storyboard_compose') return false;
+        const segs = (t.result_payload as Record<string, unknown> | undefined)?.completed_segments;
+        return Array.isArray(segs) && segs.length > 0;
+      }),
+    [tasks],
+  );
+
+  const [form, setForm] = useState<SmartVideoFormState>({ ...INITIAL_SMART_VIDEO_FORM, refImages: [] });
 
   useEffect(() => {
     if (!incomingPrompt?.prompt) return;
@@ -97,7 +117,8 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
     setForm((p) => ({
       ...p,
       mode: 'fl2va',
-      stepPreset: 'turbo_4',
+      stepPreset: 'std_28',
+      shortEdge: 768,
       aspectRatio: validRatio ?? p.aspectRatio,
       prompt: gf.prompt?.trim() ? gf.prompt.trim() : p.prompt,
       firstFrame: toSlot(gf.firstFrame, 'grid_ff'),
@@ -196,6 +217,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         lora_id: form.loraId || undefined,
         lora_scale: form.loraId ? form.loraScale : undefined,
         reference_asset_ids: inputAssetIds,
+        reference_fit_mode: form.referenceFitMode,
       };
       const res = await api.post<{ task?: TaskRecord; task_id?: string }>('/api/v1/videos/generate', payload);
       onTaskCreated(
@@ -211,6 +233,10 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
           created_at: new Date().toISOString(),
         },
       );
+      [form.firstFrame, form.lastFrame, ...form.refImages].forEach((slot) => revokeBlobUrl(slot?.url));
+      setForm({ ...INITIAL_SMART_VIDEO_FORM, refImages: [] });
+      setExtraMentions([]);
+      setErrorMsg(null);
       onRefreshTasks();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '提交视频生成任务失败');
@@ -256,6 +282,9 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
       const restoredSlots = rawIds.map(toSlot);
       const ffId = typeof snap.first_frame_asset_id === 'string' ? snap.first_frame_asset_id.trim() : '';
       const lfId = typeof snap.last_frame_asset_id === 'string' ? snap.last_frame_asset_id.trim() : '';
+      const rawFit = String(snap.reference_fit_mode ?? 'auto');
+      const nextFit: SmartVideoFormState['referenceFitMode'] =
+        rawFit === 'outpaint' || rawFit === 'smart_crop' || rawFit === 'none' ? rawFit : 'auto';
       return {
         ...prev,
         prompt: String(snap.prompt ?? prev.prompt),
@@ -263,6 +292,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         stepPreset: nextPreset,
         shortEdge: nextEdge,
         aspectRatio: (snap.aspect_ratio as SmartVideoFormState['aspectRatio']) || prev.aspectRatio,
+        referenceFitMode: nextFit,
         duration: Number(snap.duration_sec ?? snap.duration ?? prev.duration) || prev.duration,
         fps: Number(snap.fps ?? prev.fps) || prev.fps,
         generateSound: typeof snap.generate_sound === 'boolean' ? snap.generate_sound : prev.generateSound,
@@ -283,7 +313,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <button type="button" onClick={() => setAiDrawer('single')} className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:border-[var(--accent)]">
           <Wand2 className="h-4 w-4 shrink-0 text-[var(--accent)]" />
           <div className="min-w-0">
@@ -296,6 +326,20 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[var(--text-primary)]">长视频 1–3 段拆解</div>
             <div className="truncate text-[11px] text-[var(--text-muted)]">10s/20s/30s 连续拆段送入导演台</div>
+          </div>
+        </button>
+        <button type="button" onClick={() => (onOpenGridMaker ? onOpenGridMaker() : navigate('/video-gen?tab=grid-storyboard'))} className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:border-[var(--accent)]">
+          <LayoutGrid className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+              <span>宫格分镜图制作</span>
+              {activeGridTaskCount > 0 && (
+                <span className="rounded-full bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+                  {activeGridTaskCount}
+                </span>
+              )}
+            </div>
+            <div className="truncate text-[11px] text-[var(--text-muted)]">6/9/18/25 宫格拆镜生图 · 单格重绘</div>
           </div>
         </button>
         <button type="button" onClick={() => setGridOpen(true)} className="studio-card flex items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:border-[var(--accent)]">
@@ -323,8 +367,8 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-6">
+      <SplitScrollGrid breakpoint="xl" gap="6">
+        <SplitScrollPane className="xl:col-span-6">
           <SmartVideoForm
             form={form}
             mentionOptions={mergedMentions}
@@ -347,11 +391,20 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
             }
             onSubmit={() => void handleSubmit()}
           />
-        </div>
-        <div className="xl:col-span-6">
-          <SmartVideoQueue tasks={tasks} onRefresh={onRefreshTasks} onReuseTask={handleReuseTask} onDeleteTask={onDeleteTask} />
-        </div>
-      </div>
+        </SplitScrollPane>
+        <SplitScrollPane className="xl:col-span-6">
+          <SmartVideoQueue
+            tasks={tasks}
+            onRefresh={onRefreshTasks}
+            onReuseTask={handleReuseTask}
+            onPartialRerunGridTask={(t) => {
+              setReuseGridTask(t);
+              setGridOpen(true);
+            }}
+            onDeleteTask={onDeleteTask}
+          />
+        </SplitScrollPane>
+      </SplitScrollGrid>
 
       <AiWriteDrawer
         mode={aiDrawer}
@@ -410,7 +463,14 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         open={gridOpen}
         initialAssetId={incomingGridAssetId}
         onConsumedInitialAsset={onConsumedGridAsset}
-        onClose={() => setGridOpen(false)}
+        reusableGridTasks={reusableGridTasks}
+        initialReuseTask={reuseGridTask}
+        onConsumedReuseTask={() => setReuseGridTask(null)}
+        onClose={() => {
+          setReuseGridTask(null);
+          setGridOpen(false);
+        }}
+        onOpenGridMaker={onOpenGridMaker}
         onTaskCreated={onTaskCreated}
         onSendFramesToSmartVideo={applyGridFrames}
       />

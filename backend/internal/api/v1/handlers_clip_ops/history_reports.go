@@ -88,7 +88,10 @@ func handleListHistoryReports(d *common.Deps) http.HandlerFunc {
 
 		listArgs := append(args, size, offset)
 		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT id, report_type, ref_id, title, duration_sec, resolution, summary, created_at
+			SELECT id, report_type, ref_id, title, duration_sec, resolution, summary, created_at,
+			       COALESCE(report_payload->>'generation_started_at',''),
+			       COALESCE(report_payload->>'generation_finished_at',''),
+			       COALESCE(report_payload->>'generation_duration_ms','')
 			FROM history_reports `+where+` ORDER BY created_at DESC LIMIT $`+strFromAny(len(args)+1)+` OFFSET $`+strFromAny(len(args)+2), listArgs...)
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询历史报告失败")
@@ -97,14 +100,16 @@ func handleListHistoryReports(d *common.Deps) http.HandlerFunc {
 		defer rows.Close()
 		items := make([]map[string]any, 0)
 		for rows.Next() {
-			var id, rtype, refID, title, res, summary string
+			var id, rtype, refID, title, res, summary, rawStart, rawFinish, rawDur string
 			var dur float64
 			var creAt time.Time
-			if rows.Scan(&id, &rtype, &refID, &title, &dur, &res, &summary, &creAt) == nil {
-				items = append(items, map[string]any{
+			if rows.Scan(&id, &rtype, &refID, &title, &dur, &res, &summary, &creAt, &rawStart, &rawFinish, &rawDur) == nil {
+				item := map[string]any{
 					"id": id, "report_type": rtype, "ref_id": refID, "title": title,
 					"duration_sec": dur, "resolution": res, "summary": summary, "created_at": creAt,
-				})
+				}
+				attachHistoryReportTiming(item, rawStart, rawFinish, rawDur)
+				items = append(items, item)
 			}
 		}
 		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: size})
@@ -130,12 +135,26 @@ func handleGetHistoryReport(d *common.Deps) http.HandlerFunc {
 		}
 		row.Payload = normalizeHistoryDramaPayload(row.ReportType, unmarshalJSONOr(payRaw, map[string]any{}))
 		edges, nodes := queryHistoryReportLineage(r.Context(), d, claims.WorkspaceID, row.RefID, row.Payload)
-		common.OK(w, map[string]any{
+		out := map[string]any{
 			"id": row.ID, "report_type": row.ReportType, "ref_id": row.RefID,
 			"title": row.Title, "duration_sec": row.DurationSec, "resolution": row.Resolution,
 			"summary": row.Summary, "report_payload": row.Payload, "created_at": row.CreatedAt,
 			"lineage_edges": edges, "lineage_nodes": nodes,
-		})
+		}
+		attachHistoryReportTiming(out, row.Payload["generation_started_at"], row.Payload["generation_finished_at"], row.Payload["generation_duration_ms"])
+		common.OK(w, out)
+	}
+}
+
+func attachHistoryReportTiming(out map[string]any, rawStart, rawFinish, rawDur any) {
+	if s := strFromAny(rawStart); s != "" {
+		out["started_at"] = s
+	}
+	if f := strFromAny(rawFinish); f != "" {
+		out["finished_at"] = f
+	}
+	if dMs := int64(floatFromAny(rawDur)); dMs > 0 {
+		out["generation_duration_ms"] = dMs
 	}
 }
 

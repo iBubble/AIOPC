@@ -88,3 +88,11 @@ export function formatAssetMeta(asset: PickableAsset): string {
   }
   return parts.join(' · ');
 }
+
+export function extractPageTotal(raw: unknown, fallbackLen: number): number {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const t = Number((raw as Record<string, unknown>).total);
+    if (Number.isFinite(t) && t >= 0) return t;
+  }
+  return fallbackLen;
+}

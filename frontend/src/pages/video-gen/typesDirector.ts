@@ -1,9 +1,11 @@
+import type { GridStoryboardIncomingSeed } from '../image-gen/gridStoryboardTypes';
 import type { UploadedMediaSlot } from './types';
 
 export type DirectorMode = 't2v' | 'i2v' | 'fl2v' | 'v2v' | 'rv2v' | 'r2v';
 
 export type DirectorWorkflowId =
   | 'DIRECTOR_TESTED8'
+  | 'DIRECTOR_CINEMA_21'
   | 'TURBO_8'
   | 'VIDEO_REPLICA'
   | 'V8_STREAM_1080P'
@@ -17,6 +19,7 @@ export interface DirectorSegment {
   negativePrompt?: string;
   shotSize: string;
   cameraMovement: string;
+  chainLastFrame?: boolean;
   referenceAssets?: UploadedMediaSlot[];
   seed?: string;
 }
@@ -42,8 +45,10 @@ export interface DirectorAdvancedParams {
   scheduler: string;
   flowShift: number;
   audioFlowShift: number;
-  soundMode: 'generate' | 'original' | 'mute';
+  soundMode: 'ambient' | 'generate' | 'original' | 'mute';
+  antiLiquify: 'off' | 'balanced' | 'max';
   contextFrames: 5 | 22 | 39 | 56;
+  referenceFitMode: 'auto' | 'outpaint' | 'smart_crop' | 'none';
   seed: string;
 }
 
@@ -77,6 +82,7 @@ export interface IncomingSegmentLike {
   camera?: string;
   camera_movement?: string;
   enabled?: boolean;
+  chain_last_frame?: boolean;
   first_frame_asset_id?: string;
   first_frame_url?: string;
   reference_asset_ids?: string[];
@@ -84,12 +90,14 @@ export interface IncomingSegmentLike {
 }
 
 export interface IncomingDirectorPayload {
-  tab?: 'smart-video' | 'director-console';
+  tab?: 'smart-video' | 'grid-storyboard' | 'director-console';
+  gridStoryboardSeed?: GridStoryboardIncomingSeed;
   title?: string;
   aspectRatio?: string;
   aspect_ratio?: string;
   mode?: DirectorMode;
   h3Mode?: string;
+  soundMode?: 'ambient' | 'generate' | 'original' | 'mute';
   workflowId?: DirectorWorkflowId;
   segments?: IncomingSegmentLike[];
   directorPayload?: {
@@ -97,6 +105,7 @@ export interface IncomingDirectorPayload {
     aspectRatio?: string;
     h3Mode?: string;
     mode?: DirectorMode;
+    soundMode?: 'ambient' | 'generate' | 'original' | 'mute';
     workflowId?: DirectorWorkflowId;
     assetBible?: string[];
     segments?: IncomingSegmentLike[];

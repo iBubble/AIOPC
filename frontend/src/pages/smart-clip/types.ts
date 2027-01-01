@@ -91,6 +91,10 @@ export interface ClipProject {
   clean_asset_id?: string;
   clean_url?: string;
   srt_url?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  active_duration_ms?: number;
+  generation_duration_ms?: number | null;
   created_at: string;
   updated_at?: string;
 }

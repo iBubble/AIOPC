@@ -18,8 +18,10 @@ import {
 } from 'lucide-react';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { isActiveTaskStatus, useActiveTaskPolling } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { uploadFileChunked } from '@/lib/uploader';
 import type { MediaAsset, TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -145,6 +147,7 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
         prev
           ? {
               ...prev,
+              ...mergeTaskTimingFromEvent(prev, ev),
               status: ev.status,
               progress: ev.progress ?? prev.progress,
               seg_idx: ev.seg_idx ?? prev.seg_idx,
@@ -152,6 +155,7 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
               stage: ev.stage ?? prev.stage,
               message: ev.message ?? prev.message,
               error_message: ev.error_message ?? prev.error_message,
+              updated_at: ev.updated_at || prev.updated_at,
             }
           : prev,
       );
@@ -315,7 +319,28 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
         seg_total: 4,
         stage: '初始化 Local-First 分析队列',
       });
-      setNotice({ ok: true, text: `已启动 Local-First 智能分析（${res.model || 'Qwen3.8-27B'}），下方可实时跟踪分块进度与多机位偏移。` });
+      setProMode(false);
+      setName('');
+      setMode('single_replay_slice');
+      setStructure('golden_hook');
+      setTemplateId('glass-orbit-presenter');
+      setAspectRatio('16:9');
+      setResolution('1080p');
+      setTargetDurationSec(60);
+      setCandidateCount(4);
+      setTopicKeywords('');
+      setLangs('zh');
+      setAutoApproveSafe(false);
+      setAssets([]);
+      setLibrarySelectedIds([]);
+      setSrtName('');
+      setSrtContent('');
+      setMulticamSync(true);
+      setRemoveSilences(true);
+      setHighlightThreshold(0.75);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (srtInputRef.current) srtInputRef.current.value = '';
+      setNotice({ ok: true, text: `已启动 Local-First 智能分析（${res.model || 'Qwen3.8-27B'}），参数已重置，下方可实时跟踪分块进度。` });
     } catch (err) {
       setNotice({ text: `分析启动失败：${err instanceof Error ? err.message : '请检查登录后重试'}` });
     } finally {
@@ -326,8 +351,8 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
   const pct = Math.max(0, Math.min(100, Math.round(activeTask?.progress ?? 0)));
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <div className="space-y-5 lg:col-span-8">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane className="space-y-5 lg:col-span-8">
         <div className="studio-card rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -543,9 +568,9 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
             </div>
           )}
         </div>
-      </div>
+      </SplitScrollPane>
 
-      <aside className="space-y-4 lg:col-span-4">
+      <SplitScrollPane as="aside" className="space-y-4 lg:col-span-4">
         <div className="studio-card rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
@@ -638,7 +663,7 @@ export const AutoClipTab: React.FC<AutoClipTabProps> = ({ templates, onProjectCr
             </p>
           )}
         </div>
-      </aside>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

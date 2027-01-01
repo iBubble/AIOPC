@@ -393,14 +393,14 @@ func newGalleryFacetCollector() *galleryFacetCollector {
 	}
 }
 
-func (fc *galleryFacetCollector) recordPose(p *refGalleryPose) {
+func (fc *galleryFacetCollector) recordPose(p *refGalleryPose, includeCat bool) {
 	if p.Series != "" {
 		fc.poseSeries[p.Series]++
 		if p.SeriesLabel != "" {
 			fc.poseSeriesLbl[p.Series] = p.SeriesLabel
 		}
 	}
-	if p.Category != "" {
+	if includeCat && p.Category != "" {
 		fc.poseCats[p.Category]++
 	}
 	if p.Series == "upper" {
@@ -656,13 +656,14 @@ func queryReferenceGallery(idx *refGalleryIndex, ovs map[string]common.Reference
 			if !canView(en, nsfw) {
 				continue
 			}
-			fc.recordPose(p)
+			groupMatched := matchAnyGalleryFacet(opts.Group, p.Group, p.GroupLabel, p.Series, p.SeriesLabel)
+			fc.recordPose(p, groupMatched)
 			visCounts["pose_groups"]++
 			visCounts["pose_variants"] += len(p.Variants)
 			visCounts["total_assets"] += len(p.Variants)
 			visCounts["total_entries"]++
-			if !matchAnyGalleryFacet(opts.Category, p.Category, p.CategoryEN, p.CategoryJA) ||
-				!matchAnyGalleryFacet(opts.Group, p.Group, p.GroupLabel, p.Series, p.SeriesLabel) ||
+			if !groupMatched ||
+				!matchAnyGalleryFacet(opts.Category, p.Category, p.CategoryEN, p.CategoryJA) ||
 				!matchGalleryKeyword(opts.Keyword, p.ID, p.LegacyID, p.RawID, p.Code, p.Name, p.NameEN, p.Category, p.GroupLabel, strings.Join(p.Tags, " ")) {
 				continue
 			}
@@ -1139,6 +1140,68 @@ func checkRefGalleryAccess(ctx context.Context, d *common.Deps, claims *security
 	}
 	return true, ""
 }
+func findExistingGallerySavedAsset(
+	ctx context.Context,
+	d *common.Deps,
+	wsID string,
+	spec *refGalleryImageSpec,
+) (map[string]any, bool) {
+	var charID, existingAssetID string
+	if hasDB(d) {
+		var name, cat, viewAngle, colorTone, region, hairstyle, imgPath, promptZH string
+		err := d.DB.Pool.QueryRow(ctx, `
+			SELECT id, name, COALESCE(category,''), COALESCE(view_angle,''), COALESCE(color_tone,''),
+			       COALESCE(region,''), COALESCE(hairstyle,''), COALESCE(image_path,''), COALESCE(prompt_zh,''),
+			       COALESCE(meta->>'asset_id','')
+			FROM character_catalog
+			WHERE workspace_id=$1
+			  AND COALESCE(source_type,'')='reference_gallery'
+			  AND meta->>'gallery_id'=$2
+			  AND COALESCE(meta->>'angle','')=$3
+			ORDER BY created_at DESC
+			LIMIT 1
+		`, wsID, spec.CanonicalID, spec.Angle).Scan(
+			&charID, &name, &cat, &viewAngle, &colorTone, &region, &hairstyle, &imgPath, &promptZH, &existingAssetID,
+		)
+		if err != nil {
+			return nil, false
+		}
+	} else {
+		memPrivateChars.RLock()
+		for _, it := range memPrivateChars.items {
+			if it.WorkspaceID != wsID || it.SourceType != "reference_gallery" {
+				continue
+			}
+			gid, _ := it.Meta["gallery_id"].(string)
+			ang, _ := it.Meta["angle"].(string)
+			aid, _ := it.Meta["asset_id"].(string)
+			if gid == spec.CanonicalID && ang == spec.Angle && aid != "" {
+				charID = it.ID
+				existingAssetID = aid
+				break
+			}
+		}
+		memPrivateChars.RUnlock()
+	}
+	if charID == "" || existingAssetID == "" {
+		return nil, false
+	}
+	fp, _, err := loadAssetFilePart(ctx, d, wsID, existingAssetID)
+	if err != nil || len(fp.Data) == 0 {
+		return nil, false
+	}
+	return map[string]any{
+		"asset_id":      existingAssetID,
+		"character_id":  charID,
+		"id":            existingAssetID,
+		"url":           "/api/v1/assets/" + existingAssetID + "/download?inline=1",
+		"thumbnail_url": "/api/v1/assets/" + existingAssetID + "/download?thumb=1&inline=1",
+		"gallery_id":    spec.CanonicalID,
+		"angle":         spec.Angle,
+		"reused":        true,
+	}, true
+}
+
 func saveGallerySpecAsPrivateAsset(
 	ctx context.Context,
 	d *common.Deps,
@@ -1149,6 +1212,11 @@ func saveGallerySpecAsPrivateAsset(
 	mimeType string,
 	customName string,
 ) (map[string]any, error) {
+	if strings.TrimSpace(customName) == "" {
+		if existing, ok := findExistingGallerySavedAsset(ctx, d, claims.WorkspaceID, spec); ok {
+			return existing, nil
+		}
+	}
 	extra := map[string]any{
 		"gallery_id":   spec.CanonicalID,
 		"gallery_type": spec.ItemType,

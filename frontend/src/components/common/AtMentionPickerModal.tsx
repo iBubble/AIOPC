@@ -1,14 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Film, FolderOpen, Image as ImageIcon, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { AssetLibraryPicker } from './AssetLibraryPicker';
+import { AtMentionGalleryPanel } from './AtMentionGalleryPanel';
+import { extractPageTotal } from './assetPickerUtils';
 import {
   LIBRARY_ENTRIES,
   resolveMediaThumbUrl,
   type AtMentionLibraryKind,
   type PickedLibraryAsset,
 } from './atMentionUtils';
+
+const LIB_PAGE_SIZE = 60;
 
 export interface AtMentionPickerModalProps {
   open: boolean;
@@ -65,52 +69,90 @@ export const AtMentionPickerModal: React.FC<AtMentionPickerModalProps> = ({
   onSelect,
 }) => {
   const [activeLib, setActiveLib] = useState<AtMentionLibraryKind>(initialLibrary);
+  const [charSource, setCharSource] = useState<'gallery' | 'workspace'>('gallery');
   const [keyword, setKeyword] = useState('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [subFilter, setSubFilter] = useState('全部');
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [items, setItems] = useState<RawCatalogEntry[]>([]);
+  const reqSeqRef = useRef(0);
 
   useEscapeKey(open, onClose);
 
   useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [keyword]);
+
+  useEffect(() => {
     if (open) {
       setActiveLib(initialLibrary);
+      setCharSource('gallery');
       setKeyword('');
+      setDebouncedKeyword('');
       setSubFilter('全部');
+      setPage(1);
+      setTotal(0);
     }
   }, [open, initialLibrary]);
+
+  const isCharLib = activeLib === 'pose' || activeLib === 'outfit' || activeLib === 'portrait';
+  const useGalleryMode = isCharLib && charSource === 'gallery';
 
   const tabs = useMemo(() => {
     if (!allowedLibraries || allowedLibraries.length === 0) return LIBRARY_ENTRIES;
     return LIBRARY_ENTRIES.filter((e) => allowedLibraries.includes(e.library));
   }, [allowedLibraries]);
 
-  const fetchLibData = useCallback(async () => {
-    if (!open || activeLib === 'asset_lib') return;
-    setLoading(true);
+  const fetchLibData = useCallback(async (targetPage = 1, append = false, kw = debouncedKeyword) => {
+    if (!open || activeLib === 'asset_lib' || useGalleryMode) return;
+    const seq = ++reqSeqRef.current;
+    if (append) setLoadingMore(true);
+    else setLoading(true);
     try {
-      if (activeLib === 'pose' || activeLib === 'outfit' || activeLib === 'portrait') {
-        const res = await api.get<unknown>('/api/v1/characters', {
-          query: { kind: activeLib, page_size: 100 },
-        });
-        setItems(unwrapItems(res));
-      } else {
-        const templateType = activeLib === 'white' ? 'white_model' : 'depth';
-        const res = await api.get<unknown>('/api/v1/motion-templates', {
-          query: { template_type: templateType, page_size: 60 },
-        });
-        setItems(unwrapItems(res));
-      }
+      const res = activeLib === 'pose' || activeLib === 'outfit' || activeLib === 'portrait'
+        ? await api.get<unknown>('/api/v1/characters', {
+            query: { kind: activeLib, q: kw || undefined, page: targetPage, page_size: LIB_PAGE_SIZE },
+          })
+        : await api.get<unknown>('/api/v1/motion-templates', {
+            query: {
+              template_type: activeLib === 'white' ? 'white_model' : 'depth',
+              q: kw || undefined,
+              page: targetPage,
+              page_size: LIB_PAGE_SIZE,
+            },
+          });
+      if (seq !== reqSeqRef.current) return;
+      const list = unwrapItems(res);
+      const totalCount = extractPageTotal(res, list.length);
+      setTotal(totalCount);
+      setPage(targetPage);
+      setItems((prev) => {
+        if (!append) return list;
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...list.filter((x) => !seen.has(x.id))];
+      });
     } catch {
-      setItems([]);
+      if (seq === reqSeqRef.current && !append) {
+        setItems([]);
+        setTotal(0);
+      }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
-  }, [open, activeLib]);
+  }, [open, activeLib, debouncedKeyword, useGalleryMode]);
 
   useEffect(() => {
-    void fetchLibData();
+    void fetchLibData(1, false, debouncedKeyword);
   }, [fetchLibData]);
+
+  const hasMore = activeLib !== 'asset_lib' && items.length < total;
 
   const filterChips = useMemo(() => {
     const vals = new Set<string>();
@@ -196,7 +238,9 @@ export const AtMentionPickerModal: React.FC<AtMentionPickerModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="studio-card flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-[var(--shadow-popover)]"
+        className={`studio-card flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-[var(--shadow-popover)] ${
+          useGalleryMode ? 'h-[82vh] max-h-[86vh]' : 'max-h-[86vh]'
+        }`}
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -224,6 +268,10 @@ export const AtMentionPickerModal: React.FC<AtMentionPickerModalProps> = ({
                   setActiveLib(t.library);
                   setSubFilter('全部');
                   setKeyword('');
+                  setDebouncedKeyword('');
+                  setItems([]);
+                  setPage(1);
+                  setTotal(0);
                 }}
                 className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                   active
@@ -237,8 +285,59 @@ export const AtMentionPickerModal: React.FC<AtMentionPickerModalProps> = ({
           })}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {activeLib === 'asset_lib' ? (
+        {isCharLib && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2">
+            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setCharSource('gallery')}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  charSource === 'gallery'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                4,070 参考图库
+              </button>
+              <button
+                type="button"
+                onClick={() => setCharSource('workspace')}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  charSource === 'workspace'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                工作空间 / 私有资产
+              </button>
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              与角色资源库同步，选中后自动引入为可用参考图
+            </span>
+          </div>
+        )}
+
+        <div
+          onScroll={(e) => {
+            if (useGalleryMode || !hasMore || loading || loadingMore) return;
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight <= 120) {
+              void fetchLibData(page + 1, true, debouncedKeyword);
+            }
+          }}
+          className={useGalleryMode ? 'flex min-h-0 flex-1 flex-col overflow-hidden p-4' : 'flex-1 overflow-y-auto p-4'}
+        >
+          {useGalleryMode ? (
+            <AtMentionGalleryPanel
+              key={activeLib}
+              kind={activeLib as 'pose' | 'outfit' | 'portrait'}
+              onSwitchWorkspace={() => setCharSource('workspace')}
+              onPick={(picked) => {
+                onSelect(picked);
+                onClose();
+              }}
+            />
+          ) : activeLib === 'asset_lib' ? (
             <AssetLibraryPicker
               category="all"
               maxHeightClass="max-h-[54vh]"
@@ -281,12 +380,17 @@ export const AtMentionPickerModal: React.FC<AtMentionPickerModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void fetchLibData()}
+                  onClick={() => void fetchLibData(1, false, debouncedKeyword)}
                   className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   title="刷新"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 </button>
+                {total > 0 && (
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                    {items.length}/{total}
+                  </span>
+                )}
               </div>
 
               {filterChips.length > 1 && (
@@ -348,6 +452,23 @@ export const AtMentionPickerModal: React.FC<AtMentionPickerModalProps> = ({
                       </button>
                     );
                   })}
+                  <div className="col-span-full flex items-center justify-center py-2 text-[11px] text-[var(--text-muted)]">
+                    {loadingMore ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" /> 正在加载更多...
+                      </span>
+                    ) : hasMore ? (
+                      <button
+                        type="button"
+                        onClick={() => void fetchLibData(page + 1, true, debouncedKeyword)}
+                        className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+                      >
+                        加载更多（已显示 {items.length} / 共 {total} 项）
+                      </button>
+                    ) : (
+                      <span>已显示全部 {total || items.length} 项</span>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ListChecks, Loader2 } from 'lucide-react';
+import { Clock, ListChecks, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveTaskPolling } from '@/hooks/useActiveTaskPolling';
 import { api, getAuthToken, notifyPointsChanged, subscribeTasksChanged } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
+import { summarizeActiveTasks } from '@/lib/taskQueueStatus';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import type { PaginatedData, TaskProgressEvent, TaskRecord, TaskStatus } from '@/types/api';
 import { GlobalTaskPanel } from './GlobalTaskPanel';
@@ -33,6 +35,7 @@ export const GlobalTaskCenter: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [unreadIds, setUnreadIds] = useState<Set<string>>(new Set());
   const [highlightIds, setHighlightIds] = useState<Set<string>>(new Set());
   const [toasts, setToasts] = useState<TaskToastItem[]>([]);
@@ -166,6 +169,7 @@ export const GlobalTaskCenter: React.FC = () => {
           if (idx === -1) return prev;
           const updated: TaskRecord = {
             ...prev[idx],
+            ...mergeTaskTimingFromEvent(prev[idx], ev),
             status: ev.status,
             progress: ev.progress ?? prev[idx].progress,
             stage: ev.stage ?? prev[idx].stage,
@@ -242,6 +246,20 @@ export const GlobalTaskCenter: React.FC = () => {
     }
   };
 
+  const handleDelete = async (task: TaskRecord) => {
+    const id = task.id || task.task_id;
+    if (!id) return;
+    setDeletingId(id);
+    try {
+      await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
+      setHighlightIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
+      setUnreadIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
+    } finally {
+      setDeletingId(null);
+      void fetchTasks(true);
+    }
+  };
+
   const handleNavigateTask = (task: TaskRecord) => {
     const route = resolveTaskRoute(task);
     setOpen(false);
@@ -253,6 +271,15 @@ export const GlobalTaskCenter: React.FC = () => {
 
   const hasActive = activeTasks.length > 0;
   const unreadCount = unreadIds.size;
+  const breakdown = useMemo(() => summarizeActiveTasks(activeTasks), [activeTasks]);
+  const onlyQueued = hasActive && breakdown.generating === 0 && breakdown.queued > 0;
+  const desktopLabel = hasActive
+    ? onlyQueued
+      ? `排队中 ${breakdown.queued}`
+      : breakdown.queued > 0
+        ? `生成中 ${breakdown.generating} · 排队 ${breakdown.queued}`
+        : `生成中 ${breakdown.generating}`
+    : '任务';
 
   return (
     <>
@@ -263,15 +290,23 @@ export const GlobalTaskCenter: React.FC = () => {
           data-testid="global-task-center-btn"
           aria-expanded={open}
           aria-label="系统任务列表"
-          title={hasActive ? `${activeTasks.length} 个任务处理中` : '查看系统任务列表'}
+          title={hasActive ? `${breakdown.generating} 个生成中，${breakdown.queued} 个排队中` : '查看系统任务列表'}
           className={`relative inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            hasActive || open
-              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+            onlyQueued
+              ? 'border-[var(--status-warn)] bg-[var(--status-warn-soft)] text-[var(--status-warn)]'
+              : hasActive || open
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
           }`}
         >
-          {hasActive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ListChecks className="h-3.5 w-3.5" />}
-          <span className="hidden xl:inline">{hasActive ? `任务 ${activeTasks.length}` : '任务'}</span>
+          {onlyQueued ? (
+            <Clock className="h-3.5 w-3.5" />
+          ) : hasActive ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ListChecks className="h-3.5 w-3.5" />
+          )}
+          <span className="hidden xl:inline">{desktopLabel}</span>
           {hasActive && <span className="font-mono text-[11px] font-semibold xl:hidden">{activeTasks.length}</span>}
           {unreadCount > 0 && (
             <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--status-ok)] px-1 font-mono text-[10px] font-bold text-[var(--accent-fg)]">
@@ -287,9 +322,11 @@ export const GlobalTaskCenter: React.FC = () => {
             highlightIds={highlightIds}
             loading={loading}
             cancellingId={cancellingId}
+            deletingId={deletingId}
             nowMs={nowMs}
             onRefresh={() => void fetchTasks()}
             onCancelTask={(t) => void handleCancel(t)}
+            onDeleteTask={(t) => handleDelete(t)}
             onNavigateTask={handleNavigateTask}
           />
         )}

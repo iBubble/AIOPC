@@ -79,7 +79,7 @@ export const ShortOpsUploadCard: React.FC<ShortOpsUploadCardProps> = ({
   };
 
   return (
-  <div className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-7">
+  <div className="studio-card space-y-4 rounded-2xl p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-semibold text-[var(--text-primary)]">1. 素材上传、配音与烧录字幕配置</h3>
       {renderedAssetId && (

@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { TaskProgressEvent, TaskRecord } from '@/types/api';
 import { HdPipelineSpecBar } from './HdPipelineSpecBar';
@@ -64,7 +66,12 @@ const VideoHdPage: React.FC = () => {
           if (idx === -1) return prev;
           matched = true;
           const next = [...prev];
-          next[idx] = { ...next[idx], ...ev, id: next[idx].id || ev.task_id };
+          next[idx] = {
+            ...next[idx],
+            ...ev,
+            ...mergeTaskTimingFromEvent(next[idx], ev),
+            id: next[idx].id || ev.task_id,
+          };
           return next;
         });
         if (
@@ -84,11 +91,11 @@ const VideoHdPage: React.FC = () => {
 
   const pendingReviewCount = tasks.filter((t) => t.status === 'pending_review').length;
 
-  const postTaskAction = async (task: TaskRecord, action: 'cancel' | 'retry') => {
+  const postTaskAction = async (task: TaskRecord, action: 'cancel' | 'retry', mode: 'resume' | 'restart' = 'resume') => {
     const id = task.id || task.task_id;
     if (!id) return;
     try {
-      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/${action}`);
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/${action}`, action === 'retry' ? { mode } : undefined);
     } finally {
       void loadTasks(true);
     }
@@ -151,23 +158,23 @@ const VideoHdPage: React.FC = () => {
       </div>
 
       {activeTab === 'queue' ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <UpscaleForm onSubmitted={() => void loadTasks()} reuseParams={reuseParams} />
-          </div>
-          <div className="lg:col-span-7">
+        <SplitScrollGrid breakpoint="lg" gap="5">
+          <SplitScrollPane className="lg:col-span-5">
+            <UpscaleForm onSubmitted={() => { setReuseParams(null); void loadTasks(); }} reuseParams={reuseParams} />
+          </SplitScrollPane>
+          <SplitScrollPane className="lg:col-span-7">
             <UpscaleTaskQueue
               tasks={tasks}
               pendingReviewCount={pendingReviewCount}
               onOpenReviewTab={() => switchTab('review')}
               onReviewTask={(t) => { setSelectedReviewId(t.id || t.task_id || null); switchTab('review'); }}
               onCancel={(t) => postTaskAction(t, 'cancel')}
-              onRetry={(t) => postTaskAction(t, 'retry')}
+              onRetry={(t, mode) => postTaskAction(t, 'retry', mode)}
               onReuse={handleReuse}
               onDelete={handleDelete}
             />
-          </div>
-        </div>
+          </SplitScrollPane>
+        </SplitScrollGrid>
       ) : (
         <WatermarkReviewDesk tasks={tasks} selectedTaskId={selectedReviewId} onSelectTask={setSelectedReviewId} onConfirmed={handleConfirmed} onRejected={handleRejected} onDelete={handleDelete} />
       )}

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Play, RotateCcw, Sparkles, Volume2 } from 'lucide-react';
-import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { VoiceLibrarySelector } from '@/components/common/VoiceLibrarySelector';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
+import { filterVoicesByCategory, findVoiceCategory } from '@/lib/voiceCatalog';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import {
   buildDefaultPerformancePrompt,
@@ -55,11 +57,8 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
   const [error, setError] = useState<string | null>(null);
 
   const filteredVoices = useMemo(() => {
-    if (voiceMode === 'system') {
-      const sys = voices.filter((v) => v.is_system || v.source === 'system' || v.source === 'preset' || v.source === 'builtin');
-      return sys.length > 0 ? sys : voices;
-    }
-    return voices;
+    if (voiceMode === 'temp') return [];
+    return filterVoicesByCategory(voices, voiceMode);
   }, [voices, voiceMode]);
 
   useEffect(() => {
@@ -79,11 +78,6 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
     }
   }, [filteredVoices, voiceId, voiceManualPicked, portrait]);
 
-  const selectedVoice = useMemo(
-    () => filteredVoices.find((v) => v.id === voiceId) ?? voices.find((v) => v.id === voiceId) ?? null,
-    [filteredVoices, voices, voiceId],
-  );
-
   useEffect(() => {
     if (!reuseSeed) return;
     const textVal =
@@ -96,6 +90,13 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
     if (typeof reuseSeed.voice_id === 'string' && reuseSeed.voice_id) {
       setVoiceManualPicked(true);
       setVoiceId(reuseSeed.voice_id);
+      const inferredCat =
+        reuseSeed.voice_source === 'system' || reuseSeed.voice_source === 'shared'
+          ? reuseSeed.voice_source
+          : findVoiceCategory(voices, reuseSeed.voice_id);
+      if (inferredCat) setVoiceMode(inferredCat);
+    } else if (reuseSeed.voice_source === 'temp') {
+      setVoiceMode('temp');
     }
     if (typeof reuseSeed.language === 'string' && reuseSeed.language) setLanguage(reuseSeed.language);
     if (typeof reuseSeed.expression_style === 'string' && reuseSeed.expression_style) setExpressionStyle(reuseSeed.expression_style);
@@ -158,9 +159,26 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
         duration_sec: activeDurationSec,
         seed: seedNum !== undefined && Number.isFinite(seedNum) ? seedNum : undefined,
       });
+      revokeBlobUrl(portrait.previewUrl);
+      revokeBlobUrl(tempAudio?.previewUrl);
+      revokeBlobUrl(auditionUrl);
+      setPortrait(null);
+      setScriptText('');
+      setVoiceMode('shared');
+      setVoiceManualPicked(false);
+      setTempAudio(null);
+      setLanguage('zh');
+      setExpressionStyle('natural');
+      setAspectRatio('9:16');
+      setAutoDuration(true);
+      setDurationSec(8);
+      setSeed('');
+      setEngine('wan22_s2v');
+      setFraming('full_body');
+      setPerformancePrompt(buildDefaultPerformancePrompt('natural'));
+      setMotionTemplateId('');
+      setAuditionUrl(null);
       onSubmitted();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '提交文字口播任务失败');
     } finally {
       setSubmitting(false);
     }
@@ -186,36 +204,29 @@ export const TextAvatarForm: React.FC<FormProps> = ({ voices, reuseSeed, onSubmi
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5">
-        {([['shared', '共享音色库'], ['system', '系统预置'], ['temp', '临时 3-15s 参考']] as const).map(([k, lbl]) => (
-          <button key={k} type="button" onClick={() => setVoiceMode(k)} className={`rounded-lg border py-1.5 text-xs font-medium ${voiceMode === k ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'}`}>
-            {lbl}
-          </button>
-        ))}
-      </div>
-
-      {voiceMode === 'temp' ? (
-        <MediaUploadField label="临时参考音频（3–15s 清晰人声）" accept="audio/*" kind="audio" maxMb={20} value={tempAudio} onChange={setTempAudio} />
-      ) : (
-        <div className="flex items-center gap-2">
-          <select
-            value={voiceId}
-            onChange={(e) => {
-              setVoiceManualPicked(true);
-              setVoiceId(e.target.value);
-            }}
-            className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs"
-          >
-            {filteredVoices.length === 0 && <option value="default_zh_female">甜美知性女声（默认）</option>}
-            {filteredVoices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}{v.gender ? ` · ${v.gender}` : ''}{v.dialect ? ` · ${v.dialect}` : ''}
-              </option>
-            ))}
-          </select>
-          <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
-        </div>
-      )}
+      <VoiceLibrarySelector
+        label="口播音色"
+        voices={voices}
+        voiceMode={voiceMode}
+        onVoiceModeChange={(m) => {
+          if (m === 'shared' || m === 'system' || m === 'temp') setVoiceMode(m);
+        }}
+        voiceId={voiceId}
+        onVoiceIdChange={(id) => {
+          setVoiceManualPicked(true);
+          setVoiceId(id);
+        }}
+        tempSlot={
+          <MediaUploadField
+            label="临时参考音频（3–15s 清晰人声）"
+            accept="audio/*"
+            kind="audio"
+            maxMb={20}
+            value={tempAudio}
+            onChange={setTempAudio}
+          />
+        }
+      />
 
       <div className="grid grid-cols-2 gap-2">
         <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input rounded-xl px-2.5 py-2 text-xs">
@@ -398,6 +409,17 @@ export const LongAudioForm: React.FC<{ onSubmitted: () => void }> = ({ onSubmitt
         fixed_camera: fixedCam,
         quality,
       });
+      revokeBlobUrl(portrait.previewUrl);
+      revokeBlobUrl(audio.previewUrl);
+      setPortrait(null);
+      setAudio(null);
+      setDriverEngine('wan22_s2v');
+      setFraming('full_body');
+      setPerformancePrompt('');
+      setMotionTemplateId('');
+      setStyle('calm');
+      setFixedCam(true);
+      setQuality('detail');
       onSubmitted();
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交长音频分段任务失败');

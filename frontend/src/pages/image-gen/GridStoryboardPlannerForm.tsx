@@ -11,9 +11,11 @@ import { PromptCraftTriggerButton } from '@/components/common/PromptCraftTrigger
 import { uploadFileDirect } from '@/lib/uploader';
 import type { MentionOption } from '@/types/api';
 import {
+  GRID_ART_STYLE_OPTIONS,
   GRID_BOARD_META_MAP,
   type GridRefSlot,
   type GridStoryboardCount,
+  type GridVisualLock,
 } from './gridStoryboardTypes';
 import { appendAssetAuthToken } from './helpers';
 import type { LoraItem } from './types';
@@ -22,6 +24,9 @@ interface GridStoryboardPlannerFormProps {
   title: string;
   storyPrompt: string;
   styleBible: string;
+  artStyle: string;
+  visualLock: GridVisualLock | null;
+  refChangedSincePlan?: boolean;
   gridCount: GridStoryboardCount;
   aspectRatio: string;
   layoutMode: 'seamless' | 'annotated';
@@ -35,6 +40,7 @@ interface GridStoryboardPlannerFormProps {
   onTitleChange: (v: string) => void;
   onStoryPromptChange: (v: string) => void;
   onStyleBibleChange: (v: string) => void;
+  onArtStyleChange: (v: string) => void;
   onGridCountChange: (v: GridStoryboardCount) => void;
   onAspectRatioChange: (v: string) => void;
   onLayoutModeChange: (v: 'seamless' | 'annotated') => void;
@@ -52,6 +58,9 @@ export const GridStoryboardPlannerForm: React.FC<GridStoryboardPlannerFormProps>
   title,
   storyPrompt,
   styleBible,
+  artStyle,
+  visualLock,
+  refChangedSincePlan,
   gridCount,
   aspectRatio,
   layoutMode,
@@ -65,6 +74,7 @@ export const GridStoryboardPlannerForm: React.FC<GridStoryboardPlannerFormProps>
   onTitleChange,
   onStoryPromptChange,
   onStyleBibleChange,
+  onArtStyleChange,
   onGridCountChange,
   onAspectRatioChange,
   onLayoutModeChange,
@@ -156,12 +166,17 @@ export const GridStoryboardPlannerForm: React.FC<GridStoryboardPlannerFormProps>
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {g} 宫格 · {meta.rows}×{meta.cols} · {meta.seconds}s
+                {g} 宫格 · {meta.rows}×{meta.cols}
               </button>
             );
           })}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <select value={artStyle} disabled={busy} onChange={(e) => onArtStyleChange(e.target.value)} className="studio-input max-w-[190px] rounded-lg px-2.5 py-1.5 text-xs">
+            {GRID_ART_STYLE_OPTIONS.map((opt) => (
+              <option key={opt.label} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
           <select value={aspectRatio} disabled={busy} onChange={(e) => onAspectRatioChange(e.target.value)} className="studio-input rounded-lg px-2.5 py-1.5 font-mono text-xs">
             {['16:9', '9:16', '1:1', '4:3', '3:4'].map((r) => (
               <option key={r} value={r}>画幅 {r}</option>
@@ -207,11 +222,37 @@ export const GridStoryboardPlannerForm: React.FC<GridStoryboardPlannerFormProps>
 
       <AtMentionComposer rows={3} value={storyPrompt} disabled={busy} options={mergedMentions} uploadedMedia={uploadedMedia} onAttachMedia={handleAttachMedia} onChange={(v) => onStoryPromptChange(v)} placeholder="输入完整剧情或人物/场景设定（支持 @ 引用角色库/资产库/上传参考图），系统将按时间线剧情发展（起承转合）拆分为逐拍推进的分镜画面词与首尾帧动作提示词…" />
 
+      {refChangedSincePlan && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+          检测到参考图已变更：点击「① AI 拆镜预览分镜词」或直接点击「② 一键生成」时，系统将自动按最新参考图人物与场景重新识别拆镜！
+        </div>
+      )}
+
+      {visualLock && (visualLock.art_style || visualLock.character_design || (visualLock.characters && visualLock.characters.length > 0) || visualLock.primary_scene || visualLock.lighting_palette) && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+          <span className="font-semibold text-[var(--accent)]">全片视觉锁：</span>
+          {visualLock.art_style && <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5">画风：{visualLock.art_style}</span>}
+          {visualLock.characters && visualLock.characters.length >= 2 ? (
+            visualLock.characters.map((ch, idx) => (
+              <span key={`${ch.name || idx}`} className="rounded bg-[var(--bg-surface)] px-2 py-0.5">
+                {ch.ref_index && ch.ref_index > 0 ? `图${ch.ref_index} ` : ''}
+                {ch.name || `角色${idx + 1}`}：{ch.design}
+                {ch.prop ? `（专属道具：${ch.prop}）` : ''}
+              </span>
+            ))
+          ) : (
+            visualLock.character_design && <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5">主角：{visualLock.character_design}</span>
+          )}
+          {visualLock.primary_scene && <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5">场景：{visualLock.primary_scene}</span>}
+          {visualLock.lighting_palette && <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5">光影：{visualLock.lighting_palette}</span>}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label className="flex cursor-pointer items-center gap-1.5 text-[var(--text-primary)]">
             <input type="checkbox" disabled={busy} checked={consistencyAnchor} onChange={(e) => onConsistencyAnchorChange(e.target.checked)} className="accent-[var(--accent)]" />
-            <span>首帧脸部锚定接力（可选 · 默认多机位极速切换最丰富，勾选后含人脸镜头绑定首镜五官）</span>
+            <span>人物/画风/场景强一致锚定（推荐默认开启 · 自动定妆基准并统一全格渲染）</span>
           </label>
           <select value={loraId} disabled={busy} onChange={(e) => onLoraIdChange(e.target.value)} className="studio-input max-w-[200px] rounded-lg px-2 py-1 text-xs">
             <option value="">不叠加风格 LoRA</option>

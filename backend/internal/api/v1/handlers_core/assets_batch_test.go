@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNormalizeBatchIDs(t *testing.T) {
@@ -53,5 +54,35 @@ func TestAssetsBatchDeleteGuardAndValidation(t *testing.T) {
 	r.ServeHTTP(recOK, okReq)
 	if recOK.Code != http.StatusServiceUnavailable {
 		t.Fatalf("无 DB 模式期望 503，实际 %d: %s", recOK.Code, recOK.Body.String())
+	}
+}
+
+func TestResolveAssetCacheControlAndVersionedURLs(t *testing.T) {
+	if got := resolveAssetCacheControl(""); got != "private, no-cache" {
+		t.Fatalf("无版本参数期望 private, no-cache，实际 %q", got)
+	}
+	if got := resolveAssetCacheControl("   "); got != "private, no-cache" {
+		t.Fatalf("空白版本参数期望 private, no-cache，实际 %q", got)
+	}
+	if got := resolveAssetCacheControl("1798780779677"); got != "private, max-age=3600" {
+		t.Fatalf("带版本参数期望 private, max-age=3600，实际 %q", got)
+	}
+
+	now := time.Now()
+	plain := assetRecord{ID: "ast_plain", AssetType: "image", SourceTag: "upload", CreatedAt: now, UpdatedAt: now}
+	hydrateAssetURLs(&plain)
+	if plain.URL != "/api/v1/assets/ast_plain/download?inline=1" || plain.ThumbnailURL != "/api/v1/assets/ast_plain/download?thumb=1&inline=1" {
+		t.Fatalf("未修改普通资产 URL 应保持兼容格式: url=%q thumb=%q", plain.URL, plain.ThumbnailURL)
+	}
+
+	grid := assetRecord{
+		ID: "ast_grid", AssetType: "image", SourceTag: "grid_storyboard",
+		CreatedAt: now, UpdatedAt: now.Add(5 * time.Second),
+		Meta: map[string]any{"updated_at": float64(1798780779677)},
+	}
+	hydrateAssetURLs(&grid)
+	if grid.URL != "/api/v1/assets/ast_grid/download?inline=1&v=1798780779677" ||
+		grid.ThumbnailURL != "/api/v1/assets/ast_grid/download?thumb=1&inline=1&v=1798780779677" {
+		t.Fatalf("已修改宫格资产未附带版本戳 v=: url=%q thumb=%q", grid.URL, grid.ThumbnailURL)
 	}
 }

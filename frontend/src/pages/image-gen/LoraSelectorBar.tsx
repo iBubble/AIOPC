@@ -8,6 +8,7 @@ interface LoraSelectorBarProps {
   channel: ImageChannelId;
   selectedId: string;
   scale: number;
+  inlineExpand?: boolean;
   onSelect: (lora: LoraItem | null) => void;
   onScaleChange: (nextScale: number) => void;
   onInsertTrigger?: (trigger: string) => void;
@@ -24,6 +25,7 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
   channel,
   selectedId,
   scale,
+  inlineExpand = false,
   onSelect,
   onScaleChange,
   onInsertTrigger,
@@ -104,7 +106,11 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
         <div
           role="dialog"
           aria-label="LoRA 风格与控制权重选择面板"
-          className="absolute bottom-full left-0 right-0 z-40 mb-2 space-y-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-popover)]"
+          className={
+            inlineExpand
+              ? 'mt-2.5 space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3'
+              : 'absolute bottom-full left-0 right-0 z-40 mb-2 space-y-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-popover)]'
+          }
         >
           <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
             <span>{activeEngine && !showAll ? `当前引擎适配（${activeEngine}）` : `全量目录（共 ${loras.length} 个实测 LoRA）`}</span>
@@ -126,7 +132,7 @@ export const LoraSelectorBar: React.FC<LoraSelectorBarProps> = ({
               </button>
             </div>
           </div>
-          <div className="grid max-h-72 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+          <div className={`grid max-h-72 gap-1.5 overflow-y-auto pr-1 ${inlineExpand ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'}`}>
             {visibleLoras.map((lora) => {
               const active = lora.id === selectedId;
               return (

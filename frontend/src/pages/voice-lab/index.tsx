@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AudioLines, Cloud, Library, Mic, ShieldCheck, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { DialectTtsSection } from './DialectTtsSection';
@@ -154,8 +155,8 @@ const VoiceLabPage: React.FC = () => {
       )}
 
       {activeTab === 'voice-clone' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+        <SplitScrollGrid breakpoint="lg" gap="5">
+          <SplitScrollPane className="lg:col-span-5">
             <VoiceCloneSection
               onCloned={(newId) => {
                 void loadVoices();
@@ -163,8 +164,8 @@ const VoiceLabPage: React.FC = () => {
               }}
               onNotify={flashNotice}
             />
-          </div>
-          <div className="lg:col-span-7">
+          </SplitScrollPane>
+          <SplitScrollPane className="lg:col-span-7">
             <DialectTtsSection
               voices={voices}
               dialects={dialects}
@@ -172,8 +173,8 @@ const VoiceLabPage: React.FC = () => {
               selectedVoiceId={selectedVoiceId}
               onSelectVoiceId={setSelectedVoiceId}
             />
-          </div>
-        </div>
+          </SplitScrollPane>
+        </SplitScrollGrid>
       )}
 
       {activeTab === 'volc-v3' && (

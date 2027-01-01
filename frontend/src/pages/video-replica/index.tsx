@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CopyCheck, UserRoundCog } from 'lucide-react';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { PageHeader } from '@/components/common/PageHeader';
 import type { TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -86,6 +87,7 @@ const VideoReplicaPage: React.FC = () => {
           const next = [...prev];
           next[idx] = {
             ...next[idx],
+            ...mergeTaskTimingFromEvent(next[idx], ev),
             status: ev.status,
             progress: ev.progress,
             seg_idx: ev.seg_idx,
@@ -130,13 +132,13 @@ const VideoReplicaPage: React.FC = () => {
     }
   };
 
-  const handleRetryTask = async (task: TaskRecord) => {
+  const handleRetryTask = async (task: TaskRecord, mode: 'resume' | 'restart' = 'resume') => {
     setActionError(null);
     try {
-      await api.post(`/api/v1/tasks/${encodeURIComponent(task.id)}/retry`);
+      await api.post(`/api/v1/tasks/${encodeURIComponent(task.id)}/retry`, { mode });
       await loadTasks();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : '断点重试失败');
+      setActionError(err instanceof Error ? err.message : '恢复生成失败');
     }
   };
 

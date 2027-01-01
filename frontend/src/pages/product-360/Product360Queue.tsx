@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, Download, Orbit, RefreshCw } from 'lucide-react';
+import { Download, Orbit, RefreshCw } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { api, getAuthToken } from '@/lib/api';
 import type { TaskRecord } from '@/types/api';
@@ -84,30 +84,13 @@ export const Product360Queue: React.FC<Product360QueueProps> = ({
         {tasks.map((task) => {
           const videoUrl = task.status === 'completed' ? resolveOrbitVideoUrl(task) : null;
           return (
-            <div key={task.id || task.task_id} className="space-y-2">
-              <TaskProgressCard
-                task={task}
-                hideMediaPreview
-                onCancel={async (t) => {
-                  try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
-                  } finally {
-                    onRefresh();
-                  }
-                }}
-                onRetry={async (t) => {
-                  try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`);
-                  } finally {
-                    onRefresh();
-                  }
-                }}
-                onReuse={onReuse}
-                onDelete={onDelete}
-              />
-              {videoUrl && (
-                <div className="studio-card overflow-hidden rounded-2xl p-3.5">
-                  <div className="flex justify-center rounded-xl bg-[var(--bg-elevated)] p-3">
+            <TaskProgressCard
+              key={task.id || task.task_id}
+              task={task}
+              hideMediaPreview
+              mediaSlot={
+                videoUrl ? (
+                  <div className="flex justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
                     <video
                       src={videoUrl}
                       autoPlay
@@ -118,30 +101,40 @@ export const Product360Queue: React.FC<Product360QueueProps> = ({
                       className="aspect-square max-h-72 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] object-contain"
                     />
                   </div>
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-[var(--text-muted)]">循环静音 360° 展台预览</span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onReuse(task)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      >
-                        <Copy className="h-3 w-3" />
-                        <span>一键复用参数</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void downloadOrbitMp4(videoUrl, `product-360-${task.id}.mp4`)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]"
-                      >
-                        <Download className="h-3 w-3" />
-                        <span>下载 MP4</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+                ) : undefined
+              }
+              footerLeftSlot={
+                videoUrl ? <span className="font-mono text-[11px] text-[var(--text-muted)]">循环静音 360° 展台预览</span> : undefined
+              }
+              footerActionsSlot={
+                videoUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => void downloadOrbitMp4(videoUrl, `product-360-${task.id}.mp4`)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>下载 MP4</span>
+                  </button>
+                ) : undefined
+              }
+              onCancel={async (t) => {
+                try {
+                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+                } finally {
+                  onRefresh();
+                }
+              }}
+              onRetry={async (t, mode = 'resume') => {
+                try {
+                  await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`, { mode });
+                } finally {
+                  onRefresh();
+                }
+              }}
+              onReuse={onReuse}
+              onDelete={onDelete}
+            />
           );
         })}
       </div>

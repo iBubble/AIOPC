@@ -55,7 +55,12 @@ export const UpscaleForm: React.FC<UpscaleFormProps> = ({ onSubmitted, reusePara
         title: `${selectedAsset.filename || '视频'} · ${resolution.toUpperCase()} 超分`,
       };
       await api.post('/api/v1/video-hd/upscale', payload);
-      setFeedback({ kind: 'ok', text: '任务已入列！完成后将进入待验收态，确认无水印后解锁正式下载。' });
+      setSelectedAsset(null);
+      setResolution('1080p');
+      setEnhanceMode('lanczos_denoise');
+      setKeepFps(true);
+      setConfirmUpscale(false);
+      setFeedback({ kind: 'ok', text: '任务已入列！完成后将进入待验收态，确认无水印后解锁正式下载，参数已重置。' });
       onSubmitted();
     } catch (err) {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : '提交高清任务失败' });

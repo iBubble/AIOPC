@@ -205,7 +205,7 @@ func handleRenderClipProject(d *common.Deps) http.HandlerFunc {
 				common.WriteTaskCreateError(w, tErr)
 				return
 			}
-			_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', updated_at=NOW() WHERE id=$1`, projID)
+			_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', started_at=NOW(), finished_at=NULL, active_duration_ms=0, updated_at=NOW() WHERE id=$1`, projID)
 			go executeProjectEditRender(d, claims.WorkspaceID, claims.UserID, task.ID, req, cands)
 			common.OK(w, map[string]any{
 				"task_id": task.ID, "project_id": projID, "mode": "edit_render",
@@ -303,7 +303,7 @@ func submitTalkingRenderTask(w http.ResponseWriter, r *http.Request, d *common.D
 		return
 	}
 	if req.ProjectID != "" {
-		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', updated_at=NOW() WHERE id=$1`, req.ProjectID)
+		_, _ = d.DB.Pool.Exec(r.Context(), `UPDATE clip_projects SET status='rendering', started_at=NOW(), finished_at=NULL, active_duration_ms=0, updated_at=NOW() WHERE id=$1`, req.ProjectID)
 	}
 	go executeTalkingTemplateRender(d, workspaceID, userID, task.ID, req)
 	resp := map[string]any{

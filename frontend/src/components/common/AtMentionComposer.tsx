@@ -221,6 +221,10 @@ export const AtMentionComposer: React.FC<AtMentionComposerProps> = ({
     const el = editorRef.current;
     if (!el || composingRef.current) return;
     const normalizedVal = String(value ?? '');
+    if (normalizedVal === '') {
+      setMentionQuery(null);
+      setActiveIndex(0);
+    }
     if (serializeEditorDom(el) !== normalizedVal || lastRenderSigRef.current !== renderSignature) {
       const focused = document.activeElement === el;
       const caret = focused ? getEditorCaretOffsets(el).start : null;

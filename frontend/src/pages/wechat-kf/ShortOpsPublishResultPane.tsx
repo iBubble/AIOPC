@@ -88,8 +88,8 @@ export const ShortOpsPublishResultPane: React.FC<ShortOpsPublishResultPaneProps>
   };
 
   return (
-    <section className="studio-card overflow-hidden rounded-2xl xl:col-span-6">
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+    <section className="studio-card flex flex-col overflow-hidden rounded-2xl xl:h-full">
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
         <div className="flex items-center gap-2">
           <Send className="h-4 w-4 text-[var(--accent)]" />
           <div>
@@ -103,9 +103,9 @@ export const ShortOpsPublishResultPane: React.FC<ShortOpsPublishResultPaneProps>
       </div>
 
       {tasks.length === 0 ? (
-        <div className="p-10 text-center text-xs text-[var(--text-muted)]">暂无矩阵发布记录，请在「制作与发布」选择成片并提交账号。</div>
+        <div className="flex flex-1 items-center justify-center p-10 text-center text-xs text-[var(--text-muted)]">暂无矩阵发布记录，请在「制作与发布」选择成片并提交账号。</div>
       ) : (
-        <div className="divide-y divide-[var(--border-subtle)]">
+        <div className="min-h-0 flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto overscroll-y-contain">
           {tasks.map((task) => {
             const st = STATUS_META[task.status] ?? STATUS_META.queued;
             const isChannels = task.platform === 'wechat_channels';

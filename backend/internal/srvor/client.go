@@ -17,8 +17,10 @@ import (
 )
 
 const (
-	TurboFL2V4StepPath  = "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_fl2v_turbo_4step_v1.0_768p_bf16.safetensors"
-	TurboRef2V8StepPath = "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors"
+	TurboFL2V4StepPath  = "/mnt/data/srvor/weights/loras/minimax-h3/h3-turbo4-v12"
+	TurboFL2V8StepPath  = "/mnt/data/srvor/weights/loras/minimax-h3/h3-turbo8-fl2v-v12"
+	TurboRef2V8StepPath = "/mnt/data/srvor/weights/loras/minimax-h3/h3-turbo8-ref2v-v11"
+	TurboPika4StepPath  = "/mnt/data/srvor/weights/loras/minimax-h3/h3-pika-flex-4step-lite"
 	LoRAUpscale2KPath   = "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-upscale-2k"
 	LoRAMultiAnglesPath = "/mnt/data/srvor/weights/loras/qwen-edit-2511/qwen2511-multi-angles"
 	LoRABulletTimePath  = "/mnt/data/srvor/weights/loras/minimax-h3/h3-bullet-time"
@@ -31,6 +33,20 @@ type Client struct {
 	streamClient *http.Client
 	videoClient  *http.Client
 	switchMu     sync.Mutex
+	slotGate     *inferenceSlotGate
+	slotGateOnce sync.Once
+}
+
+func (c *Client) getSlotGate() *inferenceSlotGate {
+	if c == nil {
+		return nil
+	}
+	c.slotGateOnce.Do(func() {
+		if c.slotGate == nil {
+			c.slotGate = newInferenceSlotGate()
+		}
+	})
+	return c.slotGate
 }
 
 // NewClient 初始化 SRVOR 强类型客户端（含长耗时视频超时与无超时 SSE 客户端）。
@@ -41,16 +57,16 @@ func NewClient(cfg config.SRVORConfig) *Client {
 		MaxIdleConns:          64,
 		MaxIdleConnsPerHost:   16,
 		IdleConnTimeout:       90 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Minute,
+		ResponseHeaderTimeout: 15 * time.Minute,
 	}
 	videoTransport := baseTransport.Clone()
-	videoTransport.ResponseHeaderTimeout = 35 * time.Minute
+	videoTransport.ResponseHeaderTimeout = 90 * time.Minute
 
 	return &Client{
 		cfg: cfg,
 		httpClient: &http.Client{
 			Transport: baseTransport,
-			Timeout:   10 * time.Minute,
+			Timeout:   15 * time.Minute,
 		},
 		streamClient: &http.Client{
 			Transport: baseTransport,
@@ -58,8 +74,9 @@ func NewClient(cfg config.SRVORConfig) *Client {
 		},
 		videoClient: &http.Client{
 			Transport: videoTransport,
-			Timeout:   35 * time.Minute,
+			Timeout:   90 * time.Minute,
 		},
+		slotGate: newInferenceSlotGate(),
 	}
 }
 

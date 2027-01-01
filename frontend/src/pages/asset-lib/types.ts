@@ -1,8 +1,9 @@
+import { extractMetaTiming } from '@/lib/generationTiming';
 import { appendTokenIfApiAsset, buildDownloadHref } from './downloadUtils';
 
 export { buildDownloadHref, downloadBlobWithAuth, formatBytes, formatDuration } from './downloadUtils';
 
-export type AssetLibTab = 'videos' | 'images' | 'audio' | 'ecommerce';
+export type AssetLibTab = 'videos' | 'images' | 'audio' | 'voices' | 'ecommerce';
 
 export interface AssetItem {
   id: string;
@@ -16,6 +17,9 @@ export interface AssetItem {
   duration_sec: number;
   url: string;
   thumbnail_url: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   created_at?: string;
 }
 
@@ -24,6 +28,9 @@ export interface AssetStats {
   hd_video_count: number;
   image_count: number;
   audio_count: number;
+  voice_count: number;
+  shared_voice_count: number;
+  system_voice_count: number;
   ecommerce_project_count: number;
   ecommerce_image_count: number;
   storage_used_bytes: number;
@@ -39,6 +46,9 @@ export interface EcommerceSlot {
   asset_id?: string;
   asset_url?: string;
   image_url?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
 }
 
 export interface EcommerceProjectItem {
@@ -50,6 +60,10 @@ export interface EcommerceProjectItem {
   master_asset_id?: string;
   master_image_url?: string;
   slots: EcommerceSlot[];
+  started_at?: string | null;
+  finished_at?: string | null;
+  active_duration_ms?: number;
+  generation_duration_ms?: number | null;
   created_at?: string;
 }
 
@@ -93,6 +107,8 @@ export function normalizeAssets(res: unknown): AssetItem[] {
       const thumb = String(r.thumbnail_url ?? r.thumbnail_path ?? '');
       const rawUrl = String(r.url ?? (id ? buildDownloadHref(id) : ''));
       const rawThumb = thumb ? (thumb.startsWith('http') || thumb.startsWith('/') ? thumb : `/${thumb}`) : '';
+      const meta = r.meta && typeof r.meta === 'object' ? (r.meta as Record<string, unknown>) : undefined;
+      const metaTiming = extractMetaTiming(meta);
       return {
         id,
         asset_type: String(r.asset_type ?? r.category ?? 'video'),
@@ -105,6 +121,9 @@ export function normalizeAssets(res: unknown): AssetItem[] {
         duration_sec: Number(r.duration_sec ?? r.duration ?? 0),
         url: appendTokenIfApiAsset(rawUrl),
         thumbnail_url: appendTokenIfApiAsset(rawThumb),
+        started_at: (r.started_at ? String(r.started_at) : null) ?? metaTiming.started_at,
+        finished_at: (r.finished_at ? String(r.finished_at) : null) ?? metaTiming.finished_at,
+        generation_duration_ms: typeof r.generation_duration_ms === 'number' ? r.generation_duration_ms : metaTiming.generation_duration_ms,
         created_at: r.created_at ? String(r.created_at) : undefined,
       };
     });
@@ -112,11 +131,16 @@ export function normalizeAssets(res: unknown): AssetItem[] {
 
 export function normalizeStats(res: unknown): AssetStats {
   const r = (res && typeof res === 'object' ? res : {}) as Record<string, unknown>;
+  const sharedVoices = Number(r.shared_voice_count ?? 0);
+  const systemVoices = Number(r.system_voice_count ?? 0);
   return {
     video_count: Number(r.video_count ?? r.videos ?? 0),
     hd_video_count: Number(r.video_hd_count ?? r.hd_video_count ?? r.upscale_hd_count ?? 0),
     image_count: Number(r.image_count ?? r.images ?? 0),
     audio_count: Number(r.audio_count ?? r.audios ?? 0),
+    voice_count: Number(r.voice_count ?? sharedVoices + systemVoices),
+    shared_voice_count: sharedVoices,
+    system_voice_count: systemVoices,
     ecommerce_project_count: Number(r.ecommerce_projects ?? r.ecommerce_project_count ?? 0),
     ecommerce_image_count: Number(r.ecommerce_images ?? r.ecommerce_image_count ?? r.ecommerce_outputs ?? 0),
     storage_used_bytes: Number(r.storage_used_bytes ?? r.used_bytes ?? 0),

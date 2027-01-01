@@ -12,18 +12,30 @@ const ACTIVE_STATUS_SET = new Set([
   'pending',
 ]);
 
-/** 判断任务状态是否属于活跃执行中状态（需要轮询兜底） */
+export type ActivePollCandidate = {
+  status?: string | null;
+  checkpoint?: { auto_resume_pending?: boolean } | null;
+  result_payload?: Record<string, unknown> | null;
+};
+
+/** 判断任务状态是否属于活跃执行中状态（含等待服务器重启自动恢复的中断任务） */
 export function isActiveTaskStatus(status?: string | null): boolean {
   if (!status) return false;
   return ACTIVE_STATUS_SET.has(status.toLowerCase());
 }
 
-/** 判断任务/项目集合中是否存在任何活跃任务 */
+/** 判断任务/项目集合中是否存在任何活跃或待自动恢复任务 */
 export function hasActiveTask(
-  items: ReadonlyArray<{ status?: string | null }> | null | undefined,
+  items: ReadonlyArray<ActivePollCandidate> | null | undefined,
 ): boolean {
   if (!items || items.length === 0) return false;
-  return items.some((item) => isActiveTaskStatus(item?.status));
+  return items.some((item) => {
+    if (isActiveTaskStatus(item?.status)) return true;
+    if (item?.status === 'failed') {
+      return Boolean(item?.checkpoint?.auto_resume_pending || item?.result_payload?.auto_resume_pending === true);
+    }
+    return false;
+  });
 }
 
 export interface ActiveTaskPollingOptions {
@@ -39,7 +51,7 @@ export interface ActiveTaskPollingOptions {
  * 每 2 秒自动静默刷新列表；全部进入终态或登出后立即停止，零多余流量。
  */
 export function useActiveTaskPolling(
-  source: boolean | ReadonlyArray<{ status?: string | null }>,
+  source: boolean | ReadonlyArray<ActivePollCandidate>,
   onRefresh: () => void | Promise<unknown>,
   options: ActiveTaskPollingOptions = {},
 ): void {

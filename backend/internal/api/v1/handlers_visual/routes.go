@@ -26,6 +26,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 			im.Post("/ecommerce/projects/batch-delete", handleBatchDeleteEcommerceProjects(d))
 			im.Delete("/ecommerce/projects/{id}", handleDeleteEcommerceProject(d))
 			im.Post("/ecommerce/projects/{id}/retry-failed", handleRetryEcommerceFailed(d))
+			im.Post("/ecommerce/projects/{id}/regenerate", handleRegenerateEcommerceProject(d))
 			im.Post("/ecommerce/projects/{id}/slots/{slot_key}/regenerate", handleRegenerateEcommerceSlot(d))
 			im.Get("/ecommerce/projects/{id}/zip", handleDownloadEcommerceZIP(d))
 		})
@@ -39,6 +40,8 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 			vd.Post("/videos/long-write", handleVideoLongWrite(d))
 			vd.Post("/videos/grid-storyboard/split", handleGridStoryboardSplit(d))
 			vd.Post("/videos/grid-storyboard/compose", handleGridStoryboardCompose(d))
+			vd.Post("/videos/grid-storyboard/tasks/{task_id}/segments/{seg_index}/regenerate", handleGridStoryboardRegenerateSegment(d))
+			vd.Post("/videos/grid-storyboard/tasks/{task_id}/restitch", handleGridStoryboardRestitch(d))
 			vd.Post("/videos/director/submit", handleDirectorSubmit(d))
 		})
 

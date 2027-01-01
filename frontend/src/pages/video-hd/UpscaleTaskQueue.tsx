@@ -1,7 +1,7 @@
 import React from 'react';
 import { Eye, Layers } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
-import type { TaskRecord } from '@/types/api';
+import type { TaskRecord, TaskRetryMode } from '@/types/api';
 import type { VideoHdTask } from './types';
 
 interface UpscaleTaskQueueProps {
@@ -10,7 +10,7 @@ interface UpscaleTaskQueueProps {
   onOpenReviewTab: () => void;
   onReviewTask: (task: TaskRecord) => void;
   onCancel: (task: TaskRecord) => void | Promise<unknown>;
-  onRetry: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry: (task: TaskRecord, mode?: TaskRetryMode) => void | Promise<unknown>;
   onReuse: (task: TaskRecord) => void | Promise<unknown>;
   onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }

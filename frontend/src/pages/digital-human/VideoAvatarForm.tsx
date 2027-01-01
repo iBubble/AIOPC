@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Loader2, Play, Sparkles, Volume2, Wand2 } from 'lucide-react';
-import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { VoiceLibrarySelector } from '@/components/common/VoiceLibrarySelector';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
+import { filterVoicesByCategory } from '@/lib/voiceCatalog';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import { probeMediaDurationSec, synthesizeMultilineWav } from './audioMixer';
 import { EXPRESSION_STYLES_6, LANGUAGES_11, type VoiceItem } from './types';
@@ -18,7 +20,9 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
   const [text, setText] = useState('');
   const [language, setLanguage] = useState('zh');
   const [expressionStyle, setExpressionStyle] = useState('natural');
+  const [voiceMode, setVoiceMode] = useState<'shared' | 'system' | 'temp'>('shared');
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
+  const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
   const [synthPreviewUrl, setSynthPreviewUrl] = useState<string | null>(null);
   const [synthesizing, setSynthesizing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -26,8 +30,10 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
   const previewUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
-  }, [voices, voiceId]);
+    if (voiceMode === 'temp') return;
+    const list = filterVoicesByCategory(voices, voiceMode);
+    if (list.length > 0 && !list.some((v) => v.id === voiceId)) setVoiceId(list[0].id);
+  }, [voices, voiceMode, voiceId]);
 
   useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current); }, []);
 
@@ -45,7 +51,6 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
     return () => { active = false; };
   }, [audio]);
 
-  const selectedVoice = voices.find((v) => v.id === voiceId) ?? null;
   const overFiveSec = subMode === 'video_motion' && audioDurSec !== null && audioDurSec > 5;
 
   const handleSynthPreview = async () => {
@@ -70,6 +75,7 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
     if (!video) return setError('请先上传包含人物的原视频');
     if (dubMode === 'audio' && !audio) return setError('请上传替换口播配音');
     if (dubMode === 'text' && !text.trim()) return setError('请输入需合成的口播台词');
+    if (dubMode === 'text' && voiceMode === 'temp' && !tempAudio) return setError('请上传临时参考音色音频');
     setSubmitting(true);
     setError(null);
     try {
@@ -80,10 +86,31 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
         script: dubMode === 'text' ? text.trim() : undefined,
         language,
         expression_style: expressionStyle,
-        voice_source: dubMode === 'text' ? 'shared' : undefined,
-        voice_id: dubMode === 'text' ? voiceId : undefined,
+        voice_source: dubMode === 'text' ? voiceMode : undefined,
+        voice_id: dubMode === 'text' && voiceMode !== 'temp' ? voiceId : undefined,
+        temp_audio_asset_id: dubMode === 'text' && voiceMode === 'temp' ? tempAudio?.assetId : undefined,
         lipsync_mode: 'strong',
       });
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+      revokeBlobUrl(video.previewUrl);
+      revokeBlobUrl(audio?.previewUrl);
+      revokeBlobUrl(tempAudio?.previewUrl);
+      setSubMode('video_motion');
+      setVideo(null);
+      setPreviewOpen(false);
+      setPreviewErr(null);
+      setDubMode('audio');
+      setAudio(null);
+      setTempAudio(null);
+      setVoiceMode('shared');
+      setAudioDurSec(null);
+      setText('');
+      setLanguage('zh');
+      setExpressionStyle('natural');
+      setSynthPreviewUrl(null);
       onSubmitted();
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交视频人物口播失败');
@@ -133,13 +160,19 @@ export const VideoAvatarForm: React.FC<{ voices: VoiceItem[]; onSubmitted: () =>
               {EXPRESSION_STYLES_6.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
           </div>
-          <div className="flex items-center gap-2">
-            <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs">
-              {voices.length === 0 && <option value="default_zh_female">共享默认女声</option>}
-              {voices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
-            </select>
-            <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
-          </div>
+          <VoiceLibrarySelector
+            label="口播音色"
+            voices={voices}
+            voiceMode={voiceMode}
+            onVoiceModeChange={(m) => {
+              if (m === 'shared' || m === 'system' || m === 'temp') setVoiceMode(m);
+            }}
+            voiceId={voiceId}
+            onVoiceIdChange={setVoiceId}
+            tempSlot={
+              <MediaUploadField label="临时参考音频（3–15s 清晰人声）" accept="audio/*" kind="audio" maxMb={20} value={tempAudio} onChange={setTempAudio} />
+            }
+          />
           <textarea rows={3} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} placeholder="输入新台词（≤200 字）..." className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
           <button type="button" disabled={synthesizing || !text.trim()} onClick={() => void handleSynthPreview()} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] disabled:opacity-50">
             {synthesizing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}

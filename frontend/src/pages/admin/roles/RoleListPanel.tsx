@@ -17,7 +17,7 @@ export const RoleListPanel: React.FC<RoleListPanelProps> = ({
   onSelect,
 }) => {
   return (
-    <aside className="studio-card rounded-2xl p-3.5 lg:col-span-4 space-y-2.5">
+    <aside className="studio-card rounded-2xl p-3.5 space-y-2.5">
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-1 pb-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
           <ShieldCheck className="h-4 w-4 text-[var(--accent)]" />

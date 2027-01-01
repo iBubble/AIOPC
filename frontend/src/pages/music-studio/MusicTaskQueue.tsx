@@ -1,8 +1,10 @@
 import React from 'react';
 import { Copy, Disc3, Loader2, Radio, RefreshCw } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
-import type { TaskRecord } from '@/types/api';
+import { summarizeActiveTasks } from '@/lib/taskQueueStatus';
+import type { TaskRecord, TaskRetryMode } from '@/types/api';
 import { WaveformAudioPlayer } from './WaveformAudioPlayer';
 import { formatDuration, resolveMusicAudioUrl } from './types';
 
@@ -12,7 +14,7 @@ interface MusicTaskQueueProps {
   sseConnected: boolean;
   onRefresh: () => void;
   onCancel: (task: TaskRecord) => void | Promise<unknown>;
-  onRetry: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry: (task: TaskRecord, mode?: TaskRetryMode) => void | Promise<unknown>;
   onReuse: (task: TaskRecord) => void | Promise<unknown>;
   onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }
@@ -28,9 +30,7 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
   onReuse,
   onDelete,
 }) => {
-  const activeCount = tasks.filter(
-    (t) => t.status === 'queued' || t.status === 'running' || t.status === 'segmented',
-  ).length;
+  const breakdown = summarizeActiveTasks(tasks);
   const doneCount = tasks.filter((t) => t.status === 'completed').length;
 
   return (
@@ -41,7 +41,7 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">音乐任务队列</h2>
             <p className="text-[11px] text-[var(--text-muted)]">
-              进行中 {activeCount} · 已完成 {doneCount} · 共 {tasks.length} 首
+              {breakdown.total > 0 ? `${breakdown.summaryText} · ` : '进行中 0 · '}已完成 {doneCount} · 共 {tasks.length} 首
             </p>
           </div>
         </div>
@@ -125,6 +125,12 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                       ? snap.duration
                       : 0;
             const isInst = Boolean(resPayload.instrumental ?? snap.instrumental);
+            const voiceName =
+              typeof resPayload.voice_name === 'string' && resPayload.voice_name.trim()
+                ? resPayload.voice_name.trim()
+                : typeof snap.voice_name === 'string' && snap.voice_name.trim()
+                  ? snap.voice_name.trim()
+                  : '';
 
             return (
               <div key={taskKey} className="studio-card space-y-3 rounded-2xl p-4">
@@ -137,6 +143,11 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                       {isInst && (
                         <span className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
                           纯音乐·无人声
+                        </span>
+                      )}
+                      {!isInst && voiceName && (
+                        <span className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+                          音色：{voiceName}
                         </span>
                       )}
                       {durVal > 0 && (
@@ -194,6 +205,16 @@ export const MusicTaskQueue: React.FC<MusicTaskQueueProps> = ({
                     上限 {durVal > 0 ? `${durVal} 秒` : '默认'} · 种子 {seedVal || '未记录'}。左侧为独立草稿，仅点击“复用曲风/歌词/种子”时才载入。
                   </p>
                 </details>
+
+                <GenerationTimingBar
+                  startedAt={task.started_at}
+                  finishedAt={task.finished_at}
+                  activeStartedAt={task.active_started_at}
+                  activeDurationMs={task.active_duration_ms}
+                  generationDurationMs={task.generation_duration_ms}
+                  status={task.status}
+                  variant="inline"
+                />
               </div>
             );
           })}

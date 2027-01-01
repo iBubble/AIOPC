@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Play, RotateCcw, Sparkles, Volume2 } from 'lucide-react';
-import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { VoiceLibrarySelector } from '@/components/common/VoiceLibrarySelector';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
+import { filterVoicesByCategory } from '@/lib/voiceCatalog';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import { synthesizeMultilineWav } from './audioMixer';
 import {
@@ -25,7 +27,9 @@ export const HdFixedForm: React.FC<HdFixedFormProps> = ({ voices = [], onSubmitt
   const [speechMode, setSpeechMode] = useState<'audio' | 'text'>('audio');
   const [audio, setAudio] = useState<UploadedRef | null>(null);
   const [language, setLanguage] = useState('zh');
+  const [voiceMode, setVoiceMode] = useState<'shared' | 'system' | 'temp'>('shared');
   const [voiceId, setVoiceId] = useState(voices[0]?.id || 'default_zh_female');
+  const [tempAudio, setTempAudio] = useState<UploadedRef | null>(null);
   const [script, setScript] = useState('');
   const [ttsPreviewUrl, setTtsPreviewUrl] = useState<string | null>(null);
   const [ttsDurSec, setTtsDurSec] = useState<number | null>(null);
@@ -42,9 +46,10 @@ export const HdFixedForm: React.FC<HdFixedFormProps> = ({ voices = [], onSubmitt
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (voices.length > 0 && !voices.some((v) => v.id === voiceId)) setVoiceId(voices[0].id);
-  }, [voices, voiceId]);
-  const selectedVoice = voices.find((v) => v.id === voiceId) ?? null;
+    if (voiceMode === 'temp') return;
+    const list = filterVoicesByCategory(voices, voiceMode);
+    if (list.length > 0 && !list.some((v) => v.id === voiceId)) setVoiceId(list[0].id);
+  }, [voices, voiceMode, voiceId]);
 
   const handleSynthAndPreview = async () => {
     if (!script.trim()) return setError('请输入 3–12 秒口播台词');
@@ -69,6 +74,7 @@ export const HdFixedForm: React.FC<HdFixedFormProps> = ({ voices = [], onSubmitt
     if (!mainImg) return setError('请上传正面人物主图');
     if (speechMode === 'audio' && !audio) return setError('请上传 3–12s 口播音频');
     if (speechMode === 'text' && !script.trim()) return setError('请填写口播台词');
+    if (speechMode === 'text' && voiceMode === 'temp' && !tempAudio) return setError('请上传临时参考音色音频');
     setSubmitting(true);
     setError(null);
     const seedNum = seed.trim() !== '' ? Number(seed.trim()) : undefined;
@@ -80,8 +86,9 @@ export const HdFixedForm: React.FC<HdFixedFormProps> = ({ voices = [], onSubmitt
         audio_asset_id: speechMode === 'audio' ? audio?.assetId : undefined,
         script: speechMode === 'text' ? script.trim() : undefined,
         language,
-        voice_source: speechMode === 'text' ? 'shared' : undefined,
-        voice_id: speechMode === 'text' ? voiceId : undefined,
+        voice_source: speechMode === 'text' ? voiceMode : undefined,
+        voice_id: speechMode === 'text' && voiceMode !== 'temp' ? voiceId : undefined,
+        temp_audio_asset_id: speechMode === 'text' && voiceMode === 'temp' ? tempAudio?.assetId : undefined,
         expression_style: expressionStyle,
         performance_prompt: performancePrompt.trim() || undefined,
         driver_engine: driverEngine,
@@ -92,6 +99,28 @@ export const HdFixedForm: React.FC<HdFixedFormProps> = ({ voices = [], onSubmitt
         duration_sec: autoMatch24Fps ? undefined : durationSec,
         seed: seedNum !== undefined && Number.isFinite(seedNum) ? seedNum : undefined,
       });
+      revokeBlobUrl(mainImg.previewUrl);
+      revokeBlobUrl(sideImg?.previewUrl);
+      revokeBlobUrl(audio?.previewUrl);
+      revokeBlobUrl(tempAudio?.previewUrl);
+      revokeBlobUrl(ttsPreviewUrl);
+      setMainImg(null);
+      setSideImg(null);
+      setSpeechMode('audio');
+      setAudio(null);
+      setTempAudio(null);
+      setVoiceMode('shared');
+      setScript('');
+      setTtsPreviewUrl(null);
+      setTtsDurSec(null);
+      setDriverEngine('wan22_s2v');
+      setExpressionStyle('natural');
+      setPerformancePrompt(buildDefaultPerformancePrompt('natural'));
+      setAspectRatio('2:3');
+      setSamplingMode('spatial_tile');
+      setDurationSec(8);
+      setAutoMatch24Fps(true);
+      setSeed('');
       onSubmitted();
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交高清固定镜头失败');
@@ -118,18 +147,22 @@ export const HdFixedForm: React.FC<HdFixedFormProps> = ({ voices = [], onSubmitt
         <MediaUploadField label="驱动口播音频（3–12s）" accept="audio/*" kind="audio" maxMb={25} value={audio} onChange={setAudio} />
       ) : (
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input rounded-xl px-2.5 py-2 text-xs">
-              {LANGUAGES_11.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
-            <div className="flex items-center gap-1.5">
-              <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input min-w-0 flex-1 rounded-xl px-2.5 py-2 text-xs">
-                {voices.length === 0 && <option value="default_zh_female">共享默认女声</option>}
-                {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </select>
-              <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
-            </div>
-          </div>
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input w-full rounded-xl px-2.5 py-2 text-xs">
+            {LANGUAGES_11.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
+          <VoiceLibrarySelector
+            label="口播音色"
+            voices={voices}
+            voiceMode={voiceMode}
+            onVoiceModeChange={(m) => {
+              if (m === 'shared' || m === 'system' || m === 'temp') setVoiceMode(m);
+            }}
+            voiceId={voiceId}
+            onVoiceIdChange={setVoiceId}
+            tempSlot={
+              <MediaUploadField label="临时参考音频（3–15s 清晰人声）" accept="audio/*" kind="audio" maxMb={20} value={tempAudio} onChange={setTempAudio} />
+            }
+          />
           <textarea rows={3} maxLength={200} value={script} onChange={(e) => setScript(e.target.value)} placeholder="输入 3–12 秒台词，点下方按钮生成口播音频并试听..." className="studio-input w-full rounded-xl px-3 py-2 text-xs" />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button type="button" disabled={synthesizing || !script.trim()} onClick={() => void handleSynthAndPreview()} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] disabled:opacity-50">

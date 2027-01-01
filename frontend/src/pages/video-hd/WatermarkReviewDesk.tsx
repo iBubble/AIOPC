@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, Film, ShieldAlert } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
 import { ReviewConfirmPanel } from './ReviewConfirmPanel';
 import { SyncComparePlayer } from './SyncComparePlayer';
@@ -71,10 +72,11 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
     ENHANCE_MODES.find((m) => m.id === activeMeta?.enhanceMode)?.label ?? activeMeta?.enhanceMode ?? '';
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+    <SplitScrollGrid breakpoint="lg" gap="5">
       {/* 左侧待验收/已验收清单 */}
-      <aside className="studio-card rounded-2xl p-4 lg:col-span-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <SplitScrollPane innerScroll className="lg:col-span-4">
+        <aside className="studio-card flex flex-col rounded-2xl p-4 space-y-3 lg:h-full lg:overflow-hidden">
+          <div className="flex shrink-0 items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">验收任务清单</h2>
           <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5 text-[11px]">
             {([['all', '全部'], ['pending', '待验收'], ['approved', '已解锁']] as const).map(([k, lbl]) => (
@@ -98,7 +100,7 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
             当前筛选下暂无高清验收任务
           </div>
         ) : (
-          <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain pr-1 max-lg:max-h-[420px]">
             {filtered.map((t) => {
               const m = resolveHdTaskMeta(t);
               const selected = activeMeta?.taskId === m.taskId;
@@ -155,10 +157,11 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
             })}
           </div>
         )}
-      </aside>
+        </aside>
+      </SplitScrollPane>
 
       {/* 右侧对比播放器 + 强约束验收栏 */}
-      <section className="space-y-4 lg:col-span-8">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-8">
         {activeTask && activeMeta ? (
           <>
             <SyncComparePlayer
@@ -207,7 +210,7 @@ export const WatermarkReviewDesk: React.FC<WatermarkReviewDeskProps> = ({
             </p>
           </div>
         )}
-      </section>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

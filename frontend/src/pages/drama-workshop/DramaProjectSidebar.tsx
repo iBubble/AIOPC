@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, ExternalLink, Film, History, Link2, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import type { DramaProjectDetail } from './types';
 
 interface DramaProjectSidebarProps {
@@ -140,6 +141,14 @@ export const DramaProjectSidebar: React.FC<DramaProjectSidebarProps> = ({
                   <span>· {shotCount} 镜</span>
                 </div>
                 <div className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">{item.created_at}</div>
+                <GenerationTimingBar
+                  startedAt={item.started_at}
+                  finishedAt={item.finished_at}
+                  activeDurationMs={item.active_duration_ms}
+                  generationDurationMs={item.generation_duration_ms}
+                  status={item.status}
+                  variant="compact"
+                />
                 {confirmId === item.id && (
                   <div
                     onClick={(e) => e.stopPropagation()}

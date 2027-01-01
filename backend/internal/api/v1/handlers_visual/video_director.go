@@ -32,6 +32,9 @@ type directorCommonParams struct {
 	AudioFlowShift         *float64 `json:"audio_flow_shift"`
 	ContextFrames          *int     `json:"context_frames"`
 	NumInferenceSteps      *int     `json:"num_inference_steps"`
+	AntiLiquify            string   `json:"anti_liquify"`
+	SamplerMode            string   `json:"sampler_mode"`
+	ReferenceFitMode       string   `json:"reference_fit_mode"`
 }
 
 type directorSegmentInput struct {
@@ -79,6 +82,7 @@ var allowedDirectorWorkflows = map[string]struct {
 	"V8_STREAM_1080P":       {TurboMode: "", Steps: 25, ShortEdge: 1080},
 	"DIRECTOR_TESTED8":      {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
 	"DIRECTOR_COOPERATIVE8": {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
+	"DIRECTOR_CINEMA_21":    {TurboMode: "", Steps: 21, ShortEdge: 768},
 }
 
 func resolveDirectorSemanticBridge(cp directorCommonParams) float64 {
@@ -207,6 +211,17 @@ func buildDirectorMeta(cp directorCommonParams, defaultShortEdge int, selectedIn
 	if cp.ContextFrames != nil {
 		meta["context_frames"] = *cp.ContextFrames
 	}
+	if strings.TrimSpace(cp.AntiLiquify) != "" {
+		meta["anti_liquify"] = strings.ToLower(strings.TrimSpace(cp.AntiLiquify))
+	}
+	if strings.TrimSpace(cp.SamplerMode) != "" {
+		meta["sampler_mode"] = strings.TrimSpace(cp.SamplerMode)
+	}
+	fitMode := strings.TrimSpace(cp.ReferenceFitMode)
+	if fitMode == "" && cp.AntiCrop {
+		fitMode = videoRefFitOutpaint
+	}
+	meta["reference_fit_mode"] = normalizeVideoRefFitMode(fitMode)
 	if len(selectedIndices) > 0 {
 		meta["selected_segment_indices"] = selectedIndices
 	}
@@ -237,7 +252,7 @@ func handleDirectorSubmit(d *common.Deps) http.HandlerFunc {
 		}
 		wfSpec, okWF := allowedDirectorWorkflows[wfID]
 		if !okWF {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的工作流方案，仅支持 TURBO_8/VIDEO_REPLICA/V8_STREAM_1080P/DIRECTOR_TESTED8/DIRECTOR_COOPERATIVE8")
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的工作流方案，仅支持 TURBO_8/VIDEO_REPLICA/V8_STREAM_1080P/DIRECTOR_TESTED8/DIRECTOR_COOPERATIVE8/DIRECTOR_CINEMA_21")
 			return
 		}
 		if req.SaveAsPack {
@@ -368,7 +383,7 @@ func handleDirectorSubmit(d *common.Deps) http.HandlerFunc {
 			})
 			return
 		}
-		launchTaskRunner(d, claims.WorkspaceID, task.ID, 60*time.Minute, func(ctx context.Context) error {
+		launchTaskRunner(d, claims.WorkspaceID, task.ID, scaledMultiSegmentTimeout(runCount, 20*time.Minute, 90*time.Minute, 12*time.Hour), func(ctx context.Context) error {
 			_, _, err := runFn(ctx)
 			return err
 		})

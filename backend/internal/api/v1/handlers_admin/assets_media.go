@@ -2,12 +2,15 @@ package handlers_admin
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 )
@@ -91,7 +94,8 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 				       COALESCE(gt.id,''), COALESCE(gt.module,''), COALESCE(gt.sub_mode,''), COALESCE(gt.engine,''), COALESCE(gt.title,''),
 				       ` + resCompactTaskParamsSQL + `,
 				       COALESCE(ep.product_name,''), COALESCE(ep.core_selling_points,''), COALESCE(ep.slots, '[]'::jsonb),
-				       COALESCE(go.ref_cnt, 0) + COALESCE(er.ref_cnt, 0) AS ref_count
+				       COALESCE(go.ref_cnt, 0) + COALESCE(er.ref_cnt, 0) AS ref_count,
+				       gt.started_at, gt.finished_at, gt.active_started_at, COALESCE(gt.active_duration_ms, 0), COALESCE(gt.status, '')
 				FROM paged ma
 				LEFT JOIN users u ON u.id = ma.user_id
 				LEFT JOIN gt_by_out go ON go.output_asset_id = ma.id
@@ -156,7 +160,8 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 				       COALESCE(gt.id,''), COALESCE(gt.module,''), COALESCE(gt.sub_mode,''), COALESCE(gt.engine,''), COALESCE(gt.title,''),
 				       ` + resCompactTaskParamsSQL + `,
 				       COALESCE(ep.product_name,''), COALESCE(ep.core_selling_points,''), COALESCE(ep.slots, '[]'::jsonb),
-				       COALESCE(go.ref_cnt, 0) + COALESCE(er.ref_cnt, 0) AS ref_count
+				       COALESCE(go.ref_cnt, 0) + COALESCE(er.ref_cnt, 0) AS ref_count,
+				       gt.started_at, gt.finished_at, gt.active_started_at, COALESCE(gt.active_duration_ms, 0), COALESCE(gt.status, '')
 			` + searchFrom + `
 				ORDER BY ma.created_at DESC
 				LIMIT $5 OFFSET $6
@@ -169,19 +174,22 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 		}
 		defer rows.Close()
 
+		now := time.Now()
 		items := make([]map[string]any, 0)
 		for rows.Next() {
 			var id, wID, uID, uName, aType, sTag, fn, mime, thumbPath, catSlot string
-			var fSize, refCount int64
+			var fSize, refCount, taskActiveDurMs int64
 			var width, height int
 			var dur float64
 			var createdAt time.Time
+			var taskStartedAt, taskFinishedAt, taskActiveStartedAt *time.Time
 			var metaRaw, paramsRaw, ecomSlotsRaw []byte
-			var taskID, taskMod, taskSub, taskEngine, taskTitle, ecomProduct, ecomSelling string
+			var taskID, taskMod, taskSub, taskEngine, taskTitle, taskStatus, ecomProduct, ecomSelling string
 			if rows.Scan(&id, &wID, &uID, &uName, &aType, &sTag, &fn, &mime, &fSize,
 				&thumbPath, &width, &height, &dur, &catSlot, &createdAt, &metaRaw,
 				&taskID, &taskMod, &taskSub, &taskEngine, &taskTitle, &paramsRaw,
-				&ecomProduct, &ecomSelling, &ecomSlotsRaw, &refCount) == nil {
+				&ecomProduct, &ecomSelling, &ecomSlotsRaw, &refCount,
+				&taskStartedAt, &taskFinishedAt, &taskActiveStartedAt, &taskActiveDurMs, &taskStatus) == nil {
 				metaMap := resJSONOr(metaRaw, map[string]any{})
 				paramsMap := resJSONOr(paramsRaw, map[string]any{})
 				ecomSlots := resJSONOr(ecomSlotsRaw, []map[string]any{})
@@ -195,7 +203,8 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 				if thumbPath != "" || aType == "image" || aType == "video" {
 					thumbURL = fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", id)
 				}
-				items = append(items, map[string]any{
+				genStart, genFinish, genDurMs := resResolveMediaTiming(metaMap, taskStatus, taskStartedAt, taskFinishedAt, taskActiveStartedAt, taskActiveDurMs, now)
+				rowItem := map[string]any{
 					"id": id, "workspace_id": wID, "user_id": uID, "username": uName,
 					"asset_type": aType, "source_tag": sTag, "filename": fn, "mime_type": mime,
 					"file_size": fSize, "width": width, "height": height, "duration_sec": dur,
@@ -205,11 +214,76 @@ func resHandleListMediaAssets(d *common.Deps) http.HandlerFunc {
 					"sub_mode": taskSub, "sub_mode_label": subLabel, "engine": taskEngine,
 					"task_id": taskID, "task_title": taskTitle,
 					"prompt": promptText, "negative_prompt": negPrompt,
-				})
+				}
+				if genStart != nil {
+					rowItem["started_at"] = genStart
+				}
+				if genFinish != nil {
+					rowItem["finished_at"] = genFinish
+				}
+				if genDurMs != nil {
+					rowItem["generation_duration_ms"] = *genDurMs
+				}
+				items = append(items, rowItem)
 			}
 		}
 		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: size})
 	}
+}
+
+func resResolveMediaTiming(
+	meta map[string]any, taskStatus string,
+	taskStart, taskFinish, taskActiveStart *time.Time, taskActiveDurMs int64, now time.Time,
+) (*time.Time, *time.Time, *int64) {
+	parseMetaTS := func(keys ...string) *time.Time {
+		for _, k := range keys {
+			if s := resStr(meta[k]); s != "" {
+				for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+					if t, err := time.Parse(layout, s); err == nil {
+						return &t
+					}
+				}
+			}
+		}
+		return nil
+	}
+	started := parseMetaTS("generation_started_at", "started_at")
+	if started == nil {
+		started = taskStart
+	}
+	finished := parseMetaTS("generation_finished_at", "finished_at")
+	if finished == nil {
+		finished = taskFinish
+	}
+	var durPtr *int64
+	if raw, ok := meta["generation_duration_ms"]; ok && raw != nil {
+		var parsed int64
+		var valid bool
+		switch x := raw.(type) {
+		case float64:
+			parsed, valid = int64(x), x >= 0
+		case int64:
+			parsed, valid = x, x >= 0
+		case json.Number:
+			if v, err := x.Int64(); err == nil && v >= 0 {
+				parsed, valid = v, true
+			}
+		case string:
+			if v, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64); err == nil && v >= 0 {
+				parsed, valid = v, true
+			}
+		}
+		if valid {
+			durPtr = &parsed
+		}
+	}
+	if durPtr == nil && (taskStatus != "" || taskActiveDurMs > 0 || taskStart != nil) {
+		dMs := queue.ComputeGenerationDurationMs(taskStatus, taskActiveDurMs, taskActiveStart, now)
+		if dMs > 0 || taskStart != nil {
+			durPtr = &dMs
+		}
+	}
+	return started, finished, durPtr
 }
 
 func resCheckMediaReferences(ctx context.Context, d *common.Deps, assetID string) map[string]int64 {

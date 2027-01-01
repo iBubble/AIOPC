@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/security"
@@ -36,7 +37,134 @@ type synthAudioResult struct {
 	Engine          string
 }
 
-// resolveRemoteVoiceID 将共享库 voice_profiles.id 映射为上游 VoiceClone 声纹 ID，或回退系统默认声纹。
+// voiceResolvedMeta 描述统一音色解析后的元信息，供数字人与音乐创作共用。
+type voiceResolvedMeta struct {
+	ID              string
+	Name            string
+	Gender          string
+	Dialect         string
+	Language        string
+	LibraryCategory string
+	RemoteVoiceID   string
+	SamplePath      string
+}
+
+// resolveVoiceMeta 解析任意音色 ID（DB 档案 / shared_voices.json / preset_voices.json）的名称、性别与声纹映射。
+func (h *Handler) resolveVoiceMeta(ctx context.Context, wsID, voiceID string) voiceResolvedMeta {
+	vid := strings.TrimSpace(voiceID)
+	meta := voiceResolvedMeta{ID: vid, Dialect: "standard", Language: "zh"}
+	if vid == "" {
+		return meta
+	}
+	if h.hasDB() {
+		var name, source, dialect, lang, rid, sp, ws string
+		qErr := h.d.DB.Pool.QueryRow(ctx, `
+			SELECT name, source, dialect, language, remote_voice_id, sample_path, COALESCE(workspace_id,'')
+			FROM voice_profiles
+			WHERE id=$1 AND (workspace_id IS NULL OR workspace_id=$2)
+		`, vid, wsID).Scan(&name, &source, &dialect, &lang, &rid, &sp, &ws)
+		if qErr == nil {
+			meta.Name = strings.TrimSpace(name)
+			meta.Dialect = defaultStr(dialect, "standard")
+			meta.Language = defaultStr(lang, "zh")
+			meta.RemoteVoiceID = strings.TrimSpace(rid)
+			meta.SamplePath = strings.TrimSpace(sp)
+			if ws == "" && source == "system" {
+				meta.LibraryCategory = "system"
+			} else {
+				meta.LibraryCategory = "shared"
+			}
+			return meta
+		}
+	}
+	for _, sv := range h.loadSharedVoicesCatalog() {
+		if strings.EqualFold(sv.ID, vid) || (sv.RemoteVoiceID != "" && strings.EqualFold(sv.RemoteVoiceID, vid)) {
+			meta.ID = sv.ID
+			meta.Name = sv.Name
+			meta.Gender = sv.Gender
+			meta.Dialect = defaultStr(sv.Dialect, "standard")
+			meta.Language = defaultStr(sv.Language, "zh")
+			meta.LibraryCategory = "shared"
+			meta.RemoteVoiceID = strings.TrimSpace(sv.RemoteVoiceID)
+			meta.SamplePath = sv.SamplePath
+			return meta
+		}
+	}
+	for _, pv := range h.loadPresetVoicesCatalog() {
+		if strings.EqualFold(pv.ID, vid) || (pv.RemoteVoiceID != "" && strings.EqualFold(pv.RemoteVoiceID, vid)) {
+			meta.ID = pv.ID
+			meta.Name = pv.Name
+			meta.Gender = pv.Gender
+			meta.Dialect = defaultStr(pv.Dialect, "standard")
+			meta.Language = defaultStr(pv.Language, "zh")
+			meta.LibraryCategory = "system"
+			meta.RemoteVoiceID = strings.TrimSpace(pv.RemoteVoiceID)
+			meta.SamplePath = pv.SamplePath
+			return meta
+		}
+	}
+	return meta
+}
+
+var (
+	learnedCatalogVoices     sync.Map // key: voiceCloneURL + "::" + catalogID -> remote_voice_id
+	learnedCatalogVoiceLocks sync.Map // key: voiceCloneURL + "::" + catalogID -> *sync.Mutex，防止并发首次调用重复学习
+)
+
+func (h *Handler) ensureCatalogVoiceRemoteID(ctx context.Context, catalogID, learnName, samplePath string) string {
+	cacheNS := ""
+	if h != nil && h.d != nil && h.d.Config != nil {
+		cacheNS = strings.TrimSpace(h.d.Config.SRVOR.VoiceCloneURL)
+	}
+	cacheKey := cacheNS + "::" + catalogID
+	if cached, ok := learnedCatalogVoices.Load(cacheKey); ok {
+		if rid, ok := cached.(string); ok && rid != "" {
+			return rid
+		}
+	}
+	lockAny, _ := learnedCatalogVoiceLocks.LoadOrStore(cacheKey, &sync.Mutex{})
+	mu := lockAny.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+	if cached, ok := learnedCatalogVoices.Load(cacheKey); ok {
+		if rid, ok := cached.(string); ok && rid != "" {
+			return rid
+		}
+	}
+	targetName := defaultStr(learnName, "共享外部_"+catalogID)
+	if h != nil && h.d != nil && h.d.SRVOR != nil {
+		if list, err := h.d.SRVOR.ListVoices(ctx); err == nil {
+			if voices, ok := list["voices"].([]any); ok {
+				for _, raw := range voices {
+					if m, ok := raw.(map[string]any); ok {
+						if strings.EqualFold(toString(m["name"]), targetName) {
+							if rid := toString(m["id"]); rid != "" {
+								learnedCatalogVoices.Store(cacheKey, rid)
+								return rid
+							}
+						}
+					}
+				}
+			}
+		}
+		if abs, ok := h.resolveProjectOrStorePath(samplePath); ok {
+			if raw, rErr := os.ReadFile(abs); rErr == nil && len(raw) > 0 {
+				if learned, lErr := h.d.SRVOR.LearnVoice(ctx, srvor.FilePart{
+					Filename: filepath.Base(abs),
+					Data:     raw,
+				}, targetName); lErr == nil {
+					if rid := extractVoiceIDFromLearn(learned); rid != "" {
+						learnedCatalogVoices.Store(cacheKey, rid)
+						return rid
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// resolveRemoteVoiceID 将共享库 voice_profiles.id 或预置/外部精选目录 ID 映射为上游 VoiceClone 声纹 ID，或回退系统默认声纹。
 func (h *Handler) resolveRemoteVoiceID(ctx context.Context, wsID, voiceID string) (remoteID, samplePath string, err error) {
 	vid := strings.TrimSpace(voiceID)
 	if vid != "" && h.hasDB() {
@@ -53,10 +181,14 @@ func (h *Handler) resolveRemoteVoiceID(ctx context.Context, wsID, voiceID string
 		}
 	}
 	if vid != "" && vid != "auto" && vid != "default" {
-		// 优先匹配规范预置音色目录（assets/catalog/preset_voices.json），将 preset_0X 映射至上游真实 remote_voice_id
-		for _, pv := range h.loadPresetVoicesCatalog() {
-			if strings.EqualFold(pv.ID, vid) && strings.TrimSpace(pv.RemoteVoiceID) != "" {
-				return strings.TrimSpace(pv.RemoteVoiceID), pv.SamplePath, nil
+		// 优先匹配规范外部共享与系统预置音色目录，将 shared_ext_XX / preset_XX 映射至上游真实 remote_voice_id（缺失时按名匹配并懒学习缓存）
+		for _, cv := range append(h.loadSharedVoicesCatalog(), h.loadPresetVoicesCatalog()...) {
+			if strings.EqualFold(cv.ID, vid) {
+				rid := strings.TrimSpace(cv.RemoteVoiceID)
+				if rid == "" {
+					rid = h.ensureCatalogVoiceRemoteID(ctx, cv.ID, cv.ExternalLearnName, cv.SamplePath)
+				}
+				return rid, cv.SamplePath, nil
 			}
 		}
 		return vid, "", nil
@@ -217,4 +349,26 @@ func mimeForAudioExt(ext string) string {
 	default:
 		return "audio/mpeg"
 	}
+}
+
+func (h *Handler) resolveTempVoicePath(ctx context.Context, wsID, voiceSource, tempAssetID string, minSec, maxSec float64) (string, error) {
+	if strings.TrimSpace(voiceSource) != "temp" && strings.TrimSpace(tempAssetID) == "" {
+		return "", nil
+	}
+	id := strings.TrimSpace(tempAssetID)
+	if id == "" {
+		return "", errors.New("临时参考音色模式下必须上传参考人声音频")
+	}
+	a, err := h.loadAsset(ctx, wsID, id)
+	if err != nil {
+		return "", err
+	}
+	dur := a.DurationSec
+	if dur <= 0 {
+		dur = h.probeDurationSec(ctx, a.AbsPath, nil)
+	}
+	if dur > 0 && (dur < minSec || dur > maxSec) {
+		return "", fmt.Errorf("临时参考音色时长为 %.1f 秒，需在 %.0f–%.0f 秒范围内", dur, minSec, maxSec)
+	}
+	return a.AbsPath, nil
 }

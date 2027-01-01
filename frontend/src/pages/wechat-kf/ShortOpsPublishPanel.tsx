@@ -44,7 +44,7 @@ export const ShortOpsPublishPanel: React.FC<ShortOpsPublishPanelProps> = ({
   const previewAssetId = renderedAssetId || sourceAssetId;
 
   return (
-    <div className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-5">
+    <div className="studio-card space-y-4 rounded-2xl p-5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">2. 模板、混音与矩阵发布</h3>
         {recentRenderAsset && onUseRecentRender && (

@@ -30,7 +30,7 @@ echo "=== [2/7] 本地前端生产构建 ==="
 )
 
 echo "=== [3/7] 准备远端目录结构 (${REMOTE_BASE}) ==="
-ssh "${SSH_OPTS[@]}" "${SSH_HOST}" "mkdir -p ${REMOTE_BASE}/{bin,migrations,frontend-releases/${RELEASE_TS},media-worker,storage,pgdata,redisdata,logs,backups,tmp,assets,output/{avatars,characters,outfits,poses,harvested,templates}}"
+ssh "${SSH_OPTS[@]}" "${SSH_HOST}" "mkdir -p ${REMOTE_BASE}/{bin,migrations,frontend-releases/${RELEASE_TS},media-worker,storage,pgdata,redisdata,logs,backups,tmp,assets,output/{avatars,characters,outfits,poses,harvested,templates,voices}}"
 
 echo "=== [4/7] 同步后端二进制、迁移、前端、媒体侧车、种子资产与公开媒体 ==="
 RSYNC_SSH="ssh ${SSH_OPTS[*]}"
@@ -46,7 +46,7 @@ rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/deploy/opc-media.service" "${SSH_HOST}:
 if [ -d "${ROOT_DIR}/assets" ]; then
   rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/assets/" "${SSH_HOST}:${REMOTE_BASE}/assets/"
 fi
-for pub_dir in avatars characters outfits poses harvested templates; do
+for pub_dir in avatars characters outfits poses harvested templates voices; do
   if [ -d "${ROOT_DIR}/output/${pub_dir}" ]; then
     rsync -az -e "${RSYNC_SSH}" "${ROOT_DIR}/output/${pub_dir}/" "${SSH_HOST}:${REMOTE_BASE}/output/${pub_dir}/"
   fi

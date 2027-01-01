@@ -140,6 +140,9 @@ func finishRegenerateEcommerceSlot(
 		return
 	}
 	proj.Slots[slotIdx].Status = queue.StatusQueued
+	proj.Slots[slotIdx].StartedAt = nil
+	proj.Slots[slotIdx].FinishedAt = nil
+	proj.Slots[slotIdx].GenerationDurationMs = 0
 	proj.Slots[slotIdx].Error = ""
 	proj.Slots[slotIdx].ErrorCode = ""
 	proj.LastTaskID = task.ID

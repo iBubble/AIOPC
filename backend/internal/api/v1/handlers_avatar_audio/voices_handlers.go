@@ -36,25 +36,39 @@ func isDirtyVoiceName(name string) bool {
 }
 
 type presetVoiceItem struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	RemoteVoiceID string  `json:"remote_voice_id"`
-	Dialect       string  `json:"dialect"`
-	Language      string  `json:"language"`
-	Gender        string  `json:"gender"`
-	StyleTag      string  `json:"style_tag"`
-	DurationSec   float64 `json:"duration_sec"`
-	SamplePath    string  `json:"sample_path"`
-	SampleURL     string  `json:"sample_url"`
-	Description   string  `json:"description"`
+	ID                string  `json:"id"`
+	Name              string  `json:"name"`
+	RemoteVoiceID     string  `json:"remote_voice_id"`
+	ExternalLearnName string  `json:"external_learn_name"`
+	Source            string  `json:"source"`
+	LibraryCategory   string  `json:"library_category"`
+	Provider          string  `json:"provider"`
+	ProviderLabel     string  `json:"provider_label"`
+	ExternalVoiceCode string  `json:"external_voice_code"`
+	Dialect           string  `json:"dialect"`
+	Language          string  `json:"language"`
+	Gender            string  `json:"gender"`
+	AgeGroup          string  `json:"age_group"`
+	StyleTag          string  `json:"style_tag"`
+	DurationSec       float64 `json:"duration_sec"`
+	F0MedianHz        float64 `json:"f0_median_hz"`
+	PitchLabel        string  `json:"pitch_label"`
+	EmbeddingDim      int     `json:"embedding_dim"`
+	SamplePath        string  `json:"sample_path"`
+	SampleURL         string  `json:"sample_url"`
+	Description       string  `json:"description"`
 }
 
-func (h *Handler) loadPresetVoicesCatalog() []presetVoiceItem {
+func (h *Handler) loadVoicesCatalogFile(filename string) []presetVoiceItem {
 	var paths []string
-	if h.d != nil && h.d.Config != nil && h.d.Config.AssetsDir != "" {
-		paths = append(paths, filepath.Join(h.d.Config.AssetsDir, "catalog", "preset_voices.json"))
+	if h != nil && h.d != nil && h.d.Config != nil && h.d.Config.AssetsDir != "" {
+		paths = append(paths, filepath.Join(h.d.Config.AssetsDir, "catalog", filename))
 	}
-	paths = append(paths, "assets/catalog/preset_voices.json", "../assets/catalog/preset_voices.json")
+	paths = append(paths,
+		filepath.Join("assets", "catalog", filename),
+		filepath.Join("..", "assets", "catalog", filename),
+		filepath.Join("..", "..", "assets", "catalog", filename),
+	)
 	for _, p := range paths {
 		raw, err := os.ReadFile(p)
 		if err != nil || len(raw) == 0 {
@@ -80,6 +94,14 @@ func (h *Handler) loadPresetVoicesCatalog() []presetVoiceItem {
 		}
 	}
 	return nil
+}
+
+func (h *Handler) loadPresetVoicesCatalog() []presetVoiceItem {
+	return h.loadVoicesCatalogFile("preset_voices.json")
+}
+
+func (h *Handler) loadSharedVoicesCatalog() []presetVoiceItem {
+	return h.loadVoicesCatalogFile("shared_voices.json")
 }
 
 // buildVoiceSampleURL 为工作空间克隆音色签发 24h 免鉴权 /media/s/{token}/{filename} 直链（支持 <audio> Range 206 秒播与直下）；
@@ -133,16 +155,16 @@ func enrichClonedVoicePitchAndDesc(entry map[string]any) {
 	}
 }
 
-// handleListVoices GET /voices：优先加载规范预置音色（preset_voices.json 秒播），融合当前工作空间 voice_profiles 并过滤 :29110 测试脏声纹。
+// handleListVoices GET /voices：加载「共享音色库（工作空间克隆+火山V3+外部精选）」与「系统预置」，严格区分两类并支持过滤。
 func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 	claims, ok := requireClaims(w, r)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
-	items := make([]map[string]any, 0, 24)
+	items := make([]map[string]any, 0, 64)
 	seenRemote := map[string]int{}
-	wsCount := 0
+	wsCount, sharedCount, externalSharedCount, systemCount, builtinCount := 0, 0, 0, 0, 0
 
 	// 1. 先加载当前工作空间与全局数据库中的音色档案
 	if h.hasDB() {
@@ -169,8 +191,11 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				}
 				var meta map[string]any
 				_ = json.Unmarshal(metaRaw, &meta)
+				libCat, origin, originLabel, isSys := classifyVoiceOrigin(wsID, source)
 				entry := map[string]any{
 					"id": id, "workspace_id": wsID, "name": name, "source": source,
+					"library_category": libCat, "is_system": isSys, "origin": origin, "origin_label": originLabel,
+					"gender": toString(meta["gender"]), "style_tag": toString(meta["style_tag"]), "description": toString(meta["description"]),
 					"dialect": dialect, "language": lang, "remote_voice_id": remoteID,
 					"sample_asset_id": sampleAssetID, "sample_url": h.buildVoiceSampleURL(id, samplePath),
 					"duration_sec": dur, "authorized_confirmed": authOK, "clone_status": cloneStatus,
@@ -181,14 +206,19 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 				}
 				items = append(items, entry)
 				wsCount++
+				if isSys {
+					systemCount++
+				} else {
+					sharedCount++
+				}
 			}
 		}
 	}
 
-	// 2. 实时拉取本地语音服务 :29110/v1/voices 获取在线态与底层声纹元数据，并过滤测试/隐私脏声纹
+	// 2. 实时拉取本地语音服务 :29110/v1/voices 获取在线态与底层声纹元数据，并过滤测试/隐私脏声纹及外部托管声纹
 	srvorOnline := false
-	builtinCount := 0
 	remoteByID := map[string]map[string]any{}
+	remoteByName := map[string]map[string]any{}
 	rawRemoteList := make([]map[string]any, 0)
 	if h.d != nil && h.d.SRVOR != nil {
 		qCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -206,13 +236,17 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 					if vid == "" {
 						continue
 					}
+					nm := toString(m["name"])
 					remoteByID[vid] = m
+					if nm != "" {
+						remoteByName[nm] = m
+					}
 					if idx, exists := seenRemote[vid]; exists {
 						items[idx]["pitch_label"] = toString(m["pitch_label"])
 						items[idx]["f0_median_hz"] = toFloat(m["f0_median_hz"])
 						continue
 					}
-					if isDirtyVoiceName(toString(m["name"])) {
+					if isDirtyVoiceName(nm) || strings.HasPrefix(nm, "共享外部_") {
 						continue
 					}
 					rawRemoteList = append(rawRemoteList, m)
@@ -220,52 +254,41 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// 兜底补齐工作空间克隆音色的音域标注与默认描述（若 :29110 未回填，从 meta["voice"] 读取）
 	for i := 0; i < wsCount; i++ {
 		enrichClonedVoicePitchAndDesc(items[i])
 	}
 
-	// 3. 优先加载规范系统预置音色目录 assets/catalog/preset_voices.json（每条自带 0.1s 本地秒播 sample_url）
+	// 3. 加载共享音色库（外部精选目录 assets/catalog/shared_voices.json）
+	for _, sv := range h.loadSharedVoicesCatalog() {
+		if strings.TrimSpace(sv.ID) == "" || strings.TrimSpace(sv.Name) == "" {
+			continue
+		}
+		items = append(items, buildCatalogVoiceEntry(sv, "external_shared", "shared", "external_shared", "外部精选", false, remoteByID, remoteByName))
+		sharedCount++
+		externalSharedCount++
+	}
+
+	// 4. 加载系统预置音色目录（assets/catalog/preset_voices.json）
 	presets := h.loadPresetVoicesCatalog()
 	if len(presets) > 0 {
 		for _, pv := range presets {
 			if strings.TrimSpace(pv.ID) == "" || strings.TrimSpace(pv.Name) == "" {
 				continue
 			}
-			sampleURL := strings.TrimSpace(pv.SampleURL)
-			if sampleURL == "" && strings.TrimSpace(pv.SamplePath) != "" {
-				sampleURL = "/" + strings.TrimLeft(filepath.ToSlash(strings.TrimSpace(pv.SamplePath)), "/")
-			}
-			if sampleURL == "" {
-				sampleURL = fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(pv.ID))
-			}
-			entry := map[string]any{
-				"id": pv.ID, "workspace_id": "", "name": pv.Name,
-				"source": "system", "dialect": defaultStr(pv.Dialect, "standard"),
-				"language": defaultStr(pv.Language, "zh"), "gender": pv.Gender,
-				"style_tag": pv.StyleTag, "description": pv.Description,
-				"remote_voice_id": defaultStr(pv.RemoteVoiceID, pv.ID),
-				"sample_url":      sampleURL, "duration_sec": pv.DurationSec,
-				"authorized_confirmed": true, "clone_status": "ready", "deletable": false,
-			}
-			if rm, ok := remoteByID[pv.RemoteVoiceID]; ok {
-				entry["pitch_label"] = toString(rm["pitch_label"])
-				entry["f0_median_hz"] = toFloat(rm["f0_median_hz"])
-				entry["embedding_dim"] = toInt(rm["embedding_dim"])
-				if pv.DurationSec <= 0 {
-					entry["duration_sec"] = toFloat(rm["duration_s"])
-				}
-			}
+			items = append(items, buildCatalogVoiceEntry(pv, "system", "system", "system_preset", "系统预置", true, remoteByID, remoteByName))
 			builtinCount++
-			items = append(items, entry)
+			systemCount++
 		}
 	} else {
 		for _, m := range rawRemoteList {
 			vid := toString(m["id"])
 			builtinCount++
+			systemCount++
 			items = append(items, map[string]any{
 				"id": vid, "workspace_id": "", "name": toString(m["name"]),
-				"source": "system", "dialect": "standard", "language": "zh",
+				"source": "system", "library_category": "system", "is_system": true,
+				"origin": "system_preset", "origin_label": "系统预置",
+				"dialect": "standard", "language": "zh",
 				"remote_voice_id": vid, "sample_url": fmt.Sprintf("/api/v1/voices/%s/sample", url.PathEscape(vid)),
 				"duration_sec": toFloat(m["duration_s"]),
 				"pitch_label":  toString(m["pitch_label"]), "f0_median_hz": toFloat(m["f0_median_hz"]),
@@ -275,9 +298,13 @@ func (h *Handler) handleListVoices(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	q := r.URL.Query()
+	filtered := filterListedVoices(items, q.Get("category"), q.Get("origin"), q.Get("gender"), q.Get("dialect"), q.Get("q"))
 	common.OK(w, map[string]any{
-		"items": items, "total": len(items),
-		"srvor_online": srvorOnline, "builtin_count": builtinCount, "workspace_count": wsCount,
+		"items": filtered, "total": len(filtered), "all_total": len(items),
+		"srvor_online": srvorOnline, "builtin_count": builtinCount,
+		"system_count": systemCount, "shared_count": sharedCount,
+		"external_shared_count": externalSharedCount, "workspace_count": wsCount,
 	})
 }
 

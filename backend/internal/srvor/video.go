@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -11,6 +12,53 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+)
+
+type h3StatusHookKey struct{}
+
+// WithH3StatusHook 在上下文中注入上游 MiniMax-H3 任务状态变化回调，用于精准扣除排队等待时间。
+func WithH3StatusHook(ctx context.Context, fn func(status string)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, h3StatusHookKey{}, fn)
+}
+
+func emitH3Status(ctx context.Context, status string) {
+	if ctx == nil {
+		return
+	}
+	if fn, ok := ctx.Value(h3StatusHookKey{}).(func(string)); ok && fn != nil {
+		fn(strings.ToLower(strings.TrimSpace(status)))
+	}
+}
+
+func emitH3InferEvent(ctx context.Context, status string, pos, ahead int) {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "queued", "pending", "waiting", "submitted", "in_queue":
+		EmitInferStatus(ctx, InferQueueEvent{
+			Status:   "queued",
+			Engine:   "MiniMax-H3 视频引擎",
+			Position: pos,
+			Ahead:    ahead,
+		})
+	case "running", "in_progress", "processing":
+		EmitInferStatus(ctx, InferQueueEvent{
+			Status: "running",
+			Engine: "MiniMax-H3 视频引擎",
+		})
+	}
+}
+
+func emitH3StatusDetail(ctx context.Context, status string, pos, ahead int) {
+	emitH3Status(ctx, status)
+	emitH3InferEvent(ctx, status, pos, ahead)
+}
+
+var (
+	h3AsyncPollInterval   = 3 * time.Second
+	errH3AsyncUnsupported = errors.New("srvor async video endpoint unsupported")
 )
 
 const (
@@ -35,6 +83,8 @@ var TestedH3PEFTLoRAs = []string{
 	"h3-turbo4-v12",
 	"h3-turbo8-fl2v-v12",
 	"h3-turbo8-ref2v-v11",
+	"h3-pika-flex-4step-lite",
+	"h3-realism-people",
 	"h3-dance-motion",
 	"h3-fight-flow",
 	"h3-realism-slider",
@@ -43,6 +93,25 @@ var TestedH3PEFTLoRAs = []string{
 	"h3-age-slider",
 	"h3-camera-orbit",
 	"h3-cinematic-grade",
+}
+
+// normalizeH3TurboLoRAPath 将会被 vllm-omni 单文件白名单拒绝的 v1.2/v1.1 safetensors 自动纠偏为 NPU 实测通过的 PEFT 目录。
+func normalizeH3TurboLoRAPath(cfg *LoRAConfig) {
+	if cfg == nil {
+		return
+	}
+	low := strings.ToLower(strings.TrimSpace(cfg.LocalPath))
+	switch {
+	case strings.Contains(low, "minimax_h3_fl2v_turbo_4step_v1.2"):
+		cfg.LocalPath = TurboFL2V4StepPath
+		cfg.Name = "h3-turbo4-v12"
+	case strings.Contains(low, "minimax_h3_fl2v_turbo_8step_v1.2"):
+		cfg.LocalPath = TurboFL2V8StepPath
+		cfg.Name = "h3-turbo8-fl2v-v12"
+	case strings.Contains(low, "minimax_h3_ref2v_turbo_8step_v1.1"):
+		cfg.LocalPath = TurboRef2V8StepPath
+		cfg.Name = "h3-turbo8-ref2v-v11"
+	}
 }
 
 // ResolveH3LoRAConfig 根据 LoRA ID/名称构造单路 LoRA JSON 对象，默认指向 /mnt/data/srvor/weights/loras/minimax-h3/<id>。
@@ -55,10 +124,14 @@ func ResolveH3LoRAConfig(loraID string, scale float64) *LoRAConfig {
 		scale = 1.0
 	}
 	switch strings.ToLower(id) {
-	case "turbo4", "fl2v_turbo4", "fl2v_4step":
-		return &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath, Scale: scale}
-	case "turbo8", "ref2v_turbo8", "ref2v_8step":
-		return &LoRAConfig{Name: "turbo8", LocalPath: TurboRef2V8StepPath, Scale: scale}
+	case "turbo4", "fl2v_turbo4", "fl2v_4step", "h3-turbo4-v12":
+		return &LoRAConfig{Name: "h3-turbo4-v12", LocalPath: TurboFL2V4StepPath, Scale: scale}
+	case "pika_4step", "fl2v_pika4", "h3-pika-flex-4step-lite":
+		return &LoRAConfig{Name: "h3-pika-flex-4step-lite", LocalPath: TurboPika4StepPath, Scale: scale}
+	case "fl2v_turbo8", "fl2v_8step", "h3-turbo8-fl2v-v12":
+		return &LoRAConfig{Name: "h3-turbo8-fl2v-v12", LocalPath: TurboFL2V8StepPath, Scale: scale}
+	case "turbo8", "ref2v_turbo8", "ref2v_8step", "h3-turbo8-ref2v-v11":
+		return &LoRAConfig{Name: "h3-turbo8-ref2v-v11", LocalPath: TurboRef2V8StepPath, Scale: scale}
 	default:
 		return &LoRAConfig{Name: id, LocalPath: DefaultH3LoRADir + "/" + id, Scale: scale}
 	}
@@ -235,10 +308,10 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		}
 	case "fl2va":
 		if turboMode == "ref2v_turbo8" {
-			turboMode = "fl2v_turbo4"
+			turboMode = "fl2v_turbo8"
 		}
 	case "ref2va":
-		if turboMode == "fl2v_turbo4" {
+		if turboMode == "fl2v_turbo4" || turboMode == "fl2v_turbo8" || turboMode == "pika_4step" || turboMode == "fl2v_pika4" {
 			turboMode = "ref2v_turbo8"
 		}
 	}
@@ -251,43 +324,69 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 			resolved := ResolveH3LoRAConfig(cp.Name, cp.Scale)
 			cp = *resolved
 		}
+		normalizeH3TurboLoRAPath(&cp)
 		lora = &cp
 	}
 	steps := req.NumInferenceSteps
 	flowShift := req.FlowShift
 	audioFlowShift := req.AudioFlowShift
 	usingTurbo := false
+	turboSampler := ""
 	loraLower := ""
 	if lora != nil {
 		loraLower = strings.ToLower(lora.Name + lora.LocalPath)
 	}
-	if turboMode == "" && task != "t2va" && loraLower != "" {
-		if strings.Contains(loraLower, "turbo4") {
+	if turboMode == "" && task != "t2va" && (strings.Contains(loraLower, "turbo") || strings.Contains(loraLower, "pika-flex")) {
+		if strings.Contains(loraLower, "pika-flex") {
+			turboMode = "pika_4step"
+		} else if strings.Contains(loraLower, "4step") || strings.Contains(loraLower, "turbo4") {
 			turboMode = "fl2v_turbo4"
+		} else if strings.Contains(loraLower, "turbo8-fl2v") || strings.Contains(loraLower, "fl2v_turbo8") {
+			turboMode = "fl2v_turbo8"
 		} else if strings.Contains(loraLower, "turbo8") {
 			turboMode = "ref2v_turbo8"
 		}
 	}
-	hasCustomNonTurbo := lora != nil && !strings.Contains(loraLower, "turbo")
+	hasCustomNonTurbo := lora != nil && !strings.Contains(loraLower, "turbo") && !strings.Contains(loraLower, "pika-flex")
 	if hasCustomNonTurbo {
 		turboMode = ""
 	}
 	switch turboMode {
+	case "pika_4step", "fl2v_pika4":
+		usingTurbo = true
+		steps = 5
+		flowShift = 6.0
+		audioFlowShift = 3.0
+		turboSampler = "res_multistep"
+		if lora == nil {
+			lora = &LoRAConfig{Name: "h3-pika-flex-4step-lite", LocalPath: TurboPika4StepPath, Scale: 1.0}
+		}
 	case "fl2v_turbo4", "fl2v_4step":
 		usingTurbo = true
 		steps = 5
 		flowShift = 6.0
 		audioFlowShift = 3.0
+		turboSampler = "res_multistep"
 		if lora == nil {
-			lora = &LoRAConfig{Name: "turbo4", LocalPath: TurboFL2V4StepPath}
+			lora = &LoRAConfig{Name: "h3-turbo4-v12", LocalPath: TurboFL2V4StepPath, Scale: 1.0}
+		}
+	case "fl2v_turbo8", "fl2v_8step":
+		usingTurbo = true
+		steps = 9
+		flowShift = 6.0
+		audioFlowShift = 3.0
+		turboSampler = "euler"
+		if lora == nil {
+			lora = &LoRAConfig{Name: "h3-turbo8-fl2v-v12", LocalPath: TurboFL2V8StepPath, Scale: 1.0}
 		}
 	case "ref2v_turbo8", "ref2v_8step":
 		usingTurbo = true
 		steps = 9
 		flowShift = 6.0
 		audioFlowShift = 3.0
+		turboSampler = "euler"
 		if lora == nil {
-			lora = &LoRAConfig{Name: "turbo8", LocalPath: TurboRef2V8StepPath}
+			lora = &LoRAConfig{Name: "h3-turbo8-ref2v-v11", LocalPath: TurboRef2V8StepPath, Scale: 1.0}
 		}
 	default:
 		if steps <= 0 {
@@ -313,6 +412,13 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 	}
 	if !usingTurbo {
 		extra["sampler_mode"] = normalizeH3SamplerMode(req.SamplerMode)
+	} else if lora != nil && !strings.HasSuffix(strings.ToLower(lora.LocalPath), ".safetensors") {
+		// Turbo 权重对采样器高度敏感：锁定权重推荐采样器（8步 Euler / Pika 4步 res_multistep），防止外层默认值误覆盖导致马赛克/闪烁
+		if turboSampler != "" {
+			extra["sampler_mode"] = turboSampler
+		} else {
+			extra["sampler_mode"] = normalizeH3SamplerMode(req.SamplerMode)
+		}
 	}
 	if req.StartTimeSeconds != nil && *req.StartTimeSeconds >= 0 {
 		extra["start_time_seconds"] = *req.StartTimeSeconds
@@ -370,6 +476,9 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		_ = mw.WriteField("audio_reference", string(audioRefJSON))
 	}
 	if lora != nil {
+		if lora.Scale <= 0 {
+			lora.Scale = 1.0
+		}
 		loraJSON, _ := json.Marshal(lora)
 		_ = mw.WriteField("lora", string(loraJSON))
 	}
@@ -412,11 +521,20 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		return nil, err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.VideoURL+"/v1/videos/sync", bytes.NewReader(buf.Bytes()))
+	bodyBytes := buf.Bytes()
+	contentType := mw.FormDataContentType()
+	if asyncRes, aErr := c.generateH3VideoViaAsync(ctx, bodyBytes, contentType); aErr == nil {
+		return asyncRes, nil
+	} else if !errors.Is(aErr, errH3AsyncUnsupported) {
+		return nil, aErr
+	}
+
+	emitH3StatusDetail(ctx, "running", 0, 0)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.VideoURL+"/v1/videos/sync", bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, err
 	}
-	httpReq.Header.Set("Content-Type", mw.FormDataContentType())
+	httpReq.Header.Set("Content-Type", contentType)
 	httpReq.Header.Set("Authorization", "Bearer EMPTY")
 
 	resp, err := c.videoClient.Do(httpReq)
@@ -439,4 +557,186 @@ func (c *Client) GenerateH3VideoSync(ctx context.Context, req H3VideoRequest) (*
 		PeakMemoryMB:   resp.Header.Get("X-Peak-Memory-MB"),
 		RequestID:      resp.Header.Get("X-Request-Id"),
 	}, nil
+}
+
+type h3AsyncStatusResp struct {
+	ID             string          `json:"id"`
+	Status         string          `json:"status"`
+	QueuePosition  int             `json:"queue_position"`
+	Position       int             `json:"position"`
+	QueueAhead     int             `json:"queue_ahead"`
+	InferenceTimeS *float64        `json:"inference_time_s"`
+	PeakMemoryMB   *float64        `json:"peak_memory_mb"`
+	Error          json.RawMessage `json:"error"`
+}
+
+func extractH3PosAndAhead(st h3AsyncStatusResp) (int, int) {
+	pos := st.QueuePosition
+	if pos <= 0 {
+		pos = st.Position
+	}
+	ahead := st.QueueAhead
+	if ahead <= 0 && pos > 0 {
+		ahead = pos
+	}
+	return pos, ahead
+}
+
+func extractH3AsyncError(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+	var obj struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &obj) == nil && strings.TrimSpace(obj.Message) != "" {
+		return strings.TrimSpace(obj.Message)
+	}
+	var str string
+	if json.Unmarshal(raw, &str) == nil && strings.TrimSpace(str) != "" {
+		return strings.TrimSpace(str)
+	}
+	return trimmed
+}
+
+func (c *Client) generateH3VideoViaAsync(ctx context.Context, bodyBytes []byte, contentType string) (*H3VideoResult, error) {
+	subReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.VideoURL+"/v1/videos", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	subReq.Header.Set("Content-Type", contentType)
+	subReq.Header.Set("Authorization", "Bearer EMPTY")
+	subResp, err := c.httpClient.Do(subReq)
+	if err != nil {
+		return nil, err
+	}
+	subRaw, err := io.ReadAll(io.LimitReader(subResp.Body, 512*1024*1024))
+	_ = subResp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	if subResp.StatusCode == http.StatusNotFound || subResp.StatusCode == http.StatusMethodNotAllowed {
+		return nil, errH3AsyncUnsupported
+	}
+	if subResp.StatusCode >= 400 {
+		return nil, fmt.Errorf("MiniMax-H3 异步提交失败 %d: %s", subResp.StatusCode, strings.TrimSpace(string(subRaw)))
+	}
+	ct := strings.ToLower(subResp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "video/") || strings.Contains(ct, "application/octet-stream") {
+		return &H3VideoResult{
+			MP4Bytes:       subRaw,
+			InferenceTimeS: subResp.Header.Get("X-Inference-Time-S"),
+			PeakMemoryMB:   subResp.Header.Get("X-Peak-Memory-MB"),
+			RequestID:      subResp.Header.Get("X-Request-Id"),
+		}, nil
+	}
+	var created h3AsyncStatusResp
+	if json.Unmarshal(subRaw, &created) != nil || strings.TrimSpace(created.ID) == "" {
+		return nil, fmt.Errorf("MiniMax-H3 异步提交未返回有效任务 ID: %s", strings.TrimSpace(string(subRaw)))
+	}
+	jobID := strings.TrimSpace(created.ID)
+	interval := h3AsyncPollInterval
+	if interval <= 0 {
+		interval = 3 * time.Second
+	}
+	consecErrs := 0
+	finalStatus := created
+	lastNotified := strings.ToLower(strings.TrimSpace(finalStatus.Status))
+	lastPos, lastAhead := extractH3PosAndAhead(finalStatus)
+	if lastNotified != "" {
+		emitH3StatusDetail(ctx, lastNotified, lastPos, lastAhead)
+	}
+	for !strings.EqualFold(strings.TrimSpace(finalStatus.Status), "completed") {
+		stLow := strings.ToLower(strings.TrimSpace(finalStatus.Status))
+		curPos, curAhead := extractH3PosAndAhead(finalStatus)
+		if stLow != "" && stLow != lastNotified {
+			lastNotified = stLow
+			lastPos, lastAhead = curPos, curAhead
+			emitH3StatusDetail(ctx, stLow, curPos, curAhead)
+		} else if stLow != "" && (curPos != lastPos || curAhead != lastAhead) {
+			lastPos, lastAhead = curPos, curAhead
+			emitH3InferEvent(ctx, stLow, curPos, curAhead)
+		}
+		if stLow == "failed" || stLow == "cancelled" {
+			errTxt := extractH3AsyncError(finalStatus.Error)
+			if errTxt == "" {
+				errTxt = stLow
+			}
+			return nil, fmt.Errorf("MiniMax-H3 任务 %s 失败: %s", jobID, errTxt)
+		}
+		waitDur := interval
+		if consecErrs > 0 {
+			waitDur = min(30*time.Second, time.Duration(consecErrs)*2*time.Second)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(waitDur):
+		}
+		pollReq, pErr := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.VideoURL+"/v1/videos/"+jobID, nil)
+		if pErr != nil {
+			return nil, pErr
+		}
+		pollReq.Header.Set("Authorization", "Bearer EMPTY")
+		pollResp, pErr := c.httpClient.Do(pollReq)
+		if pErr != nil {
+			consecErrs++
+			if consecErrs >= 8 {
+				return nil, fmt.Errorf("MiniMax-H3 轮询任务 %s 连续失败: %w", jobID, pErr)
+			}
+			continue
+		}
+		pRaw, rErr := io.ReadAll(io.LimitReader(pollResp.Body, 2*1024*1024))
+		_ = pollResp.Body.Close()
+		if pollResp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("MiniMax-H3 异步任务 %s 不存在或已过期", jobID)
+		}
+		if pollResp.StatusCode >= 500 || rErr != nil {
+			consecErrs++
+			if consecErrs >= 8 {
+				return nil, fmt.Errorf("MiniMax-H3 轮询任务 %s 异常 (%d): %s", jobID, pollResp.StatusCode, strings.TrimSpace(string(pRaw)))
+			}
+			continue
+		}
+		if pollResp.StatusCode >= 400 {
+			return nil, fmt.Errorf("MiniMax-H3 轮询返回 %d: %s", pollResp.StatusCode, strings.TrimSpace(string(pRaw)))
+		}
+		consecErrs = 0
+		if err := json.Unmarshal(pRaw, &finalStatus); err != nil {
+			consecErrs++
+			if consecErrs >= 8 {
+				return nil, fmt.Errorf("解析 MiniMax-H3 任务 %s 状态失败: %w", jobID, err)
+			}
+		}
+	}
+	if stEnd := strings.ToLower(strings.TrimSpace(finalStatus.Status)); stEnd != "" && stEnd != lastNotified {
+		endPos, endAhead := extractH3PosAndAhead(finalStatus)
+		emitH3StatusDetail(ctx, stEnd, endPos, endAhead)
+	}
+
+	dlResp, err := c.doWithRetry(ctx, c.videoClient, func() (*http.Request, error) {
+		r, rErr := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.VideoURL+"/v1/videos/"+jobID+"/content", nil)
+		if rErr == nil {
+			r.Header.Set("Authorization", "Bearer EMPTY")
+		}
+		return r, rErr
+	}, 3)
+	if err != nil {
+		return nil, fmt.Errorf("下载 MiniMax-H3 视频 %s 失败: %w", jobID, err)
+	}
+	defer dlResp.Body.Close()
+	mp4Bytes, err := io.ReadAll(io.LimitReader(dlResp.Body, 512*1024*1024))
+	if err != nil {
+		return nil, fmt.Errorf("读取 MiniMax-H3 视频 %s 内容失败: %w", jobID, err)
+	}
+	infTime := dlResp.Header.Get("X-Inference-Time-S")
+	if infTime == "" && finalStatus.InferenceTimeS != nil {
+		infTime = fmt.Sprintf("%.2f", *finalStatus.InferenceTimeS)
+	}
+	peakMem := dlResp.Header.Get("X-Peak-Memory-MB")
+	if peakMem == "" && finalStatus.PeakMemoryMB != nil && *finalStatus.PeakMemoryMB > 0 {
+		peakMem = fmt.Sprintf("%.1f", *finalStatus.PeakMemoryMB)
+	}
+	return &H3VideoResult{MP4Bytes: mp4Bytes, InferenceTimeS: infTime, PeakMemoryMB: peakMem, RequestID: jobID}, nil
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckSquare, Clock, Film, Monitor, Square } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import {
   formatDateTime,
   formatDuration,
@@ -145,6 +146,12 @@ export const ReportListPanel: React.FC<ReportListPanelProps> = ({
                   </span>
                   <span className="truncate font-mono opacity-80">{report.id}</span>
                 </div>
+                <GenerationTimingBar
+                  startedAt={report.started_at}
+                  finishedAt={report.finished_at}
+                  generationDurationMs={report.generation_duration_ms}
+                  variant="compact"
+                />
               </div>
             </div>
           </div>

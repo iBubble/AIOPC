@@ -93,6 +93,10 @@ func resUpdatePromptCraft(d *common.Deps) http.HandlerFunc {
 		if req.SortOrder != nil {
 			cur.SortOrder = *req.SortOrder
 		}
+		if cur.Meta == nil {
+			cur.Meta = map[string]any{}
+		}
+		cur.Meta["user_edited"] = true
 		now := time.Now()
 		_, err := d.DB.Pool.Exec(r.Context(), `
 			INSERT INTO prompt_craft_items(

@@ -79,6 +79,9 @@ export interface MotionTemplateItem {
   preview_url?: string;
   source_preview_url?: string;
   has_audio?: boolean;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   created_at: string;
 }
 

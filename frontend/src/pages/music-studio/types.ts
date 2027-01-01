@@ -1,5 +1,12 @@
 export type MusicTabId = 'compose' | 'transcribe' | 'backend-status';
 
+export interface MusicTempAudioRef {
+  assetId: string;
+  filename: string;
+  size: number;
+  previewUrl?: string;
+}
+
 export interface MusicComposeForm {
   title: string;
   style: string;
@@ -9,6 +16,9 @@ export interface MusicComposeForm {
   seed: string;
   cot: 'full' | 'melody' | 'off';
   outputFormat: 'mp3' | 'wav';
+  voiceSource: 'auto' | 'shared' | 'system' | 'temp';
+  voiceId: string;
+  tempAudio: MusicTempAudioRef | null;
 }
 
 export interface PolishStyleResult {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { FALLBACK_TEMPLATES, SHORT_OPS_SUB_TABS } from './constants';
@@ -76,7 +77,25 @@ export const ShortOpsTab: React.FC = () => {
       if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
       const ev = raw as TaskProgressEvent;
       if (ev.module && ev.module !== 'clip' && ev.module !== 'smart_clip') return;
-      void loadRenderHistory();
+      setRenderHistory((prev) =>
+        prev.map((t) =>
+          (t.id || t.task_id) === ev.task_id
+            ? {
+                ...t,
+                ...mergeTaskTimingFromEvent(t, ev),
+                status: ev.status,
+                progress: ev.progress ?? t.progress,
+                stage: ev.stage ?? t.stage,
+                message: ev.message ?? t.message,
+                error_message: ev.error_message ?? t.error_message,
+                updated_at: ev.updated_at || t.updated_at,
+              }
+            : t,
+        ),
+      );
+      if (eventName === 'task.created' || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+        void loadRenderHistory();
+      }
     });
     return () => sse.close();
   }, [loadRenderHistory]);

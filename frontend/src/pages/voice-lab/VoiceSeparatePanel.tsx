@@ -69,6 +69,8 @@ export const VoiceSeparatePanel: React.FC = () => {
         throw new Error('分轨处理完成，但未返回人声或伴奏地址');
       }
       setTracks(parsed);
+      setSourceFile(null);
+      if (fileRef.current) fileRef.current.value = '';
       setHistoryRefresh((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '人声与伴奏分离失败');

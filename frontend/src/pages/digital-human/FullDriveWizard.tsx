@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, KeyRound, Search, Sparkles } from 'lucide-react';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { FullDriveStep1 } from './FullDriveStep1';
 import { FullDriveStep2, type SynthesizedSpeechState } from './FullDriveStep2';
 import { FullDriveStep3, type FullDriveVisibleBody } from './FullDriveStep3';
@@ -193,6 +194,30 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
         setLastTaskId(rid);
         try { window.localStorage.setItem('opc.full_drive.last_task', rid); } catch { /* ignore */ }
       }
+      revokeBlobUrl(uploadedAudio?.previewUrl);
+      revokeBlobUrl(synthAudio?.previewUrl);
+      setStep(1);
+      setRoleType('public');
+      setRoleId(publicAvatars[0]?.id || FALLBACK_PUBLIC_AVATARS[0].id);
+      setChannelChoice('local');
+      setAudioSource('tts');
+      setLanguage('');
+      setScript('');
+      setUploadedAudio(null);
+      setAudioUrl('');
+      setTtsTaskId('');
+      setSynthAudio(null);
+      setDriverEngine('wan22_s2v');
+      setResolution('1080p');
+      setFraming('full_body');
+      setVisibleBody('full_body');
+      setMotionTemplateId('');
+      setPerformancePrompt('');
+      setMotionMode('auto');
+      setTimeline([
+        { id: 'c1', start_sec: 0, end_sec: 4, action: '正面自然微笑开场，轻微点头致意' },
+        { id: 'c2', start_sec: 4, end_sec: 9, action: '右手抬至胸前做重点展示讲解手势' },
+      ]);
       onSubmitted();
     } catch (e) {
       setError(e instanceof Error ? e.message : '提交全驱数字人任务失败');

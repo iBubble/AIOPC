@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/srvor"
@@ -123,7 +124,10 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 
 	// 零样本参考音频 -> 直连 :29111/v1/tts-dialect (CosyVoice3)
 	if refPart != nil {
+		genStart := time.Now()
 		res, err := h.d.SRVOR.CosyVoiceZeroShotDialect(r.Context(), text, dialect, speed, *refPart)
+		genEnd := time.Now()
+		genDurMs := max(int64(1), genEnd.Sub(genStart).Milliseconds())
 		if err != nil || !res.IsBinary || len(res.BinaryData) == 0 {
 			msg := "零样本方言合成失败"
 			if err != nil {
@@ -134,6 +138,7 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		}
 		asset, err := h.saveMediaAsset(r.Context(), claims, "audio", "voice", "cosy_tts.wav", "audio/wav", res.BinaryData, map[string]any{
 			"engine": "cosyvoice3_zero_shot", "dialect": dialect,
+			"generation_started_at": genStart, "generation_finished_at": genEnd, "generation_duration_ms": genDurMs,
 		})
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
@@ -143,6 +148,7 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		common.OK(w, map[string]any{
 			"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
 			"dialect": dialect, "engine": "cosyvoice3_zero_shot", "format": "wav",
+			"started_at": genStart, "finished_at": genEnd, "generation_duration_ms": genDurMs,
 		})
 		return
 	}
@@ -153,7 +159,10 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 		return
 	}
+	genStart := time.Now()
 	res, err := h.d.SRVOR.TTSClone(r.Context(), text, remoteID, dialect, rate, outFmt, autoPitch, diffusionSteps)
+	genEnd := time.Now()
+	genDurMs := max(int64(1), genEnd.Sub(genStart).Milliseconds())
 	if err != nil || !res.IsBinary || len(res.BinaryData) == 0 {
 		msg := "调用 VoiceClone TTS 合成失败"
 		if err != nil {
@@ -165,6 +174,7 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 	ext := strings.TrimPrefix(strings.ToLower(outFmt), ".")
 	asset, err := h.saveMediaAsset(r.Context(), claims, "audio", "voice", "tts_"+filepath.Base(remoteID)+"."+ext, mimeForAudioExt(ext), res.BinaryData, map[string]any{
 		"engine": "srvor_voiceclone", "voice_id": voiceID, "remote_voice_id": remoteID, "dialect": dialect,
+		"generation_started_at": genStart, "generation_finished_at": genEnd, "generation_duration_ms": genDurMs,
 	})
 	if err != nil {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
@@ -176,5 +186,6 @@ func (h *Handler) handleVoiceTTS(w http.ResponseWriter, r *http.Request) {
 		"voice_id": voiceID, "remote_voice_id": remoteID, "dialect": dialect, "language": language,
 		"final_text": text, "translated": translated, "format": ext,
 		"engine": "srvor_voiceclone", "elapsed_ms": res.Headers["X-Voiceclone-Elapsed-Ms"],
+		"started_at": genStart, "finished_at": genEnd, "generation_duration_ms": genDurMs,
 	})
 }

@@ -80,7 +80,7 @@ export const DebugSimulatePanel: React.FC<DebugSimulatePanelProps> = ({ activeMo
   };
 
   return (
-    <section className="studio-card space-y-4 rounded-2xl border-[var(--accent-border)] p-5 lg:col-span-4">
+    <section className="studio-card space-y-4 rounded-2xl border-[var(--accent-border)] p-5">
       <div className="flex items-start gap-2">
         <GitBranch className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
         <div>

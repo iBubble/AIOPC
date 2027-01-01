@@ -83,7 +83,7 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="studio-card grid w-full max-w-3xl grid-cols-1 overflow-hidden rounded-2xl md:grid-cols-12"
+        className="studio-card grid max-h-[90vh] w-full max-w-3xl grid-cols-1 overflow-hidden rounded-2xl md:grid-cols-12"
         style={{ boxShadow: 'var(--shadow-popover)' }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -125,7 +125,7 @@ export const CharacterDetailModal: React.FC<CharacterDetailModalProps> = ({
           )}
         </div>
 
-        <div className="flex flex-col justify-between p-5 md:col-span-7 space-y-4">
+        <div className="flex min-h-0 flex-col justify-between overflow-y-auto overscroll-y-contain p-5 md:col-span-7 space-y-4">
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div>

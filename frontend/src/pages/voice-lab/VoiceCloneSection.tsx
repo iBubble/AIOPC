@@ -55,6 +55,7 @@ export const VoiceCloneSection: React.FC<VoiceCloneSectionProps> = ({ onCloned, 
       setName('');
       setAuthorized(false);
       recorder.clear();
+      if (fileRef.current) fileRef.current.value = '';
       onNotify('声音克隆成功，已实时同步至共享音色库与数字人模块');
       onCloned(createdId);
     } catch (err) {

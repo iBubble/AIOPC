@@ -1,7 +1,11 @@
 import React from 'react';
 import { ArrowUpRight, CheckCircle2, Clock, Eye, ListChecks, Loader2, RefreshCw, Slash, Timer, XCircle } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
+import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
+import { computeNetDurationMs, formatGenDuration } from '@/lib/generationTiming';
+import { isTaskQueued, resolveTaskStatusLabel, summarizeActiveTasks } from '@/lib/taskQueueStatus';
 import type { TaskRecord } from '@/types/api';
-import { formatElapsedSec, formatShortTime, resolveTaskRoute } from './taskRouteMap';
+import { formatShortTime, resolveTaskRoute } from './taskRouteMap';
 
 interface GlobalTaskPanelProps {
   activeTasks: TaskRecord[];
@@ -9,25 +13,30 @@ interface GlobalTaskPanelProps {
   highlightIds: Set<string>;
   loading: boolean;
   cancellingId: string | null;
+  deletingId?: string | null;
   nowMs: number;
   onRefresh: () => void;
   onCancelTask: (task: TaskRecord) => void;
+  onDeleteTask?: (task: TaskRecord) => Promise<void> | void;
   onNavigateTask: (task: TaskRecord) => void;
 }
 
-/** 右上角系统任务中心悬浮面板：分区展示活跃任务（进度/耗时/取消）与近期终态（新完成高亮/直达） */
+/** 右上角系统任务中心悬浮面板：分区展示活跃任务（进度/耗时/取消）与近期终态（新完成高亮/直达/删除） */
 export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
   activeTasks,
   recentTasks,
   highlightIds,
   loading,
   cancellingId,
+  deletingId,
   nowMs,
   onRefresh,
   onCancelTask,
+  onDeleteTask,
   onNavigateTask,
 }) => {
   const totalCount = activeTasks.length + recentTasks.length;
+  const breakdown = summarizeActiveTasks(activeTasks);
 
   return (
     <div
@@ -36,12 +45,19 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
       className="studio-card absolute right-0 top-full z-[65] mt-2 flex max-h-[75vh] w-[min(92vw,420px)] flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] shadow-[var(--shadow-popover)]"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <ListChecks className="h-4 w-4 text-[var(--accent)]" />
           <span className="text-xs font-semibold text-[var(--text-primary)]">系统任务中心</span>
-          <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
-            进行中 {activeTasks.length}
-          </span>
+          {(breakdown.generating > 0 || breakdown.total === 0) && (
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+              生成中 {breakdown.generating}
+            </span>
+          )}
+          {breakdown.queued > 0 && (
+            <span className="rounded-full border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--status-warn)]">
+              排队中 {breakdown.queued}
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -80,7 +96,12 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
                   const id = task.id || task.task_id || '';
                   const route = resolveTaskRoute(task);
                   const pct = Math.max(0, Math.min(100, Math.round(task.progress ?? 0)));
-                  const elapsed = formatElapsedSec(task.created_at, nowMs);
+                  const netMs = computeNetDurationMs(task, nowMs);
+                  const queued = isTaskQueued(task.status);
+                  const statusBadge = resolveTaskStatusLabel(task);
+                  const elapsed = queued
+                    ? (netMs && netMs > 0 ? `累计${formatGenDuration(netMs)}` : '')
+                    : (netMs != null ? formatGenDuration(netMs) : '');
                   return (
                     <div
                       key={id}
@@ -88,13 +109,32 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
                       tabIndex={0}
                       onClick={() => onNavigateTask(task)}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateTask(task); } }}
-                      className="cursor-pointer rounded-xl border border-[var(--accent-border)] bg-[var(--bg-elevated)] p-3 transition-colors hover:border-[var(--accent)]"
+                      className={`cursor-pointer rounded-xl border bg-[var(--bg-elevated)] p-3 transition-colors ${
+                        queued
+                          ? 'border-[var(--status-warn)]/45 hover:border-[var(--status-warn)]'
+                          : 'border-[var(--accent-border)] hover:border-[var(--accent)]'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
-                          <span className="shrink-0 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
+                          {queued ? (
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--status-warn)]" />
+                          ) : (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent)]" />
+                          )}
+                          <span className="shrink-0 rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
                             {route.moduleLabel}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                              queued ? 'border border-[var(--status-warn)]' : ''
+                            }`}
+                            style={{
+                              color: queued ? 'var(--status-warn)' : 'var(--accent)',
+                              backgroundColor: queued ? 'var(--status-warn-soft)' : 'var(--accent-soft)',
+                            }}
+                          >
+                            {statusBadge}
                           </span>
                           {elapsed && (
                             <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[10px] text-[var(--text-muted)]">
@@ -103,7 +143,12 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
                           )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <span className="font-mono text-[11px] font-semibold text-[var(--accent)]">{pct}%</span>
+                          <span
+                            className="font-mono text-[11px] font-semibold"
+                            style={{ color: queued ? 'var(--status-warn)' : 'var(--accent)' }}
+                          >
+                            {pct}%
+                          </span>
                           <button
                             type="button"
                             disabled={cancellingId === id}
@@ -130,8 +175,23 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
                         </p>
                       )}
                       <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-input)]">
-                        <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: queued ? 'var(--status-warn)' : 'var(--accent)',
+                          }}
+                        />
                       </div>
+                      <GenerationTimingBar
+                        startedAt={task.started_at}
+                        finishedAt={task.finished_at}
+                        activeStartedAt={task.active_started_at}
+                        activeDurationMs={task.active_duration_ms}
+                        generationDurationMs={task.generation_duration_ms}
+                        status={task.status}
+                        variant="compact"
+                      />
                     </div>
                   );
                 })
@@ -156,11 +216,13 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
                   const Icon = isFail ? XCircle : isReview ? Eye : isDone ? CheckCircle2 : task.status === 'cancelled' ? Slash : Clock;
                   const statusLabel = isFail ? '失败' : isReview ? '待验收' : isDone ? '已完成' : '已取消';
                   return (
-                    <button
+                    <div
                       key={id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => onNavigateTask(task)}
-                      className={`flex w-full items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors hover:border-[var(--border-strong)] ${
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigateTask(task); } }}
+                      className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors hover:border-[var(--border-strong)] ${
                         isNew ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                       }`}
                     >
@@ -192,9 +254,28 @@ export const GlobalTaskPanel: React.FC<GlobalTaskPanelProps> = ({
                             {task.error_message || task.message}
                           </p>
                         )}
+                        <GenerationTimingBar
+                          startedAt={task.started_at}
+                          finishedAt={task.finished_at}
+                          activeStartedAt={task.active_started_at}
+                          activeDurationMs={task.active_duration_ms}
+                          generationDurationMs={task.generation_duration_ms}
+                          status={task.status}
+                          variant="compact"
+                        />
                       </div>
-                      <ArrowUpRight className="mt-1 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-                    </button>
+                      <div className="mt-0.5 flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        {onDeleteTask && (
+                          <InlineDeleteConfirm
+                            compact
+                            title="删除该任务记录"
+                            disabled={deletingId === id}
+                            onConfirm={() => onDeleteTask(task)}
+                          />
+                        )}
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      </div>
+                    </div>
                   );
                 })}
               </section>

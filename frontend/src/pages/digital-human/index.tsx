@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { DH_TABS, normalizeDhVoices, type DhMode, type VoiceItem } from './types';
@@ -115,7 +117,13 @@ const DigitalHumanPage: React.FC = () => {
           if (idx < 0) return prev;
           matched = true;
           const next = [...prev];
-          next[idx] = { ...next[idx], ...data, id: next[idx].id || data.task_id || '' };
+          next[idx] = {
+            ...next[idx],
+            ...data,
+            ...mergeTaskTimingFromEvent(next[idx], data),
+            status: data.status ?? next[idx].status,
+            id: next[idx].id || data.task_id || '',
+          };
           return next;
         });
         if (!matched || evt === 'task.completed' || evt === 'task.failed' || evt === 'task.cancelled') {
@@ -137,11 +145,11 @@ const DigitalHumanPage: React.FC = () => {
     }
   };
 
-  const handleRetry = async (task: TaskRecord) => {
+  const handleRetry = async (task: TaskRecord, mode: 'resume' | 'restart' = 'resume') => {
     const id = task.id || task.task_id;
     if (!id) return;
     try {
-      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`, { mode });
     } finally {
       loadTasks(true);
     }
@@ -206,21 +214,21 @@ const DigitalHumanPage: React.FC = () => {
         })}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 xl:items-start">
-        <div className="min-w-0 xl:col-span-4">
+      <SplitScrollGrid breakpoint="xl" gap="4">
+        <SplitScrollPane className="xl:col-span-4">
           {mode === 'full-drive' ? (
-            <FullDriveWizard voices={voices} onVoicesReload={loadVoices} onSubmitted={loadTasks} />
+            <FullDriveWizard voices={voices} onVoicesReload={loadVoices} onSubmitted={() => { setReuseSeed(null); loadTasks(); }} />
           ) : (
             <>
-              {mode === 'text-avatar' && <TextAvatarForm voices={voices} reuseSeed={reuseSeed} onSubmitted={loadTasks} />}
-              {mode === 'long-audio' && <LongAudioForm onSubmitted={loadTasks} />}
-              {mode === 'video-avatar' && <VideoAvatarForm voices={voices} onSubmitted={loadTasks} />}
-              {mode === 'faceless-dubbing' && <FacelessDubbingForm voices={voices} onVoicesReload={loadVoices} onSubmitted={loadTasks} />}
-              {mode === 'hd-fixed' && <HdFixedForm voices={voices} onSubmitted={loadTasks} />}
+              {mode === 'text-avatar' && <TextAvatarForm voices={voices} reuseSeed={reuseSeed} onSubmitted={() => { setReuseSeed(null); loadTasks(); }} />}
+              {mode === 'long-audio' && <LongAudioForm onSubmitted={() => { setReuseSeed(null); loadTasks(); }} />}
+              {mode === 'video-avatar' && <VideoAvatarForm voices={voices} onSubmitted={() => { setReuseSeed(null); loadTasks(); }} />}
+              {mode === 'faceless-dubbing' && <FacelessDubbingForm voices={voices} onVoicesReload={loadVoices} onSubmitted={() => { setReuseSeed(null); loadTasks(); }} />}
+              {mode === 'hd-fixed' && <HdFixedForm voices={voices} onSubmitted={() => { setReuseSeed(null); loadTasks(); }} />}
             </>
           )}
-        </div>
-        <div className="min-w-0 xl:col-span-8 xl:sticky xl:top-2">
+        </SplitScrollPane>
+        <SplitScrollPane innerScroll className="xl:col-span-8">
           <TaskQueuePanel
             layout="split"
             tasks={tasks}
@@ -231,8 +239,8 @@ const DigitalHumanPage: React.FC = () => {
             onReuse={handleReuse}
             onDelete={handleDelete}
           />
-        </div>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

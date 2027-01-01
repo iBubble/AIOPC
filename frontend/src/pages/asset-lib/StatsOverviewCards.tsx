@@ -1,19 +1,20 @@
 import React from 'react';
-import { Film, HardDrive, Image as ImageIcon, Music, Package, Sparkles } from 'lucide-react';
-import { formatBytes, type AssetStats } from './types';
+import { Film, HardDrive, Image as ImageIcon, Mic2, Music, Package, Sparkles } from 'lucide-react';
+import { formatBytes, type AssetLibTab, type AssetStats } from './types';
 
 interface StatsOverviewCardsProps {
   stats: AssetStats;
+  onSelectTab?: (tab: AssetLibTab) => void;
 }
 
-/** 13 素材库顶部 3 统计总览卡片与工作空间存储占用条 */
-export const StatsOverviewCards: React.FC<StatsOverviewCardsProps> = ({ stats }) => {
+/** 13 素材库顶部 5 统计总览卡片与工作空间存储占用条 */
+export const StatsOverviewCards: React.FC<StatsOverviewCardsProps> = ({ stats, onSelectTab }) => {
   const quota = Math.max(1, stats.storage_quota_bytes);
   const usedPct = Math.min(100, Math.round((stats.storage_used_bytes / quota) * 100));
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="studio-card rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-[var(--text-secondary)]">视频资产总量</span>
@@ -51,6 +52,24 @@ export const StatsOverviewCards: React.FC<StatsOverviewCardsProps> = ({ stats })
           </div>
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">覆盖 AI 音乐成曲、方言合成、变声干声与本地上传</p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab?.('voices')}
+          className="studio-card rounded-2xl p-4 text-left transition-colors hover:border-[var(--accent-border)]"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">音色库总量</span>
+            <Mic2 className="h-4 w-4 text-[var(--accent)]" />
+          </div>
+          <div className="mt-2 flex flex-wrap items-baseline gap-2">
+            <span className="font-mono text-2xl font-semibold text-[var(--text-primary)]">{stats.voice_count}</span>
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
+              共享 {stats.shared_voice_count} · 预置 {stats.system_voice_count}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] text-[var(--text-muted)]">共享音色库与系统预置，数字人 / 音乐实时复用</p>
+        </button>
 
         <div className="studio-card rounded-2xl p-4">
           <div className="flex items-center justify-between">

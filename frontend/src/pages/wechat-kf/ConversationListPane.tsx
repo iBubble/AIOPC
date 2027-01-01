@@ -29,7 +29,7 @@ export const ConversationListPane: React.FC<ConversationListPaneProps> = ({
   conversations, selectedId, filter, search, loading, sseConnected,
   onFilterChange, onSearchChange, onSelect, onRefresh,
 }) => (
-  <aside className="studio-card flex h-[600px] flex-col overflow-hidden rounded-2xl lg:col-span-4">
+  <aside className="studio-card flex h-[460px] flex-col overflow-hidden rounded-2xl lg:h-full">
     <div className="space-y-3 border-b border-[var(--border-subtle)] p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -85,7 +85,7 @@ export const ConversationListPane: React.FC<ConversationListPaneProps> = ({
       </div>
     </div>
 
-    <div className="flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto">
+    <div className="flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto overscroll-y-contain">
       {conversations.length === 0 ? (
         <div className="flex h-full items-center justify-center p-6 text-center text-xs text-[var(--text-muted)]">
           暂无符合筛选条件的客户会话

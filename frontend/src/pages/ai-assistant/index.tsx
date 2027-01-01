@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Bot, Download, Radio, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { SessionSidebar } from './SessionSidebar';
 import { MessageList } from './MessageList';
 import { ChatComposer } from './ChatComposer';
@@ -64,18 +65,21 @@ const AiAssistantPage: React.FC = () => {
         </div>
       )}
 
-      <div className="flex h-[calc(100vh-230px)] min-h-[560px] flex-col gap-4 lg:flex-row">
-        <SessionSidebar
-          sessions={ctl.sessions}
-          activeId={ctl.activeId}
-          loading={ctl.loadingSessions}
-          onSelect={ctl.selectSession}
-          onCreate={() => void ctl.handleCreate()}
-          onDelete={(s) => void ctl.handleDelete(s)}
-          onExport={ctl.handleExport}
-        />
+      <SplitScrollGrid layout="flex" breakpoint="lg" gap="4">
+        <SplitScrollPane innerScroll className="lg:w-[272px] lg:shrink-0">
+          <SessionSidebar
+            sessions={ctl.sessions}
+            activeId={ctl.activeId}
+            loading={ctl.loadingSessions}
+            onSelect={ctl.selectSession}
+            onCreate={() => void ctl.handleCreate()}
+            onDelete={(s) => void ctl.handleDelete(s)}
+            onExport={ctl.handleExport}
+          />
+        </SplitScrollPane>
 
-        <section className="studio-card flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
+        <SplitScrollPane innerScroll className="flex-1">
+          <section className="studio-card flex h-full min-w-0 flex-col overflow-hidden rounded-2xl max-lg:min-h-[480px]">
           {/* 会话顶栏 + 4 预设模式胶囊 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -138,8 +142,9 @@ const AiAssistantPage: React.FC = () => {
             onSend={() => void ctl.sendText()}
             onStop={ctl.handleStop}
           />
-        </section>
-      </div>
+          </section>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

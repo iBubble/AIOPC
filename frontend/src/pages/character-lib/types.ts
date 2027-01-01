@@ -56,6 +56,9 @@ export interface MotionTemplateItem {
   source_video_asset_id?: string;
   source_audio_asset_id?: string;
   output_asset_id?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   created_at?: string;
 }
 

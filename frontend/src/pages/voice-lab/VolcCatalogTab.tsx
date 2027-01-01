@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Cloud, KeyRound, Loader2, Play, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { VolcSynthesizePanel } from './VolcSynthesizePanel';
@@ -115,8 +116,8 @@ export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNoti
   }, [items, keyword, usage, dialect, version]);
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="space-y-4 lg:col-span-8">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-8">
         {/* 双鉴权状态与官方目录统计提示栏 */}
         <div className="studio-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -230,11 +231,11 @@ export const VolcCatalogTab: React.FC<VolcCatalogTabProps> = ({ onSynced, onNoti
             })}
           </div>
         )}
-      </section>
+      </SplitScrollPane>
 
-      <aside className="lg:col-span-4">
+      <SplitScrollPane as="aside" className="lg:col-span-4">
         <VolcSynthesizePanel selected={selected} onSynced={onSynced} onNotify={onNotify} />
-      </aside>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

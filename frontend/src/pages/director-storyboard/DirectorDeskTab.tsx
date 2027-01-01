@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Clapperboard } from 'lucide-react';
 import type { PickedLibraryAsset, UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import type { PaginatedData } from '@/types/api';
@@ -186,6 +187,24 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
       });
       setHistory((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
       onSelectScript(created);
+      setAttachedMedia([]);
+      setValues({
+        title: '',
+        brief: '',
+        templateId: firstTpl?.id || 'enterprise-brand-film',
+        strategyId: firstTpl?.defaultCreativeProfileId || catalog.adProfiles[0]?.id || 'general-director',
+        totalSec: firstTpl?.defaultSpec?.totalDuration || 30,
+        segSec: Math.min(10, firstTpl?.defaultSpec?.segmentDuration || 10),
+        aspectRatio: firstTpl?.defaultSpec?.aspectRatio || '16:9',
+        h3Mode: (firstTpl?.defaultSpec?.mode as H3ModeValue) || 't2va',
+        dialogueRule: 'no_dialogue',
+        dialogueText: '',
+        targetAudience: '',
+        coreGoal: firstTpl?.purpose || '',
+        styleConstraint: '',
+        sourceNotes: '',
+        sourceStatus: 'unknown',
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : '生成分镜方案失败，请检查登录状态或模型服务');
     } finally {
@@ -217,8 +236,8 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-      <div className="xl:col-span-4">
+    <SplitScrollGrid breakpoint="xl" gap="5">
+      <SplitScrollPane className="xl:col-span-4">
         <DirectorDeskForm
           values={values}
           templates={catalog.productionTemplates}
@@ -236,8 +255,8 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
           onSelectHistory={(item) => onSelectScript(item)}
           onDeleteHistory={(item) => void handleDeleteScript(item)}
         />
-      </div>
-      <div className="space-y-4 xl:col-span-8">
+      </SplitScrollPane>
+      <SplitScrollPane className="space-y-4 xl:col-span-8">
         {selectedScript ? (
           <>
             <div className="flex justify-end">
@@ -265,7 +284,7 @@ export const DirectorDeskTab: React.FC<DirectorDeskTabProps> = ({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

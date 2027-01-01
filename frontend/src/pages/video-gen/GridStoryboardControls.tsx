@@ -6,6 +6,7 @@ import { GRID_PRESET_MAP } from './constants';
 interface GridStoryboardControlsProps {
   gridCount: 6 | 9 | 18 | 25;
   aspectRatio: string;
+  detectedCellAspectRatio?: string;
   trimTopPct: number;
   trimBottomPct: number;
   removeCornerBadge: boolean;
@@ -19,6 +20,7 @@ interface GridStoryboardControlsProps {
   writingAi: boolean;
   onGridCount: (n: 6 | 9 | 18 | 25) => void;
   onAspectRatio: (r: string) => void;
+  onSyncDetectedAspectRatio?: () => void;
   onTrimTop: (v: number) => void;
   onTrimBottom: (v: number) => void;
   onRemoveBadge: (v: boolean) => void;
@@ -29,6 +31,9 @@ interface GridStoryboardControlsProps {
   onGoCreateGrid: () => void;
   onResplit: () => void;
   onBatchAiWrite: () => void;
+  onChainAll?: () => void;
+  onUnchainAll?: () => void;
+  onNormalizeDur4s?: () => void;
 }
 
 const GRID_OPTIONS: (6 | 9 | 18 | 25)[] = [6, 9, 18, 25];
@@ -37,6 +42,7 @@ const GRID_OPTIONS: (6 | 9 | 18 | 25)[] = [6, 9, 18, 25];
 export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
   gridCount,
   aspectRatio,
+  detectedCellAspectRatio,
   trimTopPct,
   trimBottomPct,
   removeCornerBadge,
@@ -50,6 +56,7 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
   writingAi,
   onGridCount,
   onAspectRatio,
+  onSyncDetectedAspectRatio,
   onTrimTop,
   onTrimBottom,
   onRemoveBadge,
@@ -60,6 +67,9 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
   onGoCreateGrid,
   onResplit,
   onBatchAiWrite,
+  onChainAll,
+  onUnchainAll,
+  onNormalizeDur4s,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const preset = GRID_PRESET_MAP[gridCount];
@@ -80,7 +90,7 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
               }`}
             >
-              {g} 宫格 · {GRID_PRESET_MAP[g].seconds}s
+              {g} 宫格 ({GRID_PRESET_MAP[g].rows}×{GRID_PRESET_MAP[g].cols})
             </button>
           ))}
           <select
@@ -89,10 +99,21 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
             onChange={(e) => onAspectRatio(e.target.value)}
             className="studio-input rounded-lg px-2 py-1 font-mono text-xs"
           >
-            {['16:9', '9:16', '1:1', '4:3', '3:4'].map((r) => (
+            {['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'].map((r) => (
               <option key={r} value={r}>画幅 {r}</option>
             ))}
           </select>
+          {hasCells && detectedCellAspectRatio && detectedCellAspectRatio !== aspectRatio && onSyncDetectedAspectRatio && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onSyncDetectedAspectRatio}
+              className="rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2 py-1 text-[11px] font-medium text-[var(--status-warn)] hover:opacity-90"
+              title="点击恢复为单格实测画幅，避免跨比例扩图或裁切失真"
+            >
+              单格实测 {detectedCellAspectRatio} · 点此对齐
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -226,6 +247,25 @@ export const GridStoryboardControls: React.FC<GridStoryboardControlsProps> = ({
             {writingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
             <span>逐镜 AI 看图写作 ({pendingAiCount})</span>
           </button>
+          {hasCells && (
+            <div className="flex items-center gap-1">
+              {onChainAll && (
+                <button type="button" disabled={busy} onClick={onChainAll} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="所有后续镜头均以第 i-1 镜真实尾帧作为首帧">
+                  全片连续
+                </button>
+              )}
+              {onUnchainAll && (
+                <button type="button" disabled={busy} onClick={onUnchainAll} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="取消镜间尾帧衔接，各镜独立首帧硬切">
+                  全片切镜
+                </button>
+              )}
+              {onNormalizeDur4s && (
+                <button type="button" disabled={busy} onClick={onNormalizeDur4s} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]" title="一键将全部镜头设为 4s（视频引擎原生时长，无需加速压缩）">
+                  一键 4s/镜
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -3,8 +3,9 @@ import { Film, FolderOpen, Play, Trash2, Upload } from 'lucide-react';
 import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
-import type { MediaAsset, TaskRecord } from '@/types/api';
+import type { MediaAsset, TaskRecord, TaskRetryMode } from '@/types/api';
 import { submitExtractTask } from './api';
 import { ExtractPreviewCard } from './ExtractPreviewCard';
 import { FourDimBreakdownPanel } from './FourDimBreakdownPanel';
@@ -24,7 +25,7 @@ interface ExtractTabProps {
   tasks: TaskRecord[];
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
-  onRetryTask: (task: TaskRecord) => void;
+  onRetryTask: (task: TaskRecord, mode?: TaskRetryMode) => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
@@ -115,7 +116,14 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
       });
       setOverridePreview(null);
       onTaskCreated(task);
-      setNotice({ ok: true, text: `提取任务 ${task.id} 已加入算力队列，完成后将自动加载真实对比视频。` });
+      setSelectedAssetId('');
+      setSourceName('');
+      setSourcePreviewUrl(undefined);
+      setUploadPct(0);
+      setExtractType('four_dim');
+      setLongSide(768);
+      setWindowSec(5);
+      setNotice({ ok: true, text: `提取任务 ${task.id} 已加入算力队列，输入已重置。` });
     } catch (err) {
       setNotice({ ok: false, text: err instanceof Error ? err.message : '提交提取任务失败' });
     } finally {
@@ -145,8 +153,8 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="space-y-4 lg:col-span-5">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-5">
         <div className="studio-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">源视频与提取参数</h2>
@@ -283,9 +291,9 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
             <PointsCostBadge pricingKey="analysis" variant="on-accent" />
           </button>
         </div>
-      </section>
+      </SplitScrollPane>
 
-      <section className="space-y-4 lg:col-span-7">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-7">
         <ExtractPreviewCard
           sourceName={sourceName}
           sourcePreviewUrl={sourcePreviewUrl}
@@ -380,7 +388,7 @@ export const ExtractTab: React.FC<ExtractTabProps> = ({
             })
           )}
         </div>
-      </section>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

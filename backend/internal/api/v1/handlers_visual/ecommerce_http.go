@@ -39,6 +39,7 @@ func handleListEcommerceProjects(d *common.Deps) http.HandlerFunc {
 		rows, err := d.DB.Pool.Query(r.Context(), `
 			SELECT id, workspace_id, master_asset_id, product_name, platform_template, delivery_tier,
 			       status, slots, COALESCE(product_sha256,''), COALESCE(client_request_id,''), COALESCE(slot_overrides,'{}'::jsonb),
+			       started_at, finished_at, COALESCE(active_duration_ms, 0),
 			       created_at, updated_at
 			FROM ecommerce_projects
 			WHERE workspace_id=$1
@@ -55,13 +56,15 @@ func handleListEcommerceProjects(d *common.Deps) http.HandlerFunc {
 			var masterPtr *string
 			var slotsRaw, ovRaw []byte
 			if err := rows.Scan(&p.ID, &p.WorkspaceID, &masterPtr, &p.ProductName, &p.PlatformTemplate, &p.DeliveryTier,
-				&p.Status, &slotsRaw, &p.ProductSHA256, &p.ClientRequestID, &ovRaw, &p.CreatedAt, &p.UpdatedAt); err == nil {
+				&p.Status, &slotsRaw, &p.ProductSHA256, &p.ClientRequestID, &ovRaw,
+				&p.StartedAt, &p.FinishedAt, &p.ActiveDurationMs, &p.CreatedAt, &p.UpdatedAt); err == nil {
 				if masterPtr != nil {
 					p.MasterAssetID = *masterPtr
 				}
 				_ = json.Unmarshal(slotsRaw, &p.Slots)
 				_ = json.Unmarshal(ovRaw, &p.SlotOverrides)
 				p.CategoryProgress = summarizeCategoryProgress(p.Slots)
+				p.GenerationDurationMs = p.ActiveDurationMs
 				for _, s := range p.Slots {
 					if s.Status == queue.StatusFailed && (s.Retryable == nil || *s.Retryable) {
 						p.CanRetry = true
@@ -90,6 +93,34 @@ func handleGetEcommerceProject(d *common.Deps) http.HandlerFunc {
 	}
 }
 
+func collectEcommerceResumeIndices(proj *ecommerceProjectView) (indices []int, nonRetryableFailed int) {
+	if proj == nil {
+		return nil, 0
+	}
+	allowStranded := proj.Status == queue.StatusFailed || proj.Status == "partial_completed" || proj.Status == queue.StatusCancelled
+	for i, s := range proj.Slots {
+		switch s.Status {
+		case queue.StatusCompleted:
+			continue
+		case queue.StatusFailed:
+			if s.Retryable == nil || *s.Retryable {
+				indices = append(indices, i)
+			} else {
+				nonRetryableFailed++
+			}
+		case queue.StatusQueued, queue.StatusRunning:
+			if allowStranded {
+				indices = append(indices, i)
+			}
+		default:
+			if allowStranded {
+				indices = append(indices, i)
+			}
+		}
+	}
+	return indices, nonRetryableFailed
+}
+
 func handleRetryEcommerceFailed(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := mustClaims(w, r)
@@ -101,21 +132,12 @@ func handleRetryEcommerceFailed(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusNotFound, common.CodeNotFound, "电商套图项目不存在")
 			return
 		}
-		failedCount := 0
-		retryableCount := 0
-		for _, s := range proj.Slots {
-			if s.Status == queue.StatusFailed {
-				failedCount++
-				if s.Retryable == nil || *s.Retryable {
-					retryableCount++
-				}
-			}
-		}
-		if failedCount == 0 {
-			common.OK(w, map[string]any{"project_id": proj.ID, "retried_count": 0, "message": "当前项目没有失败子项"})
+		indices, nonRetryable := collectEcommerceResumeIndices(proj)
+		if len(indices) == 0 && nonRetryable == 0 {
+			common.OK(w, map[string]any{"project_id": proj.ID, "retried_count": 0, "message": "当前项目没有需要恢复的子项"})
 			return
 		}
-		if retryableCount == 0 {
+		if len(indices) == 0 && nonRetryable > 0 {
 			common.Error(w, http.StatusConflict, common.CodeConflict, "当前失败槽位属于不可直接重试项（如内容拒审），请使用单槽位微调重绘")
 			return
 		}
@@ -124,6 +146,11 @@ func handleRetryEcommerceFailed(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载商品母图失败: "+err.Error())
 			return
 		}
+		for _, idx := range indices {
+			proj.Slots[idx].Status = queue.StatusQueued
+			proj.Slots[idx].Error = ""
+			proj.Slots[idx].ErrorCode = ""
+		}
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
 			WorkspaceID:     claims.WorkspaceID,
 			UserID:          claims.UserID,
@@ -131,17 +158,86 @@ func handleRetryEcommerceFailed(d *common.Deps) http.HandlerFunc {
 			SubMode:         "retry_failed",
 			Engine:          "srvor_local",
 			PricingKey:      "ecommerce",
-			PricingQuantity: retryableCount,
-			Title:           fmt.Sprintf("电商套图重绘失败项 · %s (%d张)", proj.ProductName, retryableCount),
-			SegTotal:        retryableCount,
-			Stage:           "正在重试失败子图",
+			PricingQuantity: len(indices),
+			Title:           fmt.Sprintf("电商套图继续生成 · %s (%d张)", proj.ProductName, len(indices)),
+			SegTotal:        len(indices),
+			Stage:           "正在继续生成未完成子图",
+			ParamsSnapshot:  map[string]any{"project_id": proj.ID},
 		})
 		if err != nil {
 			common.WriteTaskCreateError(w, err)
 			return
 		}
-		launchEcommerceSlots(d, claims.WorkspaceID, claims.UserID, task.ID, proj, masterPart, true)
-		common.OK(w, map[string]any{"project_id": proj.ID, "task_id": task.ID, "retried_count": retryableCount})
+		proj.Status = queue.StatusQueued
+		proj.LastTaskID = task.ID
+		_ = saveEcommerceProject(r.Context(), d, claims.UserID, proj, false)
+		launchEcommerceSlotIndices(d, claims.WorkspaceID, claims.UserID, task.ID, proj, masterPart, indices)
+		common.OK(w, map[string]any{"project_id": proj.ID, "task_id": task.ID, "retried_count": len(indices)})
+	}
+}
+
+func handleRegenerateEcommerceProject(d *common.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := mustClaims(w, r)
+		if !ok {
+			return
+		}
+		proj, err := loadEcommerceProject(r.Context(), d, claims.WorkspaceID, chi.URLParam(r, "id"))
+		if err != nil {
+			common.Error(w, http.StatusNotFound, common.CodeNotFound, "电商套图项目不存在")
+			return
+		}
+		masterPart, _, err := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, proj.MasterAssetID)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载商品母图失败: "+err.Error())
+			return
+		}
+		allIndices := make([]int, len(proj.Slots))
+		for i := range proj.Slots {
+			allIndices[i] = i
+			proj.Slots[i].Status = queue.StatusQueued
+			proj.Slots[i].AssetID = ""
+			proj.Slots[i].AssetURL = ""
+			proj.Slots[i].StartedAt = nil
+			proj.Slots[i].FinishedAt = nil
+			proj.Slots[i].GenerationDurationMs = 0
+			proj.Slots[i].Error = ""
+			proj.Slots[i].ErrorCode = ""
+			proj.Slots[i].Retryable = nil
+			proj.Slots[i].BatchFatal = false
+		}
+		proj.StartedAt = nil
+		proj.FinishedAt = nil
+		proj.ActiveDurationMs = 0
+		proj.GenerationDurationMs = 0
+		task, err := createAsyncTask(r.Context(), d, &queue.Task{
+			WorkspaceID:     claims.WorkspaceID,
+			UserID:          claims.UserID,
+			Module:          "ecommerce",
+			SubMode:         "project_regenerate",
+			Engine:          "srvor_local",
+			PricingKey:      "ecommerce",
+			PricingQuantity: len(proj.Slots),
+			Title:           fmt.Sprintf("电商套图全套重生成 · %s (%d张)", proj.ProductName, len(proj.Slots)),
+			SegTotal:        len(proj.Slots),
+			Stage:           "已重置全部槽位，正在全套重新生成",
+			ParamsSnapshot:  map[string]any{"project_id": proj.ID},
+		})
+		if err != nil {
+			common.WriteTaskCreateError(w, err)
+			return
+		}
+		proj.Status = queue.StatusQueued
+		proj.LastTaskID = task.ID
+		_ = saveEcommerceProject(r.Context(), d, claims.UserID, proj, false)
+		launchEcommerceSlotIndices(d, claims.WorkspaceID, claims.UserID, task.ID, proj, masterPart, allIndices)
+		common.OK(w, map[string]any{
+			"project":     proj,
+			"project_id":  proj.ID,
+			"task_id":     task.ID,
+			"total_slots": len(proj.Slots),
+			"regenerated": true,
+		})
 	}
 }
 

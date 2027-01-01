@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Eye, Film, FolderOpen, Play, Sparkles, Trash2, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
-import type { TaskRecord } from '@/types/api';
+import type { TaskRecord, TaskRetryMode } from '@/types/api';
 import { submitMotionReplica } from './api';
 import { MultiViewUploader, type ViewRefItem } from './MultiViewUploader';
 import type { ReplicaAlgo, ShotSubjectAnalysis } from './types';
@@ -19,7 +21,7 @@ interface MotionReplicaTabProps {
   tasks: TaskRecord[];
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
-  onRetryTask: (task: TaskRecord) => void;
+  onRetryTask: (task: TaskRecord, mode?: TaskRetryMode) => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
@@ -124,7 +126,16 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
         lora_id: loraId || undefined,
       });
       onTaskCreated(task);
-      setNotice({ ok: true, text: `任务 ${task.id} 已提交至「${ENGINE_LABELS[algorithm]}」队列` });
+      views.forEach((v) => revokeBlobUrl(v.previewUrl));
+      setSourceAssetId(undefined);
+      setSourceName('');
+      setViews([]);
+      setAlgorithm('SCAIL-2');
+      setAspectRatio('9:16');
+      setSteps(28);
+      setLoraId('h3-turbo8-ref2v-v11');
+      setAnalysis(null);
+      setNotice({ ok: true, text: `任务 ${task.id} 已提交至「${ENGINE_LABELS[algorithm]}」队列，输入参数已重置。` });
     } catch (err) {
       setNotice({ ok: false, text: err instanceof Error ? err.message : '提交原片动作复刻失败' });
     } finally {
@@ -133,8 +144,8 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="space-y-4 lg:col-span-7">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-7">
         <div className="studio-card rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">1. 源动作视频与多视图参考（1–3 图）</h2>
@@ -288,9 +299,9 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
             </button>
           </div>
         </div>
-      </section>
+      </SplitScrollPane>
 
-      <section className="space-y-4 lg:col-span-5">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-5">
         <div className="studio-card rounded-2xl p-5">
           <div className="mb-3 flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[var(--accent)]" />
@@ -382,7 +393,7 @@ export const MotionReplicaTab: React.FC<MotionReplicaTabProps> = ({
             })
           )}
         </div>
-      </section>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

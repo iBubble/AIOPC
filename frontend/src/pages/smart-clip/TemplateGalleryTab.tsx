@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, Film, Maximize2, Pause, Play, Search, Sparkles } from 'lucide-react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import {
   GALLERY_GROUPS,
@@ -140,6 +141,7 @@ interface TalkingTemplateShowcaseProps {
   onUseTemplate?: (tpl: TalkingTemplate) => void;
   onJumpGallery?: (tpl: TalkingTemplate) => void;
   keyword?: string;
+  splitMode?: 'viewport' | 'section';
 }
 
 export const TalkingTemplateShowcase: React.FC<TalkingTemplateShowcaseProps> = ({
@@ -151,6 +153,7 @@ export const TalkingTemplateShowcase: React.FC<TalkingTemplateShowcaseProps> = (
   onUseTemplate,
   onJumpGallery,
   keyword = '',
+  splitMode = 'section',
 }) => {
   const [familyFilter, setFamilyFilter] = useState<string>('all');
   const [brokenCovers, setBrokenCovers] = useState<Record<string, boolean>>({});
@@ -226,8 +229,8 @@ export const TalkingTemplateShowcase: React.FC<TalkingTemplateShowcaseProps> = (
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-6">
+      <SplitScrollGrid mode={splitMode} breakpoint="lg" gap="5">
+        <SplitScrollPane className="space-y-3 lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <strong className="text-base font-semibold text-[var(--text-primary)]">{activeTpl.name}</strong>
@@ -267,15 +270,15 @@ export const TalkingTemplateShowcase: React.FC<TalkingTemplateShowcaseProps> = (
               <span>在「模板样片」大屏对比全部 19+51 套样式</span>
             </button>
           )}
-        </div>
+        </SplitScrollPane>
 
-        <div className="lg:col-span-6">
+        <SplitScrollPane className="lg:col-span-6">
           {visibleList.length === 0 ? (
             <div className="flex h-48 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] text-xs text-[var(--text-muted)]">
               暂无匹配的口播模板，请调整筛选条件
             </div>
           ) : (
-            <div className="grid max-h-[520px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {visibleList.map((tpl) => {
                 const selected = tpl.id === activeTpl.id;
                 const media = resolvePreviewMedia(tpl, variant);
@@ -322,8 +325,8 @@ export const TalkingTemplateShowcase: React.FC<TalkingTemplateShowcaseProps> = (
               })}
             </div>
           )}
-        </div>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </section>
   );
 };
@@ -467,10 +470,11 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
             onVariantChange={handleVariantChange}
             onUseTemplate={triggerUse}
             keyword={keyword}
+            splitMode="viewport"
           />
         ) : (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-6">
+          <SplitScrollGrid mode="viewport" breakpoint="lg" gap="5">
+            <SplitScrollPane className="space-y-3 lg:col-span-6">
               {activeGalleryItem ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -497,15 +501,15 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
               ) : (
                 <div className="flex h-48 items-center justify-center text-xs text-[var(--text-muted)]">暂无匹配样片</div>
               )}
-            </div>
+            </SplitScrollPane>
 
-            <div className="lg:col-span-6">
+            <SplitScrollPane className="lg:col-span-6">
               {groupItems.length === 0 ? (
                 <div className="flex h-48 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] text-xs text-[var(--text-muted)]">
                   暂无匹配模板，请换个关键词试试
                 </div>
               ) : (
-                <div className="grid max-h-[520px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {groupItems.map((tpl) => {
                     const selected = activeGalleryItem?.id === tpl.id;
                     const media = resolvePreviewMedia(tpl, variant);
@@ -543,8 +547,8 @@ export const TemplateGalleryTab: React.FC<TemplateGalleryTabProps> = ({
                   })}
                 </div>
               )}
-            </div>
-          </div>
+            </SplitScrollPane>
+          </SplitScrollGrid>
         )}
       </div>
     </div>

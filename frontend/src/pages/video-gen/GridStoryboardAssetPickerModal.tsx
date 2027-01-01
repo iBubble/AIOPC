@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FolderOpen, Grid3X3, Loader2, Search, Sparkles, X } from 'lucide-react';
+import { extractPageTotal } from '@/components/common/assetPickerUtils';
 import { api } from '@/lib/api';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { appendAssetAuthToken, unwrapVideoList } from './helpers';
+
+const GRID_PICKER_PAGE_SIZE = 36;
 
 interface LibrarySheetCandidate {
   id: string;
@@ -16,6 +19,7 @@ interface LibrarySheetCandidate {
   aspect_ratio?: string;
   title?: string;
   shots_count?: number;
+  updated_at?: number;
 }
 
 interface GridStoryboardAssetPickerModalProps {
@@ -28,34 +32,63 @@ interface GridStoryboardAssetPickerModalProps {
 export const GridStoryboardAssetPickerModal: React.FC<GridStoryboardAssetPickerModalProps> = ({ open, onClose, onSelect }) => {
   const [scope, setScope] = useState<'sheets' | 'all'>('sheets');
   const [keyword, setKeyword] = useState('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [items, setItems] = useState<LibrarySheetCandidate[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const reqSeqRef = useRef(0);
 
   useEscapeKey(open, onClose);
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 180);
+    return () => window.clearTimeout(t);
+  }, [keyword]);
+
+  const loadList = useCallback(async (targetPage = 1, append = false, kw = debouncedKeyword) => {
+    if (!open) return;
+    const seq = ++reqSeqRef.current;
+    if (append) setLoadingMore(true);
+    else setLoading(true);
     try {
       const res = await api.get<unknown>('/api/v1/images/grid-storyboard/library', {
         query: {
           include_all: scope === 'all' ? 1 : 0,
-          q: keyword.trim() || undefined,
-          page_size: 36,
+          q: kw || undefined,
+          page: targetPage,
+          page_size: GRID_PICKER_PAGE_SIZE,
         },
       });
-      setItems(unwrapVideoList<LibrarySheetCandidate>(res));
+      if (seq !== reqSeqRef.current) return;
+      const list = unwrapVideoList<LibrarySheetCandidate>(res);
+      const totalCount = extractPageTotal(res, list.length);
+      setTotal(totalCount);
+      setPage(targetPage);
+      setItems((prev) => {
+        if (!append) return list;
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...list.filter((x) => !seen.has(x.id))];
+      });
     } catch {
-      setItems([]);
+      if (seq === reqSeqRef.current && !append) {
+        setItems([]);
+        setTotal(0);
+      }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
-  }, [scope, keyword]);
+  }, [open, scope, debouncedKeyword]);
 
   useEffect(() => {
-    if (!open) return;
-    const t = window.setTimeout(() => void loadList(), 150);
-    return () => window.clearTimeout(t);
-  }, [open, loadList]);
+    void loadList(1, false, debouncedKeyword);
+  }, [loadList]);
+
+  const hasMore = items.length < total;
 
   if (!open) return null;
 
@@ -111,7 +144,16 @@ export const GridStoryboardAssetPickerModal: React.FC<GridStoryboardAssetPickerM
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div
+          onScroll={(e) => {
+            if (!hasMore || loading || loadingMore) return;
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight <= 120) {
+              void loadList(page + 1, true, debouncedKeyword);
+            }
+          }}
+          className="flex-1 overflow-y-auto p-5"
+        >
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-xs text-[var(--text-muted)]">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" /> 加载素材库分镜中...
@@ -135,6 +177,7 @@ export const GridStoryboardAssetPickerModal: React.FC<GridStoryboardAssetPickerM
                   className="group overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 text-left transition-colors hover:border-[var(--accent)]"
                 >
                   <img
+                    key={`${item.id}-${item.updated_at || 0}`}
                     src={appendAssetAuthToken(item.thumbnail_url || item.url)}
                     alt={item.title || item.filename}
                     className="aspect-video w-full rounded-lg bg-[var(--bg-surface)] object-cover"
@@ -157,6 +200,23 @@ export const GridStoryboardAssetPickerModal: React.FC<GridStoryboardAssetPickerM
                   </div>
                 </button>
               ))}
+              <div className="col-span-full flex items-center justify-center py-2 text-[11px] text-[var(--text-muted)]">
+                {loadingMore ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" /> 正在加载更多...
+                  </span>
+                ) : hasMore ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadList(page + 1, true, debouncedKeyword)}
+                    className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+                  >
+                    加载更多（已显示 {items.length} / 共 {total} 项）
+                  </button>
+                ) : (
+                  <span>已显示全部 {total || items.length} 项</span>
+                )}
+              </div>
             </div>
           )}
         </div>

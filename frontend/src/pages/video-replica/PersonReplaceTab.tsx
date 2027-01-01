@@ -4,6 +4,7 @@ import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import type { MentionOption, TaskRecord } from '@/types/api';
@@ -26,7 +27,7 @@ interface PersonReplaceTabProps {
   tasks: TaskRecord[];
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
-  onRetryTask: (task: TaskRecord) => void;
+  onRetryTask: (task: TaskRecord, mode?: 'resume' | 'restart') => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
@@ -212,11 +213,28 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
         completed_segments: doneSegs,
       });
       onTaskCreated(task);
+      if (!resumeTask) {
+        setSourceAssetId(undefined);
+        setSourceName('');
+        setVideoUrl(undefined);
+        setPortraitAssetId(undefined);
+        setPortraitName('');
+        setPortraitUrl(undefined);
+        setSelectedCharId('');
+        setSelectedMotionId('');
+        setPickedOptions([]);
+        setPickedMedia([]);
+        setPrompt('');
+        setCropRatio('3:4');
+        setAnalysis(null);
+        setCutPoints([]);
+        setCurrentTime(0);
+      }
       setNotice({
         ok: true,
         text: resumeTask
           ? `已从断点恢复任务 ${resumeTask.id}（跳过已完成分段）`
-          : `分段替换任务 ${task.id} 已启动`,
+          : `分段替换任务 ${task.id} 已启动，输入已重置`,
       });
     } catch (err) {
       setNotice({ ok: false, text: err instanceof Error ? err.message : '启动分段替换失败' });
@@ -256,8 +274,8 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
       )}
 
       {/* 上半区：左侧上传与裁切 + 右侧人物遮罩叠加播放器 */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="space-y-4 lg:col-span-5">
+      <SplitScrollGrid mode="section" breakpoint="lg" gap="5">
+        <SplitScrollPane as="section" className="space-y-4 lg:col-span-5">
           <div className="studio-card rounded-2xl p-4 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[var(--text-primary)]">待替换源视频</span>
@@ -394,9 +412,9 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
               </button>
             </div>
           </div>
-        </section>
+        </SplitScrollPane>
 
-        <section className="lg:col-span-7">
+        <SplitScrollPane as="section" className="lg:col-span-7">
           <MaskCanvasPlayer
             videoUrl={videoUrl}
             overlayUrl={analysis?.overlay_url}
@@ -405,8 +423,8 @@ export const PersonReplaceTab: React.FC<PersonReplaceTabProps> = ({
             maskConfidence={analysis?.mask_confidence ?? 0}
             onTimeChange={setCurrentTime}
           />
-        </section>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
 
       {/* 中间核心交互区：候选换镜切点复核勾选条 */}
       <CutPointsReviewBar

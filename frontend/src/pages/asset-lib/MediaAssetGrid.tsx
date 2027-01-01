@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Eye, Film, Image as ImageIcon, Music, Play, Sparkles, Trash2 } from 'lucide-react';
 import { BatchSelectCheckbox } from '@/components/common/BatchSelectionToolbar';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { formatBytes, formatDuration, type AssetItem } from './types';
 
@@ -167,6 +168,12 @@ export const MediaAssetGrid: React.FC<MediaAssetGridProps> = ({
                   </button>
                 </div>
               </div>
+              <GenerationTimingBar
+                startedAt={item.started_at}
+                finishedAt={item.finished_at}
+                generationDurationMs={item.generation_duration_ms}
+                variant="compact"
+              />
             </div>
           </div>
         );

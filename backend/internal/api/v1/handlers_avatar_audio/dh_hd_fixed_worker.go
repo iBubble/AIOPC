@@ -79,11 +79,17 @@ func (h *Handler) runHDFixedWorker(
 
 	// 若输入为台词，先合成 3-12s 音频并重算 24fps 对齐
 	if audioAsset == nil {
+		tempPath, tErr := h.resolveTempVoicePath(ctx, claims.WorkspaceID, req.VoiceSource, req.TempAudioAssetID, 3.0, 20.0)
+		if tErr != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 12, 0, 0, "临时参考音色校验失败", tErr.Error(), "", nil)
+			return
+		}
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 12, 0, 0, "正在合成高清固定镜头口播配音", "", "", nil)
 		langNorm := strings.ToLower(strings.TrimSpace(req.Language))
 		synth, err := h.synthesizeVoiceAudio(ctx, claims, synthAudioParams{
 			VoiceSource: defaultStr(req.VoiceSource, "system"), VoiceID: req.VoiceID,
 			Dialect: req.Dialect, Language: req.Language, Text: req.Script, OutputFormat: "wav",
+			TempRefPath: tempPath,
 			AutoTranslate: langNorm != "" && langNorm != "zh" && langNorm != "zh-cn" && langNorm != "chinese",
 		})
 		if err != nil {
@@ -121,8 +127,8 @@ func (h *Handler) runHDFixedWorker(
 			customHD += ", consistent 3D facial identity and side profile geometry"
 		}
 		hdPrompt := buildLivingAvatarPrompt(framing, req.ExpressionStyle, customHD, nil)
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 40, 0, 0, fmt.Sprintf("正在调用 %s 渲染高清固定镜头活体数字人（%s）", livingAvatarEngineLabel(reqEngine), hdRes), "", "", nil)
-		livRes, livErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+		livCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 40, 0, 0, fmt.Sprintf("正在调用 %s 渲染高清固定镜头活体数字人（%s）", livingAvatarEngineLabel(reqEngine), hdRes))
+		livRes, livErr := h.callLivingAvatar(livCtx, livingAvatarCallParams{
 			ImagePart:  srvor.FilePart{Filename: ensureExt(mainFn, ".png"), Data: mainBytes},
 			AudioPart:  srvor.FilePart{Filename: audioAsset.Filename, Data: audioBytes},
 			PoseVideo:  posePart,
@@ -185,7 +191,6 @@ func (h *Handler) runHDFixedWorker(
 	// 兼容实验路径（driver_engine="h3_ref2va"）：MiniMax-H3 构图/多视角参考推理 + 精准浮点对齐静音 + Ditto LivePortrait
 	hasSide := len(sideBytes) > 0
 	prof := resolveHDFixedH3Profile(req.SamplingMode, hasSide, wDim, hDim)
-	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 35, 0, 0, fmt.Sprintf("正在调用 MiniMax-H3 %s 生成高清固定构图底片（%s）", prof.Task, req.SamplingMode), "", "", nil)
 	genSound := false
 	h3Dur := int(math.Round(alignedSec))
 	if h3Dur < 4 {
@@ -222,7 +227,8 @@ func (h *Handler) runHDFixedWorker(
 	}
 
 	var baseMP4 []byte
-	h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
+	h3Ctx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 38, 0, 0, fmt.Sprintf("正在调用 MiniMax-H3 %s 生成高清固定构图底片（%s）", prof.Task, req.SamplingMode))
+	h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(h3Ctx, srvor.H3VideoRequest{
 		Prompt:            prompt,
 		Task:              prof.Task,
 		Duration:          h3Dur,
@@ -260,8 +266,8 @@ func (h *Handler) runHDFixedWorker(
 	}
 
 	// 2. 调用 :29198 Ditto LivePortrait 强口型驱动（close_silent_mouth: true）
-	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 72, 0, 0, "正在调用 Ditto LivePortrait 强口型同步", "", "", nil)
-	lipRes, err := h.d.SRVOR.ProcessLipsync(ctx,
+	lipCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 72, 0, 0, "正在调用 Ditto LivePortrait 强口型同步")
+	lipRes, err := h.d.SRVOR.ProcessLipsync(lipCtx,
 		srvor.FilePart{Filename: "hd_fixed_base.mp4", Data: baseMP4},
 		&srvor.FilePart{Filename: audioAsset.Filename, Data: audioBytes},
 		"strong", 0, true)

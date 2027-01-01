@@ -1,5 +1,6 @@
 import React from 'react';
-import { AlertTriangle, Download, Eye, Layers, Loader2, ScrollText, Wand2 } from 'lucide-react';
+import { AlertTriangle, Clock, Download, Eye, Layers, Loader2, ScrollText, Wand2 } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import type { EcommerceProjectEx, EcommerceSlotEx } from './EcommerceConfig';
 
@@ -86,9 +87,26 @@ export const EcommerceCategorySection: React.FC<EcommerceCategorySectionProps> =
                       <img src={toThumbnailUrl(url)} alt={slotTitle} loading="lazy" onClick={() => onPreviewStandard(slotKey)} className="h-full w-full cursor-pointer object-cover transition-transform duration-200 hover:scale-105" />
                     )
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center font-mono text-[10px] text-[var(--text-muted)]">
-                      {slot.status === 'running' ? <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" /> : null}
-                      <span>{slot.status === 'failed' ? '生成失败' : slot.status === 'running' ? '生成中' : '等待生成'}</span>
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center font-mono text-[10px]">
+                      {slot.status === 'running' ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+                          <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-sans text-[10px] font-medium text-[var(--accent)]">
+                            生成中
+                          </span>
+                        </>
+                      ) : slot.status === 'queued' ? (
+                        <>
+                          <Clock className="h-4 w-4 text-[var(--status-warn)]" />
+                          <span className="rounded-full border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2 py-0.5 font-sans text-[10px] font-medium text-[var(--status-warn)]">
+                            排队中
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">
+                          {slot.status === 'failed' ? '生成失败' : '等待提交'}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -137,6 +155,13 @@ export const EcommerceCategorySection: React.FC<EcommerceCategorySectionProps> =
                       <span>重绘</span>
                     </button>
                   </div>
+                  <GenerationTimingBar
+                    startedAt={slot.started_at}
+                    finishedAt={slot.finished_at}
+                    generationDurationMs={slot.generation_duration_ms}
+                    status={slot.status}
+                    variant="compact"
+                  />
                 </div>
               </article>
             );

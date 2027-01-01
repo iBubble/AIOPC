@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { NoticeBanner } from './NoticeBanner';
 import { DebugChatPanel } from './DebugChatPanel';
 import { DebugPreflightPanel } from './DebugPreflightPanel';
@@ -19,19 +20,25 @@ export const DebugTab: React.FC<DebugTabProps> = ({ activeModel, channelConfig, 
   return (
     <div className="space-y-4">
       <NoticeBanner notice={notice} onClose={() => setNotice(null)} />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <DebugChatPanel
-          activeModel={activeModel}
-          onNotice={setNotice}
-          onVerified={() => setModelVerified(true)}
-        />
-        <DebugSimulatePanel activeModel={activeModel} onNotice={setNotice} />
-        <DebugPreflightPanel
-          channelConfig={channelConfig}
-          modelVerified={modelVerified}
-          onJumpTab={onJumpTab}
-        />
-      </div>
+      <SplitScrollGrid breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-4">
+          <DebugChatPanel
+            activeModel={activeModel}
+            onNotice={setNotice}
+            onVerified={() => setModelVerified(true)}
+          />
+        </SplitScrollPane>
+        <SplitScrollPane className="lg:col-span-4">
+          <DebugSimulatePanel activeModel={activeModel} onNotice={setNotice} />
+        </SplitScrollPane>
+        <SplitScrollPane className="lg:col-span-4">
+          <DebugPreflightPanel
+            channelConfig={channelConfig}
+            modelVerified={modelVerified}
+            onJumpTab={onJumpTab}
+          />
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

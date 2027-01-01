@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Brush, FolderOpen, ImagePlus, Upload, X } from 'lucide-react';
+import { Brush, FolderOpen, ImagePlus, Upload, Users, X } from 'lucide-react';
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
+import { AtMentionPickerModal } from '@/components/common/AtMentionPickerModal';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { appendAssetAuthToken } from './helpers';
 import type { RefImageSlot } from './types';
@@ -17,6 +18,7 @@ interface RefImageStripProps {
 export const RefImageStrip: React.FC<RefImageStripProps> = ({ items, onChange, onMaskEditSlot }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [charPickerOpen, setCharPickerOpen] = useState(false);
 
   const handleFiles = async (files: FileList | File[]) => {
     const incoming = Array.from(files).filter((f) => f.type.startsWith('image/'));
@@ -104,6 +106,15 @@ export const RefImageStrip: React.FC<RefImageStripProps> = ({ items, onChange, o
         <FolderOpen className="h-4 w-4" />
         <span>素材库</span>
       </button>
+      <button
+        type="button"
+        disabled={items.length >= MAX_REF_IMAGES}
+        onClick={() => setCharPickerOpen(true)}
+        className="flex h-16 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] text-[var(--accent)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
+      >
+        <Users className="h-4 w-4" />
+        <span>角色库</span>
+      </button>
 
       {items.map((slot, idx) => (
         <div
@@ -165,6 +176,28 @@ export const RefImageStrip: React.FC<RefImageStripProps> = ({ items, onChange, o
             uploading: false,
             progress: 100,
             source: 'upload',
+          };
+          onChange([...items, next], true);
+        }}
+      />
+      <AtMentionPickerModal
+        open={charPickerOpen}
+        initialLibrary="pose"
+        allowedLibraries={['pose', 'outfit', 'portrait']}
+        onClose={() => setCharPickerOpen(false)}
+        onSelect={(picked) => {
+          const refId = (picked.assetId || picked.id || '').trim();
+          if (!refId || items.length >= MAX_REF_IMAGES || items.some((r) => r.assetId === refId)) return;
+          const next: RefImageSlot = {
+            id: `char_${refId}`,
+            assetId: refId,
+            name: picked.label || refId,
+            previewUrl: appendAssetAuthToken(
+              picked.thumbnailUrl || picked.url || `/api/v1/assets/${encodeURIComponent(refId)}/download?inline=1`,
+            ),
+            uploading: false,
+            progress: 100,
+            source: 'character',
           };
           onChange([...items, next], true);
         }}

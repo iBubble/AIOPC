@@ -282,7 +282,11 @@ func BuildH3RewriteInstruction(d *common.Deps, input H3RewriteInput, labels []st
 		adBlock = adDirection + "\n\n"
 	}
 	extraBlock := ""
-	if craftGuide := common.BuildPromptCraftGuidanceBlock(context.Background(), d, input.EmotionArcID, input.CameraCraftID, input.CraftIDs, input.ThreeAxis); craftGuide != "" {
+	craftGuide := common.BuildPromptCraftGuidanceBlock(context.Background(), d, input.EmotionArcID, input.CameraCraftID, input.CraftIDs, input.ThreeAxis)
+	if craftGuide == "" {
+		craftGuide = common.BuildImplicitFACSCraftGuidance(context.Background(), d, reqText+" "+input.ExtraGuidance)
+	}
+	if craftGuide != "" {
 		extraBlock += "Performance & Camera Craft Specification:\n" + craftGuide + "\n\n"
 	}
 	if strings.TrimSpace(input.ExtraGuidance) != "" {

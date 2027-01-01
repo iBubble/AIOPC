@@ -1,13 +1,18 @@
 import React from 'react';
-import { Film, Grid3X3, RefreshCw } from 'lucide-react';
+import { Film, Grid3X3, Loader2, RefreshCw } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import type { GridStoryboardSheetItem } from './gridStoryboardTypes';
-import { appendAssetAuthToken } from './helpers';
+import { appendAssetAuthToken, appendAssetVersion } from './helpers';
 
 interface GridStoryboardHistoryStripProps {
   items: GridStoryboardSheetItem[];
+  total?: number;
   loading: boolean;
+  loadingMore?: boolean;
   activeId: string;
+  activeCacheNonce?: number;
   onRefresh: () => void;
+  onLoadMore?: () => void;
   onSelect: (item: GridStoryboardSheetItem) => void;
   onSendToGridVideo: (item: GridStoryboardSheetItem) => void;
 }
@@ -15,9 +20,13 @@ interface GridStoryboardHistoryStripProps {
 /** 历史宫格分镜整图画廊：支持重新载入全部保存好的单格与动作提示词 */
 export const GridStoryboardHistoryStrip: React.FC<GridStoryboardHistoryStripProps> = ({
   items,
+  total,
   loading,
+  loadingMore,
   activeId,
+  activeCacheNonce,
   onRefresh,
+  onLoadMore,
   onSelect,
   onSendToGridVideo,
 }) => (
@@ -26,7 +35,7 @@ export const GridStoryboardHistoryStrip: React.FC<GridStoryboardHistoryStripProp
       <div className="flex items-center gap-2">
         <Grid3X3 className="h-4 w-4 text-[var(--accent)]" />
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-          历史宫格分镜整图库（{items.length}）
+          历史宫格分镜整图库（{total || items.length}）
         </h3>
       </div>
       <button
@@ -42,11 +51,14 @@ export const GridStoryboardHistoryStrip: React.FC<GridStoryboardHistoryStripProp
 
     {items.length === 0 ? (
       <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-8 text-center text-xs text-[var(--text-muted)]">
-        暂无保存的宫格分镜整图，填写上方剧情后点击「一键生成宫格分镜整图」即可持久化入库。
+        暂无保存的宫格分镜整图，填写左侧剧情后点击「一键生成宫格分镜整图」即可持久化入库。
       </div>
     ) : (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {items.map((item) => (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2">
+        {items.map((item) => {
+          const ver = Math.max(Number(item.updated_at || 0), item.id === activeId ? (activeCacheNonce || 0) : 0);
+          const thumbUrl = appendAssetVersion(appendAssetAuthToken(item.thumbnail_url || item.url), ver || undefined);
+          return (
           <article
             key={item.id}
             onClick={() => onSelect(item)}
@@ -57,7 +69,8 @@ export const GridStoryboardHistoryStrip: React.FC<GridStoryboardHistoryStripProp
             }`}
           >
             <img
-              src={appendAssetAuthToken(item.thumbnail_url || item.url)}
+              key={thumbUrl}
+              src={thumbUrl}
               alt={item.title || item.filename}
               className="aspect-video w-full rounded-lg bg-[var(--bg-surface)] object-cover"
             />
@@ -83,8 +96,28 @@ export const GridStoryboardHistoryStrip: React.FC<GridStoryboardHistoryStripProp
                 <span>送入拆格转视频</span>
               </button>
             </div>
+            <GenerationTimingBar
+              startedAt={item.started_at}
+              finishedAt={item.finished_at}
+              generationDurationMs={item.generation_duration_ms}
+              variant="compact"
+            />
           </article>
-        ))}
+          );
+        })}
+      </div>
+    )}
+    {(total || 0) > items.length && onLoadMore && (
+      <div className="flex justify-center pt-1">
+        <button
+          type="button"
+          disabled={loadingMore}
+          onClick={onLoadMore}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-medium text-[var(--accent)] hover:opacity-90 disabled:opacity-50"
+        >
+          {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>加载更多历史分镜（已显示 {items.length} / 共 {total} 套）</span>
+        </button>
       </div>
     )}
   </div>

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
 )
@@ -30,6 +31,7 @@ func recordGridMetaEntry(d *common.Deps, wsID, userID string, saved *savedAsset,
 	if _, exists := memGridMetaStore.items[saved.ID]; !exists {
 		memGridMetaStore.order = append([]string{saved.ID}, memGridMetaStore.order...)
 	}
+	now := time.Now()
 	memGridMetaStore.items[saved.ID] = &memGridAssetRecord{
 		ID:          saved.ID,
 		WorkspaceID: wsID,
@@ -44,7 +46,8 @@ func recordGridMetaEntry(d *common.Deps, wsID, userID string, saved *savedAsset,
 		Height:      saved.Height,
 		URL:         saved.SignedURL,
 		Meta:        cp,
-		CreatedAt:   time.Now(),
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
 }
 
@@ -59,13 +62,13 @@ func loadWorkspaceImageWithMeta(ctx context.Context, d *common.Deps, wsID, asset
 		var metaRaw []byte
 		err := d.DB.Pool.QueryRow(ctx, `
 			SELECT id, workspace_id, user_id, asset_type, source_tag, filename, mime_type,
-			       file_size, storage_path, width, height, meta, created_at
+			       file_size, storage_path, width, height, meta, created_at, updated_at
 			FROM media_assets
 			WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL
 		`, assetID, wsID).Scan(
 			&rec.ID, &rec.WorkspaceID, &rec.UserID, &rec.AssetType, &rec.SourceTag,
 			&rec.Filename, &rec.MimeType, &rec.FileSize, &storagePath,
-			&rec.Width, &rec.Height, &metaRaw, &rec.CreatedAt,
+			&rec.Width, &rec.Height, &metaRaw, &rec.CreatedAt, &rec.UpdatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("未找到工作空间内资产 %s: %w", assetID, err)
@@ -129,6 +132,7 @@ func updateGridAssetInStore(ctx context.Context, d *common.Deps, wsID, assetID s
 				return fmt.Errorf("覆盖原整图文件失败: %w", err)
 			}
 			if d.Storage != nil {
+				_ = os.Remove(d.Storage.ThumbnailPath(assetID))
 				_, _ = d.Storage.EnsureImageThumbnail(absPath, 480)
 			}
 		}
@@ -138,7 +142,7 @@ func updateGridAssetInStore(ctx context.Context, d *common.Deps, wsID, assetID s
 			sha := hex.EncodeToString(sum[:])
 			_, err := d.DB.Pool.Exec(ctx, `
 				UPDATE media_assets
-				SET file_size=$1, width=$2, height=$3, checksum_sha256=$4, meta=$5::jsonb, updated_at=NOW()
+				SET file_size=$1, width=$2, height=$3, checksum_sha256=$4, thumbnail_path='', meta=$5::jsonb, updated_at=NOW()
 				WHERE id=$6 AND workspace_id=$7 AND deleted_at IS NULL
 			`, int64(len(newBytes)), width, height, sha, string(metaBytes), assetID, wsID)
 			return err
@@ -164,6 +168,7 @@ func updateGridAssetInStore(ctx context.Context, d *common.Deps, wsID, assetID s
 			cp[k] = v
 		}
 		rec.Meta = cp
+		rec.UpdatedAt = time.Now()
 		if len(newBytes) > 0 {
 			rec.FileSize = int64(len(newBytes))
 			rec.Width = width
@@ -200,6 +205,64 @@ func parseShotsFromMeta(meta map[string]any) []gridStoryboardShotMeta {
 	return out
 }
 
+func parseVisualLockFromMeta(meta map[string]any) gridVisualLock {
+	if len(meta) == 0 {
+		return gridVisualLock{}
+	}
+	var out gridVisualLock
+	if raw, ok := meta["visual_lock"]; ok && raw != nil {
+		if b, err := json.Marshal(raw); err == nil {
+			_ = json.Unmarshal(b, &out)
+		}
+	}
+	return out
+}
+
+func parseStringSliceFromMeta(meta map[string]any, key string) []string {
+	if len(meta) == 0 {
+		return nil
+	}
+	raw, ok := meta[key]
+	if !ok || raw == nil {
+		return nil
+	}
+	if b, err := json.Marshal(raw); err == nil {
+		var out []string
+		if json.Unmarshal(b, &out) == nil {
+			return out
+		}
+	}
+	return nil
+}
+
+func resolveGridUpdatedAtMs(rec *memGridAssetRecord) int64 {
+	if rec == nil {
+		return 0
+	}
+	if v := toInt64(rec.Meta["updated_at"]); v > 0 {
+		return v
+	}
+	if !rec.UpdatedAt.IsZero() {
+		return rec.UpdatedAt.UnixMilli()
+	}
+	if !rec.CreatedAt.IsZero() {
+		return rec.CreatedAt.UnixMilli()
+	}
+	return 0
+}
+
+func appendVersionQuery(rawURL string, ver int64) string {
+	u := strings.TrimSpace(rawURL)
+	if u == "" || ver <= 0 || strings.Contains(u, "?v=") || strings.Contains(u, "&v=") {
+		return u
+	}
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	return fmt.Sprintf("%s%sv=%d", u, sep, ver)
+}
+
 func buildGridLibraryItem(rec *memGridAssetRecord) map[string]any {
 	shots := parseShotsFromMeta(rec.Meta)
 	gridCnt := toInt(rec.Meta["grid_count"])
@@ -209,27 +272,144 @@ func buildGridLibraryItem(rec *memGridAssetRecord) map[string]any {
 		title = rec.Filename
 	}
 	storyPrompt := firstNonEmptyStr(rec.Meta, "story_prompt", "prompt")
-	thumbURL := fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", rec.ID)
-	return map[string]any{
+	verMs := resolveGridUpdatedAtMs(rec)
+	thumbURL := appendVersionQuery(fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", rec.ID), verMs)
+	visualLock := parseVisualLockFromMeta(rec.Meta)
+	anchorOn := true
+	if b, ok := rec.Meta["consistency_anchor"].(bool); ok {
+		anchorOn = b
+	}
+	genStartedAt := parseMetaTime(rec.Meta, "generation_started_at", "started_at")
+	genFinishedAt := parseMetaTime(rec.Meta, "generation_finished_at", "finished_at")
+	genDurMs := toInt64(rec.Meta["generation_duration_ms"])
+	item := map[string]any{
 		"id":                       rec.ID,
 		"filename":                 rec.Filename,
-		"url":                      rec.URL,
+		"url":                      appendVersionQuery(rec.URL, verMs),
 		"thumbnail_url":            thumbURL,
 		"width":                    rec.Width,
 		"height":                   rec.Height,
 		"source_tag":               rec.SourceTag,
 		"created_at":               rec.CreatedAt,
+		"updated_at":               verMs,
 		"is_storyboard_sheet":      isSheet,
 		"grid_count":               gridCnt,
 		"aspect_ratio":             firstNonEmptyStr(rec.Meta, "aspect_ratio"),
 		"title":                    title,
 		"story_prompt":             storyPrompt,
 		"style_bible":              firstNonEmptyStr(rec.Meta, "style_bible"),
+		"art_style":                fallbackStr(firstNonEmptyStr(rec.Meta, "art_style"), visualLock.ArtStyle),
+		"visual_lock":              visualLock,
+		"reference_asset_ids":      parseStringSliceFromMeta(rec.Meta, "reference_asset_ids"),
+		"consistency_anchor":       anchorOn,
 		"layout_mode":              fallbackStr(firstNonEmptyStr(rec.Meta, "layout_mode"), "seamless"),
 		"recommended_duration_sec": toInt(rec.Meta["recommended_duration_sec"]),
 		"shots_count":              len(shots),
 		"shots":                    shots,
 	}
+	if genStartedAt != nil {
+		item["started_at"] = genStartedAt
+	}
+	if genFinishedAt != nil {
+		item["finished_at"] = genFinishedAt
+	}
+	if genDurMs > 0 {
+		item["generation_duration_ms"] = genDurMs
+	}
+	return item
+}
+
+// enrichGridLibraryTimingFromTasks 对历史缺少 meta 计时的宫格整图按 meta.task_id 批量反查 generation_tasks 补齐。
+func enrichGridLibraryTimingFromTasks(ctx context.Context, d *common.Deps, wsID string, recs []*memGridAssetRecord, items []map[string]any) {
+	if !hasDB(d) || len(recs) == 0 {
+		return
+	}
+	taskIDSet := make(map[string]struct{})
+	needIdx := make([]int, 0)
+	for i, rec := range recs {
+		if items[i]["started_at"] != nil {
+			continue
+		}
+		if tid := firstNonEmptyStr(rec.Meta, "task_id"); tid != "" {
+			taskIDSet[tid] = struct{}{}
+			needIdx = append(needIdx, i)
+		}
+	}
+	if len(needIdx) == 0 {
+		return
+	}
+	taskIDs := make([]string, 0, len(taskIDSet))
+	for tid := range taskIDSet {
+		taskIDs = append(taskIDs, tid)
+	}
+	rows, err := d.DB.Pool.Query(ctx, `
+		SELECT id, status, started_at, finished_at, active_started_at, COALESCE(active_duration_ms, 0)
+		FROM generation_tasks
+		WHERE workspace_id=$1 AND id = ANY($2)
+	`, wsID, taskIDs)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	type taskTiming struct {
+		startedAt  *time.Time
+		finishedAt *time.Time
+		durMs      int64
+	}
+	byID := make(map[string]taskTiming, len(taskIDs))
+	now := time.Now()
+	for rows.Next() {
+		var id, st string
+		var sAt, fAt, aAt *time.Time
+		var aDur int64
+		if rows.Scan(&id, &st, &sAt, &fAt, &aAt, &aDur) == nil {
+			byID[id] = taskTiming{
+				startedAt:  sAt,
+				finishedAt: fAt,
+				durMs:      queue.ComputeGenerationDurationMs(st, aDur, aAt, now),
+			}
+		}
+	}
+	for _, i := range needIdx {
+		tid := firstNonEmptyStr(recs[i].Meta, "task_id")
+		t, ok := byID[tid]
+		if !ok {
+			continue
+		}
+		if t.startedAt != nil {
+			items[i]["started_at"] = t.startedAt
+		}
+		if t.finishedAt != nil {
+			items[i]["finished_at"] = t.finishedAt
+		}
+		if t.durMs > 0 {
+			items[i]["generation_duration_ms"] = t.durMs
+		}
+	}
+}
+
+func parseMetaTime(meta map[string]any, keys ...string) *time.Time {
+	if len(meta) == 0 {
+		return nil
+	}
+	for _, k := range keys {
+		raw, ok := meta[k]
+		if !ok || raw == nil {
+			continue
+		}
+		if s, okStr := raw.(string); okStr {
+			s = strings.TrimSpace(s)
+			if s == "" {
+				continue
+			}
+			for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+				if t, err := time.Parse(layout, s); err == nil {
+					return &t
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func handleGridStoryboardLibrary(d *common.Deps) http.HandlerFunc {
@@ -241,14 +421,10 @@ func handleGridStoryboardLibrary(d *common.Deps) http.HandlerFunc {
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
 		includeAll := r.URL.Query().Get("include_all") == "1" || strings.EqualFold(r.URL.Query().Get("include_all"), "true")
 		page, pageSize := common.ParsePagination(r)
-		if pageSize > 50 {
-			pageSize = 50
-		}
-		records := make([]*memGridAssetRecord, 0)
 		if hasDB(d) {
 			where := []string{
 				"workspace_id=$1", "deleted_at IS NULL", "asset_type='image'",
-				"source_tag NOT IN ('grid_storyboard_cell','upscale_pending','upscale_rejected')",
+				"source_tag NOT IN ('grid_storyboard_cell','grid_storyboard_anchor','upscale_pending','upscale_rejected')",
 			}
 			args := []any{claims.WorkspaceID}
 			idx := 2
@@ -256,80 +432,94 @@ func handleGridStoryboardLibrary(d *common.Deps) http.HandlerFunc {
 				where = append(where, "source_tag='grid_storyboard'")
 			}
 			if q != "" {
-				where = append(where, fmt.Sprintf("(filename ILIKE $%d OR COALESCE(meta->>'title','') ILIKE $%d OR COALESCE(meta->>'story_prompt','') ILIKE $%d)", idx, idx, idx))
+				where = append(where, fmt.Sprintf("(id ILIKE $%d OR filename ILIKE $%d OR COALESCE(meta->>'title','') ILIKE $%d OR COALESCE(meta->>'story_prompt','') ILIKE $%d)", idx, idx, idx, idx))
 				args = append(args, "%"+q+"%")
 				idx++
 			}
+			cond := strings.Join(where, " AND ")
+			var total int64
+			if err := d.DB.Pool.QueryRow(r.Context(), "SELECT COUNT(*) FROM media_assets WHERE "+cond, args...).Scan(&total); err != nil {
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "统计宫格分镜素材总数失败")
+				return
+			}
+			queryArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
 			query := fmt.Sprintf(`
 				SELECT id, workspace_id, user_id, asset_type, source_tag, filename, mime_type,
-				       file_size, width, height, meta, created_at
+				       file_size, width, height, meta, created_at, updated_at
 				FROM media_assets WHERE %s
 				ORDER BY (source_tag='grid_storyboard') DESC, created_at DESC
-				LIMIT 120
-			`, strings.Join(where, " AND "))
-			rows, err := d.DB.Pool.Query(r.Context(), query, args...)
+				LIMIT $%d OFFSET $%d
+			`, cond, idx, idx+1)
+			rows, err := d.DB.Pool.Query(r.Context(), query, queryArgs...)
 			if err != nil {
 				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询宫格分镜素材库失败")
 				return
 			}
 			defer rows.Close()
+			items := make([]map[string]any, 0, pageSize)
+			recs := make([]*memGridAssetRecord, 0, pageSize)
 			for rows.Next() {
 				var rec memGridAssetRecord
 				var metaRaw []byte
-				if err := rows.Scan(&rec.ID, &rec.WorkspaceID, &rec.UserID, &rec.AssetType, &rec.SourceTag, &rec.Filename, &rec.MimeType, &rec.FileSize, &rec.Width, &rec.Height, &metaRaw, &rec.CreatedAt); err == nil {
+				if err := rows.Scan(&rec.ID, &rec.WorkspaceID, &rec.UserID, &rec.AssetType, &rec.SourceTag, &rec.Filename, &rec.MimeType, &rec.FileSize, &rec.Width, &rec.Height, &metaRaw, &rec.CreatedAt, &rec.UpdatedAt); err == nil {
 					rec.URL = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", rec.ID)
 					rec.Meta = map[string]any{}
 					_ = json.Unmarshal(metaRaw, &rec.Meta)
-					records = append(records, &rec)
+					items = append(items, buildGridLibraryItem(&rec))
+					recs = append(recs, &rec)
 				}
 			}
-		} else {
-			seenMem := map[string]bool{}
-			memGridMetaStore.RLock()
-			for _, id := range memGridMetaStore.order {
-				rec := memGridMetaStore.items[id]
-				if rec == nil || rec.WorkspaceID != claims.WorkspaceID || rec.SourceTag == "grid_storyboard_cell" {
-					continue
-				}
-				if !includeAll && rec.SourceTag != "grid_storyboard" {
-					continue
-				}
-				if q != "" && !strings.Contains(strings.ToLower(rec.Filename+firstNonEmptyStr(rec.Meta, "title", "story_prompt")), strings.ToLower(q)) {
-					continue
-				}
-				seenMem[id] = true
-				records = append(records, rec)
-			}
-			memGridMetaStore.RUnlock()
-			if includeAll {
-				memAssetIndex.RLock()
-				for id, entry := range memAssetIndex.items {
-					if seenMem[id] || (entry.WorkspaceID != "" && entry.WorkspaceID != claims.WorkspaceID) {
-						continue
-					}
-					if !strings.HasPrefix(strings.ToLower(entry.MimeType), "image/") || entry.SourceTag == "grid_storyboard_cell" {
-						continue
-					}
-					if q != "" && !strings.Contains(strings.ToLower(entry.Filename), strings.ToLower(q)) {
-						continue
-					}
-					records = append(records, &memGridAssetRecord{
-						ID: id, WorkspaceID: claims.WorkspaceID, AssetType: "image", SourceTag: entry.SourceTag,
-						Filename: entry.Filename, MimeType: entry.MimeType, AbsPath: entry.AbsPath,
-						URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", id), Meta: map[string]any{}, CreatedAt: time.Now(),
-					})
-				}
-				memAssetIndex.RUnlock()
-			}
-			sort.SliceStable(records, func(i, j int) bool {
-				si := records[i].SourceTag == "grid_storyboard"
-				sj := records[j].SourceTag == "grid_storyboard"
-				if si != sj {
-					return si
-				}
-				return records[i].CreatedAt.After(records[j].CreatedAt)
-			})
+			enrichGridLibraryTimingFromTasks(r.Context(), d, claims.WorkspaceID, recs, items)
+			common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: pageSize})
+			return
 		}
+
+		records := make([]*memGridAssetRecord, 0)
+		seenMem := map[string]bool{}
+		memGridMetaStore.RLock()
+		for _, id := range memGridMetaStore.order {
+			rec := memGridMetaStore.items[id]
+			if rec == nil || rec.WorkspaceID != claims.WorkspaceID || rec.SourceTag == "grid_storyboard_cell" || rec.SourceTag == "grid_storyboard_anchor" {
+				continue
+			}
+			if !includeAll && rec.SourceTag != "grid_storyboard" {
+				continue
+			}
+			if q != "" && !strings.Contains(strings.ToLower(rec.ID+" "+rec.Filename+" "+firstNonEmptyStr(rec.Meta, "title", "story_prompt")), strings.ToLower(q)) {
+				continue
+			}
+			seenMem[id] = true
+			records = append(records, rec)
+		}
+		memGridMetaStore.RUnlock()
+		if includeAll {
+			memAssetIndex.RLock()
+			for id, entry := range memAssetIndex.items {
+				if seenMem[id] || (entry.WorkspaceID != "" && entry.WorkspaceID != claims.WorkspaceID) {
+					continue
+				}
+				if !strings.HasPrefix(strings.ToLower(entry.MimeType), "image/") || entry.SourceTag == "grid_storyboard_cell" || entry.SourceTag == "grid_storyboard_anchor" {
+					continue
+				}
+				if q != "" && !strings.Contains(strings.ToLower(id+" "+entry.Filename), strings.ToLower(q)) {
+					continue
+				}
+				records = append(records, &memGridAssetRecord{
+					ID: id, WorkspaceID: claims.WorkspaceID, AssetType: "image", SourceTag: entry.SourceTag,
+					Filename: entry.Filename, MimeType: entry.MimeType, AbsPath: entry.AbsPath,
+					URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", id), Meta: map[string]any{}, CreatedAt: time.Now(),
+				})
+			}
+			memAssetIndex.RUnlock()
+		}
+		sort.SliceStable(records, func(i, j int) bool {
+			si := records[i].SourceTag == "grid_storyboard"
+			sj := records[j].SourceTag == "grid_storyboard"
+			if si != sj {
+				return si
+			}
+			return records[i].CreatedAt.After(records[j].CreatedAt)
+		})
 
 		total := int64(len(records))
 		start := (page - 1) * pageSize
@@ -353,11 +543,12 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		}
 		assetID := strings.TrimSpace(chi.URLParam(r, "asset_id"))
 		var req struct {
-			ShotIndex    int    `json:"shot_index"`
-			VisualPrompt string `json:"visual_prompt"`
-			MotionPrompt string `json:"motion_prompt"`
-			UseAnchor    *bool  `json:"use_anchor"`
-			LoRAID       string `json:"lora_id"`
+			ShotIndex      int    `json:"shot_index"`
+			VisualPrompt   string `json:"visual_prompt"`
+			MotionPrompt   string `json:"motion_prompt"`
+			HasProtagonist *bool  `json:"has_protagonist"`
+			UseAnchor      *bool  `json:"use_anchor"`
+			LoRAID         string `json:"lora_id"`
 		}
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
@@ -385,20 +576,62 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		if mp := sanitizeGridMotionPrompt(req.MotionPrompt); mp != "" {
 			targetShot.MotionPrompt = mp
 		}
+		if req.HasProtagonist != nil {
+			v := *req.HasProtagonist
+			targetShot.HasProtagonist = &v
+		}
 		ratio := fallbackStr(firstNonEmptyStr(rec.Meta, "aspect_ratio"), "16:9")
 		layoutMode := fallbackStr(firstNonEmptyStr(rec.Meta, "layout_mode"), "seamless")
 		cellSize := resolveCellSizeForGrid(gridCount, ratio)
 
-		var anchorPart *srvor.FilePart
-		useAnchor := false
+		var anchorPart, sceneAnchorPart, propAnchorPart *srvor.FilePart
+		useAnchor := true
 		if req.UseAnchor != nil {
 			useAnchor = *req.UseAnchor
 		} else if b, ok := rec.Meta["consistency_anchor"].(bool); ok {
 			useAnchor = b
 		}
-		if useAnchor && len(shots) > 0 && shots[0].AssetID != "" && req.ShotIndex > 1 && !shotIsNonFaceScene(targetShot) {
-			if fp, _, aErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, shots[0].AssetID); aErr == nil && len(fp.Data) > 0 {
-				anchorPart = &fp
+		styleBible := firstNonEmptyStr(rec.Meta, "style_bible")
+		storyPrompt := firstNonEmptyStr(rec.Meta, "story_prompt", "prompt")
+		artStyle := firstNonEmptyStr(rec.Meta, "art_style")
+		visualLock, normalizedBible := normalizeVisualLock(parseVisualLockFromMeta(rec.Meta), styleBible, artStyle, storyPrompt, styleBible)
+		refAssetIDs := parseStringSliceFromMeta(rec.Meta, "reference_asset_ids")
+		userRefs, _ := resolveGridRefsForGenerate(r.Context(), d, claims.WorkspaceID, storyPrompt, refAssetIDs)
+		if len(userRefs) > 3 {
+			userRefs = userRefs[:3]
+		}
+		isPureEnv := !shotNeedsProtagonistAnchor(targetShot)
+		if useAnchor && !isPureEnv {
+			if masterID := firstNonEmptyStr(rec.Meta, "master_anchor_asset_id"); masterID != "" {
+				if fp, _, aErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, masterID); aErr == nil && len(fp.Data) > 0 {
+					anchorPart = &fp
+				}
+			} else if len(userRefs) == 0 && len(shots) > 0 && shots[0].AssetID != "" && req.ShotIndex > 1 {
+				if fp, _, aErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, shots[0].AssetID); aErr == nil && len(fp.Data) > 0 {
+					anchorPart = &fp
+				}
+			}
+			if sceneID := firstNonEmptyStr(rec.Meta, "scene_anchor_asset_id"); sceneID != "" && sceneID != targetShot.AssetID {
+				isEmptyAnchor, _ := rec.Meta["scene_anchor_is_empty"].(bool)
+				usedAsShot := false
+				for _, s := range shots {
+					if s.AssetID == sceneID {
+						usedAsShot = true
+						break
+					}
+				}
+				if isEmptyAnchor || !usedAsShot {
+					if fp, _, sErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, sceneID); sErr == nil && len(fp.Data) > 0 {
+						sceneAnchorPart = &fp
+					}
+				}
+			}
+		}
+		if useAnchor {
+			if propID := firstNonEmptyStr(rec.Meta, "prop_anchor_asset_id"); propID != "" && propID != targetShot.AssetID {
+				if fp, _, pErr := loadAssetFilePart(r.Context(), d, claims.WorkspaceID, propID); pErr == nil && len(fp.Data) > 0 {
+					propAnchorPart = &fp
+				}
 			}
 		}
 		var t2iLora, i2iLora *srvor.LoRAConfig
@@ -411,8 +644,22 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 		if regenSeed < 0 {
 			regenSeed = -regenSeed
 		}
-		styleTail := truncateRunes(firstNonEmptyStr(rec.Meta, "style_bible"), 38)
-		raw, genErr := generateSingleGridCellImage(r.Context(), d, targetShot.VisualPrompt, styleTail, cellSize, &regenSeed, nil, anchorPart, t2iLora, i2iLora)
+		atmosphereTail := truncateRunes(extractAtmosphereStyleOnly(normalizedBible), 60)
+		multiChar := len(visualLock.Characters) >= 2 || isMultiCharacterGridStory(storyPrompt, nil, len(userRefs))
+		refCharSummary := buildRefCharacterRoleSummary(visualLock, nil)
+		activeIndices := resolveShotActiveRefIndices(targetShot, visualLock, len(userRefs), multiChar)
+		raw, genErr := generateSingleGridCellImageWithOptions(r.Context(), d, targetShot.VisualPrompt, atmosphereTail, cellSize, &regenSeed, userRefs, anchorPart, t2iLora, i2iLora, gridCellGenOptions{
+			VisualLock:          visualLock,
+			StyleBible:          normalizedBible,
+			SceneAnchor:         sceneAnchorPart,
+			PropAnchor:          propAnchorPart,
+			ActiveRefIndices:    activeIndices,
+			IsPureEnvOrProp:     isPureEnv,
+			KeepOriginalOutfit:  userRequestsKeepOriginalOutfit(storyPrompt),
+			MultiCharacter:      multiChar,
+			RefCharacterSummary: refCharSummary,
+			GridCount:           gridCount,
+		})
 		if genErr != nil {
 			common.Error(w, http.StatusBadGateway, common.CodeUpstream, "单格分镜重绘失败: "+genErr.Error())
 			return
@@ -452,15 +699,20 @@ func handleGridStoryboardRegenerateCell(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		rec.Meta["shots"] = shots
-		rec.Meta["updated_at"] = time.Now().UnixMilli()
+		updatedAtMs := time.Now().UnixMilli()
+		rec.Meta["updated_at"] = updatedAtMs
 		if uErr := updateGridAssetInStore(r.Context(), d, claims.WorkspaceID, assetID, rec.Meta, rec.AbsPath, sheetPNG, sheetW, sheetH); uErr != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, uErr.Error())
 			return
 		}
 		_ = common.CommitSyncPoints(r.Context(), d, claims, "image", fmt.Sprintf("宫格分镜第%d格重绘", req.ShotIndex), 1)
+		sheetBaseURL := fmt.Sprintf("/api/v1/assets/%s/download?inline=1", assetID)
+		sheetThumbURL := fmt.Sprintf("/api/v1/assets/%s/download?thumb=1&inline=1", assetID)
 		common.OK(w, map[string]any{
 			"asset_id": assetID, "shot_index": req.ShotIndex, "shot": targetShot,
-			"shots": shots, "width": sheetW, "height": sheetH, "updated_at": rec.Meta["updated_at"],
+			"shots": shots, "width": sheetW, "height": sheetH, "updated_at": updatedAtMs,
+			"url":           appendVersionQuery(sheetBaseURL, updatedAtMs),
+			"thumbnail_url": appendVersionQuery(sheetThumbURL, updatedAtMs),
 		})
 	}
 }
@@ -510,8 +762,22 @@ func handleGridStoryboardUpdateShots(d *common.Deps) http.HandlerFunc {
 			if strings.TrimSpace(incoming.CameraMovement) != "" {
 				cur.CameraMovement = strings.TrimSpace(incoming.CameraMovement)
 			}
-			if incoming.DurationSec == 1 || incoming.DurationSec == 2 {
+			if incoming.DurationSec >= 1 && incoming.DurationSec <= 10 {
 				cur.DurationSec = incoming.DurationSec
+			}
+			if idx <= 1 {
+				f := false
+				cur.ContinuousWithPrev = &f
+			} else if incoming.ContinuousWithPrev != nil {
+				v := *incoming.ContinuousWithPrev
+				cur.ContinuousWithPrev = &v
+			}
+			if incoming.HasProtagonist != nil {
+				v := *incoming.HasProtagonist
+				cur.HasProtagonist = &v
+			}
+			if strings.TrimSpace(incoming.SceneZone) != "" {
+				cur.SceneZone = strings.TrimSpace(incoming.SceneZone)
 			}
 			if strings.TrimSpace(incoming.VisualPrompt) != "" {
 				cur.VisualPrompt = strings.TrimSpace(incoming.VisualPrompt)
@@ -532,6 +798,7 @@ func handleGridStoryboardUpdateShots(d *common.Deps) http.HandlerFunc {
 		}
 		if len(merged) > 0 {
 			rec.Meta["shots"] = merged
+			rec.Meta["recommended_duration_sec"] = sumGridShotDurations(merged)
 		}
 		if t := strings.TrimSpace(req.Title); t != "" {
 			rec.Meta["title"] = t
@@ -544,7 +811,7 @@ func handleGridStoryboardUpdateShots(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
 		}
-		common.OK(w, map[string]any{"asset_id": assetID, "title": rec.Meta["title"], "shots": merged})
+		common.OK(w, map[string]any{"asset_id": assetID, "title": rec.Meta["title"], "recommended_duration_sec": toInt(rec.Meta["recommended_duration_sec"]), "shots": merged, "updated_at": rec.Meta["updated_at"]})
 	}
 }
 
@@ -638,7 +905,11 @@ func handleGridStoryboardInspectAsset(d *common.Deps) http.HandlerFunc {
 		}
 
 		cols, rows, recDur, _, _ := gridLayoutSpec(detectedCount)
-		if metaDur := toInt(rec.Meta["recommended_duration_sec"]); metaDur > 0 {
+		if len(shots) > 0 {
+			if dSum := sumGridShotDurations(shots); dSum > 0 {
+				recDur = dSum
+			}
+		} else if metaDur := toInt(rec.Meta["recommended_duration_sec"]); metaDur > 0 {
 			recDur = metaDur
 		}
 		cellRatio := firstNonEmptyStr(rec.Meta, "aspect_ratio")
@@ -648,6 +919,11 @@ func handleGridStoryboardInspectAsset(d *common.Deps) http.HandlerFunc {
 			cellRatio = "1:1"
 		}
 		storyPrompt := firstNonEmptyStr(rec.Meta, "story_prompt", "prompt")
+		visualLock := parseVisualLockFromMeta(rec.Meta)
+		anchorOn := true
+		if b, ok := rec.Meta["consistency_anchor"].(bool); ok {
+			anchorOn = b
+		}
 
 		common.OK(w, map[string]any{
 			"asset_id":                 rec.ID,
@@ -664,6 +940,10 @@ func handleGridStoryboardInspectAsset(d *common.Deps) http.HandlerFunc {
 			"title":                    fallbackStr(firstNonEmptyStr(rec.Meta, "title"), rec.Filename),
 			"story_prompt":             storyPrompt,
 			"style_bible":              firstNonEmptyStr(rec.Meta, "style_bible"),
+			"art_style":                fallbackStr(firstNonEmptyStr(rec.Meta, "art_style"), visualLock.ArtStyle),
+			"visual_lock":              visualLock,
+			"reference_asset_ids":      parseStringSliceFromMeta(rec.Meta, "reference_asset_ids"),
+			"consistency_anchor":       anchorOn,
 			"layout_mode":              fallbackStr(firstNonEmptyStr(rec.Meta, "layout_mode"), "seamless"),
 			"recommended_duration_sec": recDur,
 			"has_saved_cells":          hasSavedCells,

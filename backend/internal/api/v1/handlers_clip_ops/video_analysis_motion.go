@@ -87,7 +87,9 @@ func handleAnalysisMotionReplica(d *common.Deps) http.HandlerFunc {
 			Title: "原片多视图动作复刻 (" + engineMode + ")", Stage: "分析源视频镜头与人物主体",
 			ParamsSnapshot: map[string]any{
 				"source_video_asset_id": req.SourceVideoAssetID, "character_asset_ids": req.CharacterAssetIDs,
-				"engine_mode": engineMode, "short_edge": shortEdge,
+				"engine_mode": engineMode, "prompt": req.Prompt, "short_edge": shortEdge,
+				"duration_sec": req.DurationSec, "anti_liquify": req.AntiLiquify,
+				"lora_id": req.LoRAID, "lora_scale": req.LoRAScale, "seed": req.Seed,
 			},
 		})
 		if err != nil {
@@ -210,7 +212,15 @@ func executeMotionReplica(
 		aspectRatio = "1:1"
 	}
 	genSound := false
-	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
+	h3Ctx := srvor.WithH3StatusHook(ctx, func(st string) {
+		switch st {
+		case "queued", "pending", "waiting", "submitted", "in_queue":
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusQueued, 45, 2, 3, "上游视频引擎排队等待中", "", "", nil)
+		case "running", "in_progress", "processing":
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 55, 2, 3, "调用 MiniMax-H3 Ref2VA 渲染动作复刻", "", "", nil)
+		}
+	})
+	h3Res, err := d.SRVOR.GenerateH3VideoSync(h3Ctx, srvor.H3VideoRequest{
 		Prompt: promptNorm, Task: "ref2va", Duration: h3Dur, FPS: 24,
 		AspectRatio: aspectRatio, ShortEdge: shortEdge, TurboMode: "ref2v_turbo8",
 		Seed: seed, GenerateSound: &genSound, InputImages: imgInputs, InputVideos: refVideos,

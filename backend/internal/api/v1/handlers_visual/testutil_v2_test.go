@@ -28,15 +28,17 @@ import (
 )
 
 type v2H3Record struct {
-	Task      string
-	LoRA      string
-	Steps     int
-	Width     int
-	Height    int
-	ShortEdge int
-	RefCount  int
-	FirstRef  []byte
-	Extra     map[string]any
+	Task           string
+	Prompt         string
+	NegativePrompt string
+	LoRA           string
+	Steps          int
+	Width          int
+	Height         int
+	ShortEdge      int
+	RefCount       int
+	FirstRef       []byte
+	Extra          map[string]any
 }
 
 type v2MediaRecord struct {
@@ -45,22 +47,23 @@ type v2MediaRecord struct {
 }
 
 type v2TestEnv struct {
-	router   http.Handler
-	token    string
-	wsID     string
-	deps     *common.Deps
-	closeFn  func()
-	mu       sync.Mutex
+	router    http.Handler
+	token     string
+	wsID      string
+	deps      *common.Deps
+	closeFn   func()
+	mu        sync.Mutex
 	llmCalls  []srvor.ChatRequest
 	zCalls    []map[string]any
 	qEdCalls  int
 	qEditLogs []map[string]any
 	h3Calls   []v2H3Record
-	mCalls   []v2MediaRecord
+	mCalls    []v2MediaRecord
 
 	onChat      func(idx int, req srvor.ChatRequest) (string, string, int)
 	onEdit      func(idx int, prompt string) (int, string)
 	onComposite func(req map[string]any, origBytes, editedBytes []byte) (map[string]any, int)
+	onRMBG      func(bgColor string, origBytes []byte) ([]byte, int)
 }
 
 func makeAlphaMaskPNG(t *testing.T, w, h int, withVisible bool) []byte {
@@ -146,9 +149,10 @@ func newV2TestEnv(t *testing.T, wsID string) *v2TestEnv {
 			idx := env.qEdCalls
 			env.qEdCalls++
 			env.qEditLogs = append(env.qEditLogs, map[string]any{
-				"prompt":      r.FormValue("prompt"),
-				"size":        r.FormValue("size"),
-				"image_count": len(r.MultipartForm.File["image"]),
+				"prompt":          r.FormValue("prompt"),
+				"negative_prompt": r.FormValue("negative_prompt"),
+				"size":            r.FormValue("size"),
+				"image_count":     len(r.MultipartForm.File["image"]),
 			})
 			edCB := env.onEdit
 			env.mu.Unlock()
@@ -181,9 +185,11 @@ func newV2TestEnv(t *testing.T, wsID string) *v2TestEnv {
 				}
 			}
 			rec := v2H3Record{
-				Task:      firstNonEmptyStr(extra, "task"),
-				LoRA:      r.FormValue("lora"),
-				Steps:     toInt(r.FormValue("num_inference_steps")),
+				Task:           firstNonEmptyStr(extra, "task"),
+				Prompt:         r.FormValue("prompt"),
+				NegativePrompt: r.FormValue("negative_prompt"),
+				LoRA:           r.FormValue("lora"),
+				Steps:          toInt(r.FormValue("num_inference_steps")),
 				Width:     toInt(r.FormValue("width")),
 				Height:    toInt(r.FormValue("height")),
 				ShortEdge: toInt(r.FormValue("short_edge")),
@@ -224,6 +230,32 @@ func newV2TestEnv(t *testing.T, wsID string) *v2TestEnv {
 		case "/v1/media/last-frame":
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(samplePNG)
+		case "/v1/image/rmbg":
+			if err := r.ParseMultipartForm(32 << 20); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			env.mu.Lock()
+			rmbgCB := env.onRMBG
+			env.mu.Unlock()
+			if rmbgCB == nil {
+				http.NotFound(w, r)
+				return
+			}
+			var origBytes []byte
+			if files := r.MultipartForm.File["image"]; len(files) > 0 {
+				if f, err := files[0].Open(); err == nil {
+					origBytes, _ = io.ReadAll(f)
+					_ = f.Close()
+				}
+			}
+			outBytes, code := rmbgCB(r.FormValue("bg_color"), origBytes)
+			if code != 0 && code != http.StatusOK {
+				http.Error(w, "rmbg error", code)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(outBytes)
 		default:
 			http.NotFound(w, r)
 		}

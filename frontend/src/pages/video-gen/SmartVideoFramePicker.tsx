@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { FolderOpen, ImagePlus, X } from 'lucide-react';
+import { FolderOpen, ImagePlus, Users, X } from 'lucide-react';
 import { AssetLibraryPickerModal } from '@/components/common/AssetLibraryPickerModal';
+import { AtMentionPickerModal } from '@/components/common/AtMentionPickerModal';
+import type { PickedLibraryAsset } from '@/components/common/atMentionUtils';
 import { uploadFileDirect } from '@/lib/uploader';
 import type { MediaAsset } from '@/types/api';
 import { appendAssetAuthToken } from './helpers';
@@ -30,6 +32,7 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
   const lastRef = useRef<HTMLInputElement | null>(null);
   const multiRef = useRef<HTMLInputElement | null>(null);
   const [pickerTarget, setPickerTarget] = useState<'first' | 'last' | 'multi' | null>(null);
+  const [charPickerTarget, setCharPickerTarget] = useState<'first' | 'last' | 'multi' | null>(null);
 
   if (mode === 't2va' || mode === 'fast_t2v') return null;
 
@@ -41,6 +44,39 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
     kind: 'image',
     uploading: false,
   });
+
+  const pickedToSlot = (picked: PickedLibraryAsset): UploadedMediaSlot => {
+    const refId = (picked.assetId || picked.id || '').trim();
+    return {
+      id: `char_${refId}_${Date.now()}`,
+      assetId: refId,
+      name: picked.label || refId,
+      url: appendAssetAuthToken(
+        picked.thumbnailUrl || picked.url || `/api/v1/assets/${encodeURIComponent(refId)}/download?inline=1`,
+      ),
+      kind: 'image',
+      uploading: false,
+    };
+  };
+
+  const charPickerModal = (
+    <AtMentionPickerModal
+      open={charPickerTarget !== null}
+      initialLibrary="pose"
+      allowedLibraries={['pose', 'outfit', 'portrait']}
+      onClose={() => setCharPickerTarget(null)}
+      onSelect={(picked) => {
+        const slot = pickedToSlot(picked);
+        if (!slot.assetId) return;
+        if (charPickerTarget === 'first') onFirstFrame(slot);
+        else if (charPickerTarget === 'last') onLastFrame(slot);
+        else if (charPickerTarget === 'multi') {
+          if (refImages.length >= 9 || refImages.some((r) => r.assetId === slot.assetId)) return;
+          onRefImages([...refImages, slot]);
+        }
+      }}
+    />
+  );
 
   const uploadSingle = async (file: File, setter: (s: UploadedMediaSlot | null) => void) => {
     const temp: UploadedMediaSlot = {
@@ -97,13 +133,22 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-1">
           <span className="text-[11px] font-medium text-[var(--text-secondary)]">{label}</span>
-          <button
-            type="button"
-            onClick={() => setPickerTarget(target)}
-            className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--accent)] hover:underline"
-          >
-            <FolderOpen className="h-3 w-3" /> 素材库
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPickerTarget(target)}
+              className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--accent)] hover:underline"
+            >
+              <FolderOpen className="h-3 w-3" /> 素材库
+            </button>
+            <button
+              type="button"
+              onClick={() => setCharPickerTarget(target)}
+              className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[var(--accent)] hover:underline"
+            >
+              <Users className="h-3 w-3" /> 角色库
+            </button>
+          </div>
         </div>
         <input
           ref={ref}
@@ -156,6 +201,7 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
             else if (pickerTarget === 'last') onLastFrame(assetToSlot(asset));
           }}
         />
+        {charPickerModal}
       </>
     );
   }
@@ -195,6 +241,15 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
           <FolderOpen className="h-4 w-4" />
           <span>素材库</span>
         </button>
+        <button
+          type="button"
+          disabled={refImages.length >= 9}
+          onClick={() => setCharPickerTarget('multi')}
+          className="flex h-16 w-20 flex-col items-center justify-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] text-[var(--accent)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
+        >
+          <Users className="h-4 w-4" />
+          <span>角色库</span>
+        </button>
         {refImages.map((img, idx) => (
           <div key={img.id} className="relative h-16 w-16 overflow-hidden rounded-xl border border-[var(--border-subtle)]">
             <img src={img.url} alt={img.name} className="h-full w-full object-cover" />
@@ -221,6 +276,7 @@ export const SmartVideoFramePicker: React.FC<SmartVideoFramePickerProps> = ({
           onRefImages([...refImages, assetToSlot(asset)]);
         }}
       />
+      {charPickerModal}
     </div>
   );
 };

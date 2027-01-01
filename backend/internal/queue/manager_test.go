@@ -262,3 +262,94 @@ func TestQtyPointsHookContractLookupFallbackAndDispatchRetry(t *testing.T) {
 		t.Fatalf("取消退款参数异常: %v", qtyHook.refundCalls)
 	}
 }
+
+func TestTaskTimingExcludesQueuedReviewAndRetryWait(t *testing.T) {
+	broker := sse.NewBroker(nil)
+	mgr := NewManager(nil, broker)
+	ctx := context.Background()
+
+	// 1. 模拟本地排队等待 80ms（不应计入生成耗时）
+	time.Sleep(80 * time.Millisecond)
+	if err := mgr.UpdateProgress(ctx, "ws_time", "tsk_time_1", StatusRunning, 10, 0, 0, "开始推理", "", "", nil); err != nil {
+		t.Fatalf("首次进入 running 失败: %v", err)
+	}
+	mgr.mu.Lock()
+	firstStart := *mgr.taskTimings["tsk_time_1"].startedAt
+	mgr.mu.Unlock()
+
+	// 2. 第一段推理跑 80ms，随后上游队列排队暂停 100ms
+	time.Sleep(80 * time.Millisecond)
+	if err := mgr.UpdateProgress(ctx, "ws_time", "tsk_time_1", StatusQueued, 15, 0, 0, "上游队列排队中", "", "", nil); err != nil {
+		t.Fatalf("切回 queued 失败: %v", err)
+	}
+	mgr.mu.Lock()
+	stAfterQ := mgr.taskTimings["tsk_time_1"]
+	if stAfterQ.activeStartedAt != nil {
+		mgr.mu.Unlock()
+		t.Fatalf("切回 queued 后 activeStartedAt 必须置 nil")
+	}
+	pausedAcc := stAfterQ.activeDurationMs
+	mgr.mu.Unlock()
+	if pausedAcc < 60 {
+		t.Fatalf("首段活跃计时偏小: %dms", pausedAcc)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+	// 3. 重新恢复 running 跑 60ms，随后进入 pending_review（在此锁定 finished_at）
+	if err := mgr.UpdateProgress(ctx, "ws_time", "tsk_time_1", StatusRunning, 50, 0, 0, "恢复计算", "", "", nil); err != nil {
+		t.Fatalf("恢复 running 失败: %v", err)
+	}
+	time.Sleep(60 * time.Millisecond)
+	if err := mgr.UpdateProgress(ctx, "ws_time", "tsk_time_1", StatusPendingReview, 100, 0, 0, "待人工验收", "", "ast_r1", nil); err != nil {
+		t.Fatalf("进入 pending_review 失败: %v", err)
+	}
+	mgr.mu.Lock()
+	lockedFin := *mgr.taskTimings["tsk_time_1"].finishedAt
+	mgr.mu.Unlock()
+
+	// 4. 模拟人工验收等待 100ms 后点击确认完成
+	time.Sleep(100 * time.Millisecond)
+	if err := mgr.UpdateProgress(ctx, "ws_time", "tsk_time_1", StatusCompleted, 100, 0, 0, "已确认", "", "ast_r1", nil); err != nil {
+		t.Fatalf("确认 completed 失败: %v", err)
+	}
+	mgr.mu.Lock()
+	finalSt := mgr.taskTimings["tsk_time_1"]
+	finalStart := *finalSt.startedAt
+	finalFin := *finalSt.finishedAt
+	finalDur := finalSt.activeDurationMs
+	mgr.mu.Unlock()
+
+	if !finalStart.Equal(firstStart) {
+		t.Fatalf("started_at 应保持首次进入活跃态时间: got=%v want=%v", finalStart, firstStart)
+	}
+	if !finalFin.Equal(lockedFin) {
+		t.Fatalf("finished_at 应锁定在 pending_review 时刻，不受人工确认延后影响: got=%v want=%v", finalFin, lockedFin)
+	}
+	if finalDur < 110 || finalDur >= 240 {
+		t.Fatalf("净耗时应接近 140ms 并严格排除 280ms 等待时间，实际=%dms", finalDur)
+	}
+
+	// 5. 故障中断等待与续跑 + ResetTaskTiming 重跑验证
+	_ = mgr.UpdateProgress(ctx, "ws_time", "tsk_time_2", StatusRunning, 20, 0, 0, "第一阶段", "", "", nil)
+	time.Sleep(70 * time.Millisecond)
+	_ = mgr.UpdateProgress(ctx, "ws_time", "tsk_time_2", StatusFailed, 20, 0, 0, "网络抖动", "timeout", "", nil)
+	time.Sleep(80 * time.Millisecond)
+	_ = mgr.UpdateProgress(ctx, "ws_time", "tsk_time_2", StatusRunning, 60, 0, 0, "断点续跑", "", "", nil)
+	time.Sleep(50 * time.Millisecond)
+	_ = mgr.UpdateProgress(ctx, "ws_time", "tsk_time_2", StatusCompleted, 100, 0, 0, "完成", "", "", nil)
+	mgr.mu.Lock()
+	dur2 := mgr.taskTimings["tsk_time_2"].activeDurationMs
+	mgr.mu.Unlock()
+	if dur2 < 90 || dur2 >= 180 {
+		t.Fatalf("断点续跑净耗时异常（应排除 failed 期间 80ms 等待）: %dms", dur2)
+	}
+
+	mgr.ResetTaskTiming("tsk_time_1")
+	_ = mgr.UpdateProgress(ctx, "ws_time", "tsk_time_1", StatusRunning, 5, 0, 0, "重新生成", "", "", nil)
+	mgr.mu.Lock()
+	resetSt := mgr.taskTimings["tsk_time_1"]
+	mgr.mu.Unlock()
+	if resetSt.activeDurationMs != 0 || !resetSt.startedAt.After(finalFin) {
+		t.Fatalf("ResetTaskTiming 后应清零累计并刷新开始时间: acc=%d start=%v", resetSt.activeDurationMs, resetSt.startedAt)
+	}
+}

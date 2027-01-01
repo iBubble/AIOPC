@@ -1,13 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Sparkles, Volume2 } from 'lucide-react';
+import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
 import { api } from '@/lib/api';
-
-interface VoiceItemLite {
-  id: string;
-  name?: string;
-  display_name?: string;
-  provider?: string;
-}
+import { normalizeVoiceCatalog, type CatalogVoiceItem } from '@/lib/voiceCatalog';
 
 interface ShortOpsVoiceGenBoxProps {
   title: string;
@@ -24,7 +19,7 @@ export const ShortOpsVoiceGenBox: React.FC<ShortOpsVoiceGenBoxProps> = ({
   onError,
 }) => {
   const [open, setOpen] = useState(false);
-  const [voices, setVoices] = useState<VoiceItemLite[]>([]);
+  const [voices, setVoices] = useState<CatalogVoiceItem[]>([]);
   const [voiceId, setVoiceId] = useState('');
   const [voiceText, setVoiceText] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -32,14 +27,17 @@ export const ShortOpsVoiceGenBox: React.FC<ShortOpsVoiceGenBoxProps> = ({
   useEffect(() => {
     if (!open || voices.length > 0) return;
     api
-      .get<{ items?: VoiceItemLite[] } | VoiceItemLite[]>('/api/v1/voices')
+      .get<unknown>('/api/v1/voices')
       .then((res) => {
-        const list = Array.isArray(res) ? res : res?.items ?? [];
+        const list = normalizeVoiceCatalog(res);
         setVoices(list);
         if (list[0]?.id) setVoiceId(list[0].id);
       })
       .catch(() => undefined);
   }, [open, voices.length]);
+
+  const sharedVoices = voices.filter((v) => v.library_category === 'shared');
+  const systemVoices = voices.filter((v) => v.library_category === 'system');
 
   const handleGenerate = async () => {
     if (!voiceText.trim() && !subtitleText.trim() && !title.trim()) {
@@ -83,18 +81,38 @@ export const ShortOpsVoiceGenBox: React.FC<ShortOpsVoiceGenBoxProps> = ({
 
       {open && (
         <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
-          <select
-            value={voiceId}
-            onChange={(e) => setVoiceId(e.target.value)}
-            className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs"
-          >
-            <option value="">默认本地声音克隆 / 音色库</option>
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.display_name || v.name || v.id}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              value={voiceId}
+              onChange={(e) => setVoiceId(e.target.value)}
+              className="studio-input min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+            >
+              <option value="">默认本地声音克隆 / 音色库</option>
+              {sharedVoices.length > 0 && (
+                <optgroup label={`共享音色库 (${sharedVoices.length})`}>
+                  {sharedVoices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}{v.gender ? ` · ${v.gender}` : ''} · {v.origin_label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {systemVoices.length > 0 && (
+                <optgroup label={`系统预置 (${systemVoices.length})`}>
+                  {systemVoices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}{v.gender ? ` · ${v.gender}` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <VoiceAuditionButton
+              compact
+              voice={voices.find((v) => v.id === voiceId) ?? null}
+              voiceId={voiceId}
+            />
+          </div>
           <textarea
             rows={2}
             value={voiceText}

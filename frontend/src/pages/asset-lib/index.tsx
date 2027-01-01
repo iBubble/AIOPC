@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Film, Image as ImageIcon, Loader2, Music, Package, Trash2, UploadCloud, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Film, Image as ImageIcon, Loader2, Mic2, Music, Package, Trash2, UploadCloud, X } from 'lucide-react';
 import { BatchConfirmModal } from '@/components/common/BatchConfirmModal';
 import { PageHeader } from '@/components/common/PageHeader';
 import { PaginationBar } from '@/components/common/PaginationBar';
@@ -16,6 +16,7 @@ import { ChunkUploadDrawer } from './ChunkUploadDrawer';
 import { EcommercePackView } from './EcommercePackView';
 import { MediaAssetGrid } from './MediaAssetGrid';
 import { StatsOverviewCards } from './StatsOverviewCards';
+import { VoiceLibraryView } from './VoiceLibraryView';
 import { downloadBlobWithAuth, formatBytes, normalizeAssets, normalizeStats, type AssetItem, type AssetLibTab, type AssetStats } from './types';
 
 interface AssetsBatchDeleteRes {
@@ -30,10 +31,11 @@ const MAIN_TABS = [
   ['videos', '视频资产', Film],
   ['images', '图片资产', ImageIcon],
   ['audio', '音频资产', Music],
+  ['voices', '音色库', Mic2],
   ['ecommerce', '电商套图包', Package],
 ] as const;
 
-const VALID_ASSET_TABS: AssetLibTab[] = ['videos', 'images', 'audio', 'ecommerce'];
+const VALID_ASSET_TABS: AssetLibTab[] = ['videos', 'images', 'audio', 'voices', 'ecommerce'];
 
 /** 13 素材库模块独立页面入口（统计总览 + 10MB 分片上传 + 视频/图片/电商套图 + 批量 ZIP） */
 const AssetLibPage: React.FC = () => {
@@ -85,7 +87,7 @@ const AssetLibPage: React.FC = () => {
   }, []);
 
   const loadAssets = useCallback(async () => {
-    if (activeTab === 'ecommerce') return;
+    if (activeTab === 'ecommerce' || activeTab === 'voices') return;
     setLoading(true);
     try {
       const category = activeTab === 'videos' ? 'video' : activeTab === 'audio' ? 'audio' : 'image';
@@ -240,7 +242,16 @@ const AssetLibPage: React.FC = () => {
           </button>
         }
       />
-      <StatsOverviewCards stats={stats} />
+      <StatsOverviewCards
+        stats={stats}
+        onSelectTab={(tab) => {
+          setActiveTab(tab);
+          setSearchParams({ tab }, { replace: true });
+          setSourceFilter('all');
+          setPage(1);
+          setNotice(null);
+        }}
+      />
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-3">
         {MAIN_TABS.map(([id, label, Icon]) => (
           <button
@@ -286,7 +297,9 @@ const AssetLibPage: React.FC = () => {
           </button>
         </div>
       )}
-      {activeTab === 'ecommerce' ? (
+      {activeTab === 'voices' ? (
+        <VoiceLibraryView onMutated={() => void loadStats()} />
+      ) : activeTab === 'ecommerce' ? (
         <EcommercePackView onMutated={() => void loadStats()} />
       ) : (
         <div className="space-y-4">
@@ -342,7 +355,7 @@ const AssetLibPage: React.FC = () => {
           />
         </div>
       )}
-      {activeTab !== 'ecommerce' && (
+      {activeTab !== 'ecommerce' && activeTab !== 'voices' && (
         <BatchActionBar
           selectedCount={selection.selectedCount}
           selectedTotalBytes={selectedTotalBytes}

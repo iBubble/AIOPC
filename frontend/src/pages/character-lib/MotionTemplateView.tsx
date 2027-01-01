@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Clock, Eye, Film, Globe, Import, Layers, Loader2, Play, RefreshCw, Search, Wand2 } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { TaskProgressEvent, TaskRecord, TaskStatus } from '@/types/api';
@@ -139,6 +141,7 @@ export const MotionTemplateView: React.FC = () => {
             t.id === ev.task_id || t.task_id === ev.task_id
               ? {
                   ...t,
+                  ...mergeTaskTimingFromEvent(t, ev),
                   status: ev.status,
                   progress: ev.progress,
                   stage: ev.stage,
@@ -147,6 +150,7 @@ export const MotionTemplateView: React.FC = () => {
                   output_asset_id: ev.output_asset_id || t.output_asset_id,
                   output_url: ev.output_url || t.output_url,
                   result_payload: ev.result_payload || t.result_payload,
+                  updated_at: ev.updated_at || t.updated_at,
                 }
               : t,
           ),
@@ -235,9 +239,9 @@ export const MotionTemplateView: React.FC = () => {
                     void fetchTasks();
                   }
                 }}
-                onRetry={async (task) => {
+                onRetry={async (task, mode = 'resume') => {
                   try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/retry`);
+                    await api.post(`/api/v1/tasks/${encodeURIComponent(task.id || task.task_id || '')}/retry`, { mode });
                   } finally {
                     void fetchTasks();
                   }
@@ -366,6 +370,13 @@ export const MotionTemplateView: React.FC = () => {
                     )}
                   </div>
                 </div>
+                <GenerationTimingBar
+                  startedAt={tpl.started_at}
+                  finishedAt={tpl.finished_at}
+                  generationDurationMs={tpl.generation_duration_ms}
+                  variant="compact"
+                  className="!mt-0"
+                />
               </div>
             );
           })}

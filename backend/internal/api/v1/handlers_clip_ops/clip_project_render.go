@@ -360,7 +360,15 @@ func persistProjectOutputAssets(ctx context.Context, d *common.Deps, projectID, 
 	}
 	_, _ = d.DB.Pool.Exec(ctx, `
 		UPDATE clip_projects
-		SET status='completed', render_config = COALESCE(render_config, '{}'::jsonb) || $2::jsonb, updated_at=NOW()
+		SET status='completed',
+		    render_config = COALESCE(render_config, '{}'::jsonb) || $2::jsonb,
+		    started_at = COALESCE(started_at, NOW()),
+		    finished_at = NOW(),
+		    active_duration_ms = CASE
+		        WHEN started_at IS NOT NULL THEN GREATEST(1, FLOOR(EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000))::bigint
+		        ELSE active_duration_ms
+		    END,
+		    updated_at=NOW()
 		WHERE id=$1
 	`, projectID, marshalJSON(patch, "{}"))
 }

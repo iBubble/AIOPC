@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dices, Eye, Film, Play, Sparkles, Trash2, UserRound, Volume2, X } from 'lucide-react';
 import { AtMentionComposer, type PickedLibraryAsset, type UploadedMediaSlotItem } from '@/components/common/AtMentionComposer';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
@@ -24,7 +25,7 @@ interface WhiteModelTabProps {
   tasks: TaskRecord[];
   onTaskCreated: (task: TaskRecord) => void;
   onCancelTask: (task: TaskRecord) => void;
-  onRetryTask: (task: TaskRecord) => void;
+  onRetryTask: (task: TaskRecord, mode?: 'resume' | 'restart') => void;
   onDeleteTask: (task: TaskRecord) => Promise<void>;
 }
 
@@ -176,7 +177,18 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
           : undefined,
       });
       onTaskCreated(task);
-      setNotice({ ok: true, text: `白模动作迁移任务 ${task.id} 已成功提交` });
+      setSelectedCharId('');
+      setSelectedMotionId('');
+      setWhiteModelAssetId('');
+      setPickedOptions([]);
+      setPickedMedia([]);
+      setPrompt('');
+      setKeepMotionAudio(true);
+      setAspectPolicy('follow_motion');
+      setConsistency(0.85);
+      setSeed(20261216);
+      setLoraId('h3-turbo8-ref2v-v11');
+      setNotice({ ok: true, text: `白模动作迁移任务 ${task.id} 已成功提交，输入参数已重置` });
     } catch (err) {
       setNotice({ ok: false, text: err instanceof Error ? err.message : '提交白模动作迁移失败' });
     } finally {
@@ -197,8 +209,8 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="space-y-4 lg:col-span-7">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-7">
         <div className="studio-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -570,9 +582,9 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
             <PointsCostBadge pricingKey="replica" variant="on-accent" />
           </button>
         </div>
-      </section>
+      </SplitScrollPane>
 
-      <section className="space-y-3 lg:col-span-5">
+      <SplitScrollPane as="section" className="space-y-3 lg:col-span-5">
         <div className="text-xs font-semibold text-[var(--text-primary)]">白模动作迁移分段队列（{tasks.length}）</div>
         {tasks.length === 0 ? (
           <div className="studio-card rounded-2xl p-5 text-center text-xs text-[var(--text-muted)]">
@@ -631,7 +643,7 @@ export const WhiteModelTab: React.FC<WhiteModelTabProps> = ({
             );
           })
         )}
-      </section>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

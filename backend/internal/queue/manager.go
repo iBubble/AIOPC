@@ -7,28 +7,51 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/sse"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // updateTaskProgressSQL 为全平台任务进度更新唯一 SQL：严格保证每个 $N 对应单一 PostgreSQL 类型，杜绝 SQLSTATE 42P08。
+// 当写入 failed / cancelled 且入参 progress/seg_idx/seg_total 为 0 时，自动保留已落库的断点进度。
 const updateTaskProgressSQL = `
 	UPDATE generation_tasks
 	SET status=$3::text,
-	    progress=$4::int,
-	    seg_idx=$5::int,
-	    seg_total=$6::int,
+	    progress=CASE WHEN $3::text IN ('failed','cancelled') AND $4::int = 0 THEN progress ELSE $4::int END,
+	    seg_idx=CASE WHEN $3::text IN ('failed','cancelled') AND $5::int = 0 THEN seg_idx ELSE $5::int END,
+	    seg_total=CASE WHEN $3::text IN ('failed','cancelled') AND $6::int = 0 THEN seg_total ELSE $6::int END,
 	    stage=$7::text,
 	    error_message=$8::text,
 	    output_asset_id=COALESCE($9::text, output_asset_id),
 	    result_payload=COALESCE($10::jsonb, result_payload),
-	    started_at=COALESCE(started_at, CASE WHEN $3::text IN ('running','segmented') THEN NOW() ELSE NULL END),
-	    finished_at=COALESCE($11::timestamptz, finished_at),
+	    started_at=CASE
+	        WHEN $3::text IN ('running','segmented') THEN COALESCE(started_at, NOW())
+	        WHEN $3::text IN ('completed','pending_review') THEN COALESCE(started_at, created_at)
+	        ELSE started_at
+	    END,
+	    active_duration_ms=CASE
+	        WHEN active_started_at IS NOT NULL AND $3::text NOT IN ('running','segmented')
+	            THEN active_duration_ms + GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - active_started_at)) * 1000))::bigint
+	        ELSE active_duration_ms
+	    END,
+	    active_started_at=CASE
+	        WHEN $3::text IN ('running','segmented') THEN COALESCE(active_started_at, NOW())
+	        ELSE NULL
+	    END,
+	    finished_at=CASE
+	        WHEN $3::text IN ('queued','running','segmented') THEN NULL
+	        WHEN $3::text = 'pending_review' THEN COALESCE($11::timestamptz, NOW())
+	        WHEN $3::text = 'completed' THEN COALESCE(finished_at, COALESCE($11::timestamptz, NOW()))
+	        ELSE COALESCE($11::timestamptz, finished_at)
+	    END,
 	    updated_at=NOW()
 	WHERE id=$1::text AND workspace_id=$2::text
+	RETURNING COALESCE(progress, 0), COALESCE(seg_idx, 0), COALESCE(seg_total, 0), COALESCE(output_asset_id, ''),
+	          started_at, finished_at, active_started_at, COALESCE(active_duration_ms, 0)
 `
 
 // 异步任务状态机标准枚举。
@@ -40,6 +63,9 @@ const (
 	StatusCompleted     = "completed"
 	StatusCancelled     = "cancelled"
 	StatusFailed        = "failed"
+
+	RetryModeResume  = "resume"
+	RetryModeRestart = "restart"
 )
 
 // Task 描述统一的异步生成任务实体。
@@ -61,12 +87,33 @@ type Task struct {
 	ParamsSnapshot     map[string]any `json:"params_snapshot"`
 	ResultPayload      map[string]any `json:"result_payload"`
 	OutputAssetID      string         `json:"output_asset_id"`
-	WatermarkConfirmed bool           `json:"watermark_confirmed"`
-	PricingKey         string         `json:"-"`
-	PricingQuantity    int            `json:"-"`
-	ChargeRefID        string         `json:"-"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	WatermarkConfirmed   bool           `json:"watermark_confirmed"`
+	RetryMode            string         `json:"retry_mode,omitempty"`
+	PricingKey           string         `json:"-"`
+	PricingQuantity      int            `json:"-"`
+	ChargeRefID          string         `json:"-"`
+	StartedAt            *time.Time     `json:"started_at,omitempty"`
+	FinishedAt           *time.Time     `json:"finished_at,omitempty"`
+	ActiveStartedAt      *time.Time     `json:"active_started_at,omitempty"`
+	ActiveDurationMs     int64          `json:"active_duration_ms"`
+	GenerationDurationMs int64          `json:"generation_duration_ms"`
+	CreatedAt            time.Time      `json:"created_at"`
+	UpdatedAt            time.Time      `json:"updated_at"`
+}
+
+// ComputeGenerationDurationMs 计算扣除排队/暂停/等待人工验收后的净耗时（毫秒）。
+func ComputeGenerationDurationMs(status string, activeDurationMs int64, activeStartedAt *time.Time, now time.Time) int64 {
+	base := activeDurationMs
+	if base < 0 {
+		base = 0
+	}
+	if (status == StatusRunning || status == StatusSegmented) && activeStartedAt != nil {
+		delta := now.Sub(*activeStartedAt).Milliseconds()
+		if delta > 0 {
+			base += delta
+		}
+	}
+	return base
 }
 
 // ErrTaskNotFoundOrForbidden 表示任务不存在或当前工作空间无权访问/操作该任务。
@@ -91,6 +138,13 @@ type QtyPointsHook interface {
 	ChargeForTaskWithQty(ctx context.Context, userID, workspaceID, pricingKey, chargeRefID, title string, qty int) (charged int64, unitCost int64, err error)
 }
 
+type taskTimingState struct {
+	startedAt        *time.Time
+	finishedAt       *time.Time
+	activeStartedAt  *time.Time
+	activeDurationMs int64
+}
+
 // Manager 维护任务状态持久化、租户隔离取消句柄注册、断点重试分发与 SSE 实时广播。
 type Manager struct {
 	pool          *pgxpool.Pool
@@ -99,8 +153,10 @@ type Manager struct {
 	cancels       map[string]cancelEntry
 	taskOwners    map[string]string
 	taskModules   map[string]string
+	taskTimings   map[string]*taskTimingState
 	retryHandlers map[string]RetryHandler
 	pointsHook    PointsHook
+	shuttingDown  atomic.Bool
 }
 
 // NewManager 初始化异步任务管理器。
@@ -111,6 +167,7 @@ func NewManager(pool *pgxpool.Pool, broker *sse.Broker) *Manager {
 		cancels:       make(map[string]cancelEntry),
 		taskOwners:    make(map[string]string),
 		taskModules:   make(map[string]string),
+		taskTimings:   make(map[string]*taskTimingState),
 		retryHandlers: make(map[string]RetryHandler),
 	}
 }
@@ -164,6 +221,52 @@ func (m *Manager) DispatchRetry(task *Task) (bool, error) {
 		return false, nil
 	}
 	return true, fn(task)
+}
+
+// BeginShutdown 标记队列进入服务优雅停机阶段，停止将停机引发的取消覆写为人工取消，并通知在途协程平滑退出。
+func (m *Manager) BeginShutdown() {
+	if m == nil {
+		return
+	}
+	m.shuttingDown.Store(true)
+	m.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(m.cancels))
+	for _, entry := range m.cancels {
+		if entry.cancel != nil {
+			cancels = append(cancels, entry.cancel)
+		}
+	}
+	m.mu.Unlock()
+	for _, fn := range cancels {
+		fn()
+	}
+}
+
+// IsShuttingDown 返回队列是否已进入优雅停机阶段。
+func (m *Manager) IsShuttingDown() bool {
+	return m != nil && m.shuttingDown.Load()
+}
+
+// ActiveTaskCount 返回当前登记在途的运行中任务数量。
+func (m *Manager) ActiveTaskCount() int {
+	if m == nil {
+		return 0
+	}
+	m.mu.Lock()
+	n := len(m.cancels)
+	m.mu.Unlock()
+	return n
+}
+
+// HasRetryHandler 判断指定模块是否已注册原地重试/恢复执行器。
+func (m *Manager) HasRetryHandler(module string) bool {
+	if m == nil || module == "" {
+		return false
+	}
+	m.mu.Lock()
+	_, ok := m.retryHandlers[module]
+	m.mu.Unlock()
+	return ok
 }
 
 // TruncateRunes 按 Unicode 字符安全截断字符串，避免触发列宽限制（如历史库 VARCHAR(120) SQLSTATE 22001）。
@@ -338,11 +441,105 @@ func buildProgressNullableArgs(status, outputAssetID string, result map[string]a
 			resultPtr = &s
 		}
 	}
-	if status == StatusCompleted || status == StatusFailed || status == StatusCancelled {
+	if status == StatusPendingReview || status == StatusCompleted || status == StatusFailed || status == StatusCancelled {
 		now := time.Now()
 		finishedAt = &now
 	}
 	return outPtr, resultPtr, finishedAt
+}
+
+// ResetTaskTiming 清空内存任务计时状态（用于无数据库单测或从头重跑）。
+func (m *Manager) ResetTaskTiming(taskID string) {
+	if m == nil || taskID == "" {
+		return
+	}
+	m.mu.Lock()
+	delete(m.taskTimings, taskID)
+	m.mu.Unlock()
+}
+
+func (m *Manager) updateMemTiming(taskID, status string, now time.Time) (*time.Time, *time.Time, *time.Time, int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.taskTimings == nil {
+		m.taskTimings = make(map[string]*taskTimingState)
+	}
+	st, ok := m.taskTimings[taskID]
+	if !ok {
+		st = &taskTimingState{}
+		m.taskTimings[taskID] = st
+	}
+	switch status {
+	case StatusRunning, StatusSegmented:
+		if st.startedAt == nil {
+			t := now
+			st.startedAt = &t
+		}
+		if st.activeStartedAt == nil {
+			t := now
+			st.activeStartedAt = &t
+		}
+		st.finishedAt = nil
+	case StatusQueued:
+		if st.activeStartedAt != nil {
+			delta := now.Sub(*st.activeStartedAt).Milliseconds()
+			if delta > 0 {
+				st.activeDurationMs += delta
+			}
+			st.activeStartedAt = nil
+		}
+		st.finishedAt = nil
+	case StatusPendingReview:
+		if st.startedAt == nil {
+			t := now
+			st.startedAt = &t
+		}
+		if st.activeStartedAt != nil {
+			delta := now.Sub(*st.activeStartedAt).Milliseconds()
+			if delta > 0 {
+				st.activeDurationMs += delta
+			}
+			st.activeStartedAt = nil
+		}
+		t := now
+		st.finishedAt = &t
+	case StatusCompleted:
+		if st.startedAt == nil {
+			t := now
+			st.startedAt = &t
+		}
+		if st.activeStartedAt != nil {
+			delta := now.Sub(*st.activeStartedAt).Milliseconds()
+			if delta > 0 {
+				st.activeDurationMs += delta
+			}
+			st.activeStartedAt = nil
+		}
+		if st.finishedAt == nil {
+			t := now
+			st.finishedAt = &t
+		}
+	default:
+		if st.activeStartedAt != nil {
+			delta := now.Sub(*st.activeStartedAt).Milliseconds()
+			if delta > 0 {
+				st.activeDurationMs += delta
+			}
+			st.activeStartedAt = nil
+		}
+		if st.finishedAt == nil {
+			t := now
+			st.finishedAt = &t
+		}
+	}
+	cloneTimePtr := func(src *time.Time) *time.Time {
+		if src == nil {
+			return nil
+		}
+		cp := *src
+		return &cp
+	}
+	return cloneTimePtr(st.startedAt), cloneTimePtr(st.finishedAt), cloneTimePtr(st.activeStartedAt), st.activeDurationMs
 }
 
 // UpdateProgress 更新任务状态、百分比、分段进度与产出（强制按 workspace_id 租户隔离），并实时向 SSE 推送。
@@ -350,21 +547,70 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 	if workspaceID == "" || taskID == "" {
 		return ErrTaskNotFoundOrForbidden
 	}
+	if m.IsShuttingDown() && (status == StatusCancelled || status == StatusFailed) {
+		return nil
+	}
 	stage = TruncateRunes(stage, 100)
+	var cleanResult map[string]any
+	if len(result) > 0 {
+		cleanResult = make(map[string]any, len(result))
+		for k, v := range result {
+			cleanResult[k] = v
+		}
+		if status == StatusCompleted || status == StatusCancelled {
+			stripAutoResumeKeys(cleanResult)
+		}
+	}
+	effProgress, effSegIdx, effSegTotal, effOutID := progress, segIdx, segTotal, outputAssetID
+	var startedAt, finishedAt, activeStartedAt *time.Time
+	var activeDurationMs int64
+	now := time.Now()
 	if m.pool != nil {
-		outPtr, resultPtr, finishedAt := buildProgressNullableArgs(status, outputAssetID, result)
-		tag, err := m.pool.Exec(ctx, updateTaskProgressSQL,
-			taskID, workspaceID, status, progress, segIdx, segTotal, stage, errMsg, outPtr, resultPtr, finishedAt,
-		)
+		outPtr, resultPtr, finArg := buildProgressNullableArgs(status, outputAssetID, cleanResult)
+		err := m.pool.QueryRow(ctx, updateTaskProgressSQL,
+			taskID, workspaceID, status, progress, segIdx, segTotal, stage, errMsg, outPtr, resultPtr, finArg,
+		).Scan(&effProgress, &effSegIdx, &effSegTotal, &effOutID, &startedAt, &finishedAt, &activeStartedAt, &activeDurationMs)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrTaskNotFoundOrForbidden
+		}
 		if err != nil {
 			slog.Error("更新异步任务状态 SQL 执行失败",
 				"task_id", taskID, "workspace_id", workspaceID, "status", status, "progress", progress, "error", err)
 			return fmt.Errorf("更新异步任务状态失败: %w", err)
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrTaskNotFoundOrForbidden
+		if status == StatusCompleted || status == StatusCancelled {
+			_, _ = m.pool.Exec(context.WithoutCancel(ctx), `
+				UPDATE generation_tasks
+				SET result_payload = COALESCE(result_payload, '{}'::jsonb)
+				    - 'auto_resume_pending' - 'interrupted' - 'interrupted_reason' - 'recoverable_fault' - 'auto_resume_stage'
+				WHERE id=$1::text AND workspace_id=$2::text
+			`, taskID, workspaceID)
+		} else if status == StatusFailed && IsTransientInfraError(errMsg) {
+			var pending bool
+			if fErr := m.pool.QueryRow(context.WithoutCancel(ctx), `
+				UPDATE generation_tasks
+				SET result_payload = COALESCE(result_payload, '{}'::jsonb) || jsonb_build_object(
+				    'interrupted', true,
+				    'interrupted_reason', 'upstream_fault',
+				    'recoverable_fault', true,
+				    'auto_resume_pending', CASE WHEN COALESCE(NULLIF(result_payload->>'auto_resume_attempts',''), '0')::int < 3 THEN true ELSE false END
+				)
+				WHERE id=$1::text AND workspace_id=$2::text AND status='failed'
+				RETURNING COALESCE((result_payload->>'auto_resume_pending')::boolean, false)
+			`, taskID, workspaceID).Scan(&pending); fErr == nil {
+				if cleanResult == nil {
+					cleanResult = map[string]any{}
+				}
+				cleanResult["interrupted"] = true
+				cleanResult["interrupted_reason"] = "upstream_fault"
+				cleanResult["recoverable_fault"] = true
+				cleanResult["auto_resume_pending"] = pending
+			}
 		}
+	} else {
+		startedAt, finishedAt, activeStartedAt, activeDurationMs = m.updateMemTiming(taskID, status, now)
 	}
+	genDurationMs := ComputeGenerationDurationMs(status, activeDurationMs, activeStartedAt, now)
 	evType := "task.progress"
 	switch status {
 	case StatusCompleted:
@@ -390,26 +636,42 @@ func (m *Manager) UpdateProgress(ctx context.Context, workspaceID, taskID, statu
 	}
 	mod := m.lookupTaskModule(ctx, workspaceID, taskID)
 	payload := map[string]any{
-		"id":              taskID,
-		"task_id":         taskID,
-		"module":          mod,
-		"status":          status,
-		"progress":        progress,
-		"seg_idx":         segIdx,
-		"seg_total":       segTotal,
-		"stage":           stage,
-		"error_message":   errMsg,
-		"output_asset_id": outputAssetID,
-		"updated_at":      time.Now(),
+		"id":                     taskID,
+		"task_id":                taskID,
+		"module":                 mod,
+		"status":                 status,
+		"progress":               effProgress,
+		"seg_idx":                effSegIdx,
+		"seg_total":              effSegTotal,
+		"stage":                  stage,
+		"error_message":          errMsg,
+		"output_asset_id":        effOutID,
+		"started_at":             startedAt,
+		"finished_at":            finishedAt,
+		"active_started_at":      activeStartedAt,
+		"active_duration_ms":     activeDurationMs,
+		"generation_duration_ms": genDurationMs,
+		"updated_at":             now,
 	}
-	if outputAssetID != "" {
-		payload["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outputAssetID)
+	if effOutID != "" {
+		payload["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", effOutID)
 	}
-	if len(result) > 0 {
-		payload["result_payload"] = sanitizeBroadcastResult(result)
+	if len(cleanResult) > 0 {
+		payload["result_payload"] = sanitizeBroadcastResult(cleanResult)
 	}
 	m.broadcast(ctx, workspaceID, taskID, evType, payload)
 	return nil
+}
+
+func stripAutoResumeKeys(m map[string]any) {
+	if len(m) == 0 {
+		return
+	}
+	delete(m, "auto_resume_pending")
+	delete(m, "interrupted")
+	delete(m, "interrupted_reason")
+	delete(m, "recoverable_fault")
+	delete(m, "auto_resume_stage")
 }
 
 func (m *Manager) lookupChargeRefID(ctx context.Context, workspaceID, taskID string) string {

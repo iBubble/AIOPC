@@ -513,7 +513,8 @@ func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID
 	if hasDB(d) {
 		_ = d.DB.Pool.QueryRow(ctx, `
 			SELECT COALESCE(image_path,''), COALESCE(prompt_zh,''), COALESCE(meta->>'asset_id','') FROM character_catalog
-			WHERE (id=$1 OR code=$1) AND (workspace_id IS NULL OR workspace_id=$2)
+			WHERE (id=$1 OR code=$1 OR meta->>'asset_id'=$1) AND (workspace_id IS NULL OR workspace_id=$2)
+			ORDER BY created_at DESC
 			LIMIT 1
 		`, charID, wsID).Scan(&imgPath, &promptZH, &linkedAssetID)
 	} else {
@@ -523,6 +524,18 @@ func loadCharacterImageAndDesc(ctx context.Context, d *common.Deps, wsID, charID
 			promptZH = it.PromptZH
 			if aid, ok := it.Meta["asset_id"].(string); ok {
 				linkedAssetID = aid
+			}
+		} else {
+			for _, it := range memPrivateChars.items {
+				if it.WorkspaceID != "" && it.WorkspaceID != wsID {
+					continue
+				}
+				if aid, _ := it.Meta["asset_id"].(string); aid == charID || strings.EqualFold(it.Code, charID) {
+					imgPath = it.ImagePath
+					promptZH = it.PromptZH
+					linkedAssetID = aid
+					break
+				}
 			}
 		}
 		memPrivateChars.RUnlock()

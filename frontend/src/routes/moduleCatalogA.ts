@@ -110,14 +110,14 @@ export const MODULE_CATALOG_PART_A: ModuleMeta[] = [
     path: '/video-gen',
     name: '视频生成',
     eyebrow: '04 · VIDEO & DIRECTOR CONSOLE',
-    description: '文/图/多图视频生成、AI 长短写作、6/9/18/25 宫格分镜拆格合成与 6 模式全功能导演台。',
+    description: '文/图/多图视频生成、AI 长短写作、宫格分镜图制作与拆格合成、6 模式全功能导演台。',
     icon: 'Video',
     group: 'visual',
     tabs: [
-      { id: 'smart-video', label: '智能生成', description: '单镜头生成、AI 写作、长视频分段与宫格分镜拆格合成' },
+      { id: 'smart-video', label: '智能生成', description: '单镜头生成、AI 写作、长视频分段、宫格分镜图制作与拆格合成' },
       { id: 'director-console', label: '全功能导演台', description: '6 模式、公共参数、5 工作流、分段 ≤10s 校验与导演包复用' },
     ],
-    endpoints: ['POST /api/v1/videos/generate', 'POST /api/v1/videos/grid-storyboard/split', 'POST /api/v1/videos/director/submit'],
+    endpoints: ['POST /api/v1/videos/generate', 'POST /api/v1/images/grid-storyboard/generate', 'POST /api/v1/videos/grid-storyboard/split', 'POST /api/v1/videos/director/submit'],
   },
   {
     code: '05',

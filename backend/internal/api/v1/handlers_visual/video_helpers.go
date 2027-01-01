@@ -13,29 +13,125 @@ import (
 	"github.com/ai-opc/opc-server/internal/srvor"
 )
 
+func formatQueuedStageWithCounts(engine, reason string, pos, ahead int) string {
+	if r := strings.TrimSpace(reason); r != "" {
+		return r
+	}
+	eng := strings.TrimSpace(engine)
+	if eng == "" {
+		eng = "上游推理引擎"
+	}
+	if ahead > 0 {
+		return fmt.Sprintf("%s排队中（前方 %d 个任务）", eng, ahead)
+	}
+	if pos > 0 {
+		return fmt.Sprintf("%s排队中（第 %d 位）", eng, pos)
+	}
+	return eng + "排队等待中"
+}
+
+func extractMapQueueStage(m map[string]any, engineLabel string) string {
+	readPos := func(k string) int {
+		if m == nil {
+			return 0
+		}
+		switch v := m[k].(type) {
+		case float64:
+			return int(v)
+		case int:
+			return v
+		case int64:
+			return int(v)
+		}
+		return 0
+	}
+	ahead := readPos("queue_ahead")
+	pos := max(readPos("queue_position"), readPos("position"))
+	return formatQueuedStageWithCounts(engineLabel, "", pos, ahead)
+}
+
+func formatVisualInferQueuedStage(ev srvor.InferQueueEvent) string {
+	return formatQueuedStageWithCounts(ev.Engine, ev.Reason, ev.Position, ev.Ahead)
+}
+
+// attachVisualInferQueueHook 挂载本地/上游推理引擎排队状态回调：排队时切为 queued 暂停计时，获槽生成时切为 activeStatus。
+func attachVisualInferQueueHook(ctx context.Context, d *common.Deps, wsID, taskID, activeStatus string, progress, segIdx, segTotal int, runningStage string) context.Context {
+	if activeStatus == "" {
+		activeStatus = queue.StatusRunning
+	}
+	return srvor.WithInferStatusHook(ctx, func(ev srvor.InferQueueEvent) {
+		if ctx.Err() != nil {
+			return
+		}
+		switch ev.Status {
+		case "queued":
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, progress, segIdx, segTotal, formatVisualInferQueuedStage(ev), "", "", nil)
+		case "running":
+			st := strings.TrimSpace(runningStage)
+			if st == "" {
+				st = "正在生成中"
+			}
+			updateTaskProgress(ctx, d, wsID, taskID, activeStatus, progress, segIdx, segTotal, st, "", "", nil)
+		}
+	})
+}
+
+// attachH3QueueTimingHook 挂载上游 MiniMax-H3 队列状态回调：上游 queued 时暂停计时，进入 running/in_progress 时开始/恢复计时。
+func attachH3QueueTimingHook(ctx context.Context, d *common.Deps, wsID, taskID string, progress, segIdx, segTotal int, runningStage string) context.Context {
+	return attachH3QueueTimingHookWithStatus(ctx, d, wsID, taskID, queue.StatusRunning, progress, segIdx, segTotal, runningStage)
+}
+
+func attachH3QueueTimingHookWithStatus(ctx context.Context, d *common.Deps, wsID, taskID, activeStatus string, progress, segIdx, segTotal int, runningStage string) context.Context {
+	if strings.TrimSpace(runningStage) == "" {
+		runningStage = "正在调用视频模型渲染 MP4"
+	}
+	return attachVisualInferQueueHook(ctx, d, wsID, taskID, activeStatus, progress, segIdx, segTotal, runningStage)
+}
+
 func runSingleVideoTask(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID string,
 	h3Req srvor.H3VideoRequest, extProv *srvor.ExternalProvider, useGatewayAsync bool,
 ) (*savedAsset, map[string]any, error) {
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 15, 1, 1, "正在调用视频模型渲染 MP4", "", "", nil)
+	return runSingleVideoTaskWithFitMode(ctx, d, wsID, userID, taskID, h3Req, extProv, useGatewayAsync, videoRefFitAuto)
+}
+
+func runSingleVideoTaskWithFitMode(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID string,
+	h3Req srvor.H3VideoRequest, extProv *srvor.ExternalProvider, useGatewayAsync bool, fitMode string,
+) (*savedAsset, map[string]any, error) {
+	var adaptRecords []videoRefAdaptRecord
+	if len(h3Req.InputImages) > 0 && h3Req.Task != "t2va" {
+		adapted, recs := adaptVideoReferenceImages(
+			ctx, d, h3Req.Task, fitMode, h3Req.AspectRatio, h3Req.Width, h3Req.Height, h3Req.ShortEdge,
+			h3Req.InputImages, nil, func(msg string) {
+				updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 8, 1, 1, msg, "", "", nil)
+			},
+		)
+		h3Req.InputImages = adapted
+		adaptRecords = recs
+	}
 	var mp4Bytes []byte
 	diag := map[string]any{}
 	if extProv != nil {
-		b, meta, err := callExternalVideoAPI(ctx, d, extProv, h3Req)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 10, 1, 1, "正在提交外部视频生成请求", "", "", nil)
+		b, meta, err := callExternalVideoAPI(ctx, d, wsID, taskID, extProv, h3Req)
 		if err != nil {
 			return nil, nil, err
 		}
 		mp4Bytes = b
 		diag = meta
 	} else if useGatewayAsync && d.Config != nil && d.Config.SRVOR.GatewayURL != "" {
-		b, meta, err := callSRVORGatewayVideoTask(ctx, d, h3Req)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 10, 1, 1, "正在提交 SRVOR 网关视频队列", "", "", nil)
+		b, meta, err := callSRVORGatewayVideoTask(ctx, d, wsID, taskID, h3Req)
 		if err != nil {
 			return nil, nil, err
 		}
 		mp4Bytes = b
 		diag = meta
 	} else {
-		res, err := d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 10, 1, 1, "正在提交 MiniMax-H3 视频队列", "", "", nil)
+		hookCtx := attachH3QueueTimingHook(ctx, d, wsID, taskID, 15, 1, 1, "正在调用视频模型渲染 MP4")
+		res, err := d.SRVOR.GenerateH3VideoSync(hookCtx, h3Req)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -48,19 +144,27 @@ func runSingleVideoTask(
 	}
 	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 90, 1, 1, "正在保存 MP4 成片并注册素材库", "", "", nil)
 	fname := fmt.Sprintf("video_%s.mp4", taskID[len(taskID)-6:])
-	asset, err := saveAndRegisterAsset(ctx, d, wsID, userID, "video", "gen_video", fname, "video/mp4", taskID, h3Req.Task, mp4Bytes, map[string]any{
+	assetMeta := map[string]any{
 		"task_id": taskID, "mode": h3Req.Task, "duration": h3Req.Duration, "diagnostics": diag,
-	})
+	}
+	if len(adaptRecords) > 0 {
+		assetMeta["adapted_refs"] = adaptRecords
+	}
+	asset, err := saveAndRegisterAsset(ctx, d, wsID, userID, "video", "gen_video", fname, "video/mp4", taskID, h3Req.Task, mp4Bytes, assetMeta)
 	if err != nil {
 		return nil, nil, err
 	}
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, 1, 1, "视频生成完成", "", asset.ID, map[string]any{
+	donePayload := map[string]any{
 		"asset": asset, "diagnostics": diag,
-	})
+	}
+	if len(adaptRecords) > 0 {
+		donePayload["adapted_refs"] = adaptRecords
+	}
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusCompleted, 100, 1, 1, "视频生成完成", "", asset.ID, donePayload)
 	return asset, diag, nil
 }
 
-func callExternalVideoAPI(ctx context.Context, d *common.Deps, prov *srvor.ExternalProvider, req srvor.H3VideoRequest) ([]byte, map[string]any, error) {
+func callExternalVideoAPI(ctx context.Context, d *common.Deps, wsID, taskID string, prov *srvor.ExternalProvider, req srvor.H3VideoRequest) ([]byte, map[string]any, error) {
 	endpoint := prov.BaseURL
 	if !strings.Contains(endpoint, "/videos") {
 		if strings.HasSuffix(endpoint, "/v1") {
@@ -80,6 +184,7 @@ func callExternalVideoAPI(ctx context.Context, d *common.Deps, prov *srvor.Exter
 		return nil, nil, err
 	}
 	if u := firstNonEmptyStr(created, "video_url", "url", "output_url"); strings.HasPrefix(u, "http") {
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 80, 1, 1, "外部视频渠道已完成，正在拉取成片", "", "", nil)
 		b, err := downloadRemoteBytes(ctx, u, 512*1024*1024)
 		return b, map[string]any{"provider": prov.BaseURL}, err
 	}
@@ -102,7 +207,15 @@ func callExternalVideoAPI(ctx context.Context, d *common.Deps, prov *srvor.Exter
 		if st == "failed" || st == "error" || st == "cancelled" {
 			return nil, nil, fmt.Errorf("外部视频任务失败: %v", res["error"])
 		}
+		if st == "queued" || st == "pending" || st == "waiting" || st == "submitted" {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 15, 1, 1, extractMapQueueStage(res, "外部视频渠道"), "", "", nil)
+			continue
+		}
+		if st == "running" || st == "in_progress" || st == "processing" {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 45, 1, 1, "外部视频渠道渲染中", "", "", nil)
+		}
 		if u := firstNonEmptyStr(res, "video_url", "url", "output_url"); strings.HasPrefix(u, "http") {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 85, 1, 1, "外部视频渠道渲染完成，正在下载成片", "", "", nil)
 			b, err := downloadRemoteBytes(ctx, u, 512*1024*1024)
 			return b, map[string]any{"remote_task_id": remoteID}, err
 		}
@@ -111,7 +224,7 @@ func callExternalVideoAPI(ctx context.Context, d *common.Deps, prov *srvor.Exter
 }
 
 // callSRVORGatewayVideoTask 经 SRVOR 网关 :29104/api/videos/tasks 提交长耗时异步视频队列任务并轮询下载。
-func callSRVORGatewayVideoTask(ctx context.Context, d *common.Deps, req srvor.H3VideoRequest) ([]byte, map[string]any, error) {
+func callSRVORGatewayVideoTask(ctx context.Context, d *common.Deps, wsID, taskID string, req srvor.H3VideoRequest) ([]byte, map[string]any, error) {
 	gwBase := strings.TrimRight(d.Config.SRVOR.GatewayURL, "/")
 	headers := map[string]string{}
 	if d.Config.SRVOR.WebUIKey != "" {
@@ -144,10 +257,18 @@ func callSRVORGatewayVideoTask(ctx context.Context, d *common.Deps, req srvor.H3
 		if st == "failed" || st == "error" || st == "cancelled" {
 			return nil, nil, fmt.Errorf("SRVOR 网关视频任务失败: %v", res["error"])
 		}
+		if st == "queued" || st == "pending" || st == "waiting" {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 15, 1, 1, extractMapQueueStage(res, "SRVOR 网关视频队列"), "", "", nil)
+			continue
+		}
+		if st == "running" || st == "in_progress" || st == "processing" {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 45, 1, 1, "SRVOR 网关视频任务渲染中", "", "", nil)
+		}
 		if u := firstNonEmptyStr(res, "video_url", "download_url", "url"); u != "" {
 			if strings.HasPrefix(u, "/") {
 				u = gwBase + u
 			}
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 85, 1, 1, "SRVOR 网关视频任务完成，正在下载成片", "", "", nil)
 			b, dErr := downloadRemoteBytes(ctx, u, 512*1024*1024)
 			return b, map[string]any{"gateway_task_id": remoteID}, dErr
 		}

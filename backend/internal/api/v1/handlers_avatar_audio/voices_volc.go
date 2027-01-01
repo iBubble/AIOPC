@@ -249,7 +249,10 @@ func (h *Handler) handleVolcSynthesize(w http.ResponseWriter, r *http.Request) {
 			"additions": string(addBytes),
 		},
 	}
+	genStart := time.Now()
 	audioBytes, err := h.callVolcV3Unidirectional(r.Context(), baseURL, apiKey, appID, authMode, resourceID, payload)
+	genEnd := time.Now()
+	genDurMs := max(int64(1), genEnd.Sub(genStart).Milliseconds())
 	if err != nil {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, "调用火山豆包 V3 合成失败: "+err.Error())
 		return
@@ -266,6 +269,7 @@ func (h *Handler) handleVolcSynthesize(w http.ResponseWriter, r *http.Request) {
 	asset, err := h.saveMediaAsset(r.Context(), claims, "audio", "voice", "volc_"+speaker+".mp3", "audio/mpeg", audioBytes, map[string]any{
 		"provider": "volc_tts_v3", "speaker_id": speaker, "voice_id": req.VoiceID,
 		"resource_id": resourceID, "tts_version": req.TTSVersion, "auth_mode": authMode,
+		"generation_started_at": genStart, "generation_finished_at": genEnd, "generation_duration_ms": genDurMs,
 	})
 	if err != nil {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
@@ -300,6 +304,7 @@ func (h *Handler) handleVolcSynthesize(w http.ResponseWriter, r *http.Request) {
 		"resource_id": resourceID, "tts_version": req.TTSVersion, "auth_mode": authMode,
 		"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
 		"voice_profile_id": profileID, "saved_to_shared": saveShared,
+		"started_at": genStart, "finished_at": genEnd, "generation_duration_ms": genDurMs,
 		"message": fmt.Sprintf("已通过火山豆包 V3 (%s · %s) 合成参考音频", req.TTSVersion, resourceID),
 	})
 }

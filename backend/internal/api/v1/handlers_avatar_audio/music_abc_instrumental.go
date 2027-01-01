@@ -503,3 +503,8 @@ func verifyABCVocalSilent(abc string) bool {
 	}
 	return true
 }
+
+// ConvertABCToPureInstrumental 导出纯器乐 ABC 转换器供跨模块复用。
+func ConvertABCToPureInstrumental(abc string) string {
+	return convertABCToPureInstrumental(abc)
+}

@@ -198,3 +198,152 @@ func BuildPromptCraftGuidanceBlock(ctx context.Context, d *Deps, arcID, cameraID
 	}
 	return strings.Join(parts, "\n\n")
 }
+
+// BuildDefaultPerformanceNegativeGuard 从技法库召回结构化防畸变负面约束包（craft_rule_036~039），输出中/英文负向提示词。
+func BuildDefaultPerformanceNegativeGuard(ctx context.Context, d *Deps, lang string) string {
+	items := LoadPromptCraftItems(ctx, d, false)
+	isZH := strings.EqualFold(strings.TrimSpace(lang), "zh")
+	var zhParts, enParts []string
+	seen := map[string]bool{}
+	addUnique := func(dst *[]string, s string) {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			return
+		}
+		seen[s] = true
+		*dst = append(*dst, s)
+	}
+	ruleENMap := map[string]string{
+		"craft_rule_036": "facial distortion, warped eyes, asymmetrical eye drift, exaggerated cartoonish expression",
+		"craft_rule_037": "extra fingers, deformed hands, fused fingers, limb clipping, body interpenetration, foot sliding, teleportation, clothing clipping",
+		"craft_rule_038": "identity drift, hairstyle change, outfit inconsistency, sudden lighting or style jump",
+		"craft_rule_039": "flickering background, unstable camera jitter",
+	}
+	for _, it := range items {
+		if it.Domain != "performance_rule" {
+			continue
+		}
+		if it.Category != "结构化负面约束包" && !strings.HasPrefix(it.ID, "craft_rule_03") {
+			continue
+		}
+		if it.ID != "craft_rule_036" && it.ID != "craft_rule_037" && it.ID != "craft_rule_038" && it.ID != "craft_rule_039" && it.Category != "结构化负面约束包" {
+			continue
+		}
+		if isZH {
+			addUnique(&zhParts, fallbackNonEmptyStr(it.NegativePrompt, it.PromptZH))
+		} else {
+			if strings.TrimSpace(it.PromptEN) != "" {
+				addUnique(&enParts, it.PromptEN)
+			} else if mapped, ok := ruleENMap[it.ID]; ok {
+				addUnique(&enParts, mapped)
+			}
+		}
+	}
+	if isZH {
+		if len(zhParts) == 0 {
+			return "面部稳定不变形，五官位置恒定，表情不夸张不卡通，手部五指正确，肢体与服装不穿模，人物发型穿搭光影全程一致，背景不闪烁"
+		}
+		return strings.Join(zhParts, "；")
+	}
+	if len(enParts) == 0 {
+		return "facial distortion, deformed hands, extra fingers, limb clipping, identity drift, flickering background, unstable camera jitter"
+	}
+	return strings.Join(enParts, ", ")
+}
+
+// BuildImplicitFACSCraftGuidance 根据剧情文案隐式召回 FACS 微表情肌肉规则、表情词典与负面约束摘要（<=600字）。
+func BuildImplicitFACSCraftGuidance(ctx context.Context, d *Deps, storyText string) string {
+	items := LoadPromptCraftItems(ctx, d, false)
+	if len(items) == 0 {
+		return ""
+	}
+	lowStory := strings.ToLower(strings.TrimSpace(storyText))
+	keywordGroups := [][]string{
+		{"悬疑", "神秘", "警惕", "警觉", "紧张", "恐惧", "害怕", "颤抖", "密信", "追踪", "逃", "dark", "tense", "suspense", "alert", "wary", "fear"},
+		{"微笑", "笑", "温暖", "希望", "释怀", "愉悦", "喜", "夕阳", "重逢", "坚定", "smile", "warm", "hopeful", "relief", "joy"},
+		{"悲伤", "伤痛", "失落", "失望", "隐忍", "哭", "泪", "离别", "克制", "sad", "grief", "tears", "restrained"},
+		{"愤怒", "对峙", "冲突", "怒", "质问", "冷峻", "angry", "confront", "glare", "firm"},
+	}
+	matchedKw := make([]string, 0, 12)
+	for _, grp := range keywordGroups {
+		hit := false
+		for _, kw := range grp {
+			if lowStory != "" && strings.Contains(lowStory, kw) {
+				hit = true
+				break
+			}
+		}
+		if hit {
+			matchedKw = append(matchedKw, grp...)
+		}
+	}
+	if len(matchedKw) == 0 {
+		matchedKw = []string{"警惕", "坚定", "微笑", "克制", "眉", "眼", "唇"}
+	}
+	scoreItem := func(it PromptCraftItem) int {
+		hay := strings.ToLower(it.Title + " " + it.Summary + " " + it.Category + " " + it.PromptZH + " " + it.PromptEN)
+		score := 0
+		for _, kw := range matchedKw {
+			if strings.Contains(hay, kw) {
+				score += 2
+			}
+		}
+		if it.Domain == "performance_rule" && strings.Contains(it.Category, "复合表情") {
+			score += 2
+		}
+		if it.Domain == "performance_rule" && (strings.Contains(it.Category, "眉部") || strings.Contains(it.Category, "眼部") || strings.Contains(it.Category, "唇部")) {
+			score++
+		}
+		return score
+	}
+
+	var perfPicked, exprPicked []string
+	for _, it := range items {
+		if it.Domain != "performance_rule" || it.Category == "结构化负面约束包" {
+			continue
+		}
+		if scoreItem(it) >= 2 && len(perfPicked) < 3 {
+			perfPicked = append(perfPicked, fmt.Sprintf("%s（%s）", it.Title, it.PromptZH))
+		}
+	}
+	for _, it := range items {
+		if it.Domain != "expression" {
+			continue
+		}
+		if scoreItem(it) >= 2 && len(exprPicked) < 2 {
+			en := strings.TrimSpace(it.PromptEN)
+			if en != "" {
+				exprPicked = append(exprPicked, fmt.Sprintf("%s: %s", it.Title, en))
+			} else {
+				exprPicked = append(exprPicked, fmt.Sprintf("%s: %s", it.Title, it.PromptZH))
+			}
+		}
+	}
+	negSummary := BuildDefaultPerformanceNegativeGuard(ctx, d, "zh")
+
+	var blocks []string
+	if len(perfPicked) > 0 {
+		blocks = append(blocks, "FACS 肌肉微动作规范："+strings.Join(perfPicked, "；"))
+	}
+	if len(exprPicked) > 0 {
+		blocks = append(blocks, "表情英译控词参考："+strings.Join(exprPicked, "；"))
+	}
+	if negSummary != "" {
+		blocks = append(blocks, "防畸变约束："+negSummary)
+	}
+	out := strings.Join(blocks, "\n")
+	runes := []rune(out)
+	if len(runes) > 600 {
+		return string(runes[:597]) + "..."
+	}
+	return out
+}
+
+func fallbackNonEmptyStr(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}

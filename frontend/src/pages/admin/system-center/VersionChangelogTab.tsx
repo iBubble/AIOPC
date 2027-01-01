@@ -1,6 +1,7 @@
 import React from 'react';
 import { History, Settings, Terminal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import type { VersionInfo } from '@/pages/system-center/types';
 import { hasAdminPermission } from '../adminNav';
@@ -16,8 +17,8 @@ export const VersionChangelogTab: React.FC<VersionChangelogTabProps> = ({ versio
   const canViewSettings = hasAdminPermission(user, 'admin:settings:view');
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <aside className="space-y-4 lg:col-span-5">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane as="aside" className="space-y-4 lg:col-span-5">
         <div className="studio-card rounded-2xl p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Terminal className="h-4 w-4 text-[var(--accent)]" />
@@ -56,9 +57,10 @@ export const VersionChangelogTab: React.FC<VersionChangelogTabProps> = ({ versio
             </button>
           )}
         </div>
-      </aside>
+      </SplitScrollPane>
 
-      <section className="studio-card rounded-2xl p-5 lg:col-span-7">
+      <SplitScrollPane className="lg:col-span-7">
+        <section className="studio-card rounded-2xl p-5">
         <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-3 text-sm font-semibold text-[var(--text-primary)]">
           <History className="h-4 w-4 text-[var(--accent)]" />
           <span>版本演进日志（Changelog）</span>
@@ -76,7 +78,8 @@ export const VersionChangelogTab: React.FC<VersionChangelogTabProps> = ({ versio
             </div>
           ))}
         </div>
-      </section>
-    </div>
+        </section>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

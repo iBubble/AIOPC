@@ -193,7 +193,7 @@ def api_audio_sync_offset(req: AudioSyncOffsetRequest) -> dict[str, Any]:
 
 @router.post("/video/concat")
 def api_video_concat(req: VideoConcatRequest) -> dict[str, Any]:
-    """多段视频无痕拼接或 faceless_align 不露脸配音解说对齐（支持强制静音与每段精裁）。"""
+    """多段视频无痕拼接或 faceless_align 不露脸配音解说对齐（支持强制静音、去爆音、BGM 混音与每段精裁）。"""
     return concat_or_align_videos(
         input_paths=req.input_paths,
         output_path=req.output_path,
@@ -205,6 +205,11 @@ def api_video_concat(req: VideoConcatRequest) -> dict[str, Any]:
         crf=req.crf,
         mute=req.mute,
         trim_durations=req.trim_durations,
+        trim_start_frames=req.trim_start_frames,
+        fit_modes=req.fit_modes,
+        bgm_path=req.bgm_path,
+        bgm_volume=req.bgm_volume,
+        audio_declick=req.audio_declick,
     )
 
 

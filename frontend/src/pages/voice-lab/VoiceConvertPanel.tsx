@@ -56,6 +56,10 @@ export const VoiceConvertPanel: React.FC<VoiceConvertPanelProps> = ({ voices }) 
       if (!res.url) throw new Error('变声完成但未返回可播放音频');
       setResultIsBlob(res.isBlobUrl);
       setResultUrl(res.url);
+      setSourceFile(null);
+      setPitchShift(0);
+      setSeparateBgm(true);
+      if (fileRef.current) fileRef.current.value = '';
       setHistoryRefresh((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '歌声/人声变声处理失败');

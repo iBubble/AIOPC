@@ -19,21 +19,27 @@ import (
 var musicPollInterval = 2 * time.Second
 
 type musicGenerateReq struct {
-	Title         string   `json:"title"`
-	Style         string   `json:"style"`
-	ActualStyle   string   `json:"actual_style"`
-	Lyrics        string   `json:"lyrics"`
-	Instrumental  bool     `json:"instrumental"`
-	DurationSec   int      `json:"duration_sec"`
-	PrecisionMode string   `json:"precision_mode"` // int8 | fp16
-	ChunkDecode   bool     `json:"chunk_decode"`
-	CoT           string   `json:"cot"`
-	ABC           string   `json:"abc"`
-	Seed          *int64   `json:"seed"`
-	CFGScale      *float64 `json:"cfg_scale"`
-	Temperature   *float64 `json:"temperature"`
-	TopP          *float64 `json:"top_p"`
-	OutputFormat  string   `json:"output_format"` // mp3 | flac | wav
+	Title               string   `json:"title"`
+	Style               string   `json:"style"`
+	ActualStyle         string   `json:"actual_style"`
+	Lyrics              string   `json:"lyrics"`
+	Instrumental        bool     `json:"instrumental"`
+	DurationSec         int      `json:"duration_sec"`
+	PrecisionMode       string   `json:"precision_mode"` // int8 | fp16
+	ChunkDecode         bool     `json:"chunk_decode"`
+	CoT                 string   `json:"cot"`
+	ABC                 string   `json:"abc"`
+	Seed                *int64   `json:"seed"`
+	CFGScale            *float64 `json:"cfg_scale"`
+	Temperature         *float64 `json:"temperature"`
+	TopP                *float64 `json:"top_p"`
+	OutputFormat        string   `json:"output_format"` // mp3 | flac | wav
+	VoiceSource         string   `json:"voice_source"`  // auto | shared | system | temp
+	VoiceID             string   `json:"voice_id"`
+	VoiceName           string   `json:"voice_name"`
+	VoiceGender         string   `json:"voice_gender"`
+	TempAudioAssetID    string   `json:"temp_audio_asset_id"`
+	VoiceDiffusionSteps int      `json:"voice_diffusion_steps"`
 }
 
 func resolveMusicActualStyle(req musicGenerateReq) string {
@@ -47,7 +53,7 @@ func resolveMusicActualStyle(req musicGenerateReq) string {
 	return raw
 }
 
-// handleMusicGenerate POST /music/generate：真实对接 :29109 YuE2-3B 异步任务队列，后台协程轮询并 SSE 广播，支持联动取消与一键复用。
+// handleMusicGenerate POST /music/generate：真实对接 :29109 YuE2-3B 异步任务队列，后台协程轮询并 SSE 广播，支持音色选择与取消复用。
 func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 	claims, ok := requireClaims(w, r)
 	if !ok {
@@ -80,6 +86,55 @@ func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.CoT = normalizeMusicCoT(req.CoT)
+	req.VoiceID = strings.TrimSpace(req.VoiceID)
+	req.TempAudioAssetID = strings.TrimSpace(req.TempAudioAssetID)
+	req.VoiceSource = normalizeMusicVoiceSource(req.VoiceSource)
+	if req.VoiceSource == "" {
+		if req.TempAudioAssetID != "" && !req.Instrumental {
+			req.VoiceSource = "temp"
+		} else if req.VoiceID != "" && !req.Instrumental {
+			rm := h.resolveVoiceMeta(r.Context(), claims.WorkspaceID, req.VoiceID)
+			req.VoiceSource = defaultStr(rm.LibraryCategory, "shared")
+		}
+	}
+	if req.Instrumental {
+		req.VoiceSource, req.VoiceID, req.VoiceName, req.VoiceGender, req.TempAudioAssetID = "", "", "", "", ""
+	} else {
+		switch req.VoiceSource {
+		case "":
+		case "shared", "system":
+			if req.VoiceID == "" {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请选择目标音色（voice_id）")
+				return
+			}
+			vm := h.resolveVoiceMeta(r.Context(), claims.WorkspaceID, req.VoiceID)
+			req.VoiceName = defaultStr(req.VoiceName, defaultStr(vm.Name, req.VoiceID))
+			req.VoiceGender = defaultStr(req.VoiceGender, vm.Gender)
+		case "temp":
+			if req.TempAudioAssetID == "" {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "临时参考音色模式下请先上传 3–20 秒人声参考音频")
+				return
+			}
+			a, aErr := h.loadAsset(r.Context(), claims.WorkspaceID, req.TempAudioAssetID)
+			if aErr != nil {
+				common.Error(w, http.StatusNotFound, common.CodeNotFound, aErr.Error())
+				return
+			}
+			dur := a.DurationSec
+			if dur <= 0 {
+				dur = h.probeDurationSec(r.Context(), a.AbsPath, nil)
+			}
+			if dur > 0 && (dur < 3.0 || dur > 20.05) {
+				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, fmt.Sprintf("临时参考音频时长为 %.1f 秒，必须在 3–20 秒范围内", dur))
+				return
+			}
+			req.VoiceName = defaultStr(req.VoiceName, strings.TrimSpace(a.Filename))
+		default:
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "voice_source 仅支持 auto / shared / system / temp")
+			return
+		}
+	}
+
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
 		title = "AI 音乐创作_" + time.Now().Format("150405")
@@ -94,6 +149,15 @@ func (h *Handler) handleMusicGenerate(w http.ResponseWriter, r *http.Request) {
 		"duration_sec": req.DurationSec, "max_new_tokens": maxNewTokens,
 		"precision_mode": defaultStr(req.PrecisionMode, "int8"),
 		"chunk_decode":   req.ChunkDecode, "cot": req.CoT, "output_format": outFmt,
+	}
+	if req.VoiceSource != "" {
+		snapshot["voice_source"] = req.VoiceSource
+		snapshot["voice_id"] = req.VoiceID
+		snapshot["voice_name"] = req.VoiceName
+		snapshot["voice_gender"] = req.VoiceGender
+		if req.TempAudioAssetID != "" {
+			snapshot["temp_audio_asset_id"] = req.TempAudioAssetID
+		}
 	}
 	if req.Seed != nil {
 		snapshot["seed"] = *req.Seed
@@ -226,6 +290,9 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 		}
 	} else {
 		actualStyle = resolveMusicActualStyle(req)
+		if isMusicCustomVoiceActive(req) && strings.TrimSpace(req.VoiceGender) != "" {
+			actualStyle = applyMusicVoiceGenderHint(actualStyle, req.VoiceGender)
+		}
 		lyricsForModel = req.Lyrics
 	}
 	if h.hasDB() && actualStyle != "" {
@@ -267,12 +334,30 @@ func (h *Handler) runMusicGenerateWorker(ctx context.Context, cancel context.Can
 	if abcVocalStripped {
 		startPct = 22
 	}
-	audioBytes, remoteID, snap, terminated := h.runSingleYuE2Attempt(ctx, claims, taskID, payload, outFmt, startPct, 92, "", true)
+	hasCustomVoice := isMusicCustomVoiceActive(req)
+	progressCap := 92
+	if hasCustomVoice {
+		progressCap = 74
+	}
+	audioBytes, remoteID, snap, terminated := h.runSingleYuE2Attempt(ctx, claims, taskID, payload, outFmt, startPct, progressCap, "", true)
 	if terminated {
 		return
 	}
 
-	h.finalizeMusicTask(claims, taskID, title, remoteID, actualStyle, req.Instrumental, outFmt, maxNewTokens, effectiveCoT, abcForModel, abcVocalStripped, snap, audioBytes)
+	voiceApplied := false
+	appliedRemoteID := ""
+	if hasCustomVoice {
+		converted, convRemoteID, convErr := h.convertMusicAudioWithVoice(ctx, claims, taskID, req, req.VoiceName, outFmt, audioBytes)
+		if convErr != nil {
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 80, 0, 0, "音色歌声转换失败", convErr.Error(), "", nil)
+			return
+		}
+		audioBytes = converted
+		voiceApplied = true
+		appliedRemoteID = convRemoteID
+	}
+
+	h.finalizeMusicTask(claims, taskID, title, remoteID, actualStyle, req, outFmt, maxNewTokens, effectiveCoT, abcForModel, abcVocalStripped, voiceApplied, appliedRemoteID, snap, audioBytes)
 }
 
 // runSingleYuE2Attempt 执行单次 YuE2 提交、轮询与成品音频拉取；当 terminated=true 时说明任务已终态（失败或取消）。
@@ -295,10 +380,18 @@ func (h *Handler) runSingleYuE2Attempt(ctx context.Context, claims *security.Cla
 	}
 	h.setTaskRemoteID(context.Background(), taskID, remoteID)
 	initStatus := queue.StatusQueued
-	if !fatalOnFail {
+	if strings.EqualFold(toString(created["status"]), "running") {
 		initStatus = queue.StatusRunning
 	}
-	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, initStatus, progressStart, 0, 0, stagePrefix+"YuE2 队列等待中", "", "", map[string]any{"remote_task_id": remoteID})
+	initPos := max(toInt(created["queue_position"]), toInt(created["position"]))
+	initAhead := max(toInt(created["queue_ahead"]), initPos)
+	initStage := stagePrefix + "YuE2 队列等待中"
+	if initStatus == queue.StatusQueued && initAhead > 0 {
+		initStage = stagePrefix + fmt.Sprintf("YuE2 排队中（前方 %d 个任务）", initAhead)
+	} else if initStatus == queue.StatusRunning {
+		initStage = stagePrefix + "YuE2-3B 音乐合成中"
+	}
+	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, initStatus, progressStart, 0, 0, initStage, "", "", map[string]any{"remote_task_id": remoteID})
 
 	ticker := time.NewTicker(musicPollInterval)
 	defer ticker.Stop()
@@ -334,9 +427,15 @@ func (h *Handler) runSingleYuE2Attempt(ctx context.Context, claims *security.Cla
 			st := strings.ToLower(toString(snap["status"]))
 			stage := stagePrefix + defaultStr(toString(snap["stage"]), "YuE2-3B 音乐合成中")
 			switch st {
-			case "queued":
-				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, initStatus, progressStart+1, 0, 0, stagePrefix+"YuE2 排队中", "", "", nil)
-			case "running":
+			case "queued", "pending", "waiting":
+				pos := max(toInt(snap["queue_position"]), toInt(snap["position"]))
+				ahead := max(toInt(snap["queue_ahead"]), pos)
+				qStage := stagePrefix + "YuE2 排队中"
+				if ahead > 0 {
+					qStage = stagePrefix + fmt.Sprintf("YuE2 排队中（前方 %d 个任务）", ahead)
+				}
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusQueued, progressStart+1, 0, 0, qStage, "", "", nil)
+			case "running", "in_progress", "processing":
 				if progress < progressCap {
 					progress += 4
 					if progress > progressCap {
@@ -386,15 +485,22 @@ func (h *Handler) runSingleYuE2Attempt(ctx context.Context, claims *security.Cla
 	}
 }
 
-func (h *Handler) finalizeMusicTask(claims *security.Claims, taskID, title, remoteID, actualStyle string, instrumental bool, outFmt string, maxNewTokens int, cot, strippedABC string, abcVocalStripped bool, snap map[string]any, audioBytes []byte) {
+func (h *Handler) finalizeMusicTask(claims *security.Claims, taskID, title, remoteID, actualStyle string, req musicGenerateReq, outFmt string, maxNewTokens int, cot, strippedABC string, abcVocalStripped, voiceApplied bool, appliedRemoteID string, snap map[string]any, audioBytes []byte) {
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 96, 0, 0, "正在归档音乐成品资产", "", "", nil)
 	meta := map[string]any{
-		"remote_task_id": remoteID, "actual_style": actualStyle, "instrumental": instrumental,
+		"remote_task_id": remoteID, "actual_style": actualStyle, "instrumental": req.Instrumental,
 		"model": "YuE2-3B", "max_new_tokens": maxNewTokens, "cot": cot,
 	}
 	if abcVocalStripped {
 		meta["abc_vocal_stripped"] = true
 		meta["instrumental_verified"] = true
+	}
+	if voiceApplied {
+		meta["voice_applied"] = true
+		meta["voice_source"] = req.VoiceSource
+		meta["voice_id"] = req.VoiceID
+		meta["voice_name"] = req.VoiceName
+		meta["remote_voice_id"] = appliedRemoteID
 	}
 	filename := fmt.Sprintf("%s.%s", sanitizeFilename(title), outFmt)
 	asset, err := h.saveMediaAsset(context.Background(), claims, "audio", "music", filename, mimeForAudioExt(outFmt), audioBytes, meta)
@@ -408,13 +514,20 @@ func (h *Handler) finalizeMusicTask(claims *security.Claims, taskID, title, remo
 	}
 	resPayload := map[string]any{
 		"remote_task_id": remoteID, "asset_id": asset.ID, "audio_url": asset.PublicURL,
-		"duration_sec": asset.DurationSec, "actual_style": actualStyle, "instrumental": instrumental,
+		"duration_sec": asset.DurationSec, "actual_style": actualStyle, "instrumental": req.Instrumental,
 		"format": outFmt, "abc": abcOut, "engine": "YuE2-3B",
 		"max_new_tokens": maxNewTokens, "cot": cot,
 	}
 	if abcVocalStripped {
 		resPayload["abc_vocal_stripped"] = true
 		resPayload["instrumental_verified"] = true
+	}
+	if voiceApplied {
+		resPayload["voice_applied"] = true
+		resPayload["voice_source"] = req.VoiceSource
+		resPayload["voice_id"] = req.VoiceID
+		resPayload["voice_name"] = req.VoiceName
+		resPayload["remote_voice_id"] = appliedRemoteID
 	}
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusCompleted, 100, 0, 0, "音乐生成完成并已入库", "", asset.ID, resPayload)
 }

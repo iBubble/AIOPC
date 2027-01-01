@@ -13,7 +13,7 @@ const (
 	// DefaultRecoveryStage 表示服务重启回收僵尸任务时写入的阶段摘要。
 	DefaultRecoveryStage = "服务重启中断"
 	// DefaultRecoveryError 表示服务重启中断任务时写入的详细错误提示。
-	DefaultRecoveryError = "后端服务重启导致任务中断，未执行完成的步骤已中止，预扣积分已按规则自动退还；您可以点击「重试」或复用已完成分段继续生成。"
+	DefaultRecoveryError = "后端服务重启或升级导致任务中断，已完成进度与局部成果已保留；系统将在服务恢复后自动继续生成，您也可手动点击「继续生成」或「重新生成」。"
 	// DefaultRecoveryRefundReason 表示服务重启中断任务触发积分退还的流水说明。
 	DefaultRecoveryRefundReason = "服务重启导致任务中断自动退还积分"
 )
@@ -24,6 +24,18 @@ const (
 		SET status = 'failed',
 		    stage = $1::text,
 		    error_message = $2::text,
+		    result_payload = COALESCE(result_payload, '{}'::jsonb) || jsonb_build_object(
+		        'interrupted', true,
+		        'interrupted_reason', 'server_restart',
+		        'recoverable_fault', true,
+		        'auto_resume_pending', CASE WHEN COALESCE(NULLIF(result_payload->>'auto_resume_attempts',''), '0')::int < 3 THEN true ELSE false END
+		    ),
+		    active_duration_ms = CASE
+		        WHEN active_started_at IS NOT NULL THEN
+		            active_duration_ms + GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (GREATEST(active_started_at, COALESCE(updated_at, NOW())) - active_started_at)) * 1000))::bigint
+		        ELSE active_duration_ms
+		    END,
+		    active_started_at = NULL,
 		    finished_at = COALESCE(finished_at, NOW()),
 		    updated_at = NOW()
 		WHERE status IN ('queued', 'running', 'segmented')
@@ -54,7 +66,30 @@ const (
 
 	recoverEcommerceProjectsSQL = `
 		UPDATE ecommerce_projects
-		SET status = 'failed', updated_at = NOW()
+		SET status = CASE
+		        WHEN EXISTS (
+		            SELECT 1 FROM jsonb_array_elements(COALESCE(slots, '[]'::jsonb)) AS elem
+		            WHERE elem->>'status' = 'completed'
+		        ) THEN 'partial_completed'
+		        ELSE 'failed'
+		    END,
+		    slots = COALESCE((
+		        SELECT jsonb_agg(
+		            CASE
+		                WHEN elem->>'status' IN ('queued', 'running') THEN
+		                    elem || jsonb_build_object(
+		                        'status', 'failed',
+		                        'error', $1::text,
+		                        'error_code', 'SERVER_RESTART_INTERRUPTED',
+		                        'retryable', true
+		                    )
+		                ELSE elem
+		            END
+		            ORDER BY ord
+		        )
+		        FROM jsonb_array_elements(COALESCE(slots, '[]'::jsonb)) WITH ORDINALITY AS s(elem, ord)
+		    ), '[]'::jsonb),
+		    updated_at = NOW()
 		WHERE status IN ('queued', 'running')
 	`
 
@@ -146,7 +181,7 @@ func (s pgRecoveryStore) RecoverAuxiliary(ctx context.Context, errMsg string) in
 	queries := []auxQuery{
 		{table: "clip_projects", sql: recoverClipProjectsSQL},
 		{table: "drama_projects", sql: recoverDramaProjectsSQL},
-		{table: "ecommerce_projects", sql: recoverEcommerceProjectsSQL},
+		{table: "ecommerce_projects", sql: recoverEcommerceProjectsSQL, args: []any{errMsg}},
 		{table: "publish_tasks", sql: recoverPublishTasksSQL, args: []any{errMsg}},
 	}
 	total := 0
@@ -219,7 +254,13 @@ func (m *Manager) recoverStaleTasksWithStore(ctx context.Context, store recovery
 			"stage":           stage,
 			"error_message":   DefaultRecoveryError,
 			"output_asset_id": rec.OutputAssetID,
-			"updated_at":      now,
+			"result_payload": map[string]any{
+				"interrupted":         true,
+				"interrupted_reason":  "server_restart",
+				"recoverable_fault":   true,
+				"auto_resume_pending": true,
+			},
+			"updated_at": now,
 		}
 		if rec.OutputAssetID != "" {
 			payload["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", rec.OutputAssetID)

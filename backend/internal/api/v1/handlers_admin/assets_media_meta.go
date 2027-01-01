@@ -21,7 +21,11 @@ const resMaterialScopeExpr = `(
 
 // resCompactMediaMetaSQL 仅投影素材/成品判定与提示词所需轻字段，避免回传数 MB 剪辑/白模原始 meta。
 const resCompactMediaMetaSQL = `CASE
-	WHEN ma.source_tag IN ('clip_output','white_model') THEN '{}'::jsonb
+	WHEN ma.source_tag IN ('clip_output','white_model') THEN jsonb_strip_nulls(jsonb_build_object(
+		'generation_started_at', ma.meta->'generation_started_at',
+		'generation_finished_at', ma.meta->'generation_finished_at',
+		'generation_duration_ms', ma.meta->'generation_duration_ms'
+	))
 	ELSE jsonb_strip_nulls(jsonb_build_object(
 		'usage', ma.meta->'usage',
 		'prompt', ma.meta->'prompt',
@@ -37,7 +41,10 @@ const resCompactMediaMetaSQL = `CASE
 		'actual_style', ma.meta->'actual_style',
 		'instrumental', ma.meta->'instrumental',
 		'slot_index', ma.meta->'slot_index',
-		'title', ma.meta->'title'
+		'title', ma.meta->'title',
+		'generation_started_at', ma.meta->'generation_started_at',
+		'generation_finished_at', ma.meta->'generation_finished_at',
+		'generation_duration_ms', ma.meta->'generation_duration_ms'
 	))
 END`
 

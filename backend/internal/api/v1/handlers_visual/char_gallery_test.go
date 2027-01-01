@@ -1,6 +1,7 @@
 package handlers_visual
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -49,6 +50,29 @@ func TestReferenceGallery4070FilterAndNSFWGuard(t *testing.T) {
 	env.router.ServeHTTP(imgNSFWRec, imgNSFWReq)
 	if imgNSFWRec.Code != http.StatusForbidden {
 		t.Fatalf("屏蔽敏感项时直访 nsfw 条目期望 403，实际 %d", imgNSFWRec.Code)
+	}
+
+	// 1b. 构图系列 group=upper 筛选（隐藏敏感下应精确返回 25 组上半身姿态，且 pose_categories 联动过滤掉纯全身分类）
+	recUpper, envUpper := env.doJSON(t, http.MethodGet, "/api/v1/characters/gallery?type=pose&group=upper&angle=front", nil)
+	if recUpper.Code != http.StatusOK {
+		t.Fatalf("按 group=upper 检索上半身姿态失败: %d %s", recUpper.Code, recUpper.Body.String())
+	}
+	ud := envUpper.Data.(map[string]any)
+	if toInt(ud["total"]) != 25 {
+		t.Fatalf("hide_sensitive=true 时上半身姿态期望 25 项，实际 %v", ud["total"])
+	}
+	uItems, _ := ud["items"].([]any)
+	if len(uItems) == 0 || uItems[0].(map[string]any)["series"] != "upper" {
+		t.Fatalf("上半身检索结果缺少 series=upper: %+v", uItems)
+	}
+	uFacets, _ := ud["facets"].(map[string]any)
+	rawSeries, _ := json.Marshal(uFacets["pose_series"])
+	if !strings.Contains(string(rawSeries), "full_std") || !strings.Contains(string(rawSeries), "upper") {
+		t.Fatalf("pose_series 应完整保留全身与上半身系列统计: %s", string(rawSeries))
+	}
+	rawCats, _ := json.Marshal(uFacets["pose_categories"])
+	if strings.Contains(string(rawCats), "坐姿") || !strings.Contains(string(rawCats), "可爱系") {
+		t.Fatalf("group=upper 下 pose_categories 应联动仅保留上半身分类: %s", string(rawCats))
 	}
 
 	// 2. 停用图库总开关时非管理员返回空并拦截代理访问
@@ -193,5 +217,28 @@ func TestReferenceGalleryProxySecurityLocalFaceCacheAndSave(t *testing.T) {
 	sd := envSave.Data.(map[string]any)
 	if sd["asset_id"] == "" || sd["character_id"] == "" {
 		t.Fatalf("收藏入库返回缺少 asset_id/character_id: %+v", sd)
+	}
+
+	// 5. 同工作空间重复保存相同参考图+视角应幂等复用已有资产，不同视角应独立入库
+	recDup, envDup := env.doJSON(t, http.MethodPost, "/api/v1/characters/gallery/save", map[string]any{
+		"id": "pose:full_single_P001", "angle": "front", "save_as_asset": true,
+	})
+	if recDup.Code != http.StatusOK {
+		t.Fatalf("重复收藏参考图失败: %d %s", recDup.Code, recDup.Body.String())
+	}
+	sdDup := envDup.Data.(map[string]any)
+	if sdDup["asset_id"] != sd["asset_id"] || sdDup["character_id"] != sd["character_id"] || sdDup["reused"] != true {
+		t.Fatalf("重复保存应幂等复用并标记 reused=true: first=%+v second=%+v", sd, sdDup)
+	}
+
+	recLow, envLow := env.doJSON(t, http.MethodPost, "/api/v1/characters/gallery/save", map[string]any{
+		"id": "pose:full_single_P001", "angle": "low", "save_as_asset": true,
+	})
+	if recLow.Code != http.StatusOK {
+		t.Fatalf("同 ID 不同视角保存失败: %d %s", recLow.Code, recLow.Body.String())
+	}
+	sdLow := envLow.Data.(map[string]any)
+	if sdLow["asset_id"] == "" || sdLow["asset_id"] == sd["asset_id"] || sdLow["angle"] != "low" {
+		t.Fatalf("不同视角应生成独立 asset_id: front=%+v low=%+v", sd, sdLow)
 	}
 }

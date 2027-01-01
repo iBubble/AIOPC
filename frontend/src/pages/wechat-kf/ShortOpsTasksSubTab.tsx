@@ -1,4 +1,5 @@
 import React from 'react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import type { TaskRecord } from '@/types/api';
 import { ShortOpsPublishResultPane } from './ShortOpsPublishResultPane';
 import { ShortOpsRenderTaskPane } from './ShortOpsRenderTaskPane';
@@ -24,20 +25,24 @@ export const ShortOpsTasksSubTab: React.FC<ShortOpsTasksSubTabProps> = ({
   onReuseForPublish,
   onNotice,
 }) => (
-  <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-    <ShortOpsRenderTaskPane
-      renderTasks={renderTasks}
-      loading={loading}
-      onRefresh={onRefresh}
-      onReuseForPublish={onReuseForPublish}
-      onNotice={onNotice}
-    />
-    <ShortOpsPublishResultPane
-      tasks={tasks}
-      loading={loading}
-      onRefresh={onRefresh}
-      onTaskDeleted={onTaskDeleted}
-      onNotice={onNotice}
-    />
-  </div>
+  <SplitScrollGrid breakpoint="xl" gap="5">
+    <SplitScrollPane innerScroll className="xl:col-span-6">
+      <ShortOpsRenderTaskPane
+        renderTasks={renderTasks}
+        loading={loading}
+        onRefresh={onRefresh}
+        onReuseForPublish={onReuseForPublish}
+        onNotice={onNotice}
+      />
+    </SplitScrollPane>
+    <SplitScrollPane innerScroll className="xl:col-span-6">
+      <ShortOpsPublishResultPane
+        tasks={tasks}
+        loading={loading}
+        onRefresh={onRefresh}
+        onTaskDeleted={onTaskDeleted}
+        onNotice={onNotice}
+      />
+    </SplitScrollPane>
+  </SplitScrollGrid>
 );

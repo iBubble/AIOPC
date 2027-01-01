@@ -108,6 +108,9 @@ export interface AdminMediaAssetItem {
   task_title?: string;
   prompt?: string;
   negative_prompt?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
 }
 
 export interface AdminCharacterItem {
@@ -147,6 +150,9 @@ export interface AdminMotionTemplateItem {
   category?: string;
   duration_sec?: number;
   description?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   created_at?: string;
 }
 

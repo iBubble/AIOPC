@@ -13,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { BatchSelectCheckbox } from '@/components/common/BatchSelectionToolbar';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import type { AdminMediaAssetItem } from '@/types/adminResources';
 import { formatBytes, formatDateTime, formatDuration, normalizeMediaSrc } from '../shared/formatUtils';
@@ -186,6 +187,12 @@ export const OutputAssetCard: React.FC<OutputAssetCardProps> = ({
             />
           </div>
         )}
+        <GenerationTimingBar
+          startedAt={item.started_at}
+          finishedAt={item.finished_at}
+          generationDurationMs={item.generation_duration_ms}
+          variant="compact"
+        />
       </div>
     </article>
   );

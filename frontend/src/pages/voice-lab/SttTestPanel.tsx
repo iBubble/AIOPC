@@ -81,6 +81,8 @@ export const SttTestPanel: React.FC = () => {
       const costMs = Math.round(res?.elapsed_ms ?? res?.duration_ms ?? performance.now() - t0);
       setText(finalText);
       setElapsedMs(costMs);
+      recorder.clear();
+      if (fileRef.current) fileRef.current.value = '';
       if (out) {
         persistHistory([
           {

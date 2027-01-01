@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ai-opc/opc-server/internal/config"
 )
@@ -171,5 +172,248 @@ func TestWaveC_SRVOR_UpscaleImage2K_AlignedSizeAndFallback(t *testing.T) {
 	res2, err2 := cli.UpscaleImage2K(context.Background(), FilePart{Filename: "in.png", Data: buf512.Bytes()}, "2K精修")
 	if err2 != nil || len(res2.Data) != 1 || len(sizes) != 1 || sizes[0] != "1504x2048" {
 		t.Fatalf("2K 正常路径尺寸异常: err=%v sizes=%v", err2, sizes)
+	}
+}
+
+func TestWaveC_SRVOR_FL2VTurbo8AndV12Paths(t *testing.T) {
+	if strings.HasSuffix(TurboFL2V4StepPath, ".safetensors") || strings.HasSuffix(TurboFL2V8StepPath, ".safetensors") || strings.HasSuffix(TurboRef2V8StepPath, ".safetensors") {
+		t.Fatalf("Turbo 权重必须使用 PEFT 目录封装而非受限单文件 .safetensors: 4step=%s 8step=%s ref2v=%s", TurboFL2V4StepPath, TurboFL2V8StepPath, TurboRef2V8StepPath)
+	}
+	if !strings.Contains(TurboFL2V4StepPath, "h3-turbo4-v12") || !strings.Contains(TurboFL2V8StepPath, "h3-turbo8-fl2v-v12") || !strings.Contains(TurboRef2V8StepPath, "h3-turbo8-ref2v-v11") {
+		t.Fatalf("Turbo 权重路径应指向已实测 PEFT 目录: 4step=%s 8step=%s ref2v=%s", TurboFL2V4StepPath, TurboFL2V8StepPath, TurboRef2V8StepPath)
+	}
+	if cfg := ResolveH3LoRAConfig("fl2v_turbo8", 0); cfg == nil || cfg.LocalPath != TurboFL2V8StepPath || cfg.Name != "h3-turbo8-fl2v-v12" || cfg.Scale != 1.0 {
+		t.Fatalf("ResolveH3LoRAConfig fl2v_turbo8 解析异常: %+v", cfg)
+	}
+
+	var gotSteps, gotShift, gotLoRA string
+	var gotExtra map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseMultipartForm(8 << 20)
+		gotSteps = r.FormValue("num_inference_steps")
+		gotShift = r.FormValue("flow_shift")
+		gotLoRA = r.FormValue("lora")
+		gotExtra = nil
+		_ = json.Unmarshal([]byte(r.FormValue("extra_params")), &gotExtra)
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("OK_MP4"))
+	}))
+	defer srv.Close()
+
+	cli := NewClient(config.SRVORConfig{VideoURL: srv.URL})
+	for _, tm := range []string{"fl2v_turbo8", "ref2v_turbo8"} {
+		_, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+			Prompt:      "steady dolly shot",
+			Task:        "fl2va",
+			TurboMode:   tm,
+			AntiLiquify: "balanced",
+			InputImages: []FilePart{{Filename: "first.png", Data: []byte("img")}},
+		})
+		if err != nil {
+			t.Fatalf("fl2va(%s) 调用失败: %v", tm, err)
+		}
+		if gotSteps != "9" || gotShift != "6" || !strings.Contains(gotLoRA, "h3-turbo8-fl2v-v12") || !strings.Contains(gotLoRA, `"scale":1`) {
+			t.Fatalf("fl2va(%s) 期望使用 h3-turbo8-fl2v-v12(steps=9,shift=6,scale=1)，实际 steps=%s shift=%s lora=%s", tm, gotSteps, gotShift, gotLoRA)
+		}
+		if gotExtra["sampler_mode"] != "euler" {
+			t.Fatalf("PEFT Turbo 8 步应透传推荐采样器 euler: %+v", gotExtra)
+		}
+		if gotExtra["anti_liquify"] != "balanced" {
+			t.Fatalf("未透传 anti_liquify=balanced: %+v", gotExtra)
+		}
+	}
+
+	// 验证显式传入旧 safetensors 单文件路径时自动纠偏至 PEFT 目录
+	_, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+		Prompt:      "legacy safetensors path rewrite",
+		Task:        "fl2va",
+		LoRA:        &LoRAConfig{Name: "turbo4", LocalPath: "/mnt/data/srvor/weights/Minimax-h3-Turbo/minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors"},
+		InputImages: []FilePart{{Filename: "first.png", Data: []byte("img")}},
+	})
+	if err != nil {
+		t.Fatalf("legacy path 测试失败: %v", err)
+	}
+	if strings.Contains(gotLoRA, ".safetensors") || !strings.Contains(gotLoRA, TurboFL2V4StepPath) || gotSteps != "5" {
+		t.Fatalf("旧 v1.2 safetensors 单文件路径未自动纠偏为 h3-turbo4-v12 PEFT 目录: steps=%s lora=%s", gotSteps, gotLoRA)
+	}
+
+	// 验证外层误传 res_multistep 给 fl2v_turbo8 时强制锁定 euler，以及 pika_4step 绑定 h3-pika-flex-4step-lite
+	_, err = cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+		Prompt:      "lock euler for turbo8",
+		Task:        "fl2va",
+		TurboMode:   "fl2v_turbo8",
+		SamplerMode: "res_multistep",
+		InputImages: []FilePart{{Filename: "first.png", Data: []byte("img")}},
+	})
+	if err != nil || gotExtra["sampler_mode"] != "euler" {
+		t.Fatalf("fl2v_turbo8 传入 res_multistep 时必须强制锁定 euler: err=%v extra=%+v", err, gotExtra)
+	}
+	if cfg := ResolveH3LoRAConfig("pika_4step", 0); cfg == nil || cfg.LocalPath != TurboPika4StepPath || cfg.Name != "h3-pika-flex-4step-lite" {
+		t.Fatalf("ResolveH3LoRAConfig pika_4step 解析异常: %+v", cfg)
+	}
+	_, err = cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+		Prompt:      "pika 4step crisp",
+		Task:        "fl2va",
+		TurboMode:   "pika_4step",
+		AntiLiquify: "max",
+		InputImages: []FilePart{{Filename: "first.png", Data: []byte("img")}},
+	})
+	if err != nil || gotSteps != "5" || gotShift != "6" || !strings.Contains(gotLoRA, "h3-pika-flex-4step-lite") || gotExtra["sampler_mode"] != "res_multistep" || gotExtra["anti_liquify"] != "max" {
+		t.Fatalf("pika_4step 参数异常: err=%v steps=%s shift=%s lora=%s extra=%+v", err, gotSteps, gotShift, gotLoRA, gotExtra)
+	}
+}
+
+func TestGenerateH3VideoAsyncPollAndDownload(t *testing.T) {
+	origInterval := h3AsyncPollInterval
+	h3AsyncPollInterval = 10 * time.Millisecond
+	defer func() { h3AsyncPollInterval = origInterval }()
+
+	// 1. 异步提交 -> queued -> in_progress -> completed -> /content 拉取，支持 60+ 分钟排队不超时
+	pollCount := 0
+	asyncSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos":
+			_ = r.ParseMultipartForm(4 << 20)
+			if r.FormValue("prompt") == "" {
+				http.Error(w, "missing prompt", http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_gen_ok", "status": "queued"})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/video_gen_ok":
+			pollCount++
+			if pollCount == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_gen_ok", "status": "in_progress"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "video_gen_ok", "status": "completed", "inference_time_s": 123.45, "peak_memory_mb": 26500.5,
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/video_gen_ok/content":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("ASYNC_MP4_OK"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer asyncSrv.Close()
+
+	cli := NewClient(config.SRVORConfig{VideoURL: asyncSrv.URL})
+	res, err := cli.GenerateH3VideoSync(context.Background(), H3VideoRequest{
+		Prompt: "ocean beach sprint", Task: "t2va", Duration: 4,
+	})
+	if err != nil {
+		t.Fatalf("异步轮询拉取失败: %v", err)
+	}
+	if string(res.MP4Bytes) != "ASYNC_MP4_OK" || res.RequestID != "video_gen_ok" || res.InferenceTimeS != "123.45" || res.PeakMemoryMB != "26500.5" {
+		t.Fatalf("异步响应字段不匹配: %+v", res)
+	}
+
+	// 2. failed 状态对象 error.message 解析
+	failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_gen_bad", "status": "queued"})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/video_gen_bad":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "video_gen_bad", "status": "failed", "error": map[string]any{"message": "oom on worker"},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer failSrv.Close()
+
+	failCli := NewClient(config.SRVORConfig{VideoURL: failSrv.URL})
+	if _, err := failCli.GenerateH3VideoSync(context.Background(), H3VideoRequest{Prompt: "x", Task: "t2va"}); err == nil || !strings.Contains(err.Error(), "oom on worker") {
+		t.Fatalf("期望返回异步失败详情 oom on worker，实际 %v", err)
+	}
+
+	// 3. 当远端返回 404 不支持 /v1/videos 时自动回退 /v1/videos/sync
+	fbSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/videos/sync" {
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("SYNC_FALLBACK_OK"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer fbSrv.Close()
+
+	fbCli := NewClient(config.SRVORConfig{VideoURL: fbSrv.URL})
+	fbRes, err := fbCli.GenerateH3VideoSync(context.Background(), H3VideoRequest{Prompt: "fallback", Task: "t2va"})
+	if err != nil || string(fbRes.MP4Bytes) != "SYNC_FALLBACK_OK" {
+		t.Fatalf("404 回退 /v1/videos/sync 失败: err=%v res=%+v", err, fbRes)
+	}
+}
+
+func TestWithH3StatusHookAsyncQueueSequence(t *testing.T) {
+	origInterval := h3AsyncPollInterval
+	h3AsyncPollInterval = 10 * time.Millisecond
+	defer func() { h3AsyncPollInterval = origInterval }()
+
+	pollIdx := 0
+	asyncSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/videos":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_hook_ok", "status": "queued"})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/video_hook_ok":
+			pollIdx++
+			switch pollIdx {
+			case 1:
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_hook_ok", "status": "queued"})
+			case 2:
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_hook_ok", "status": "in_progress"})
+			default:
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "video_hook_ok", "status": "completed"})
+			}
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/videos/video_hook_ok/content":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("HOOK_MP4_OK"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer asyncSrv.Close()
+
+	var got []string
+	cli := NewClient(config.SRVORConfig{VideoURL: asyncSrv.URL})
+	ctx := WithH3StatusHook(context.Background(), func(status string) {
+		got = append(got, status)
+	})
+	res, err := cli.GenerateH3VideoSync(ctx, H3VideoRequest{Prompt: "queue hook test", Task: "t2va", Duration: 4})
+	if err != nil || string(res.MP4Bytes) != "HOOK_MP4_OK" {
+		t.Fatalf("异步队列回调测试失败: err=%v res=%+v", err, res)
+	}
+	want := []string{"queued", "in_progress", "completed"}
+	if len(got) != len(want) {
+		t.Fatalf("状态回调去重序期望 %v，实际 %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("第 %d 次状态回调期望 %q，实际 %q (全部=%v)", i, want[i], got[i], got)
+		}
+	}
+
+	// 回落同步 /v1/videos/sync 时应回调 running
+	syncSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/videos/sync" {
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("SYNC_HOOK_OK"))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer syncSrv.Close()
+
+	var syncGot []string
+	syncCli := NewClient(config.SRVORConfig{VideoURL: syncSrv.URL})
+	syncCtx := WithH3StatusHook(context.Background(), func(status string) {
+		syncGot = append(syncGot, status)
+	})
+	if _, err := syncCli.GenerateH3VideoSync(syncCtx, H3VideoRequest{Prompt: "sync fallback", Task: "t2va"}); err != nil {
+		t.Fatalf("sync fallback 失败: %v", err)
+	}
+	if len(syncGot) != 1 || syncGot[0] != "running" {
+		t.Fatalf("同步兜底期望回调 [running]，实际 %v", syncGot)
 	}
 }

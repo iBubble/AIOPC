@@ -60,22 +60,71 @@ func resolveOpsRemoteVoice(ctx context.Context, d *common.Deps, workspaceID, voi
 		}
 	}
 	if vid != "" {
-		p := resolveAssetFilePath(d, "catalog", "preset_voices.json")
-		if raw, err := os.ReadFile(p); err == nil {
-			var wrap struct {
-				Items []struct {
-					ID            string `json:"id"`
-					RemoteVoiceID string `json:"remote_voice_id"`
-					Dialect       string `json:"dialect"`
-				} `json:"items"`
-			}
-			if json.Unmarshal(raw, &wrap) == nil {
-				for _, it := range wrap.Items {
-					if strings.EqualFold(it.ID, vid) && strings.TrimSpace(it.RemoteVoiceID) != "" {
-						if effDialect == "" {
-							effDialect = it.Dialect
+		for _, catFile := range []string{"shared_voices.json", "preset_voices.json"} {
+			p := resolveAssetFilePath(d, "catalog", catFile)
+			if raw, err := os.ReadFile(p); err == nil {
+				var wrap struct {
+					Items []struct {
+						ID                string `json:"id"`
+						RemoteVoiceID     string `json:"remote_voice_id"`
+						ExternalLearnName string `json:"external_learn_name"`
+						Dialect           string `json:"dialect"`
+						SamplePath        string `json:"sample_path"`
+					} `json:"items"`
+				}
+				if json.Unmarshal(raw, &wrap) == nil {
+					for _, it := range wrap.Items {
+						if strings.EqualFold(it.ID, vid) {
+							if effDialect == "" {
+								effDialect = it.Dialect
+							}
+							if strings.TrimSpace(it.RemoteVoiceID) != "" {
+								return strings.TrimSpace(it.RemoteVoiceID), effDialect
+							}
+							learnName := "共享外部_" + it.ID
+							if strings.TrimSpace(it.ExternalLearnName) != "" {
+								learnName = strings.TrimSpace(it.ExternalLearnName)
+							}
+							if d != nil && d.SRVOR != nil {
+								if list, lErr := d.SRVOR.ListVoices(ctx); lErr == nil {
+									if voices, ok := list["voices"].([]any); ok {
+										for _, v := range voices {
+											if m, ok := v.(map[string]any); ok && strings.EqualFold(strFromAny(m["name"]), learnName) {
+												if rid := strFromAny(m["id"]); rid != "" {
+													return rid, effDialect
+												}
+											}
+										}
+									}
+								}
+								relSample := strings.TrimPrefix(filepath.ToSlash(it.SamplePath), "/")
+								var sampleCandidates []string
+								if d.Config != nil {
+									if strings.HasPrefix(relSample, "output/") && d.Config.OutputDir != "" {
+										sampleCandidates = append(sampleCandidates, filepath.Join(d.Config.OutputDir, strings.TrimPrefix(relSample, "output/")))
+									}
+									if d.Config.AssetsDir != "" {
+										sampleCandidates = append(sampleCandidates, filepath.Join(filepath.Dir(d.Config.AssetsDir), filepath.FromSlash(relSample)))
+									}
+								}
+								sampleCandidates = append(sampleCandidates, filepath.FromSlash(relSample), filepath.Join("..", filepath.FromSlash(relSample)))
+								for _, abs := range sampleCandidates {
+									if b, rErr := os.ReadFile(abs); rErr == nil && len(b) > 0 {
+										if learned, lErr := d.SRVOR.LearnVoice(ctx, srvor.FilePart{Filename: filepath.Base(abs), Data: b}, learnName); lErr == nil {
+											if vObj, ok := learned["voice"].(map[string]any); ok {
+												if rid := strFromAny(vObj["id"]); rid != "" {
+													return rid, effDialect
+												}
+											}
+											if rid := strFromAny(learned["id"]); rid != "" {
+												return rid, effDialect
+											}
+										}
+										break
+									}
+								}
+							}
 						}
-						return strings.TrimSpace(it.RemoteVoiceID), effDialect
 					}
 				}
 			}
@@ -365,32 +414,34 @@ func buildOpsRenderMediaRequest(
 	return mwReq
 }
 
+type opsRenderVideoReq struct {
+	SourceAssetID string            `json:"source_asset_id"`
+	VoiceAssetID  string            `json:"voice_asset_id"`
+	DubAssetID    string            `json:"dub_asset_id"`
+	AudioAssetID  string            `json:"audio_asset_id"`
+	VoiceID       string            `json:"voice_id"`
+	VoiceText     string            `json:"voice_text"`
+	Dialect       string            `json:"dialect"`
+	AutoVoiceover bool              `json:"auto_voiceover"`
+	TemplateID    string            `json:"template_id"`
+	Title         string            `json:"title"`
+	AudioMixMode  string            `json:"audio_mix_mode"` // keep_original | duck_original | replace_original
+	Subtitles     []SubtitleCueItem `json:"subtitles"`
+	SubtitleText  string            `json:"subtitle_text"`
+	BurnSubtitles *bool             `json:"burn_subtitles"`
+	AutoSubtitles bool              `json:"auto_subtitles"`
+	DurationSec   float64           `json:"duration_sec"`
+	Width         int               `json:"width"`
+	Height        int               `json:"height"`
+}
+
 func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := requireClaims(w, r)
 		if !ok || !requireDB(w, d) {
 			return
 		}
-		var req struct {
-			SourceAssetID string            `json:"source_asset_id"`
-			VoiceAssetID  string            `json:"voice_asset_id"`
-			DubAssetID    string            `json:"dub_asset_id"`
-			AudioAssetID  string            `json:"audio_asset_id"`
-			VoiceID       string            `json:"voice_id"`
-			VoiceText     string            `json:"voice_text"`
-			Dialect       string            `json:"dialect"`
-			AutoVoiceover bool              `json:"auto_voiceover"`
-			TemplateID    string            `json:"template_id"`
-			Title         string            `json:"title"`
-			AudioMixMode  string            `json:"audio_mix_mode"` // keep_original | duck_original | replace_original
-			Subtitles     []SubtitleCueItem `json:"subtitles"`
-			SubtitleText  string            `json:"subtitle_text"`
-			BurnSubtitles *bool             `json:"burn_subtitles"`
-			AutoSubtitles bool              `json:"auto_subtitles"`
-			DurationSec   float64           `json:"duration_sec"`
-			Width         int               `json:"width"`
-			Height        int               `json:"height"`
-		}
+		var req opsRenderVideoReq
 		if err := common.DecodeJSON(r, &req); err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
@@ -434,7 +485,8 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 				"source_asset_id": req.SourceAssetID, "voice_asset_id": req.VoiceAssetID,
 				"voice_id": req.VoiceID, "voice_text": req.VoiceText, "dialect": req.Dialect,
 				"auto_voiceover": req.AutoVoiceover, "template_id": req.TemplateID,
-				"audio_mix_mode": req.AudioMixMode, "width": width, "height": height,
+				"title": req.Title, "audio_mix_mode": req.AudioMixMode,
+				"duration_sec": req.DurationSec, "width": width, "height": height,
 				"burn_subtitles": burnSubs, "auto_subtitles": req.AutoSubtitles,
 				"subtitle_text": req.SubtitleText, "subtitles": req.Subtitles,
 			},
@@ -443,111 +495,125 @@ func handleOpsRenderVideo(d *common.Deps) http.HandlerFunc {
 			common.WriteTaskCreateError(w, err)
 			return
 		}
-		go func() {
-			defer recoverClipOpsPanic(d, claims.WorkspaceID, task.ID, "短视频9:16渲染", nil)
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
-			defer cancel()
-			d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, task.ID, cancel)
-			defer d.Queue.UnregisterCancel(task.ID)
-
-			src, err := loadAsset(ctx, d, claims.WorkspaceID, req.SourceAssetID)
-			if err != nil {
-				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
-				return
-			}
-			var voicePath, generatedVoiceAssetID, voiceScriptSource string
-			effVoiceAssetID := req.VoiceAssetID
-			if effVoiceAssetID != "" {
-				if va, err := loadAsset(ctx, d, claims.WorkspaceID, effVoiceAssetID); err == nil {
-					voicePath = va.AbsPath
-				}
-			}
-			cues := sanitizeSubtitleCues(req.Subtitles)
-			if burnSubs {
-				if len(cues) == 0 && strings.TrimSpace(req.SubtitleText) != "" {
-					dur := req.DurationSec
-					if dur <= 0 {
-						dur = src.DurationSec
-					}
-					cues = buildCuesFromPlainSubtitleText(req.SubtitleText, dur)
-				}
-				if len(cues) == 0 && (req.AutoSubtitles || req.BurnSubtitles != nil) && d.SRVOR != nil {
-					subSrc := src.AbsPath
-					if voicePath != "" {
-						subSrc = voicePath
-					}
-					if raw, err := os.ReadFile(subSrc); err == nil {
-						if ext, err := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(subSrc), Data: raw}, "zh", req.Title, true); err == nil {
-							cues = sanitizeSubtitleCues(extractCuesFromMap(ext))
-						}
-					}
-				}
-			} else {
-				cues = []SubtitleCueItem{}
-			}
-			if voicePath == "" && req.AudioMixMode != "keep_original" && (req.AutoVoiceover || strings.TrimSpace(req.VoiceID) != "" || strings.TrimSpace(req.VoiceText) != "") {
-				if scriptText, textSrc := resolveOpsVoiceText(req.VoiceText, req.SubtitleText, cues, req.Title); scriptText != "" {
-					if vAst, _, vErr := synthesizeAndSaveOpsVoice(ctx, d, claims.WorkspaceID, claims.UserID, req.VoiceID, req.Dialect, "+0%", "mp3", scriptText, textSrc); vErr == nil && vAst != nil {
-						effVoiceAssetID = vAst.ID
-						generatedVoiceAssetID = vAst.ID
-						voiceScriptSource = textSrc
-						voicePath = vAst.AbsPath
-					}
-				}
-			}
-
-			outRel := filepath.Join("assets", claims.WorkspaceID, "clip_output", fmt.Sprintf("ops_%s.mp4", task.ID))
-			outAbs, _ := d.Storage.SafePath(outRel)
-			_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
-			safeCues := sanitizeSubtitleCues(cues)
-			mwReq := buildOpsRenderMediaRequest(
-				req.Title, req.TemplateID, outAbs, src.AssetType, src.AbsPath,
-				voicePath, req.AudioMixMode, req.DurationSec, width, height, safeCues,
-			)
-			_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusRunning, 40, 1, 2, "调用 Media Worker 合成 9:16 竖屏成片", "", "", nil)
-			if _, err := d.Media.RenderTemplate(ctx, mwReq); err != nil {
-				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
-				return
-			}
-			voiceApplied := voicePath != "" && req.AudioMixMode == "replace_original"
-			if voicePath != "" && (req.AudioMixMode == "duck_original" || req.AudioMixMode == "keep_original") && d.SRVOR != nil {
-				ambient := 0.2
-				if req.AudioMixMode == "keep_original" {
-					ambient = 0.85
-				}
-				_ = d.Queue.UpdateProgress(ctx, claims.WorkspaceID, task.ID, queue.StatusRunning, 75, 2, 2, "执行配音与原声混音", "", "", nil)
-				if vRaw, err1 := os.ReadFile(outAbs); err1 == nil {
-					if aRaw, err2 := os.ReadFile(voicePath); err2 == nil {
-						if mixed, err3 := d.SRVOR.ReplaceAudio(ctx, srvor.FilePart{Filename: "rendered.mp4", Data: vRaw}, srvor.FilePart{Filename: filepath.Base(voicePath), Data: aRaw}, ambient); err3 == nil && mixed.IsBinary && len(mixed.BinaryData) > 0 {
-							_ = os.WriteFile(outAbs, mixed.BinaryData, 0o644)
-							voiceApplied = true
-						}
-					}
-				}
-			}
-			ast, err := registerAssetAtPath(ctx, d, claims.WorkspaceID, claims.UserID, "video", "clip_output", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", map[string]any{
-				"template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode, "voice_asset_id": effVoiceAssetID,
-				"generated_voice_asset_id": generatedVoiceAssetID, "voice_script_source": voiceScriptSource,
-				"voice_applied": voiceApplied, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
-				"width": width, "height": height, "short_ops": true,
-			})
-			if err != nil {
-				failTaskSafe(d, claims.WorkspaceID, task.ID, err.Error())
-				return
-			}
-			outURL := assetDownloadURL(ast.ID)
-			_ = d.Queue.UpdateProgress(context.Background(), claims.WorkspaceID, task.ID, queue.StatusCompleted, 100, 2, 2, "竖屏短视频合成完成", "", ast.ID, map[string]any{
-				"output_asset_id": ast.ID, "output_url": outURL, "video_url": outURL,
-				"voice_asset_id": effVoiceAssetID, "generated_voice_asset_id": generatedVoiceAssetID,
-				"voice_script_source": voiceScriptSource, "voice_applied": voiceApplied,
-				"width": width, "height": height, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
-			})
-		}()
+		req.Width, req.Height = width, height
+		go executeOpsRenderVideo(d, claims.WorkspaceID, claims.UserID, task.ID, req)
 		common.OK(w, map[string]any{
 			"task_id": task.ID, "template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode,
 			"voice_asset_id": req.VoiceAssetID, "burn_subtitles": burnSubs, "width": width, "height": height,
 		})
 	}
+}
+
+func executeOpsRenderVideo(d *common.Deps, workspaceID, userID, taskID string, req opsRenderVideoReq) {
+	defer recoverClipOpsPanic(d, workspaceID, taskID, "短视频9:16渲染", nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
+	defer d.Queue.UnregisterCancel(taskID)
+
+	burnSubs := req.BurnSubtitles == nil || *req.BurnSubtitles
+	width, height := req.Width, req.Height
+	if width <= 0 || height <= 0 {
+		width, height = 1080, 1920
+	}
+	if req.TemplateID == "" {
+		req.TemplateID = "ops_knowledge_blue"
+	}
+	if req.AudioMixMode == "" {
+		req.AudioMixMode = "duck_original"
+	}
+	src, err := loadAsset(ctx, d, workspaceID, req.SourceAssetID)
+	if err != nil {
+		failTaskSafe(d, workspaceID, taskID, err.Error())
+		return
+	}
+	var voicePath, generatedVoiceAssetID, voiceScriptSource string
+	effVoiceAssetID := req.VoiceAssetID
+	if effVoiceAssetID != "" {
+		if va, err := loadAsset(ctx, d, workspaceID, effVoiceAssetID); err == nil {
+			voicePath = va.AbsPath
+		}
+	}
+	cues := sanitizeSubtitleCues(req.Subtitles)
+	if burnSubs {
+		if len(cues) == 0 && strings.TrimSpace(req.SubtitleText) != "" {
+			dur := req.DurationSec
+			if dur <= 0 {
+				dur = src.DurationSec
+			}
+			cues = buildCuesFromPlainSubtitleText(req.SubtitleText, dur)
+		}
+		if len(cues) == 0 && (req.AutoSubtitles || req.BurnSubtitles != nil) && d.SRVOR != nil {
+			subSrc := src.AbsPath
+			if voicePath != "" {
+				subSrc = voicePath
+			}
+			if raw, err := os.ReadFile(subSrc); err == nil {
+				if ext, err := d.SRVOR.ExtractSubtitles(ctx, srvor.FilePart{Filename: filepath.Base(subSrc), Data: raw}, "zh", req.Title, true); err == nil {
+					cues = sanitizeSubtitleCues(extractCuesFromMap(ext))
+				}
+			}
+		}
+	} else {
+		cues = []SubtitleCueItem{}
+	}
+	if voicePath == "" && req.AudioMixMode != "keep_original" && (req.AutoVoiceover || strings.TrimSpace(req.VoiceID) != "" || strings.TrimSpace(req.VoiceText) != "") {
+		if scriptText, textSrc := resolveOpsVoiceText(req.VoiceText, req.SubtitleText, cues, req.Title); scriptText != "" {
+			if vAst, _, vErr := synthesizeAndSaveOpsVoice(ctx, d, workspaceID, userID, req.VoiceID, req.Dialect, "+0%", "mp3", scriptText, textSrc); vErr == nil && vAst != nil {
+				effVoiceAssetID = vAst.ID
+				generatedVoiceAssetID = vAst.ID
+				voiceScriptSource = textSrc
+				voicePath = vAst.AbsPath
+			}
+		}
+	}
+
+	outRel := filepath.Join("assets", workspaceID, "clip_output", fmt.Sprintf("ops_%s.mp4", taskID))
+	outAbs, _ := d.Storage.SafePath(outRel)
+	_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
+	safeCues := sanitizeSubtitleCues(cues)
+	mwReq := buildOpsRenderMediaRequest(
+		req.Title, req.TemplateID, outAbs, src.AssetType, src.AbsPath,
+		voicePath, req.AudioMixMode, req.DurationSec, width, height, safeCues,
+	)
+	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 40, 1, 2, "调用 Media Worker 合成 9:16 竖屏成片", "", "", nil)
+	if _, err := d.Media.RenderTemplate(ctx, mwReq); err != nil {
+		failTaskSafe(d, workspaceID, taskID, err.Error())
+		return
+	}
+	voiceApplied := voicePath != "" && req.AudioMixMode == "replace_original"
+	if voicePath != "" && (req.AudioMixMode == "duck_original" || req.AudioMixMode == "keep_original") && d.SRVOR != nil {
+		ambient := 0.2
+		if req.AudioMixMode == "keep_original" {
+			ambient = 0.85
+		}
+		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 75, 2, 2, "执行配音与原声混音", "", "", nil)
+		if vRaw, err1 := os.ReadFile(outAbs); err1 == nil {
+			if aRaw, err2 := os.ReadFile(voicePath); err2 == nil {
+				if mixed, err3 := d.SRVOR.ReplaceAudio(ctx, srvor.FilePart{Filename: "rendered.mp4", Data: vRaw}, srvor.FilePart{Filename: filepath.Base(voicePath), Data: aRaw}, ambient); err3 == nil && mixed.IsBinary && len(mixed.BinaryData) > 0 {
+					_ = os.WriteFile(outAbs, mixed.BinaryData, 0o644)
+					voiceApplied = true
+				}
+			}
+		}
+	}
+	ast, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "clip_output", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", map[string]any{
+		"template_id": req.TemplateID, "audio_mix_mode": req.AudioMixMode, "voice_asset_id": effVoiceAssetID,
+		"generated_voice_asset_id": generatedVoiceAssetID, "voice_script_source": voiceScriptSource,
+		"voice_applied": voiceApplied, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
+		"width": width, "height": height, "short_ops": true,
+	})
+	if err != nil {
+		failTaskSafe(d, workspaceID, taskID, err.Error())
+		return
+	}
+	outURL := assetDownloadURL(ast.ID)
+	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 2, 2, "竖屏短视频合成完成", "", ast.ID, map[string]any{
+		"output_asset_id": ast.ID, "output_url": outURL, "video_url": outURL,
+		"voice_asset_id": effVoiceAssetID, "generated_voice_asset_id": generatedVoiceAssetID,
+		"voice_script_source": voiceScriptSource, "voice_applied": voiceApplied,
+		"width": width, "height": height, "burn_subtitles": burnSubs, "subtitle_count": len(safeCues),
+	})
 }
 
 func handleListOpsPublishTasks(d *common.Deps) http.HandlerFunc {

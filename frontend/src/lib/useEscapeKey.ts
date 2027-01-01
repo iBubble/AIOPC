@@ -10,7 +10,7 @@ export function useEscapeKey(active: boolean, onEscape: () => void): void {
   useEffect(() => {
     if (!active) return undefined;
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
+      if (ev.key === 'Escape' && !ev.isComposing) {
         ev.stopPropagation();
         cbRef.current();
       }

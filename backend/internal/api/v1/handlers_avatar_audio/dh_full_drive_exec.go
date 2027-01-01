@@ -192,6 +192,10 @@ func (h *Handler) runExternalFullDrivePoller(claims *security.Claims, taskID, re
 					"remote_task_id": remoteID, "remote_data": extResp,
 				})
 				return
+			case "queued", "pending", "submitted", "waiting", "in_queue":
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusQueued, progress, 0, 0, "外部全驱云端排队等待中", "", "", map[string]any{
+					"remote_task_id": remoteID, "channel_type": ch.ChannelType, "remote_data": extResp,
+				})
 			default:
 				if remotePct > progress && remotePct < 95 {
 					progress = remotePct
@@ -313,6 +317,10 @@ func (h *Handler) archiveExternalFullDriveResult(ctx context.Context, claims *se
 
 // runLocalFullDriveWorker 未配置外部 Key 时的本地全驱管线：VoiceClone/CosyVoice3 + Ditto LivePortrait + Media Worker 分辨率增强。
 func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remoteID string, req fullDriveSubmitReq, engineLabel string) {
+	h.runLocalFullDriveWorkerWithResume(claims, taskID, remoteID, req, engineLabel, false)
+}
+
+func (h *Handler) runLocalFullDriveWorkerWithResume(claims *security.Claims, taskID, remoteID string, req fullDriveSubmitReq, engineLabel string, resume bool) {
 	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "本地全驱数字人")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
 	if h.d != nil && h.d.Queue != nil {
@@ -399,9 +407,12 @@ func (h *Handler) runLocalFullDriveWorker(claims *security.Claims, taskID, remot
 		Framing: framing, MotionTemplateID: req.MotionTemplateID,
 		PerformancePrompt: req.PerformancePrompt, EngineLabel: livingAvatarEngineLabel(driverEng),
 		TimelineActions: sortedTimeline, VisibleBody: req.VisibleBody,
-		MotionMode: req.MotionMode, AIAutoMotion: req.AIAutoMotion,
+		MotionMode: req.MotionMode, AIAutoMotion: req.AIAutoMotion, Resume: resume,
 	})
 	if err != nil {
+		if h.d != nil && h.d.Queue != nil && h.d.Queue.IsShuttingDown() {
+			return
+		}
 		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 50, 0, segTotal, "本地全驱管线执行失败", err.Error(), "", nil)
 		return
 	}

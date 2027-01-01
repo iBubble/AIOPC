@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Clock, Play, Plus, Search, ShieldCheck, Trash2, Volume2, X, XCircle } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { approveMotionTemplate, deleteMotionTemplate, fetchMotionTemplates, importMotionTemplate } from './api';
@@ -358,13 +359,19 @@ export const MotionLibTab: React.FC = () => {
                         type="button"
                         onClick={() => setConfirmDeleteId(item.id)}
                         className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5 text-[var(--text-muted)] hover:text-[var(--status-err)]"
-                        aria-label={`删除私有模板 ${item.name}`}
+                        aria-label={`删除 ${item.name}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     )
                   )}
                 </div>
+                <GenerationTimingBar
+                  startedAt={item.started_at}
+                  finishedAt={item.finished_at}
+                  generationDurationMs={item.generation_duration_ms}
+                  variant="compact"
+                />
               </div>
             );
           })}

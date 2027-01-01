@@ -1,5 +1,6 @@
 import React from 'react';
 import { Copy, Download, Eye, Image as ImageIcon } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { toThumbnailUrl } from '@/lib/mediaUrl';
 import { downloadWithAuth, ratioToAspectClass } from './helpers';
@@ -33,11 +34,11 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
         </div>
         <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">作品轨道暂无成片</p>
         <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
-          在下方多功能创作坞输入提示词、拖拽最多 9 张参考图或键入 @ 引入角色库资产即可开始创作。
+          在左侧参数面板输入提示词、拖拽最多 9 张参考图或键入 @ 引入角色库资产即可开始创作。
         </p>
       </div>
     ) : (
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 2xl:grid-cols-4">
         {items.map((item) => (
           <div
             key={item.id}
@@ -113,6 +114,14 @@ export const SmartImageGallery: React.FC<SmartImageGalleryProps> = ({
                   />
                 )}
               </div>
+              <GenerationTimingBar
+                startedAt={item.startedAt ?? item.task?.started_at}
+                finishedAt={item.finishedAt ?? item.task?.finished_at}
+                activeDurationMs={item.task?.active_duration_ms}
+                generationDurationMs={item.generationDurationMs ?? item.task?.generation_duration_ms}
+                status={item.task?.status}
+                variant="compact"
+              />
             </div>
           </div>
         ))}

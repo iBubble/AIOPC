@@ -2,8 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Activity, Music2, Music4 } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
+import { findVoiceCategory, normalizeVoiceCatalog, type CatalogVoiceItem } from '@/lib/voiceCatalog';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { BackendStatusTab } from './BackendStatusTab';
@@ -28,6 +32,9 @@ const INITIAL_FORM: MusicComposeForm = {
   seed: '',
   cot: 'full',
   outputFormat: 'mp3',
+  voiceSource: 'auto',
+  voiceId: '',
+  tempAudio: null,
 };
 
 /** 09 音乐创作模块：智能创作 + 音频扒谱（SheetSage2）+ 工作后台 */
@@ -53,6 +60,7 @@ const MusicStudioPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [notice, setNotice] = useState('');
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [voices, setVoices] = useState<CatalogVoiceItem[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [sseConnected, setSseConnected] = useState(false);
 
@@ -133,11 +141,24 @@ const MusicStudioPage: React.FC = () => {
     }
   }, []);
 
+  const loadVoices = useCallback(async () => {
+    try {
+      const res = await api.get<unknown>('/api/v1/voices');
+      setVoices(normalizeVoiceCatalog(res));
+    } catch {
+      // 忽略拉取音色异常
+    }
+  }, []);
+
   useEffect(() => {
     void loadTasks();
-  }, [loadTasks]);
+    void loadVoices();
+  }, [loadTasks, loadVoices]);
 
-  useAuthRefresh(() => void loadTasks());
+  useAuthRefresh(() => {
+    void loadTasks();
+    void loadVoices();
+  });
   useActiveTaskPolling(tasks, () => loadTasks(true), { intervalMs: 2000 });
 
   useEffect(() => {
@@ -155,6 +176,7 @@ const MusicStudioPage: React.FC = () => {
           const next = [...prev];
           next[idx] = {
             ...next[idx],
+            ...mergeTaskTimingFromEvent(next[idx], ev),
             status: ev.status,
             progress: ev.progress ?? next[idx].progress,
             stage: ev.stage ?? next[idx].stage,
@@ -221,10 +243,16 @@ const MusicStudioPage: React.FC = () => {
       setErrorMsg('非纯音乐模式请填写歌词，或勾选「纯音乐模式」');
       return;
     }
+    if (!form.instrumental && form.voiceSource === 'temp' && !form.tempAudio?.assetId) {
+      setErrorMsg('临时参考音色模式下请先上传 3–15s 人声音频');
+      return;
+    }
     setSubmitting(true);
     setErrorMsg('');
     try {
       const seedNum = form.seed.trim() !== '' ? Number(form.seed.trim()) : undefined;
+      const pickedVoice = voices.find((v) => v.id === form.voiceId);
+      const useCustomVoice = !form.instrumental && form.voiceSource !== 'auto';
       await api.post('/api/v1/music/generate', {
         title: form.title.trim() || '未命名原创音乐',
         style: form.style.trim(),
@@ -234,7 +262,13 @@ const MusicStudioPage: React.FC = () => {
         seed: Number.isFinite(seedNum) ? seedNum : undefined,
         cot: form.cot,
         output_format: form.outputFormat,
+        voice_source: useCustomVoice ? form.voiceSource : undefined,
+        voice_id: useCustomVoice && form.voiceSource !== 'temp' ? form.voiceId : undefined,
+        voice_name: useCustomVoice ? (form.voiceSource === 'temp' ? form.tempAudio?.filename : pickedVoice?.name) : undefined,
+        temp_audio_asset_id: useCustomVoice && form.voiceSource === 'temp' ? form.tempAudio?.assetId : undefined,
       });
+      revokeBlobUrl(form.tempAudio?.previewUrl);
+      setForm({ ...INITIAL_FORM });
       flashNotice('音乐任务已提交至 YuE2-3B 异步队列');
       await loadTasks();
     } catch (err) {
@@ -254,11 +288,11 @@ const MusicStudioPage: React.FC = () => {
     }
   };
 
-  const handleRetry = async (task: TaskRecord) => {
+  const handleRetry = async (task: TaskRecord, mode: 'resume' | 'restart' = 'resume') => {
     const id = task.id || task.task_id;
     if (!id) return;
     try {
-      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
+      await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`, { mode });
     } finally {
       void loadTasks(true);
     }
@@ -283,6 +317,14 @@ const MusicStudioPage: React.FC = () => {
         // 回退使用本地参数快照
       }
     }
+    const reusedVoiceId = typeof snap.voice_id === 'string' ? snap.voice_id : '';
+    const rawVoiceSource = typeof snap.voice_source === 'string' ? snap.voice_source : '';
+    const nextVoiceSource: MusicComposeForm['voiceSource'] =
+      rawVoiceSource === 'shared' || rawVoiceSource === 'system' || rawVoiceSource === 'temp'
+        ? rawVoiceSource
+        : reusedVoiceId
+          ? (findVoiceCategory(voices, reusedVoiceId) ?? 'shared')
+          : 'auto';
     setForm((prev) => ({
       ...prev,
       title: typeof snap.title === 'string' ? snap.title : task.title || prev.title,
@@ -291,6 +333,8 @@ const MusicStudioPage: React.FC = () => {
       instrumental: snap.instrumental !== undefined ? Boolean(snap.instrumental) : prev.instrumental,
       durationSec: typeof snap.duration_sec === 'number' ? snap.duration_sec : prev.durationSec,
       seed: snap.seed !== undefined && snap.seed !== null ? String(snap.seed) : prev.seed,
+      voiceSource: nextVoiceSource,
+      voiceId: reusedVoiceId || prev.voiceId,
     }));
     setActiveTab('compose');
     flashNotice('已一键回填该作品的曲风、歌词与随机种子');
@@ -336,10 +380,11 @@ const MusicStudioPage: React.FC = () => {
       </div>
 
       {activeTab === 'compose' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-6">
+        <SplitScrollGrid breakpoint="lg" gap="5">
+          <SplitScrollPane className="lg:col-span-6">
             <ComposePanel
               form={form}
+              voices={voices}
               polishing={polishing}
               submitting={submitting}
               errorMsg={errorMsg}
@@ -347,8 +392,8 @@ const MusicStudioPage: React.FC = () => {
               onPolishStyle={() => void handlePolishStyle()}
               onSubmit={(ev) => void handleSubmit(ev)}
             />
-          </div>
-          <div className="lg:col-span-6">
+          </SplitScrollPane>
+          <SplitScrollPane className="lg:col-span-6">
             <MusicTaskQueue
               tasks={tasks}
               loading={loadingTasks}
@@ -359,8 +404,8 @@ const MusicStudioPage: React.FC = () => {
               onReuse={handleReuse}
               onDelete={handleDelete}
             />
-          </div>
-        </div>
+          </SplitScrollPane>
+        </SplitScrollGrid>
       )}
 
       {activeTab === 'transcribe' && <TranscribeTab />}

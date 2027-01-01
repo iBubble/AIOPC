@@ -79,6 +79,9 @@ export const DialectTtsSection: React.FC<DialectTtsSectionProps> = ({
       if (!res.url) throw new Error('合成完成但未返回音频地址');
       setAudioIsBlob(res.isBlobUrl);
       setAudioUrl(res.url);
+      setText('');
+      setDialect('standard');
+      setSpeed(1.0);
       setHistoryRefresh((n) => n + 1);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '克隆 TTS 方言合成失败');

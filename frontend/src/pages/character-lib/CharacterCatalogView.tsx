@@ -71,6 +71,7 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
         if (kind === 'pose') {
           query.angle = angleKey;
           if (primaryFilter !== '全部') query.category = primaryFilter;
+          if (secondaryFilter !== '全部') query.group = secondaryFilter;
         } else if (kind === 'outfit') {
           if (primaryFilter !== '全部') query.category = primaryFilter;
           if (secondaryFilter !== '全部') query.group = secondaryFilter;
@@ -127,6 +128,7 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
 
   const secondaryOptions = useMemo<FacetOption[]>(() => {
     if (sourceMode === 'gallery') {
+      if (kind === 'pose') return normalizeFacetArray(rawFacets.pose_series, '全部系列');
       if (kind === 'outfit') return normalizeFacetArray(rawFacets.costume_groups || rawFacets.groups, '全部部位');
       if (kind === 'portrait') {
         const hairs = normalizeFacetArray(rawFacets.face_hairs || rawFacets.hairs, '全部发型');
@@ -215,7 +217,7 @@ export const CharacterCatalogView: React.FC<CharacterCatalogViewProps> = ({ kind
         keyword={keyword} onKeywordChange={(v) => { setKeyword(v); setPage(1); }}
         angleKey={angleKey} onAngleChange={(v) => { setAngleKey(v); setPage(1); }}
         primaryFilter={primaryFilter} onPrimaryChange={(v) => { setPrimaryFilter(v); setPage(1); }}
-        secondaryFilter={secondaryFilter} onSecondaryChange={(v) => { setSecondaryFilter(v); setPage(1); }}
+        secondaryFilter={secondaryFilter} onSecondaryChange={(v) => { setSecondaryFilter(v); if (kind === 'pose') setPrimaryFilter('全部'); setPage(1); }}
         colorFilter={colorFilter} onColorChange={(v) => { setColorFilter(v); setPage(1); }}
         genderFilter={genderFilter} onGenderChange={(v) => { setGenderFilter(v); setPage(1); }}
         primaryOptions={primaryOptions} secondaryOptions={secondaryOptions} colorOptions={colorOptions}

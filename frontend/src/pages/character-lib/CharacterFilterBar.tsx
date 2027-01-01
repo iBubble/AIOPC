@@ -96,6 +96,18 @@ export const CharacterFilterBar: React.FC<CharacterFilterBarProps> = ({
         </div>
       )}
 
+      {kind === 'pose' && sourceMode === 'gallery' && secondaryOptions && secondaryOptions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] text-[var(--text-muted)]">构图系列：</span>
+          {secondaryOptions.map((opt) => (
+            <button key={opt.key} type="button" onClick={() => onSecondaryChange(opt.key)} className={pillCls(secondaryFilter === opt.key)}>
+              <span>{opt.label}</span>
+              {opt.count !== undefined && <span className="font-mono text-[10px] opacity-70">{opt.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-1 text-[11px] text-[var(--text-muted)]">
           {kind === 'pose' ? '动作分类：' : kind === 'outfit' ? '季节 / 分类：' : '脸部 / 造型分区：'}

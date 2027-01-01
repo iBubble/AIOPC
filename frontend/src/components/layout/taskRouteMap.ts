@@ -20,6 +20,9 @@ export function resolveTaskRoute(task: TaskRecord): TaskRouteInfo {
   const sub = String(task.sub_mode ?? '').toLowerCase();
 
   if (mod === 'image' || mod === 'image_gen' || mod === 'image_edit') {
+    if (sub === 'grid_storyboard') {
+      return { moduleLabel: '宫格分镜图制作', path: '/video-gen?tab=grid-storyboard' };
+    }
     return { moduleLabel: '智能图片', path: '/image-gen?tab=smart-image' };
   }
   if (mod === 'ecommerce' || mod === 'ecommerce_pack') {

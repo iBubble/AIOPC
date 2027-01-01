@@ -31,7 +31,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
   }, [sessions, query]);
 
   return (
-    <aside className="studio-card flex h-full w-full flex-col rounded-2xl lg:w-[272px] lg:shrink-0">
+    <aside className="studio-card flex h-full w-full flex-col rounded-2xl max-lg:max-h-[280px]">
       <div className="border-b border-[var(--border-subtle)] p-3.5">
         <button
           type="button"
@@ -54,7 +54,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 space-y-1 overflow-y-auto p-2">
+      <div className="flex-1 space-y-1 overflow-y-auto overscroll-y-contain p-2">
         {loading && sessions.length === 0 ? (
           <div className="px-3 py-8 text-center text-xs text-[var(--text-muted)]">正在加载会话...</div>
         ) : filtered.length === 0 ? (

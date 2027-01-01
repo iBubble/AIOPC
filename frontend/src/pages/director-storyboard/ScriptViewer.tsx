@@ -123,7 +123,7 @@ export const ScriptViewer: React.FC<ScriptViewerProps> = ({ script, onSendToCons
             <button
               type="button"
               onClick={() =>
-                navigate('/image-gen?tab=grid-storyboard', {
+                navigate('/video-gen?tab=grid-storyboard', {
                   state: {
                     tab: 'grid-storyboard',
                     gridStoryboardSeed: {

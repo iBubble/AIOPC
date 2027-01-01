@@ -41,6 +41,7 @@ type longAudioPipelineOpts struct {
 	Resolution        string // 480p | 512p | 720p
 	Seed              *int64
 	UseLegacyLipsync  bool // 仅模式 3 首帧分段等需传统 :29198 分段路径时置 true
+	Resume            bool // true 时复用已落盘的已完成分段，false 时清理历史缓存从头重跑
 }
 
 type audioSegSlice struct {
@@ -85,7 +86,10 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 		return nil, 0, err
 	}
 	defer os.RemoveAll(workDir)
-	segCacheDir := h.taskSegCacheDir(taskID)
+	segCacheDir := h.taskWorkspaceSegCacheDir(claims.WorkspaceID, taskID)
+	if !opts.Resume {
+		_ = os.RemoveAll(segCacheDir)
+	}
 	_ = os.MkdirAll(segCacheDir, 0o755)
 
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 8, 0, 0, "正在智能切分长音频段落", "", "", nil)
@@ -106,7 +110,10 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 		return nil, 0, errors.New("长音频切段结果为空")
 	}
 	total := len(segs)
-	completedCache := h.loadCompletedSegmentCache(ctx, taskID)
+	completedCache := map[int]string{}
+	if opts.Resume {
+		completedCache = h.loadCompletedSegmentCache(ctx, taskID)
+	}
 	for _, s := range segs {
 		if _, ok := completedCache[s.Index]; !ok {
 			h.upsertTaskSegment(context.Background(), taskID, s.Index, queue.StatusQueued, s.StartSec, s.EndSec, "", "", nil)
@@ -118,6 +125,7 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 	curImgBytes := opts.ImageBytes
 	clipPaths := make([]string, 0, total)
 	trimDurations := make([]float64, 0, total)
+	completedSegments := make([]map[string]any, 0, total)
 	baseStylePrompt := buildStylePrompt(opts.PerformanceStyle, opts.PerformancePrompt)
 	// 默认走 media-worker 毫秒级纯净底片 + Ditto LivePortrait（0 乱码文字、0 乱张嘴打架、0 时长漂移）；
 	// 仅当显式启用 timeline 模式且含有效动作指令时才允许受控闭口对齐 H3。
@@ -148,8 +156,14 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 						}
 					}
 				}
+				completedSegments = append(completedSegments, map[string]any{
+					"seg_index": seg.Index, "index": seg.Index, "label": fmt.Sprintf("第 %d/%d 段（断点复用）", seg.Index, total),
+					"clip_path": cachedClip, "duration_sec": segDur, "status": queue.StatusCompleted, "media_type": "video", "reused": true,
+				})
 				pct := 12 + int(float64(seg.Index)/float64(total)*72.0)
-				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, total, fmt.Sprintf("第 %d/%d 段 · 复用断点已完成片段", seg.Index, total), "", "", nil)
+				h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, total, fmt.Sprintf("第 %d/%d 段 · 复用断点已完成片段", seg.Index, total), "", "", map[string]any{
+					"completed_segments": completedSegments,
+				})
 				continue
 			}
 		}
@@ -172,7 +186,8 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 			return nil, total, err
 		}
 		vocalsPart := &srvor.FilePart{Filename: filepath.Base(seg.Path), Data: segAudioBytes}
-		lipRes, err := h.d.SRVOR.ProcessLipsync(ctx, srvor.FilePart{Filename: filepath.Base(baseClip), Data: baseBytes}, vocalsPart, opts.LipsyncMode, 0, true)
+		lipCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusSegmented, 12+int(float64(i)/float64(total)*72.0), seg.Index, total, fmt.Sprintf("第 %d/%d 段 · 口型驱动生成中", seg.Index, total))
+		lipRes, err := h.d.SRVOR.ProcessLipsync(lipCtx, srvor.FilePart{Filename: filepath.Base(baseClip), Data: baseBytes}, vocalsPart, opts.LipsyncMode, 0, true)
 		if err != nil {
 			h.upsertTaskSegment(context.Background(), taskID, seg.Index, queue.StatusFailed, seg.StartSec, seg.EndSec, "", err.Error(), nil)
 			return nil, total, fmt.Errorf("第 %d/%d 段口型驱动失败: %w", seg.Index, total, err)
@@ -206,9 +221,15 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 		}
 		clipPaths = append(clipPaths, finalClip)
 		trimDurations = append(trimDurations, segDur)
+		completedSegments = append(completedSegments, map[string]any{
+			"seg_index": seg.Index, "index": seg.Index, "label": fmt.Sprintf("第 %d/%d 段", seg.Index, total),
+			"clip_path": finalClip, "duration_sec": segDur, "status": queue.StatusCompleted, "media_type": "video",
+		})
 		pct := 12 + int(float64(seg.Index)/float64(total)*72.0)
 		h.upsertTaskSegment(context.Background(), taskID, seg.Index, queue.StatusCompleted, seg.StartSec, seg.EndSec, "", "", segMeta)
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, total, fmt.Sprintf("第 %d/%d 段 · 分段采样", seg.Index, total), "", "", nil)
+		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, total, fmt.Sprintf("第 %d/%d 段 · 分段采样", seg.Index, total), "", "", map[string]any{
+			"completed_segments": completedSegments,
+		})
 	}
 
 	h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 88, total, total, "正在无痕拼接并覆盖完整原声音轨", "", "", nil)
@@ -255,6 +276,17 @@ func (h *Handler) runLongAudioPipeline(ctx context.Context, claims *security.Cla
 }
 
 func (h *Handler) taskSegCacheDir(taskID string) string {
+	return h.taskWorkspaceSegCacheDir("", taskID)
+}
+
+func (h *Handler) taskWorkspaceSegCacheDir(wsID, taskID string) string {
+	if h != nil && h.d != nil && h.d.Storage != nil && strings.TrimSpace(wsID) != "" {
+		safeWS := sanitizeFilename(wsID)
+		safeTask := sanitizeFilename(taskID)
+		if relPath, err := h.d.Storage.SafePath(filepath.Join("assets", safeWS, "dh_seg_cache", safeTask)); err == nil && relPath != "" {
+			return relPath
+		}
+	}
 	return filepath.Join(os.TempDir(), "opc-dh-segcache", sanitizeFilename(taskID))
 }
 

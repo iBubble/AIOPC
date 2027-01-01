@@ -4,7 +4,20 @@ import type {
   EcommerceTierId,
   ImageChannelId,
   LoraItem,
+  SmartImageParams,
 } from './types';
+
+export const INITIAL_SMART_IMAGE_PARAMS: SmartImageParams = {
+  prompt: '',
+  negativePrompt: '',
+  channel: 'z_image_turbo',
+  aspectRatio: '3:4',
+  count: 1,
+  loraId: '',
+  loraScale: 0.85,
+  refImages: [],
+  craftItemIds: [],
+};
 
 export interface ChannelMeta {
   id: ImageChannelId;

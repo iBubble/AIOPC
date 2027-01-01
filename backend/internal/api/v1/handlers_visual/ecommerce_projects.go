@@ -23,29 +23,33 @@ type ecommerceSlotOverride struct {
 }
 
 type ecommerceProjectView struct {
-	ID               string                           `json:"id"`
-	WorkspaceID      string                           `json:"workspace_id"`
-	MasterAssetID    string                           `json:"master_asset_id"`
-	ProductName      string                           `json:"product_name"`
-	PlatformTemplate string                           `json:"platform_template"`
-	DeliveryTier     string                           `json:"delivery_tier"`
-	CoreSelling      string                           `json:"core_selling_points"`
-	TargetAudience   string                           `json:"target_audience"`
-	StyleNotes       string                           `json:"style_notes"`
-	CopyIntro        string                           `json:"copy_intro"`
-	CopyDetail       string                           `json:"copy_detail"`
-	CopySpecs        string                           `json:"copy_specs"`
-	ProductSHA256    string                           `json:"product_sha256,omitempty"`
-	ClientRequestID  string                           `json:"client_request_id,omitempty"`
-	SlotOverrides    map[string]ecommerceSlotOverride `json:"slot_overrides,omitempty"`
-	CanRetry         bool                             `json:"can_retry,omitempty"`
-	LastTaskID       string                           `json:"last_task_id,omitempty"`
-	ErrorMessage     string                           `json:"error_message,omitempty"`
-	Status           string                           `json:"status"`
-	Slots            []ecommerceSlot                  `json:"slots"`
-	CategoryProgress map[string]any                   `json:"category_progress"`
-	CreatedAt        time.Time                        `json:"created_at"`
-	UpdatedAt        time.Time                        `json:"updated_at"`
+	ID                   string                           `json:"id"`
+	WorkspaceID          string                           `json:"workspace_id"`
+	MasterAssetID        string                           `json:"master_asset_id"`
+	ProductName          string                           `json:"product_name"`
+	PlatformTemplate     string                           `json:"platform_template"`
+	DeliveryTier         string                           `json:"delivery_tier"`
+	CoreSelling          string                           `json:"core_selling_points"`
+	TargetAudience       string                           `json:"target_audience"`
+	StyleNotes           string                           `json:"style_notes"`
+	CopyIntro            string                           `json:"copy_intro"`
+	CopyDetail           string                           `json:"copy_detail"`
+	CopySpecs            string                           `json:"copy_specs"`
+	ProductSHA256        string                           `json:"product_sha256,omitempty"`
+	ClientRequestID      string                           `json:"client_request_id,omitempty"`
+	SlotOverrides        map[string]ecommerceSlotOverride `json:"slot_overrides,omitempty"`
+	CanRetry             bool                             `json:"can_retry,omitempty"`
+	LastTaskID           string                           `json:"last_task_id,omitempty"`
+	ErrorMessage         string                           `json:"error_message,omitempty"`
+	Status               string                           `json:"status"`
+	Slots                []ecommerceSlot                  `json:"slots"`
+	CategoryProgress     map[string]any                   `json:"category_progress"`
+	StartedAt            *time.Time                       `json:"started_at,omitempty"`
+	FinishedAt           *time.Time                       `json:"finished_at,omitempty"`
+	ActiveDurationMs     int64                            `json:"active_duration_ms"`
+	GenerationDurationMs int64                            `json:"generation_duration_ms"`
+	CreatedAt            time.Time                        `json:"created_at"`
+	UpdatedAt            time.Time                        `json:"updated_at"`
 }
 
 // 内存项目兜底（仅当无 PostgreSQL 连接的单元测试环境下生效）

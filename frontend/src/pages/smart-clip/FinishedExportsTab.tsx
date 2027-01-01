@@ -12,6 +12,7 @@ import {
   Sparkles,
   Video,
 } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { getAuthToken, notifyPointsChanged, notifyPointsInsufficient } from '@/lib/api';
@@ -267,6 +268,14 @@ export const FinishedExportsTab: React.FC<FinishedExportsTabProps> = ({
                       <span className="font-mono text-[10px]">历史导出 {project.export_history?.length} 次</span>
                     )}
                   </div>
+                  <GenerationTimingBar
+                    startedAt={project.started_at}
+                    finishedAt={project.finished_at}
+                    activeDurationMs={project.active_duration_ms}
+                    generationDurationMs={project.generation_duration_ms}
+                    status={project.status === 'rendering' ? 'running' : project.status}
+                    variant="inline"
+                  />
                 </div>
               </div>
             );

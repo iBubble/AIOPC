@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, ExternalLink, QrCode, RefreshCw, ShieldCheck, Unlink } from 'lucide-react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
 import { NoticeBanner } from './NoticeBanner';
 import type { NoticeState, WechatBindQrData } from './types';
@@ -95,8 +96,9 @@ export const WechatLoginTab: React.FC = () => {
   return (
     <div className="space-y-4">
       <NoticeBanner notice={notice} onClose={() => setNotice(null)} />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="studio-card flex flex-col items-center rounded-2xl p-6 text-center lg:col-span-6">
+      <SplitScrollGrid breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-6">
+          <section className="studio-card flex flex-col items-center rounded-2xl p-6 text-center">
           <div className="mb-3 flex w-full items-center justify-between">
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">个人微信网页扫码登录 / 绑定</h3>
             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${badgeCls}`}>
@@ -140,16 +142,19 @@ export const WechatLoginTab: React.FC = () => {
               </button>
             )}
           </div>
-        </section>
+          </section>
+        </SplitScrollPane>
 
-        <aside className="studio-card space-y-4 rounded-2xl p-6 lg:col-span-6">
-          <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text-primary)]">微信开放平台网站应用配置提示</h3></div>
-          <ol className="list-decimal space-y-2.5 pl-4 text-xs leading-relaxed text-[var(--text-secondary)]">{OPEN_PLATFORM_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs text-[var(--text-muted)]">
-            授权页只用于会员身份核验，不能读取好友、通讯录或私聊群聊。接待企业客户请使用「渠道接入」。
-          </div>
-        </aside>
-      </div>
+        <SplitScrollPane className="lg:col-span-6">
+          <aside className="studio-card space-y-4 rounded-2xl p-6">
+            <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text-primary)]">微信开放平台网站应用配置提示</h3></div>
+            <ol className="list-decimal space-y-2.5 pl-4 text-xs leading-relaxed text-[var(--text-secondary)]">{OPEN_PLATFORM_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs text-[var(--text-muted)]">
+              授权页只用于会员身份核验，不能读取好友、通讯录或私聊群聊。接待企业客户请使用「渠道接入」。
+            </div>
+          </aside>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

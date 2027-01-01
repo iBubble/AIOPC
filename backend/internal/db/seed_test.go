@@ -3,6 +3,7 @@ package db
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -178,6 +179,27 @@ func TestParseRealDiskSeedAssets(t *testing.T) {
 	for _, reqDom := range []string{"emotion_arc", "expression", "action_closeup", "camera_movement", "cinema_style", "performance_rule", "new_media_skill"} {
 		if seenDomains[reqDom] == 0 {
 			t.Fatalf("prompt_craft_library.json 缺少技能域 %s", reqDom)
+		}
+	}
+	if seenDomains["expression"] != 101 {
+		t.Fatalf("期望 expression 域恰好 101 条，实际 %d", seenDomains["expression"])
+	}
+	for _, ci := range craftItems {
+		if strField(ci, "domain", "") != "expression" {
+			continue
+		}
+		if strField(ci, "negative_prompt", "") == "表情自然克制，无五官崩坏或过度夸张变形" || strField(ci, "negative_prompt", "") == "" {
+			t.Fatalf("表情 %v 仍使用无效或空 negative_prompt", ci["id"])
+		}
+		meta, _ := ci["meta"].(map[string]any)
+		if rev, _ := meta["catalog_revision"].(string); rev != "expr_facs_v2" {
+			t.Fatalf("表情 %v 缺少 expr_facs_v2 升级标记", ci["id"])
+		}
+		if vis, _ := meta["visual_edit_zh"].(string); strings.TrimSpace(vis) == "" {
+			t.Fatalf("表情 %v 缺少 meta.visual_edit_zh", ci["id"])
+		}
+		if strField(ci, "id", "") == "craft_expr_101" && strings.Contains(strField(ci, "summary", ""), "这一部分解决") {
+			t.Fatalf("craft_expr_101 summary 仍含脏后缀")
 		}
 	}
 }

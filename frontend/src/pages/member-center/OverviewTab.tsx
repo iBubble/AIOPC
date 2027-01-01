@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Coins, Flame, FolderKanban, HardDrive, Layers, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
 import { MemberPointsLedgerCard } from './MemberPointsLedgerCard';
 import { EMPTY_OVERVIEW, formatBytes, type MemberOverviewData, type ModuleTaskShare } from './types';
@@ -292,8 +293,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
       </div>
 
       {/* 双主题纯 SVG/CSS 响应式图表区 */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="studio-card rounded-2xl p-5 lg:col-span-7">
+      <SplitScrollGrid mode="section" maxSectionHeight={560} breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-7">
+          <section className="studio-card rounded-2xl p-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
               <BarChart3 className="h-4 w-4 text-[var(--accent)]" />
@@ -369,9 +371,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
               </p>
             </div>
           )}
-        </section>
+          </section>
+        </SplitScrollPane>
 
-        <section className="studio-card rounded-2xl p-5 lg:col-span-5">
+        <SplitScrollPane className="lg:col-span-5">
+          <section className="studio-card rounded-2xl p-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
               <Layers className="h-4 w-4 text-[var(--avatar-accent)]" />
@@ -408,8 +412,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ refreshSignal }) => {
               当前工作空间暂无已归档素材或会话记录（全部为 0）。
             </div>
           )}
-        </section>
-      </div>
+          </section>
+        </SplitScrollPane>
+      </SplitScrollGrid>
 
       <MemberPointsLedgerCard refreshSignal={refreshSignal} enabled={Boolean(user)} />
     </div>

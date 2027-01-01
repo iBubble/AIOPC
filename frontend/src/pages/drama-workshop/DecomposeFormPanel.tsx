@@ -70,9 +70,15 @@ export const DecomposeFormPanel: React.FC<DecomposeFormPanelProps> = ({ onProjec
         target_segment_sec: targetSegSec,
       });
       onProjectCreated(project);
+      setTitle('');
+      setVideoUrl('');
+      setFileName('');
+      setAssetId(undefined);
+      setUploadPct(0);
+      setTargetSegSec(8);
       setHint({
         ok: true,
-        text: `工程「${project.title}」拆解任务已提交（状态：${project.status}），正在实时解析导演思维与逐镜分镜...`,
+        text: `工程「${project.title}」拆解任务已提交（状态：${project.status}），输入已重置，正在实时解析导演思维与逐镜分镜...`,
       });
     } catch (err) {
       setHint({ ok: false, text: err instanceof Error ? err.message : '提交短剧拆解失败，请检查视频链接或登录状态' });

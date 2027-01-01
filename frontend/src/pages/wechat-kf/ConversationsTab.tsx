@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { NoticeBanner } from './NoticeBanner';
 import { ConversationListPane, type ConversationFilter } from './ConversationListPane';
 import { ConversationChatPane } from './ConversationChatPane';
@@ -39,41 +40,45 @@ export const ConversationsTab: React.FC = () => {
   return (
     <div className="space-y-4">
       <NoticeBanner notice={state.notice} onClose={() => state.setNotice(null)} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <ConversationListPane
-          conversations={filteredConversations}
-          selectedId={state.selectedId}
-          filter={filter}
-          search={search}
-          loading={state.loadingList}
-          sseConnected={state.sseConnected}
-          onFilterChange={setFilter}
-          onSearchChange={setSearch}
-          onSelect={state.selectConversation}
-          onRefresh={() => void state.loadConversations()}
-        />
-        <ConversationChatPane
-          conversation={activeConversation}
-          messages={state.messages}
-          loadingMessages={state.loadingMessages}
-          handoverNote={state.handoverNote}
-          draftReply={draftReply}
-          submittingTakeover={state.submittingTakeover}
-          sendingReply={state.sendingReply}
-          onHandoverNoteChange={state.setHandoverNote}
-          onSaveNote={() => {
-            if (!activeConversation) return;
-            void state.takeover(activeConversation.id, activeConversation.status === 'human' ? 'human' : 'ai', true);
-          }}
-          onToggleTakeover={(mode) => {
-            if (!activeConversation) return;
-            void state.takeover(activeConversation.id, mode);
-          }}
-          onDraftReplyChange={setDraftReply}
-          onReloadMessages={state.reloadMessages}
-          onSendReply={() => void handleSend()}
-        />
-      </div>
+      <SplitScrollGrid breakpoint="lg" gap="4">
+        <SplitScrollPane innerScroll className="lg:col-span-4">
+          <ConversationListPane
+            conversations={filteredConversations}
+            selectedId={state.selectedId}
+            filter={filter}
+            search={search}
+            loading={state.loadingList}
+            sseConnected={state.sseConnected}
+            onFilterChange={setFilter}
+            onSearchChange={setSearch}
+            onSelect={state.selectConversation}
+            onRefresh={() => void state.loadConversations()}
+          />
+        </SplitScrollPane>
+        <SplitScrollPane innerScroll className="lg:col-span-8">
+          <ConversationChatPane
+            conversation={activeConversation}
+            messages={state.messages}
+            loadingMessages={state.loadingMessages}
+            handoverNote={state.handoverNote}
+            draftReply={draftReply}
+            submittingTakeover={state.submittingTakeover}
+            sendingReply={state.sendingReply}
+            onHandoverNoteChange={state.setHandoverNote}
+            onSaveNote={() => {
+              if (!activeConversation) return;
+              void state.takeover(activeConversation.id, activeConversation.status === 'human' ? 'human' : 'ai', true);
+            }}
+            onToggleTakeover={(mode) => {
+              if (!activeConversation) return;
+              void state.takeover(activeConversation.id, mode);
+            }}
+            onDraftReplyChange={setDraftReply}
+            onReloadMessages={state.reloadMessages}
+            onSendReply={() => void handleSend()}
+          />
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

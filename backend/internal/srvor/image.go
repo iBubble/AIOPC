@@ -44,6 +44,11 @@ func (c *Client) GenerateZImage(ctx context.Context, req ZImageRequest) (*ImageG
 	if err != nil {
 		return nil, err
 	}
+	release, err := c.getSlotGate().Acquire(ctx, "z_image", "Z-Image 图像引擎")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	endpoint := c.cfg.T2IURL + "/v1/images/generations"
 	doPost := func() (*http.Response, error) {
 		return c.doWithRetry(ctx, c.httpClient, func() (*http.Request, error) {
@@ -135,6 +140,11 @@ func (c *Client) EditQwenImage(ctx context.Context, req QwenEditRequest) (*Image
 		return nil, err
 	}
 
+	release, err := c.getSlotGate().Acquire(ctx, "qwen_edit", "Qwen-Edit 图像引擎")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	endpoint := c.cfg.I2IURL + "/v1/images/edits"
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(buf.Bytes()))
 	if err != nil {
@@ -234,6 +244,11 @@ func (c *Client) GenerateH3Image4K(ctx context.Context, prompt, size string, see
 		payload["seed"] = *seed
 	}
 	bodyBytes, _ := json.Marshal(payload)
+	release, err := c.getSlotGate().Acquire(ctx, "h3_image", "MiniMax-H3 4K 图像引擎")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	doPost := func() (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.H3ImageURL+"/v1/images/generations", bytes.NewReader(bodyBytes))
 		if err != nil {

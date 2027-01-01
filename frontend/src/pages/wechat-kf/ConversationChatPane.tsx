@@ -52,7 +52,7 @@ export const ConversationChatPane: React.FC<ConversationChatPaneProps> = ({
 
   if (!conversation) {
     return (
-      <section className="studio-card flex h-[620px] items-center justify-center rounded-2xl p-6 lg:col-span-8">
+      <section className="studio-card flex h-[520px] items-center justify-center rounded-2xl p-6 lg:h-full">
         <p className="text-sm text-[var(--text-muted)]">请从左侧选择一位客户会话查看聊天记录或接管回复</p>
       </section>
     );
@@ -61,7 +61,7 @@ export const ConversationChatPane: React.FC<ConversationChatPaneProps> = ({
   const isHuman = conversation.status === 'human';
 
   return (
-    <section className="studio-card flex h-[620px] flex-col overflow-hidden rounded-2xl lg:col-span-8">
+    <section className="studio-card flex h-[520px] flex-col overflow-hidden rounded-2xl lg:h-full">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <User className="h-4 w-4 text-[var(--accent)]" />
@@ -100,7 +100,7 @@ export const ConversationChatPane: React.FC<ConversationChatPaneProps> = ({
         </button>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-5">
+      <div className="flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-5">
         {loadingMessages ? (
           <div className="py-10 text-center text-xs text-[var(--text-muted)]">正在加载消息记录...</div>
         ) : messages.length === 0 ? (

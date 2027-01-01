@@ -49,7 +49,7 @@ export const RolePermissionMatrix: React.FC<RolePermissionMatrixProps> = ({
 }) => {
   if (!role) {
     return (
-      <section className="studio-card rounded-2xl p-10 text-center text-xs text-[var(--text-muted)] lg:col-span-8">
+      <section className="studio-card rounded-2xl p-10 text-center text-xs text-[var(--text-muted)]">
         请在左侧选择一个角色以查看或配置权限点
       </section>
     );
@@ -64,7 +64,7 @@ export const RolePermissionMatrix: React.FC<RolePermissionMatrixProps> = ({
   const adminChecked = adminGroups.reduce((acc, g) => acc + g.items.filter((i) => selectedSet.has(i.code)).length, 0);
 
   return (
-    <section className="studio-card rounded-2xl p-5 lg:col-span-8 space-y-5">
+    <section className="studio-card rounded-2xl p-5 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">

@@ -124,9 +124,18 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
             <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">声音策略</span>
               <select value={advanced.soundMode} onChange={(e) => onAdvancedChange({ soundMode: e.target.value as DirectorAdvancedParams['soundMode'] })} className="studio-input w-full rounded-lg px-2 py-1 text-[11px]">
-                <option value="generate">生成原生声音</option>
+                <option value="ambient">仅环境拟音·禁乱码人声与杂音 (推荐)</option>
+                <option value="generate">生成原生声音 (含人声对白时选)</option>
                 <option value="original">保留源视频原声</option>
                 <option value="mute">静音输出</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] text-[var(--text-secondary)]">反液化防畸变</span>
+              <select value={advanced.antiLiquify} onChange={(e) => onAdvancedChange({ antiLiquify: e.target.value as DirectorAdvancedParams['antiLiquify'] })} className="studio-input w-full rounded-lg px-2 py-1 text-[11px]">
+                <option value="balanced">balanced · 均衡防液化 (推荐)</option>
+                <option value="max">max · 强力锁五官肢体结构</option>
+                <option value="off">off · 关闭 (极速优先)</option>
               </select>
             </label>
             <label className="space-y-1">
@@ -153,6 +162,15 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
               <span className="text-[10px] text-[var(--text-secondary)]">引导上下文</span>
               <select value={advanced.contextFrames} onChange={(e) => onAdvancedChange({ contextFrames: Number(e.target.value) as 5 | 22 | 39 | 56 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]">
                 {CONTEXT_FRAME_OPTIONS.map((f) => <option key={f} value={f}>{f} 帧</option>)}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[10px] text-[var(--text-secondary)]">参考图比例适配</span>
+              <select value={advanced.referenceFitMode} onChange={(e) => onAdvancedChange({ referenceFitMode: e.target.value as DirectorAdvancedParams['referenceFitMode'] })} className="studio-input w-full rounded-lg px-2 py-1 text-[11px]">
+                <option value="auto">智能自动（扩图 / 裁剪防压扁）</option>
+                <option value="outpaint">AI 智能扩图（补全背景保主体）</option>
+                <option value="smart_crop">主体智能裁剪（VLM 避头裁切）</option>
+                <option value="none">保持原图直传</option>
               </select>
             </label>
           </div>

@@ -95,6 +95,10 @@ func executeDramaDecompose(
 		failTaskSafe(d, workspaceID, taskID, msg)
 	}
 
+	execStart := time.Now()
+	if d.DB != nil && d.DB.Pool != nil {
+		_, _ = d.DB.Pool.Exec(ctx, `UPDATE drama_projects SET started_at=COALESCE(started_at, $2), status='running', updated_at=NOW() WHERE id=$1`, projID, execStart)
+	}
 	_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 15, 1, 3, "获取短剧视频与元信息", "", "", nil)
 	var videoPath string
 	var dlMeta map[string]any
@@ -190,11 +194,14 @@ func executeDramaDecompose(
 	normalizeDramaDecomposePayload(&parsed, title, targetSegSec)
 
 	if d.DB != nil && d.DB.Pool != nil {
+		execEnd := time.Now()
+		execDurMs := max(int64(1), execEnd.Sub(execStart).Milliseconds())
 		_, _ = d.DB.Pool.Exec(ctx, `
 			UPDATE drama_projects
-			SET status='completed', director_thinking=$2::jsonb, character_bible=$3::jsonb, storyboard=$4::jsonb, updated_at=NOW()
+			SET status='completed', director_thinking=$2::jsonb, character_bible=$3::jsonb, storyboard=$4::jsonb,
+			    started_at=COALESCE(started_at, $5), finished_at=$6, active_duration_ms=$7, updated_at=NOW()
 			WHERE id=$1
-		`, projID, marshalJSON(parsed.DirectorThinking, "{}"), marshalJSON(parsed.CharacterBible, "[]"), marshalJSON(parsed.Storyboard, "[]"))
+		`, projID, marshalJSON(parsed.DirectorThinking, "{}"), marshalJSON(parsed.CharacterBible, "[]"), marshalJSON(parsed.Storyboard, "[]"), execStart, execEnd, execDurMs)
 
 		repID := newID("rep")
 		payload := map[string]any{
@@ -203,6 +210,7 @@ func executeDramaDecompose(
 			"ytdlp_meta": dlMeta, "director_thinking": parsed.DirectorThinking,
 			"character_bible": parsed.CharacterBible, "storyboard": parsed.Storyboard,
 			"media_understand": stripBase64ForPrompt(understandInfo),
+			"generation_started_at": execStart, "generation_finished_at": execEnd, "generation_duration_ms": execDurMs,
 		}
 		_, _ = d.DB.Pool.Exec(ctx, `
 			INSERT INTO history_reports(id, workspace_id, user_id, report_type, ref_id, title, duration_sec, resolution, summary, report_payload)

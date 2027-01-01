@@ -83,7 +83,7 @@ func TestFastT2VKeyframeLinkageAndSSE(t *testing.T) {
 	if len(zCalls) != 1 || toInt(zCalls[0]["num_inference_steps"]) != 9 || toFloat(zCalls[0]["guidance_scale"]) != 0.0 || zCalls[0]["size"] != "1344x768" {
 		t.Fatalf("Z-Image-Turbo 首帧参数异常: %+v", zCalls)
 	}
-	if len(h3Calls) != 1 || h3Calls[0].Task != "fl2va" || !strings.Contains(h3Calls[0].LoRA, "fl2v_turbo_4step") ||
+	if len(h3Calls) != 1 || h3Calls[0].Task != "fl2va" || !strings.Contains(h3Calls[0].LoRA, "h3-turbo4-v12") ||
 		h3Calls[0].Steps != 5 || h3Calls[0].Width != 960 || h3Calls[0].Height != 544 || h3Calls[0].RefCount != 1 ||
 		!bytes.Equal(h3Calls[0].FirstRef, makeOpaqueRGBPNG(t, 64, 48)) {
 		t.Fatalf("MiniMax-H3 fl2va 首帧联动异常: %+v", h3Calls)

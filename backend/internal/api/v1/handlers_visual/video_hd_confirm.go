@@ -138,7 +138,7 @@ func handleVideoHDConfirm(d *common.Deps) http.HandlerFunc {
 		// 确认无水印 -> 转为 completed、归类至素材库「视频高清处理」(source_tag='upscale_hd') 并解锁正式下载直链
 		if hasDB(d) {
 			_, _ = d.DB.Pool.Exec(r.Context(), `
-				UPDATE generation_tasks SET watermark_confirmed=TRUE, status='completed', finished_at=NOW(), updated_at=NOW() WHERE id=$1
+				UPDATE generation_tasks SET watermark_confirmed=TRUE, status='completed', finished_at=COALESCE(finished_at, NOW()), updated_at=NOW() WHERE id=$1
 			`, taskID)
 			if outAssetID != "" {
 				_, _ = d.DB.Pool.Exec(r.Context(), `

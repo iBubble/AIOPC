@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Layers, Save, ShieldCheck } from 'lucide-react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
 import { AutoReplyHandoffPanel, DEFAULT_HANDOFF_RULES } from './AutoReplyHandoffPanel';
 import type { KfChannelConfig, KfChannelUpdatePayload, KfHandoffRuleItem } from './types';
@@ -51,8 +52,9 @@ export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSa
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <form onSubmit={(e) => void handleSubmit(e)} className="studio-card space-y-5 rounded-2xl p-5 lg:col-span-7">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane className="lg:col-span-7">
+        <form onSubmit={(e) => void handleSubmit(e)} className="studio-card space-y-5 rounded-2xl p-5">
         <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
           <div>
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">自动回复总开关</h3>
@@ -97,9 +99,10 @@ export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSa
             <Save className="h-3.5 w-3.5" /><span>{saving ? '保存中...' : '保存自动化策略'}</span>
           </button>
         </div>
-      </form>
+        </form>
+      </SplitScrollPane>
 
-      <aside className="space-y-4 lg:col-span-5">
+      <SplitScrollPane as="aside" className="space-y-4 lg:col-span-5">
         <AutoReplyHandoffPanel rules={handoffRules} onChange={setHandoffRules} onResetDefault={handleResetDefault} />
 
         <div className="studio-card space-y-3 rounded-2xl p-5">
@@ -120,7 +123,7 @@ export const AutoReplyTab: React.FC<AutoReplyTabProps> = ({ config, saving, onSa
             <span>人工接管保护：已由人工接管的会话仍保持人工接待，直至手动交还 AI。</span>
           </div>
         </div>
-      </aside>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Building2, Camera, KeyRound, Mail, MessageCircle, RefreshCw, Save, Shield, Smartphone, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
 import { uploadFileDirect } from '@/lib/uploader';
 import type { AuthUser } from '@/types/api';
@@ -122,8 +123,10 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity, onGoWechat
   const overLimit = nickname.length > MAX_NICKNAME_LEN;
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <div className="studio-card space-y-5 rounded-2xl p-5 lg:col-span-7">
+    <form onSubmit={(e) => void handleSubmit(e)}>
+      <SplitScrollGrid breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-7">
+          <div className="studio-card space-y-5 rounded-2xl p-5">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">基本资料与头像设置</h2>
 
         {feedback && (
@@ -250,9 +253,11 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity, onGoWechat
             <span>{saving ? '保存中...' : '保存昵称'}</span>
           </button>
         </div>
-      </div>
+          </div>
+        </SplitScrollPane>
 
-      <aside className="studio-card space-y-3.5 rounded-2xl p-5 lg:col-span-5">
+        <SplitScrollPane className="lg:col-span-5">
+          <aside className="studio-card space-y-3.5 rounded-2xl p-5">
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">账号与工作空间只读信息</h3>
         <div className="space-y-2.5 text-xs">
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3">
@@ -322,7 +327,9 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({ onGoSecurity, onGoWechat
             </button>
           </div>
         )}
-      </aside>
+          </aside>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </form>
   );
 };

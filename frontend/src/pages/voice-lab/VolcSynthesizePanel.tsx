@@ -86,6 +86,9 @@ export const VolcSynthesizePanel: React.FC<VolcSynthesizePanelProps> = ({
         return;
       }
       setAudioUrl(url);
+      setCustomSpeakerId('');
+      setAliasName('');
+      setSampleText('');
       onNotify(`已合成火山 V3 音色「${targetName}」并入共享音色库`);
       onSynced();
     } catch (err) {

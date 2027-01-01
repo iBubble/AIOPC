@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
 import { downloadHistoryExport } from './exportUtils';
@@ -225,8 +226,8 @@ const HistoryProjectsPage: React.FC = () => {
         onExportJsonl={() => void handleExport('jsonl')}
       />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="lg:col-span-5">
+      <SplitScrollGrid breakpoint="lg" gap="5">
+        <SplitScrollPane as="section" className="lg:col-span-5">
           <ReportListPanel
             reports={filteredReports}
             loading={loading}
@@ -235,8 +236,8 @@ const HistoryProjectsPage: React.FC = () => {
             onSelect={(r) => void handleSelectReport(r)}
             onToggleCheck={toggleCheck}
           />
-        </section>
-        <section className="lg:col-span-7">
+        </SplitScrollPane>
+        <SplitScrollPane as="section" className="lg:col-span-7">
           <ReportDetailPanel
             report={selectedReport}
             loadingDetail={detailLoading}
@@ -246,8 +247,8 @@ const HistoryProjectsPage: React.FC = () => {
             onExportSingleMemory={(r) => void handleExport('memory', [r.id])}
             onDelete={handleDelete}
           />
-        </section>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

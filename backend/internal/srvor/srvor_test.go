@@ -75,8 +75,8 @@ func TestMiniMaxH3ReferenceFieldDistinctionAndBinaryStream(t *testing.T) {
 	if len(lastFieldNames) != 1 || lastFieldNames[0] != "input_reference" {
 		t.Fatalf("单图必须传 input_reference，实际: %v", lastFieldNames)
 	}
-	if _, hasSampler := lastExtra["sampler_mode"]; hasSampler {
-		t.Fatalf("Turbo 模式必须省略 sampler_mode: %+v", lastExtra)
+	if lastExtra["sampler_mode"] != "euler" {
+		t.Fatalf("PEFT Turbo ref2v_8step 应透传推荐采样器 euler: %+v", lastExtra)
 	}
 	if lastSteps != "9" || lastFlowShift != "6" || lastExtra["audio_flow_shift"] != float64(3) {
 		t.Fatalf("ref2v_turbo8 必须强制 steps=9, flow_shift=6, audio_flow_shift=3，实际 steps=%s shift=%s extra=%+v", lastSteps, lastFlowShift, lastExtra)

@@ -53,6 +53,7 @@ func handleListClipProjects(d *common.Deps) http.HandlerFunc {
 			SELECT p.id, p.name, p.processing_mode, p.content_structure, p.template_id,
 			       p.aspect_ratio, p.resolution, p.status, p.source_assets, p.render_config,
 			       COALESCE(p.project_meta, '{}'::jsonb), COALESCE(p.export_history, '[]'::jsonb),
+			       p.started_at, p.finished_at, COALESCE(p.active_duration_ms, 0),
 			       p.created_at, p.updated_at,
 			       (SELECT COUNT(*) FROM clip_candidates c WHERE c.project_id = p.id) AS cand_count,
 			       COALESCE(NULLIF(p.render_config->>'output_asset_id',''),
@@ -83,9 +84,11 @@ func handleListClipProjects(d *common.Deps) http.HandlerFunc {
 		for rows.Next() {
 			var id, name, mode, structure, tplID, ratio, res, status, outID, cleanID, srtID string
 			var srcRaw, cfgRaw, metaRaw, expRaw []byte
+			var startedAt, finishedAt *time.Time
+			var activeDurMs int64
 			var createdAt, updatedAt time.Time
 			var candCount int
-			if err := rows.Scan(&id, &name, &mode, &structure, &tplID, &ratio, &res, &status, &srcRaw, &cfgRaw, &metaRaw, &expRaw, &createdAt, &updatedAt, &candCount, &outID, &cleanID, &srtID); err != nil {
+			if err := rows.Scan(&id, &name, &mode, &structure, &tplID, &ratio, &res, &status, &srcRaw, &cfgRaw, &metaRaw, &expRaw, &startedAt, &finishedAt, &activeDurMs, &createdAt, &updatedAt, &candCount, &outID, &cleanID, &srtID); err != nil {
 				continue
 			}
 			srcAssets := unmarshalJSONOr(srcRaw, []map[string]any{})
@@ -110,6 +113,9 @@ func handleListClipProjects(d *common.Deps) http.HandlerFunc {
 				"clean_url":         assetDownloadURL(cleanID),
 				"srt_asset_id":      srtID,
 				"srt_url":           assetDownloadURL(srtID),
+				"started_at":        startedAt,
+				"finished_at":       finishedAt,
+				"generation_duration_ms": activeDurMs,
 				"created_at":        createdAt,
 				"updated_at":        updatedAt,
 			})

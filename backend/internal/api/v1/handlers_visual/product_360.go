@@ -244,13 +244,13 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
-		squarePNG, err := padImageToWhiteSquareWithDeps(r.Context(), d, rawPart.Data, req.OutputSize)
+		lighting := strings.TrimSpace(req.Lighting)
+		direction := strings.TrimSpace(req.Direction)
+		squarePNG, err := prepareProduct360Canvas(r.Context(), d, rawPart.Data, req.OutputSize, lighting)
 		if err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
-		lighting := strings.TrimSpace(req.Lighting)
-		direction := strings.TrimSpace(req.Direction)
 
 		task, err := createAsyncTask(r.Context(), d, &queue.Task{
 			WorkspaceID:     claims.WorkspaceID,
@@ -262,7 +262,7 @@ func handleProduct360Generate(d *common.Deps) http.HandlerFunc {
 			PricingQuantity: 1,
 			Title:           fmt.Sprintf("360°商品展示 · %s (%d×%d)", req.ProductName, req.OutputSize, req.OutputSize),
 			SegTotal:        3,
-			Stage:           "已完成白底正方形补白，排队生成多视角与环绕短片",
+			Stage:           "已完成智能去背与展台居中构图，排队生成 360° 水平环绕短片",
 			ParamsSnapshot: map[string]any{
 				"asset_id": req.AssetID, "back_asset_id": strings.TrimSpace(req.BackAssetID),
 				"product_name": req.ProductName, "steps": req.Steps,

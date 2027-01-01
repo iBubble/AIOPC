@@ -142,9 +142,14 @@ class VideoConcatRequest(BaseModel):
     target_width: int | None = Field(default=None, ge=64, le=4096)
     target_height: int | None = Field(default=None, ge=64, le=4096)
     target_fps: float | None = Field(default=None, gt=1.0, le=120.0)
-    crf: int = Field(default=20, ge=10, le=35)
+    crf: int = Field(default=16, ge=10, le=35)
     mute: bool = Field(default=False)
     trim_durations: list[float] | None = None
+    trim_start_frames: list[int] | None = None
+    fit_modes: list[str] | None = None
+    bgm_path: str | None = None
+    bgm_volume: float = Field(default=0.30, ge=0.0, le=1.0)
+    audio_declick: bool = Field(default=True)
 
     @model_validator(mode="after")
     def _merge_audio_alias(self) -> "VideoConcatRequest":

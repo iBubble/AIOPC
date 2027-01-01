@@ -55,6 +55,29 @@ func resolveCellSizeForGrid(gridCount int, aspectRatio string) string {
 	}
 }
 
+// resolveCellSizeForGridEdit 在 3~4 张参考图满载场景下将百万像素单格按原画幅缩放为高清轻量档，规避 DiT 20K Token 平方级耗时悬崖。
+func resolveCellSizeForGridEdit(baseSize string, refCount int) string {
+	if refCount < 3 {
+		return baseSize
+	}
+	switch strings.TrimSpace(baseSize) {
+	case "1344x768":
+		return "1024x576"
+	case "768x1344":
+		return "576x1024"
+	case "1024x1024":
+		return "768x768"
+	case "1152x896":
+		return "896x672"
+	case "896x1152":
+		return "672x896"
+	case "1536x640":
+		return "1152x512"
+	default:
+		return baseSize
+	}
+}
+
 func parseAspectRatioFloat(aspectRatio string) float64 {
 	switch strings.TrimSpace(aspectRatio) {
 	case "16:9":

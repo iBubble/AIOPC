@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Film, Play, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { api } from '@/lib/api';
 import type { TaskRecord } from '@/types/api';
 import { resolveRenderOutputAssetId } from './ShortOpsRenderQueuePanel';
@@ -33,8 +34,8 @@ export const ShortOpsRenderTaskPane: React.FC<ShortOpsRenderTaskPaneProps> = ({
     setBusyId(taskId);
     try {
       if (action === 'retry') {
-        await api.post(`/api/v1/tasks/${encodeURIComponent(taskId)}/retry`);
-        onNotice({ tone: 'ok', text: '已重新提交渲染任务' });
+        await api.post(`/api/v1/tasks/${encodeURIComponent(taskId)}/retry`, { mode: 'resume' });
+        onNotice({ tone: 'ok', text: '已恢复提交渲染任务' });
       } else {
         await api.delete(`/api/v1/tasks/${encodeURIComponent(taskId)}?delete_asset=1`);
         onNotice({ tone: 'ok', text: '已删除制作任务' });
@@ -48,8 +49,8 @@ export const ShortOpsRenderTaskPane: React.FC<ShortOpsRenderTaskPaneProps> = ({
   };
 
   return (
-    <section className="studio-card overflow-hidden rounded-2xl xl:col-span-6">
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+    <section className="studio-card flex flex-col overflow-hidden rounded-2xl xl:h-full">
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
         <div className="flex items-center gap-2">
           <Film className="h-4 w-4 text-[var(--accent)]" />
           <div>
@@ -63,11 +64,11 @@ export const ShortOpsRenderTaskPane: React.FC<ShortOpsRenderTaskPaneProps> = ({
       </div>
 
       {renderTasks.length === 0 ? (
-        <div className="p-10 text-center text-xs text-[var(--text-muted)]">
+        <div className="flex flex-1 items-center justify-center p-10 text-center text-xs text-[var(--text-muted)]">
           暂无视频制作任务，请从「制作与发布」选好主素材与模板后点击「生成全新视频」。
         </div>
       ) : (
-        <div className="divide-y divide-[var(--border-subtle)]">
+        <div className="min-h-0 flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto overscroll-y-contain">
           {renderTasks.map((task) => {
             const tid = task.id || task.task_id || '';
             const st = STATUS_BADGE[task.status] ?? STATUS_BADGE.queued;
@@ -116,6 +117,15 @@ export const ShortOpsRenderTaskPane: React.FC<ShortOpsRenderTaskPaneProps> = ({
                 {outAssetId && isOpen && (
                   <video src={`/api/v1/assets/${encodeURIComponent(outAssetId)}/download?inline=1`} controls playsInline preload="metadata" className="max-h-64 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] object-contain" />
                 )}
+                <GenerationTimingBar
+                  startedAt={task.started_at}
+                  finishedAt={task.finished_at}
+                  activeStartedAt={task.active_started_at}
+                  activeDurationMs={task.active_duration_ms}
+                  generationDurationMs={task.generation_duration_ms}
+                  status={task.status}
+                  variant="compact"
+                />
               </div>
             );
           })}

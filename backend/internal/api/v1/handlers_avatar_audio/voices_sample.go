@@ -61,8 +61,8 @@ func (h *Handler) handleVoiceSample(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 1.5 检查是否命中规范预置音色目录（assets/catalog/preset_voices.json）且本地样音文件可读
-	for _, pv := range h.loadPresetVoicesCatalog() {
+	// 1.5 检查是否命中规范预置或外部共享音色目录（preset_voices.json / shared_voices.json）且本地样音文件可读
+	for _, pv := range append(h.loadPresetVoicesCatalog(), h.loadSharedVoicesCatalog()...) {
 		if strings.EqualFold(pv.ID, id) {
 			if pv.SamplePath != "" {
 				if abs, ok := h.resolveProjectOrStorePath(pv.SamplePath); ok {

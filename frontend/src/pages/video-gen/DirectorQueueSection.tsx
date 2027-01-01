@@ -35,90 +35,93 @@ const DirectorTaskCard: React.FC<{
   const activeVideoUrl = activeSeg?.url || fullVideoUrl || null;
   const showCustomPlayer = completedSegs.length > 0 || Boolean(fullVideoUrl);
 
-  return (
-    <div className={`space-y-2 rounded-2xl ${isReuseTarget ? 'ring-2 ring-[var(--accent)]' : ''}`}>
-      <TaskProgressCard
-        task={task}
-        hideMediaPreview={showCustomPlayer}
-        onCancel={async (t) => {
-          try {
-            await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
-          } finally {
-            onRefresh?.();
-          }
-        }}
-        onRetry={async (t) => {
-          try {
-            await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`);
-          } finally {
-            onRefresh?.();
-          }
-        }}
-        onDelete={onDeleteTask}
-      />
-
-      {showCustomPlayer && (
-        <div className="studio-card space-y-2.5 rounded-xl p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {completedSegs.map((seg) => {
-                const active = activeSeg?.index === seg.index;
-                return (
-                  <button
-                    key={seg.index}
-                    type="button"
-                    onClick={() => setSelectedView(String(seg.index))}
-                    className={`rounded-lg border px-2 py-0.5 font-mono text-[11px] font-medium ${
-                      active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    第 {seg.index} 段{seg.durationSec ? ` (${seg.durationSec}s)` : ''}
-                  </button>
-                );
-              })}
-              {fullVideoUrl && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedView('full')}
-                  className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
-                    !activeSeg
-                      ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  全片成片
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onSelectReuseTask(task)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--accent)] hover:border-[var(--accent)]"
-              >
-                <Layers className="h-3 w-3" />
-                <span>局部重跑</span>
-              </button>
-              {activeVideoUrl && (
-                <button
-                  type="button"
-                  onClick={() => void downloadVideoWithAuth(activeVideoUrl, `director-${taskId}-${activeSeg ? `seg${activeSeg.index}` : 'full'}.mp4`)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-fg)]"
-                >
-                  <Download className="h-3 w-3" />
-                  <span>下载</span>
-                </button>
-              )}
-            </div>
-          </div>
-          {activeVideoUrl && (
-            <video key={activeVideoUrl} src={activeVideoUrl} controls playsInline className="max-h-64 w-full rounded-lg bg-[var(--bg-input)] object-contain" />
-          )}
-        </div>
+  const mediaSlot = showCustomPlayer ? (
+    <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {completedSegs.map((seg) => {
+          const active = activeSeg?.index === seg.index;
+          return (
+            <button
+              key={seg.index}
+              type="button"
+              onClick={() => setSelectedView(String(seg.index))}
+              className={`rounded-lg border px-2 py-0.5 font-mono text-[11px] font-medium ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+              }`}
+            >
+              第 {seg.index} 段{seg.durationSec ? ` (${seg.durationSec}s)` : ''}
+            </button>
+          );
+        })}
+        {fullVideoUrl && (
+          <button
+            type="button"
+            onClick={() => setSelectedView('full')}
+            className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+              !activeSeg
+                ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+            }`}
+          >
+            全片成片
+          </button>
+        )}
+      </div>
+      {activeVideoUrl && (
+        <video key={activeVideoUrl} src={activeVideoUrl} controls playsInline className="max-h-64 w-full rounded-lg bg-[var(--bg-input)] object-contain" />
       )}
     </div>
+  ) : undefined;
+
+  const footerActionsSlot = showCustomPlayer ? (
+    <>
+      <button
+        type="button"
+        onClick={() => onSelectReuseTask(task)}
+        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]"
+      >
+        <Layers className="h-3.5 w-3.5" />
+        <span>局部重跑</span>
+      </button>
+      {activeVideoUrl && (
+        <button
+          type="button"
+          onClick={() => void downloadVideoWithAuth(activeVideoUrl, `director-${taskId}-${activeSeg ? `seg${activeSeg.index}` : 'full'}.mp4`)}
+          className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)]"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>下载</span>
+        </button>
+      )}
+    </>
+  ) : undefined;
+
+  return (
+    <TaskProgressCard
+      task={task}
+      className={isReuseTarget ? 'ring-2 ring-[var(--accent)]' : ''}
+      hideMediaPreview={showCustomPlayer}
+      hideCheckpointPreview={showCustomPlayer}
+      mediaSlot={mediaSlot}
+      footerActionsSlot={footerActionsSlot}
+      onCancel={async (t) => {
+        try {
+          await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+        } finally {
+          onRefresh?.();
+        }
+      }}
+      onRetry={async (t, mode = 'resume') => {
+        try {
+          await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`, { mode });
+        } finally {
+          onRefresh?.();
+        }
+      }}
+      onDelete={onDeleteTask}
+    />
   );
 };
 
@@ -130,7 +133,7 @@ export const DirectorQueueSection: React.FC<DirectorQueueSectionProps> = ({
   onDeleteTask,
   onSelectReuseTask,
 }) => (
-  <section className="space-y-3 pt-1">
+  <section className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -161,7 +164,7 @@ export const DirectorQueueSection: React.FC<DirectorQueueSectionProps> = ({
         </p>
       </div>
     ) : (
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-1">
         {tasks.map((t) => (
           <DirectorTaskCard
             key={t.id || t.task_id}

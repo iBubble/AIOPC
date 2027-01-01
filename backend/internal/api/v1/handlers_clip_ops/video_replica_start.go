@@ -267,7 +267,7 @@ func buildReplicaSegmentPlans(explicit []replicaSegmentPlan, cuts []float64, tot
 
 func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID, srcVidID, charID, basePrompt string, shortEdge int) {
 	defer recoverClipOpsPanic(d, workspaceID, taskID, "原视频分段复刻", nil)
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
 	defer cancel()
 	d.Queue.RegisterWorkspaceCancel(workspaceID, taskID, cancel)
 	defer d.Queue.UnregisterCancel(taskID)
@@ -399,7 +399,16 @@ func executeOriginalReplicaSegmented(d *common.Deps, workspaceID, userID, taskID
 		segPromptNorm := srvor.InjectRefPromptTokens(rawSegPrompt, len(segImgInputs), len(segVidInputs), 0)
 		lastPromptNorm = segPromptNorm
 		genSound := false
-		res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
+		h3Ctx := srvor.WithH3StatusHook(ctx, func(st string) {
+			switch st {
+			case "queued", "pending", "waiting", "submitted", "in_queue":
+				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusQueued, pct, i+1, len(segs), "上游视频引擎排队等待中", "", "", nil)
+			case "running", "in_progress", "processing":
+				_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusSegmented, pct, i+1, len(segs),
+					fmt.Sprintf("执行第 %d/%d 段源视频角色替换重绘 (%.1fs-%.1fs)", i+1, len(segs), seg.StartSec, seg.EndSec), "", "", nil)
+			}
+		})
+		res, err := d.SRVOR.GenerateH3VideoSync(h3Ctx, srvor.H3VideoRequest{
 			Prompt: segPromptNorm, Task: "ref2va", Duration: dur, FPS: 24, AspectRatio: aspectRatio,
 			ShortEdge: shortEdge, TurboMode: "ref2v_turbo8", GenerateSound: &genSound,
 			InputImages: segImgInputs, InputVideos: segVidInputs, LoRA: loraCfg,

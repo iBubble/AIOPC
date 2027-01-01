@@ -4,6 +4,7 @@ import {
   KeyRound, QrCode, RefreshCw, ShieldCheck, Trash2, Video,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { formatShortTime } from './utils';
 import { launchDouyinOAuth, ShortOpsAccountForm, watchDouyinOAuthSession } from './ShortOpsAccountForm';
 import type { NoticeState, SocialAccount } from './types';
@@ -95,8 +96,8 @@ export const ShortOpsAccountsSubTab: React.FC<ShortOpsAccountsSubTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <div className="space-y-3 lg:col-span-7">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane className="space-y-3 lg:col-span-7">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[var(--text-primary)]">已连接运营账号 ({accounts.length})</span>
           {onRefreshAccounts && (
@@ -209,9 +210,11 @@ export const ShortOpsAccountsSubTab: React.FC<ShortOpsAccountsSubTabProps> = ({
             );
           })
         )}
-      </div>
+      </SplitScrollPane>
 
-      <ShortOpsAccountForm onAccountAdded={onAccountAdded} onRefreshAccounts={onRefreshAccounts} onNotice={onNotice} />
-    </div>
+      <SplitScrollPane className="lg:col-span-5">
+        <ShortOpsAccountForm onAccountAdded={onAccountAdded} onRefreshAccounts={onRefreshAccounts} onNotice={onNotice} />
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

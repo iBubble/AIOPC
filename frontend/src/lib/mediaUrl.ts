@@ -27,3 +27,14 @@ export function toThumbnailUrl(url?: string | null): string {
   }
   return `${trimmed}${sep}thumb=1`;
 }
+
+/** 安全释放前端临时创建的 blob: 对象 URL，防止反复生成导致内存泄漏 */
+export function revokeBlobUrl(url?: string | null): void {
+  if (typeof url === 'string' && url.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
+}

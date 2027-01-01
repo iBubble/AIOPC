@@ -580,3 +580,101 @@ def test_depth_edit_render_doc_extract_and_muted_trim_concat(
     assert r_doc.status_code == 200, r_doc.text
     assert "OPC工作站年度营销策划案" in r_doc.json()["text"]
     assert r_doc.json()["extractor"] == "docx_xml"
+
+
+def test_video_concat_sfx_and_bgm_mix(
+    client: TestClient, auth_headers: dict[str, str], sample_assets: dict[str, Any], tmp_path: Path
+) -> None:
+    """校验多段精裁保留各段音效(de-click)并叠加循环 BGM 混音，以及仅铺 BGM 模式。"""
+    mix_mp4 = tmp_path / "sfx_bgm_mix.mp4"
+    r_mix = client.post(
+        "/internal/v1/video/concat",
+        headers=auth_headers,
+        json={
+            "input_paths": [sample_assets["clip_a"], sample_assets["clip_b"]],
+            "output_path": str(mix_mp4),
+            "mode": "concat",
+            "mute": False,
+            "audio_declick": True,
+            "trim_durations": [1.2, 1.2],
+            "bgm_path": sample_assets["long_wav"],
+            "bgm_volume": 0.30,
+        },
+    )
+    assert r_mix.status_code == 200, r_mix.text
+    d_mix = r_mix.json()
+    assert d_mix["bgm_applied"] is True
+    assert d_mix["media"]["has_video"] is True and d_mix["media"]["has_audio"] is True
+    assert 2.1 <= d_mix["media"]["duration_sec"] <= 2.7
+
+    bgm_only_mp4 = tmp_path / "bgm_only.mp4"
+    r_bgm = client.post(
+        "/internal/v1/video/concat",
+        headers=auth_headers,
+        json={
+            "input_paths": [sample_assets["clip_a"], sample_assets["clip_b"]],
+            "output_path": str(bgm_only_mp4),
+            "mode": "concat",
+            "mute": True,
+            "trim_durations": [0.8, 0.8],
+            "bgm_path": sample_assets["long_wav"],
+            "bgm_volume": 0.80,
+        },
+    )
+    assert r_bgm.status_code == 200, r_bgm.text
+    d_bgm = r_bgm.json()
+    assert d_bgm["bgm_applied"] is True
+    assert d_bgm["media"]["has_video"] is True and d_bgm["media"]["has_audio"] is True
+    assert 1.3 <= d_bgm["media"]["duration_sec"] <= 1.9
+
+
+def test_video_concat_chain_dedup_and_speed_fit(
+    client: TestClient, auth_headers: dict[str, str], sample_assets: dict[str, Any], tmp_path: Path
+) -> None:
+    """校验连续镜头的去重首帧(trim_start_frames=1)、变速精准时长收敛(fast/slow)与去爆音混音拼接。"""
+    chain_mp4 = tmp_path / "chain_speed_fit.mp4"
+    r_chain = client.post(
+        "/internal/v1/video/concat",
+        headers=auth_headers,
+        json={
+            "input_paths": [sample_assets["clip_a"], sample_assets["clip_b"]],
+            "output_path": str(chain_mp4),
+            "mode": "concat",
+            "crf": 16,
+            "mute": False,
+            "audio_declick": True,
+            "trim_start_frames": [0, 1],
+            "trim_durations": [0.9, 1.4],
+            "fit_modes": ["speed", "speed"],
+            "bgm_path": sample_assets["long_wav"],
+            "bgm_volume": 0.30,
+        },
+    )
+    assert r_chain.status_code == 200, r_chain.text
+    dc = r_chain.json()
+    assert dc["bgm_applied"] is True
+    assert dc["media"]["has_video"] is True and dc["media"]["has_audio"] is True
+    # clip_a -> 0.9s，clip_b(去1帧后速度压缩) -> 1.4s，合计精确落于 2.3s 左右（彻底防止尾帧克隆回 4.0s）
+    assert 2.15 <= dc["media"]["duration_sec"] <= 2.45, f"unexpected duration: {dc['media']}"
+
+    slow_trim_mp4 = tmp_path / "chain_slow_and_trim.mp4"
+    r_slow = client.post(
+        "/internal/v1/video/concat",
+        headers=auth_headers,
+        json={
+            "input_paths": [sample_assets["clip_a"], sample_assets["clip_b"]],
+            "output_path": str(slow_trim_mp4),
+            "mode": "concat",
+            "crf": 16,
+            "mute": False,
+            "audio_declick": True,
+            "trim_start_frames": [0, 1],
+            "trim_durations": [2.6, 1.0],
+            "fit_modes": ["speed", "trim"],
+        },
+    )
+    assert r_slow.status_code == 200, r_slow.text
+    ds = r_slow.json()
+    assert ds["media"]["has_video"] is True and ds["media"]["has_audio"] is True
+    # clip_a(慢放至2.6s) + clip_b(去1帧原速截断至1.0s) = 3.6s
+    assert 3.45 <= ds["media"]["duration_sec"] <= 3.75, f"unexpected slow+trim duration: {ds['media']}"

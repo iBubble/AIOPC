@@ -164,3 +164,64 @@ textarea.studio-input {
 *::-webkit-scrollbar-thumb:hover {
   background-color: var(--scrollbar-thumb-hover);
 }
+
+/* ==========================================================================
+ * 左右双栏/三栏独立滚动工作台（仅宽屏激活，互不穿透滚动链）
+ * ========================================================================== */
+.split-workspace {
+  --split-pane-h: calc(100vh - 14rem);
+}
+
+.split-workspace[data-split-workspace='section'] {
+  --split-pane-h: clamp(460px, calc(100vh - 15rem), 640px);
+}
+
+@media (min-width: 1024px) {
+  .split-workspace[data-split-bp='lg'] {
+    height: var(--split-pane-h);
+    overflow: hidden;
+  }
+
+  .split-workspace[data-split-bp='lg'] > .split-pane {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: 2px 6px 12px 2px;
+  }
+
+  .split-workspace[data-split-bp='lg'] > .split-pane-fixed {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  main:has([data-split-workspace='viewport'][data-split-bp='lg']) {
+    padding-bottom: 1.25rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .split-workspace[data-split-bp='xl'] {
+    height: var(--split-pane-h);
+    overflow: hidden;
+  }
+
+  .split-workspace[data-split-bp='xl'] > .split-pane {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: 2px 6px 12px 2px;
+  }
+
+  .split-workspace[data-split-bp='xl'] > .split-pane-fixed {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  main:has([data-split-workspace='viewport'][data-split-bp='xl']) {
+    padding-bottom: 1.25rem;
+  }
+}

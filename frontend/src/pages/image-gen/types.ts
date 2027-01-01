@@ -41,6 +41,7 @@ export interface SmartImageParams {
   loraId: string;
   loraScale: number;
   refImages: RefImageSlot[];
+  craftItemIds?: string[];
 }
 
 export interface GeneratedImageItem {
@@ -62,6 +63,9 @@ export interface GeneratedImageItem {
   loraScale?: number;
   referenceAssetIds?: string[];
   mentions?: Array<{ type: string; id: string; label: string }>;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  generationDurationMs?: number | null;
   createdAt: string;
   task?: TaskRecord;
 }
@@ -93,6 +97,9 @@ export interface EcommerceSlotItem {
   asset_url?: string;
   image_url?: string;
   asset_id?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   error?: string;
   error_message?: string;
 }
@@ -112,6 +119,10 @@ export interface EcommerceProject {
   copy_detail?: string;
   copy_specs?: string;
   slots: EcommerceSlotItem[];
+  started_at?: string | null;
+  finished_at?: string | null;
+  active_duration_ms?: number;
+  generation_duration_ms?: number | null;
   created_at?: string;
   updated_at?: string;
 }

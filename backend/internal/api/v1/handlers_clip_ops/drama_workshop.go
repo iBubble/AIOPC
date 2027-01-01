@@ -82,9 +82,10 @@ func handleDramaDecompose(d *common.Deps) http.HandlerFunc {
 			PricingKey: "drama", PricingQuantity: 1,
 			Title: "短剧拆解: " + title, Stage: "排队等待短剧抽帧与多模态理解",
 			ParamsSnapshot: map[string]any{
-				"drama_project_id": projID, "input_type": inputType,
+				"drama_project_id": projID, "title": title, "input_type": inputType,
 				"source_asset_id": req.SourceAssetID, "source_url": req.SourceURL,
 				"target_segment_sec": req.TargetSegmentSec,
+				"model": req.Model, "use_external": req.UseExternal,
 			},
 		})
 		if err != nil {
@@ -121,7 +122,8 @@ func handleListDramaProjects(d *common.Deps) http.HandlerFunc {
 
 		rows, err := d.DB.Pool.Query(r.Context(), `
 			SELECT id, title, input_type, COALESCE(source_asset_id,''), source_url,
-			       target_segment_sec, status, COALESCE(jsonb_array_length(storyboard), 0), created_at, updated_at
+			       target_segment_sec, status, COALESCE(jsonb_array_length(storyboard), 0),
+			       started_at, finished_at, COALESCE(active_duration_ms, 0), created_at, updated_at
 			FROM drama_projects WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3
 		`, claims.WorkspaceID, size, offset)
 		if err != nil {
@@ -133,12 +135,15 @@ func handleListDramaProjects(d *common.Deps) http.HandlerFunc {
 		for rows.Next() {
 			var id, title, inType, srcID, srcURL, status string
 			var segSec, shotCount int
+			var startedAt, finishedAt *time.Time
+			var activeDurMs int64
 			var creAt, updAt time.Time
-			if rows.Scan(&id, &title, &inType, &srcID, &srcURL, &segSec, &status, &shotCount, &creAt, &updAt) == nil {
+			if rows.Scan(&id, &title, &inType, &srcID, &srcURL, &segSec, &status, &shotCount, &startedAt, &finishedAt, &activeDurMs, &creAt, &updAt) == nil {
 				items = append(items, map[string]any{
 					"id": id, "title": title, "input_type": inType, "source_asset_id": srcID,
 					"source_url": srcURL, "target_segment_sec": segSec, "status": status,
-					"shot_count": shotCount, "created_at": creAt, "updated_at": updAt,
+					"shot_count": shotCount, "started_at": startedAt, "finished_at": finishedAt,
+					"generation_duration_ms": activeDurMs, "created_at": creAt, "updated_at": updAt,
 				})
 			}
 		}

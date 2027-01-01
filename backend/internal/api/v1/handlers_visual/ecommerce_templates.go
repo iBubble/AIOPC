@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 )
@@ -30,30 +31,33 @@ type ecommerceTier struct {
 }
 
 type ecommerceSlot struct {
-	Index          int    `json:"index"`
-	SlotKey        string `json:"slot_key,omitempty"`
-	Category       string `json:"category"` // main | detail | buyer_show | long_poster
-	DirName        string `json:"dir_name"`
-	Title          string `json:"title"`
-	VariantKey     string `json:"variant_key,omitempty"`
-	VariantLabel   string `json:"variant_label,omitempty"`
-	VisualBrief    string `json:"visual_brief,omitempty"`
-	Channel        string `json:"channel,omitempty"`
-	DeliveryAspect string `json:"delivery_aspect,omitempty"`
-	DeliveryFormat string `json:"delivery_format,omitempty"`
-	Size           string `json:"size"`
-	Prompt         string `json:"prompt"`
-	CustomPrompt   string `json:"custom_prompt,omitempty"`
-	Disclosure     string `json:"disclosure,omitempty"`
-	Status         string `json:"status"` // queued | running | completed | failed
-	AssetID        string `json:"asset_id,omitempty"`
-	AssetURL       string `json:"asset_url,omitempty"`
-	Error          string `json:"error,omitempty"`
-	ErrorCode      string `json:"error_code,omitempty"`
-	Retryable      *bool  `json:"retryable,omitempty"`
-	BatchFatal     bool   `json:"batch_fatal,omitempty"`
-	BatchHalted    bool   `json:"batch_halted,omitempty"`
-	RetryCount     int    `json:"retry_count"`
+	Index                int        `json:"index"`
+	SlotKey              string     `json:"slot_key,omitempty"`
+	Category             string     `json:"category"` // main | detail | buyer_show | long_poster
+	DirName              string     `json:"dir_name"`
+	Title                string     `json:"title"`
+	VariantKey           string     `json:"variant_key,omitempty"`
+	VariantLabel         string     `json:"variant_label,omitempty"`
+	VisualBrief          string     `json:"visual_brief,omitempty"`
+	Channel              string     `json:"channel,omitempty"`
+	DeliveryAspect       string     `json:"delivery_aspect,omitempty"`
+	DeliveryFormat       string     `json:"delivery_format,omitempty"`
+	Size                 string     `json:"size"`
+	Prompt               string     `json:"prompt"`
+	CustomPrompt         string     `json:"custom_prompt,omitempty"`
+	Disclosure           string     `json:"disclosure,omitempty"`
+	Status               string     `json:"status"` // queued | running | completed | failed
+	AssetID              string     `json:"asset_id,omitempty"`
+	AssetURL             string     `json:"asset_url,omitempty"`
+	StartedAt            *time.Time `json:"started_at,omitempty"`
+	FinishedAt           *time.Time `json:"finished_at,omitempty"`
+	GenerationDurationMs int64      `json:"generation_duration_ms,omitempty"`
+	Error                string     `json:"error,omitempty"`
+	ErrorCode            string     `json:"error_code,omitempty"`
+	Retryable            *bool      `json:"retryable,omitempty"`
+	BatchFatal           bool       `json:"batch_fatal,omitempty"`
+	BatchHalted          bool       `json:"batch_halted,omitempty"`
+	RetryCount           int        `json:"retry_count"`
 }
 
 type ecommerceMainVariant struct {

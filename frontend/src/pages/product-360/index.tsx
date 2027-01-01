@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import type { TaskProgressEvent, TaskRecord } from '@/types/api';
@@ -19,6 +22,20 @@ function unwrapTasks(res: unknown): TaskRecord[] {
   return [];
 }
 
+const INITIAL_PRODUCT360_FORM: Product360FormState = {
+  assetId: '',
+  previewUrl: '',
+  filename: '',
+  naturalWidth: 0,
+  naturalHeight: 0,
+  subjectDesc: '',
+  lighting: 'studio_white',
+  steps: 8,
+  resolution: '768x768',
+  direction: 'clockwise',
+  speed: 'medium',
+};
+
 /** 05 360度商品展示双栏专业工作台 */
 const Product360Page: React.FC = () => {
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
@@ -27,19 +44,7 @@ const Product360Page: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [form, setForm] = useState<Product360FormState>({
-    assetId: '',
-    previewUrl: '',
-    filename: '',
-    naturalWidth: 0,
-    naturalHeight: 0,
-    subjectDesc: '',
-    lighting: 'studio_white',
-    steps: 8,
-    resolution: '768x768',
-    direction: 'clockwise',
-    speed: 'medium',
-  });
+  const [form, setForm] = useState<Product360FormState>({ ...INITIAL_PRODUCT360_FORM });
 
   const fetchTasks = useCallback(async (silent = false) => {
     if (!silent) setLoadingTasks(true);
@@ -75,6 +80,7 @@ const Product360Page: React.FC = () => {
             t.id === ev.task_id || t.task_id === ev.task_id
               ? {
                   ...t,
+                  ...mergeTaskTimingFromEvent(t, ev),
                   status: ev.status,
                   progress: ev.progress,
                   stage: ev.stage,
@@ -83,6 +89,7 @@ const Product360Page: React.FC = () => {
                   output_asset_id: ev.output_asset_id || t.output_asset_id,
                   output_url: ev.output_url || t.output_url,
                   result_payload: ev.result_payload || t.result_payload,
+                  updated_at: ev.updated_at || t.updated_at,
                 }
               : t,
           );
@@ -150,6 +157,9 @@ const Product360Page: React.FC = () => {
         created_at: new Date().toISOString(),
       };
       setTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
+      revokeBlobUrl(form.previewUrl);
+      setForm({ ...INITIAL_PRODUCT360_FORM });
+      setErrorMsg(null);
       void fetchTasks();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '提交 360° 环绕任务失败');
@@ -184,15 +194,15 @@ const Product360Page: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] pb-10">
+    <div className="mx-auto max-w-[1440px] max-xl:pb-10">
       <PageHeader
         eyebrow="05 · 360° PRODUCT SHOWCASE"
         title="360度商品展示"
         subtitle="上传单张商品图，自动完成透明底白底补白与居中安全区构图，支持 4/8/28 步档位与循环静音 MP4 环绕展示。"
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-5">
+      <SplitScrollGrid breakpoint="xl" gap="6">
+        <SplitScrollPane className="xl:col-span-5">
           <Product360Form
             form={form}
             uploading={uploading}
@@ -214,8 +224,8 @@ const Product360Page: React.FC = () => {
             onChange={(patch) => setForm((p) => ({ ...p, ...patch }))}
             onSubmit={() => void handleSubmit()}
           />
-        </div>
-        <div className="xl:col-span-7">
+        </SplitScrollPane>
+        <SplitScrollPane className="xl:col-span-7">
           <Product360Queue
             tasks={tasks}
             loading={loadingTasks}
@@ -223,8 +233,8 @@ const Product360Page: React.FC = () => {
             onReuse={handleReuse}
             onDelete={handleDelete}
           />
-        </div>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

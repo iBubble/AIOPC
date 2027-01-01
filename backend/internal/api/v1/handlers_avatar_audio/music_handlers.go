@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
+	"github.com/ai-opc/opc-server/internal/queue"
 	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/go-chi/chi/v5"
 )
@@ -522,7 +523,9 @@ func (h *Handler) handleListMusicTasks(w http.ResponseWriter, r *http.Request) {
 	_ = h.d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM generation_tasks WHERE workspace_id=$1 AND module='music'`, claims.WorkspaceID).Scan(&total)
 	rows, err := h.d.DB.Pool.Query(r.Context(), `
 		SELECT id, module, sub_mode, engine, title, status, progress, stage, error_message,
-		       params_snapshot, result_payload, COALESCE(output_asset_id,''), created_at, updated_at
+		       params_snapshot, result_payload, COALESCE(output_asset_id,''),
+		       started_at, finished_at, active_started_at, COALESCE(active_duration_ms, 0),
+		       created_at, updated_at
 		FROM generation_tasks WHERE workspace_id=$1 AND module='music'
 		ORDER BY created_at DESC LIMIT $2 OFFSET $3
 	`, claims.WorkspaceID, pageSize, (page-1)*pageSize)
@@ -531,13 +534,16 @@ func (h *Handler) handleListMusicTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	now := time.Now()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, mod, sub, eng, title, st, stage, errMsg, outID string
 		var prog int
 		var paramsRaw, resRaw []byte
+		var startedAt, finishedAt, activeStartedAt *time.Time
+		var activeDurMs int64
 		var createdAt, updatedAt time.Time
-		if rows.Scan(&id, &mod, &sub, &eng, &title, &st, &prog, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &createdAt, &updatedAt) == nil {
+		if rows.Scan(&id, &mod, &sub, &eng, &title, &st, &prog, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &startedAt, &finishedAt, &activeStartedAt, &activeDurMs, &createdAt, &updatedAt) == nil {
 			params, result := map[string]any{}, map[string]any{}
 			_ = json.Unmarshal(paramsRaw, &params)
 			_ = json.Unmarshal(resRaw, &result)
@@ -547,6 +553,9 @@ func (h *Handler) handleListMusicTasks(w http.ResponseWriter, r *http.Request) {
 				"title": title, "status": st, "progress": prog, "stage": stage, "error_message": errMsg,
 				"actual_style": actualStyle, "params_snapshot": nonNilMap(params),
 				"result_payload": common.SanitizeResultPayload(result, outID), "output_asset_id": outID,
+				"started_at": startedAt, "finished_at": finishedAt,
+				"active_started_at": activeStartedAt, "active_duration_ms": activeDurMs,
+				"generation_duration_ms": queue.ComputeGenerationDurationMs(st, activeDurMs, activeStartedAt, now),
 				"created_at": createdAt, "updated_at": updatedAt,
 			}
 			if outID != "" {
@@ -576,12 +585,16 @@ func (h *Handler) handleGetMusicTaskDetail(w http.ResponseWriter, r *http.Reques
 	var mod, sub, eng, title, st, stage, errMsg, outID string
 	var prog int
 	var paramsRaw, resRaw []byte
+	var startedAt, finishedAt, activeStartedAt *time.Time
+	var activeDurMs int64
 	var createdAt, updatedAt time.Time
 	err := h.d.DB.Pool.QueryRow(r.Context(), `
 		SELECT module, sub_mode, engine, title, status, progress, stage, error_message,
-		       params_snapshot, result_payload, COALESCE(output_asset_id,''), created_at, updated_at
+		       params_snapshot, result_payload, COALESCE(output_asset_id,''),
+		       started_at, finished_at, active_started_at, COALESCE(active_duration_ms, 0),
+		       created_at, updated_at
 		FROM generation_tasks WHERE id=$1 AND workspace_id=$2 AND module='music'
-	`, taskID, claims.WorkspaceID).Scan(&mod, &sub, &eng, &title, &st, &prog, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &createdAt, &updatedAt)
+	`, taskID, claims.WorkspaceID).Scan(&mod, &sub, &eng, &title, &st, &prog, &stage, &errMsg, &paramsRaw, &resRaw, &outID, &startedAt, &finishedAt, &activeStartedAt, &activeDurMs, &createdAt, &updatedAt)
 	if err != nil {
 		common.Error(w, http.StatusNotFound, common.CodeNotFound, "未找到音乐任务")
 		return
@@ -595,6 +608,9 @@ func (h *Handler) handleGetMusicTaskDetail(w http.ResponseWriter, r *http.Reques
 		"title": title, "status": st, "progress": prog, "stage": stage, "error_message": errMsg,
 		"actual_style": actualStyle, "params_snapshot": nonNilMap(params),
 		"result_payload": common.SanitizeResultPayload(result, outID), "output_asset_id": outID,
+		"started_at": startedAt, "finished_at": finishedAt,
+		"active_started_at": activeStartedAt, "active_duration_ms": activeDurMs,
+		"generation_duration_ms": queue.ComputeGenerationDurationMs(st, activeDurMs, activeStartedAt, time.Now()),
 		"created_at": createdAt, "updated_at": updatedAt,
 	}
 	if outID != "" {

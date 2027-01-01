@@ -80,7 +80,6 @@ func (h *Handler) runTextAvatarWorker(
 
 	// 3. 驱动引擎路由：主力默认 Wan2.2-S2V-14B（全身/半身手势+口型+可选姿态驱动）或 Ditto 6DoF 全头；可选 MiniMax-H3 ref2va。
 	if engineUsed == livingEngineH3Ref2VA {
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 42, 0, 0, "正在调用 MiniMax-H3 ref2va 生成数字人动作视频", "", "", nil)
 		genSound := false
 		h3Dur := targetDur
 		if h3Dur < 5 {
@@ -106,10 +105,11 @@ func (h *Handler) runTextAvatarWorker(
 			AudioReferenceURL: audioRef,
 			InputImages:       []srvor.FilePart{{Filename: ensureExt(imgFilename, ".png"), Data: imgBytes}},
 		}
-		h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+		h3Ctx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 45, 0, 0, "正在调用 MiniMax-H3 ref2va 生成数字人动作视频")
+		h3Res, h3Err := h.d.SRVOR.GenerateH3VideoSync(h3Ctx, h3Req)
 		if (h3Err != nil || len(h3Res.MP4Bytes) == 0) && audioRef != "" {
 			h3Req.AudioReferenceURL = ""
-			h3Res, h3Err = h.d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+			h3Res, h3Err = h.d.SRVOR.GenerateH3VideoSync(h3Ctx, h3Req)
 		}
 		if h3Err != nil || len(h3Res.MP4Bytes) == 0 {
 			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusFailed, 45, 0, 0, "MiniMax-H3 ref2va 生成失败", fmt.Sprintf("%v", h3Err), "", nil)
@@ -119,8 +119,8 @@ func (h *Handler) runTextAvatarWorker(
 		if aligned, aErr := h.alignAndMuteH3Bytes(ctx, h3BaseMP4, durSec, w, hPx, 24.0); aErr == nil && len(aligned) > 0 {
 			h3BaseMP4 = aligned
 		}
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 76, 0, 0, "正在叠加精准口型同步并绑定配音轨", "", "", nil)
-		lipRes, lipErr := h.d.SRVOR.ProcessLipsync(ctx,
+		lipCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 76, 0, 0, "正在叠加精准口型同步并绑定配音轨")
+		lipRes, lipErr := h.d.SRVOR.ProcessLipsync(lipCtx,
 			srvor.FilePart{Filename: "h3_base.mp4", Data: h3BaseMP4},
 			&srvor.FilePart{Filename: synth.Asset.Filename, Data: audioBytes},
 			"strong", 0, true)
@@ -140,8 +140,8 @@ func (h *Handler) runTextAvatarWorker(
 		// 主力活体引擎：Wan2.2-S2V-14B（全身/半身自然动作+手势+可选骨架姿态迁移）或 Ditto 6DoF Full-Head（极速全头）
 		livingPrompt := buildLivingAvatarPrompt(framing, req.ExpressionStyle, req.PerformancePrompt, nil)
 		posePart := h.resolveMotionTemplatePoseVideo(ctx, claims.WorkspaceID, req.MotionTemplateID)
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 45, 0, 0, "正在调用 "+livingAvatarEngineLabel(engineUsed)+" 渲染活体数字人", "", "", nil)
-		livRes, livErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+		livCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 45, 0, 0, "正在调用 "+livingAvatarEngineLabel(engineUsed)+" 渲染活体数字人")
+		livRes, livErr := h.callLivingAvatar(livCtx, livingAvatarCallParams{
 			ImagePart:  srvor.FilePart{Filename: ensureExt(imgFilename, ".png"), Data: imgBytes},
 			AudioPart:  srvor.FilePart{Filename: synth.Asset.Filename, Data: audioBytes},
 			PoseVideo:  posePart,

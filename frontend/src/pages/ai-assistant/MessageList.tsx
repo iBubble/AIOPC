@@ -129,7 +129,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   }
 
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+    <div className="flex-1 space-y-5 overflow-y-auto overscroll-y-contain px-4 py-5 sm:px-6">
       {messages.map((msg) => {
         const isUser = msg.role === 'user';
         return (

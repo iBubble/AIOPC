@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Download, FolderArchive, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { ImageLightboxModal, type LightboxImageItem } from '@/components/common/ImageLightboxModal';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
@@ -15,6 +16,7 @@ interface EcommerceProjectListProps {
   loading: boolean;
   onRefresh: () => void;
   onRetryFailed: (projectId: string) => Promise<void>;
+  onRegenerateProject?: (projectId: string) => Promise<void>;
   onDeleteProject?: (projectId: string) => Promise<void>;
   onRegenerateSlot?: (projectId: string, slot: EcommerceSlotEx, customPrompt: string) => Promise<void>;
 }
@@ -28,7 +30,7 @@ function resolveSlotOriginalUrl(slot: EcommerceSlotEx): string {
 
 /** 电商套图项目列表：生成脉络 + 四类检查分区（含真 1080×auto 滚动预览与单张重绘微调） */
 export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
-  projects, loading, onRefresh, onRetryFailed, onDeleteProject, onRegenerateSlot,
+  projects, loading, onRefresh, onRetryFailed, onRegenerateProject, onDeleteProject, onRegenerateSlot,
 }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -111,6 +113,10 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
             const slots = Array.isArray(proj.slots) ? proj.slots : [];
             const doneCount = slots.filter((s) => s.status === 'completed').length;
             const failedCount = slots.filter((s) => s.status === 'failed').length;
+            const isInterrupted = proj.status === 'failed' || proj.status === 'partial_completed' || proj.status === 'cancelled';
+            const strandedCount = isInterrupted ? slots.filter((s) => s.status === 'queued' || s.status === 'running').length : 0;
+            const resumableCount = failedCount + strandedCount;
+            const isActiveProj = proj.status === 'queued' || proj.status === 'running';
             const tierMeta = ECOM_TIERS_V2.find((t) => t.id === proj.delivery_tier);
             const total = slots.length || tierMeta?.count || 15;
 
@@ -125,15 +131,21 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
                       </span>
                     </div>
                     <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
-                      已完成 {doneCount}/{total} 张 {failedCount > 0 ? `· 失败 ${failedCount} 张` : ''} · 状态 {proj.status}
+                      已完成 {doneCount}/{total} 张 {resumableCount > 0 ? `· 待恢复/失败 ${resumableCount} 张` : ''} · 状态 {proj.status}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {failedCount > 0 && proj.can_retry !== false && (
-                      <button type="button" disabled={busyId === proj.id} onClick={() => { setBusyId(proj.id); void onRetryFailed(proj.id).finally(() => setBusyId(null)); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--status-warn)]">
+                    {resumableCount > 0 && proj.can_retry !== false && (
+                      <button type="button" disabled={busyId === proj.id} onClick={() => { setBusyId(proj.id); void onRetryFailed(proj.id).finally(() => setBusyId(null)); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-2.5 py-1.5 text-xs font-medium text-[var(--status-warn)] disabled:opacity-50">
                         {busyId === proj.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
-                        <span>重试未完成 ({failedCount})</span>
-                        <PointsCostBadge pricingKey="ecommerce" quantity={failedCount} variant="subtle" />
+                        <span>继续生成 ({resumableCount})</span>
+                        <PointsCostBadge pricingKey="ecommerce" quantity={resumableCount} variant="subtle" />
+                      </button>
+                    )}
+                    {onRegenerateProject && !isActiveProj && (
+                      <button type="button" disabled={busyId === proj.id} onClick={() => { setBusyId(proj.id); void onRegenerateProject(proj.id).finally(() => setBusyId(null)); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] disabled:opacity-50">
+                        <RefreshCw className={`h-3.5 w-3.5 ${busyId === proj.id ? 'animate-spin' : ''}`} />
+                        <span>重新生成全套</span>
                       </button>
                     )}
                     <button type="button" disabled={downloadingId === proj.id || doneCount === 0} onClick={() => void handleZip(proj)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
@@ -170,6 +182,14 @@ export const EcommerceProjectList: React.FC<EcommerceProjectListProps> = ({
                     );
                   })}
                 </div>
+                <GenerationTimingBar
+                  startedAt={proj.started_at}
+                  finishedAt={proj.finished_at}
+                  activeDurationMs={proj.active_duration_ms}
+                  generationDurationMs={proj.generation_duration_ms}
+                  status={proj.status}
+                  variant="inline"
+                />
               </div>
             );
           })}

@@ -7,10 +7,11 @@ const VALID_IMAGE_CHANNELS: Set<string> = new Set([
   'qwen_image_edit',
 ]);
 
-/** 归一化后端快照中的图片通道标识（如 srvor_local -> z_image_turbo） */
+/** 归一化后端快照中的图片通道标识（如 srvor_local 依据是否为编辑任务还原为 z_image_turbo 或 qwen_image_edit） */
 export function normalizeImageChannel(raw: unknown, fallback: ImageChannelId = 'z_image_turbo'): ImageChannelId {
   const val = String(raw ?? '').trim();
-  if (!val || val === 'srvor_local' || val === 'Z-Image-Turbo') return 'z_image_turbo';
+  if (!val || val === 'srvor_local') return fallback;
+  if (val === 'Z-Image-Turbo') return 'z_image_turbo';
   if (val === 'Qwen-Image-Edit-2511' || val === 'qwen_edit') return 'qwen_image_edit';
   return VALID_IMAGE_CHANNELS.has(val) ? (val as ImageChannelId) : fallback;
 }
@@ -62,6 +63,17 @@ export function appendAssetAuthToken(url: string): string {
   const token = getAuthToken();
   if (!token) return raw;
   return `${raw}${raw.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+}
+
+/** 为资产图片链接统一写入/覆盖版本戳 v=（防止浏览器命中 1 小时强缓存或启发式缓存） */
+export function appendAssetVersion(url: string, version?: number | string): string {
+  const raw = (url ?? '').trim();
+  const ver = String(version ?? '').trim();
+  if (!raw || !ver || ver === '0') return raw;
+  if (/([?&])v=[^&]*/.test(raw)) {
+    return raw.replace(/([?&])v=[^&]*/, `$1v=${encodeURIComponent(ver)}`);
+  }
+  return `${raw}${raw.includes('?') ? '&' : '?'}v=${encodeURIComponent(ver)}`;
 }
 
 /** 根据复用快照中的参考资产 ID 列表还原全部参考图槽位（最多 9 张） */
@@ -133,7 +145,15 @@ export function extractAssetIdFromUrl(url: string): string {
   }
 }
 
-function resolveAssetEntry(item: unknown): { url: string; assetId: string } {
+interface ResolvedAssetEntry {
+  url: string;
+  assetId: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  generationDurationMs?: number | null;
+}
+
+function resolveAssetEntry(item: unknown): ResolvedAssetEntry {
   if (typeof item === 'string') {
     const url = item.trim();
     return { url, assetId: extractAssetIdFromUrl(url) };
@@ -144,13 +164,19 @@ function resolveAssetEntry(item: unknown): { url: string; assetId: string } {
   const assetId = rawAssetId && !rawAssetId.startsWith('tsk_') ? rawAssetId : '';
   const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : '';
   const resolvedId = assetId || extractAssetIdFromUrl(rawUrl);
+  const startedAt = typeof obj.started_at === 'string' ? obj.started_at : null;
+  const finishedAt = typeof obj.finished_at === 'string' ? obj.finished_at : null;
+  const generationDurationMs = typeof obj.generation_duration_ms === 'number' ? obj.generation_duration_ms : null;
   if (assetId && (!rawUrl || rawUrl.includes('/media/s/'))) {
     return {
       url: `/api/v1/assets/${encodeURIComponent(assetId)}/download?inline=1`,
       assetId: resolvedId,
+      startedAt,
+      finishedAt,
+      generationDurationMs,
     };
   }
-  return { url: rawUrl, assetId: resolvedId };
+  return { url: rawUrl, assetId: resolvedId, startedAt, finishedAt, generationDurationMs };
 }
 
 /** 将已完成图片任务转换为作品画廊项（支持多张输出及单张标识定位） */
@@ -167,7 +193,14 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
   const entries = assetSources
     .map((it, idx) => {
       const resolved = resolveAssetEntry(it);
-      return { url: resolved.url, assetId: resolved.assetId, assetIndex: idx };
+      return {
+        url: resolved.url,
+        assetId: resolved.assetId,
+        assetIndex: idx,
+        startedAt: resolved.startedAt,
+        finishedAt: resolved.finishedAt,
+        generationDurationMs: resolved.generationDurationMs,
+      };
     })
     .filter((entry) => Boolean(entry.url));
 
@@ -195,6 +228,9 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
         url: fallbackUrl,
         assetId: (task.output_asset_id || extractAssetIdFromUrl(fallbackUrl)).trim(),
         assetIndex: 0,
+        startedAt: task.started_at ?? null,
+        finishedAt: task.finished_at ?? null,
+        generationDurationMs: task.generation_duration_ms ?? null,
       });
     }
   }
@@ -206,9 +242,10 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
     ? snap.reference_asset_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
     : [];
   const rawChannel = String(snap.channel ?? task.engine ?? 'z_image_turbo');
+  const isEditTask = referenceAssetIds.length > 0 || String(task.sub_mode ?? '').startsWith('i2i_');
   const channel = normalizeImageChannel(
     rawChannel,
-    referenceAssetIds.length > 0 ? 'qwen_image_edit' : 'z_image_turbo',
+    isEditTask ? 'qwen_image_edit' : 'z_image_turbo',
   );
   const aspectRatio = (snap.aspect_ratio as AspectRatioId) || '3:4';
   const count = typeof snap.n === 'number' && snap.n > 0 ? Math.min(5, Math.round(snap.n)) : Math.max(1, entries.length);
@@ -237,6 +274,9 @@ export function taskToGalleryItems(task: TaskRecord): GeneratedImageItem[] {
     loraScale,
     referenceAssetIds,
     mentions,
+    startedAt: entry.startedAt ?? task.started_at ?? null,
+    finishedAt: entry.finishedAt ?? task.finished_at ?? null,
+    generationDurationMs: entry.generationDurationMs ?? task.generation_duration_ms ?? null,
     createdAt: task.updated_at || task.created_at || new Date().toISOString(),
     task,
   }));

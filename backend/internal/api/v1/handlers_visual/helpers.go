@@ -28,21 +28,24 @@ type mentionRef struct {
 
 // savedAsset 描述落盘并注册到 media_assets 表后的媒体资产摘要。
 type savedAsset struct {
-	ID           string  `json:"id"`
-	AssetType    string  `json:"asset_type"`
-	SourceTag    string  `json:"source_tag"`
-	Filename     string  `json:"filename"`
-	MimeType     string  `json:"mime_type"`
-	FileSize     int64   `json:"file_size"`
-	StoragePath  string  `json:"storage_path"`
-	AbsPath      string  `json:"-"`
-	Width        int     `json:"width"`
-	Height       int     `json:"height"`
-	DurationSec  float64 `json:"duration_sec,omitempty"`
-	FPS          float64 `json:"fps,omitempty"`
-	SignedURL    string  `json:"url"`
-	ProjectID    string  `json:"project_id,omitempty"`
-	CategorySlot string  `json:"category_slot,omitempty"`
+	ID                   string     `json:"id"`
+	AssetType            string     `json:"asset_type"`
+	SourceTag            string     `json:"source_tag"`
+	Filename             string     `json:"filename"`
+	MimeType             string     `json:"mime_type"`
+	FileSize             int64      `json:"file_size"`
+	StoragePath          string     `json:"storage_path"`
+	AbsPath              string     `json:"-"`
+	Width                int        `json:"width"`
+	Height               int        `json:"height"`
+	DurationSec          float64    `json:"duration_sec,omitempty"`
+	FPS                  float64    `json:"fps,omitempty"`
+	SignedURL            string     `json:"url"`
+	ProjectID            string     `json:"project_id,omitempty"`
+	CategorySlot         string     `json:"category_slot,omitempty"`
+	GenerationStartedAt  *time.Time `json:"started_at,omitempty"`
+	GenerationFinishedAt *time.Time `json:"finished_at,omitempty"`
+	GenerationDurationMs int64      `json:"generation_duration_ms,omitempty"`
 }
 
 func mustClaims(w http.ResponseWriter, r *http.Request) (*security.Claims, bool) {
@@ -74,6 +77,7 @@ func createAsyncTask(ctx context.Context, d *common.Deps, t *queue.Task) (*queue
 	}
 	now := time.Now()
 	t.CreatedAt, t.UpdatedAt = now, now
+	saveMemTaskMeta(t.WorkspaceID, t.ID, t.UserID, t.SubMode, t.Status, t.Title, t.OutputAssetID, t.ParamsSnapshot)
 	publishTaskSSE(ctx, d, t.WorkspaceID, t.ID, "task.created", t)
 	return t, nil
 }
@@ -86,6 +90,7 @@ func updateTaskProgress(ctx context.Context, d *common.Deps, wsID, taskID, statu
 		}
 		return
 	}
+	updateMemTaskMetaStatus(wsID, taskID, status, outputAssetID)
 	evType := "task.progress"
 	switch status {
 	case queue.StatusCompleted:
@@ -94,6 +99,9 @@ func updateTaskProgress(ctx context.Context, d *common.Deps, wsID, taskID, statu
 		evType = "task.failed"
 	case queue.StatusCancelled:
 		evType = "task.cancelled"
+	}
+	if len(result) > 0 {
+		saveMemTaskResultPayload(wsID, taskID, result)
 	}
 	payload := map[string]any{
 		"id": taskID, "task_id": taskID, "status": status, "progress": progress,
@@ -141,6 +149,10 @@ func launchTaskRunner(d *common.Deps, wsID, taskID string, timeout time.Duration
 			cancel()
 		}()
 		if err := fn(bgCtx); err != nil {
+			if d != nil && d.Queue != nil && d.Queue.IsShuttingDown() {
+				slog.Info("服务优雅停机中，保留任务中间态供重启自动恢复", "task_id", taskID)
+				return
+			}
 			failCtx, failCancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer failCancel()
 			if errors.Is(err, context.Canceled) {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Brain, Save, Sparkles } from 'lucide-react';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { LLM_MODEL_OPTIONS, PROMPT_PRESETS } from './constants';
 import type { KfChannelConfig, KfChannelUpdatePayload } from './types';
 
@@ -41,8 +42,10 @@ export const LlmBrainTab: React.FC<LlmBrainTabProps> = ({ config, saving, onSave
       : '高创意发散：表达更丰富，适合品牌互动与内容种草';
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-7">
+    <form onSubmit={(e) => void handleSubmit(e)}>
+      <SplitScrollGrid breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-7">
+          <section className="studio-card space-y-4 rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Brain className="h-4 w-4 text-[var(--accent)]" />
@@ -68,9 +71,11 @@ export const LlmBrainTab: React.FC<LlmBrainTabProps> = ({ config, saving, onSave
           placeholder="定义智能客服的身份定位、口吻风格、回答字数限制、红线禁忌与转人工触发条件..."
           className="studio-input w-full rounded-xl px-3.5 py-3 text-xs leading-relaxed"
         />
-      </section>
+          </section>
+        </SplitScrollPane>
 
-      <aside className="studio-card flex flex-col justify-between space-y-5 rounded-2xl p-5 lg:col-span-5">
+        <SplitScrollPane className="lg:col-span-5">
+          <aside className="studio-card flex flex-col justify-between space-y-5 rounded-2xl p-5">
         <div className="space-y-5">
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">推理模型选择</h3>
@@ -120,7 +125,9 @@ export const LlmBrainTab: React.FC<LlmBrainTabProps> = ({ config, saving, onSave
         <button type="submit" disabled={saving} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] py-2.5 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50">
           <Save className="h-3.5 w-3.5" /><span>{saving ? '保存中...' : '保存模型大脑配置'}</span>
         </button>
-      </aside>
+          </aside>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </form>
   );
 };

@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Play, Volume2 } from 'lucide-react';
-import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { VoiceLibrarySelector } from '@/components/common/VoiceLibrarySelector';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { uploadFileDirect } from '@/lib/uploader';
+import { findVoiceCategory } from '@/lib/voiceCatalog';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import { InlineVoiceCloneBox } from './InlineVoiceCloneBox';
 import { parseMultilingualLines, synthesizeMultilineWav, type StitchedAudioSegment } from './audioMixer';
@@ -58,8 +59,14 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = (props) => {
     ttsTaskId, onTtsTaskIdChange, synthAudio, onSynthAudioChange,
   } = props;
   const [synthLoading, setSynthLoading] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<'shared' | 'system'>(() => findVoiceCategory(voices, voiceId) ?? 'shared');
   const [msg, setMsg] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const cat = findVoiceCategory(voices, voiceId);
+    if (cat) setVoiceMode(cat);
+  }, [voices, voiceId]);
 
   const currentLang = FULL_DRIVE_LANGUAGES.find((l) => l.code === language);
   const parsedChunks = useMemo(() => {
@@ -151,12 +158,19 @@ export const FullDriveStep2: React.FC<FullDriveStep2Props> = (props) => {
             </div>
             <textarea rows={4} value={script} onChange={(e) => { onScriptChange(e.target.value); if (synthAudio) onSynthAudioChange(null); }} placeholder={'支持单语种或按行混排示例：\n中文：欢迎来到 OPC工作站。\n英语：Welcome to our digital human studio.'} className="studio-input w-full rounded-xl px-3.5 py-2.5 text-xs leading-relaxed" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select value={voiceId} onChange={(e) => onVoiceChange(e.target.value)} className="studio-input min-w-[140px] flex-1 rounded-xl px-3 py-2 text-xs">
-              {voices.length === 0 && <option value="default_zh_female">共享默认主播女声</option>}
-              {voices.map((v) => <option key={v.id} value={v.id}>{v.name}{v.gender ? ` · ${v.gender}` : ''}{v.dialect ? ` · ${v.dialect}` : ''}</option>)}
-            </select>
-            <VoiceAuditionButton voice={voices.find((v) => v.id === voiceId) ?? null} voiceId={voiceId} variant="purple" />
+          <VoiceLibrarySelector
+            label="配音音色"
+            variant="purple"
+            allowTemp={false}
+            voices={voices}
+            voiceMode={voiceMode}
+            onVoiceModeChange={(m) => {
+              if (m === 'shared' || m === 'system') setVoiceMode(m);
+            }}
+            voiceId={voiceId}
+            onVoiceIdChange={onVoiceChange}
+          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" onClick={() => void handleSynthPreview()} disabled={synthLoading} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--avatar-border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--avatar-accent)] hover:text-[var(--avatar-accent)]">
               {synthLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
               <span>合成配音试听</span>

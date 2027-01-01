@@ -211,10 +211,12 @@ func handleReplicaWhiteModel(d *common.Deps) http.HandlerFunc {
 			Title: "白模动作迁移复刻", Stage: "解析 @角色 与 @白模 引用",
 			ParamsSnapshot: map[string]any{
 				"character_asset_ids": req.CharacterAssetIDs, "motion_template_id": req.MotionTemplateID,
-				"white_model_asset_id": req.WhiteModelAssetID, "prompt": req.Prompt,
-				"prompt_normalized": previewPrompt, "short_edge": shortEdge,
+				"white_model_asset_id": req.WhiteModelAssetID, "audio_asset_id": req.AudioAssetID,
+				"prompt": req.Prompt, "prompt_normalized": previewPrompt, "short_edge": shortEdge,
 				"keep_motion_audio": keepAudio, "aspect_policy": req.AspectPolicy,
-				"consistency_strength": string(req.ConsistencyStrength), "lora": loraCfg,
+				"consistency_strength": string(req.ConsistencyStrength),
+				"lora_id": req.LoRAID, "lora_scale": req.LoRAScale, "lora": loraCfg,
+				"anti_liquify": req.AntiLiquify, "seed": req.Seed,
 			},
 		})
 		if err != nil {
@@ -437,7 +439,15 @@ func executeWhiteModelReplica(d *common.Deps, workspaceID, userID, taskID string
 		AntiLiquify:   p.AntiLiquify,
 		LoRA:          p.LoRAConfig,
 	}
-	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+	h3Ctx := srvor.WithH3StatusHook(ctx, func(st string) {
+		switch st {
+		case "queued", "pending", "waiting", "submitted", "in_queue":
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusQueued, 45, 2, 3, "上游视频引擎排队等待中", "", "", nil)
+		case "running", "in_progress", "processing":
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 50, 2, 3, "调用 MiniMax-H3 Ref2VA 执行动作迁移", "", "", nil)
+		}
+	})
+	h3Res, err := d.SRVOR.GenerateH3VideoSync(h3Ctx, h3Req)
 	if err != nil {
 		fail("白模动作迁移生成失败: " + err.Error())
 		return

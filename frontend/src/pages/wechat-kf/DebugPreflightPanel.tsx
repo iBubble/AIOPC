@@ -124,7 +124,7 @@ export const DebugPreflightPanel: React.FC<DebugPreflightPanelProps> = ({
   const passedCount = items.filter((i) => i.passed).length;
 
   return (
-    <aside className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-4">
+    <aside className="studio-card space-y-4 rounded-2xl p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ClipboardCheck className="h-4 w-4 text-[var(--accent)]" />

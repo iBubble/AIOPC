@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Film, Loader2, RefreshCw } from 'lucide-react';
+import { Clock, Download, Film, Loader2, RefreshCw } from 'lucide-react';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { getAuthToken } from '@/lib/api';
-import type { TaskRecord } from '@/types/api';
+import { isTaskQueued, resolveTaskStatusLabel, summarizeActiveTasks } from '@/lib/taskQueueStatus';
+import type { TaskRecord, TaskRetryMode } from '@/types/api';
 import { normalizeMediaUrl } from './types';
 
 function resolveDigitalHumanUrls(task: TaskRecord | null): { previewUrl: string; downloadUrl: string } | null {
@@ -58,7 +59,7 @@ interface TaskQueuePanelProps {
   loading: boolean;
   onRefresh: () => void;
   onCancel: (task: TaskRecord) => void | Promise<unknown>;
-  onRetry: (task: TaskRecord) => void | Promise<unknown>;
+  onRetry: (task: TaskRecord, mode?: TaskRetryMode) => void | Promise<unknown>;
   onReuse: (task: TaskRecord) => void | Promise<unknown>;
   onDelete?: (task: TaskRecord) => void | Promise<unknown>;
 }
@@ -87,6 +88,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
 
   const mediaUrls = useMemo(() => resolveDigitalHumanUrls(activeTask), [activeTask]);
   const videoSrc = mediaUrls?.previewUrl ?? null;
+  const activeBreakdown = useMemo(() => summarizeActiveTasks(tasks), [tasks]);
 
   const handleDownload = async () => {
     if (!mediaUrls || !activeTask || downloading) return;
@@ -102,8 +104,8 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
   };
 
   return (
-    <div className={isSplit ? 'grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch' : 'space-y-4'}>
-      <div className={`studio-card flex flex-col overflow-hidden rounded-2xl ${isSplit ? 'lg:col-span-6 lg:h-[600px]' : ''}`}>
+    <div className={isSplit ? 'grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch xl:h-full' : 'space-y-4'}>
+      <div className={`studio-card flex flex-col overflow-hidden rounded-2xl ${isSplit ? 'lg:col-span-6 lg:h-[600px] xl:h-full xl:min-h-0' : ''}`}>
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <Film className="h-4 w-4 shrink-0 text-[var(--avatar-accent)]" />
@@ -139,22 +141,65 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
             />
           ) : (
             <div className="px-6 text-center">
-              <Film className="mx-auto h-9 w-9 text-[var(--text-muted)] opacity-50" />
-              <p className="mt-2 text-xs font-medium text-[var(--text-secondary)]">
-                {activeTask && activeTask.status !== 'completed'
-                  ? `任务「${activeTask.title || activeTask.id}」处理中（${activeTask.progress ?? 0}%）`
-                  : '提交数字人任务后，分段采样进度与最终成片将在此实时呈现'}
-              </p>
+              {activeTask && activeTask.status !== 'completed' ? (
+                isTaskQueued(activeTask.status) ? (
+                  <>
+                    <Clock className="mx-auto h-9 w-9 text-[var(--status-warn)]" />
+                    <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-3 py-0.5 text-[11px] font-semibold text-[var(--status-warn)]">
+                      <span>{resolveTaskStatusLabel(activeTask)}</span>
+                    </div>
+                    <p className="mt-2 text-xs font-medium text-[var(--text-primary)]">
+                      {activeTask.title || activeTask.id}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      {activeTask.stage || '正在排队等待算力槽位，轮到后将自动开始生成'}
+                    </p>
+                  </>
+                ) : activeTask.status === 'running' || activeTask.status === 'segmented' ? (
+                  <>
+                    <Loader2 className="mx-auto h-9 w-9 animate-spin text-[var(--accent)]" />
+                    <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                      <span>{resolveTaskStatusLabel(activeTask)}</span>
+                      <span className="font-mono">{activeTask.progress ?? 0}%</span>
+                    </div>
+                    <p className="mt-2 text-xs font-medium text-[var(--text-primary)]">
+                      {activeTask.title || activeTask.id}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      {activeTask.stage || '正在驱动数字人生成中…'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Film className="mx-auto h-9 w-9 text-[var(--text-muted)] opacity-50" />
+                    <p className="mt-2 text-xs font-medium text-[var(--text-secondary)]">
+                      任务「{activeTask.title || activeTask.id}」{resolveTaskStatusLabel(activeTask)}
+                    </p>
+                  </>
+                )
+              ) : (
+                <>
+                  <Film className="mx-auto h-9 w-9 text-[var(--text-muted)] opacity-50" />
+                  <p className="mt-2 text-xs font-medium text-[var(--text-secondary)]">
+                    提交数字人任务后，排队与生成进度及最终成片将在此实时呈现
+                  </p>
+                </>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      <div className={`studio-card flex flex-col rounded-2xl p-4 ${isSplit ? 'lg:col-span-6 lg:h-[600px]' : ''}`}>
+      <div className={`studio-card flex flex-col rounded-2xl p-4 ${isSplit ? 'lg:col-span-6 lg:h-[600px] xl:h-full xl:min-h-0' : ''}`}>
         <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="truncate text-xs font-semibold text-[var(--text-primary)]">实时分段采样队列 ({tasks.length})</h3>
-            <p className="truncate text-[11px] text-[var(--text-muted)]">SSE 实时推送第 X/Y 段采样状态，刷新页面自动恢复</p>
+            <h3 className="truncate text-xs font-semibold text-[var(--text-primary)]">
+              实时分段采样队列 ({tasks.length})
+              {activeBreakdown.total > 0 && (
+                <span className="ml-1.5 font-normal text-[var(--text-muted)]">· {activeBreakdown.summaryText}</span>
+              )}
+            </h3>
+            <p className="truncate text-[11px] text-[var(--text-muted)]">SSE 实时区分排队等待与算力生成进度，刷新页面自动恢复</p>
           </div>
           <button
             type="button"
@@ -172,7 +217,7 @@ export const TaskQueuePanel: React.FC<TaskQueuePanelProps> = ({
             暂无数字人任务，请在左侧配置参数后点击生成
           </div>
         ) : (
-          <div className={isSplit ? 'min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 max-lg:max-h-[460px]' : 'max-h-[460px] space-y-3 overflow-y-auto pr-1'}>
+          <div className={isSplit ? 'min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-y-contain pr-1 max-lg:max-h-[460px]' : 'max-h-[460px] space-y-3 overflow-y-auto overscroll-y-contain pr-1'}>
             {tasks.map((task) => {
               const tid = task.id || task.task_id || '';
               const active = tid === (activeTask?.id || activeTask?.task_id);

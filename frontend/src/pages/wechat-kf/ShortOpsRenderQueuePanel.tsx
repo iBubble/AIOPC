@@ -75,10 +75,10 @@ export const ShortOpsRenderQueuePanel: React.FC<ShortOpsRenderQueuePanelProps> =
                   if (!id) return;
                   try { await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`); } finally { onRefresh(); }
                 }}
-                onRetry={async (t) => {
+                onRetry={async (t, mode = 'resume') => {
                   const id = t.id || t.task_id;
                   if (!id) return;
-                  try { await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`); } finally { onRefresh(); }
+                  try { await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`, { mode }); } finally { onRefresh(); }
                 }}
                 onDelete={async (t) => {
                   const id = t.id || t.task_id;

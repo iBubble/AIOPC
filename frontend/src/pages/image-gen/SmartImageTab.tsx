@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ImageMaskCanvasModal } from '@/components/common/ImageMaskCanvasModal';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { api } from '@/lib/api';
 import type { MentionOption, TaskRecord } from '@/types/api';
-import { ASPECT_RATIOS, IMAGE_CHANNELS } from './constants';
+import { ASPECT_RATIOS, IMAGE_CHANNELS, INITIAL_SMART_IMAGE_PARAMS } from './constants';
 import { GalleryPreviewModal } from './GalleryPreviewModal';
 import {
   appendAssetAuthToken,
@@ -17,6 +18,7 @@ import {
 } from './helpers';
 import { SmartImageComposer } from './SmartImageComposer';
 import { SmartImageGallery } from './SmartImageGallery';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import type { GeneratedImageItem, LoraItem, SmartImageParams } from './types';
 
 interface SmartImageTabProps {
@@ -31,7 +33,7 @@ interface SmartImageTabProps {
   onDeleteImageItem: (item: GeneratedImageItem) => Promise<void>;
 }
 
-/** 智能图片生成主标签：实时渲染队列 + 作品画廊网格 + 底部多功能创作坞 */
+/** 智能图片生成主标签：左参数面板 + 右作品画廊与队列（左右独立滚动互不影响） */
 export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   params,
   loras,
@@ -116,13 +118,17 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
     onParamsChange(fixPatch);
   }, [loras, onParamsChange, params.channel, params.loraId, params.refImages.length]);
 
-  const activeTasks = useMemo(
-    () => tasks.filter((t) => ['queued', 'running', 'segmented', 'failed'].includes(t.status)),
+  const imageOnlyTasks = useMemo(
+    () => tasks.filter((t) => t.sub_mode !== 'grid_storyboard'),
     [tasks],
   );
+  const activeTasks = useMemo(
+    () => imageOnlyTasks.filter((t) => ['queued', 'running', 'segmented', 'failed'].includes(t.status)),
+    [imageOnlyTasks],
+  );
   const galleryItems = useMemo(
-    () => tasks.filter((t) => t.status === 'completed').flatMap(taskToGalleryItems),
-    [tasks],
+    () => imageOnlyTasks.filter((t) => t.status === 'completed').flatMap(taskToGalleryItems),
+    [imageOnlyTasks],
   );
   const activePreviewItem = useMemo(() => {
     if (!previewItem) return null;
@@ -145,6 +151,7 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
       const payload = {
         prompt: params.prompt.trim(),
         negative_prompt: params.negativePrompt || undefined,
+        craft_item_ids: params.craftItemIds && params.craftItemIds.length > 0 ? params.craftItemIds : undefined,
         channel: backendChannel,
         model: channelMeta?.engineTag,
         aspect_ratio: params.aspectRatio,
@@ -175,6 +182,9 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
         created_at: new Date().toISOString(),
       };
       onTaskCreated(created);
+      params.refImages.forEach((slot) => revokeBlobUrl(slot.previewUrl));
+      setNoticeMsg(null);
+      onParamsChange({ ...INITIAL_SMART_IMAGE_PARAMS, refImages: [] });
       onRefreshTasks();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '提交生图任务失败，请检查通道配置');
@@ -204,6 +214,9 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
       loraId: typeof snap.lora_id === 'string' ? snap.lora_id : fallback?.loraId ?? '',
       loraScale: typeof snap.lora_scale === 'number' ? snap.lora_scale : fallback?.loraScale ?? 0.85,
       refImages: restoredRefs,
+      craftItemIds: Array.isArray(snap.craft_item_ids)
+        ? snap.craft_item_ids.map((x) => String(x ?? '').trim()).filter(Boolean)
+        : fallback?.craftItemIds ?? [],
     });
     if (restoredRefs.length > 0) {
       void hydrateReuseSlotNames(restoredRefs, (hydrated) => onParamsChange({ refImages: hydrated }));
@@ -258,53 +271,79 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-13.5rem)] flex-col justify-between gap-5">
-      <div className="space-y-5">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane className="lg:col-span-5">
+        <SmartImageComposer
+          params={params}
+          loras={loras}
+          mentionOptions={mentionOptions}
+          submitting={submitting}
+          errorMsg={errorMsg}
+          noticeMsg={noticeMsg}
+          onDismissNotice={() => setNoticeMsg(null)}
+          onCraftNotice={(msg) => setNoticeMsg(msg)}
+          onChange={applyParamsChange}
+          onOpenMaskModal={(slot, idx) =>
+            setMaskTarget({
+              source: 'ref',
+              imageUrl: slot.previewUrl,
+              assetId: slot.assetId || undefined,
+              slotIndex: idx,
+              aspectRatio: params.aspectRatio,
+              loraId: isLoraCompatibleWithChannel(params.loraId, loras, 'qwen_image_edit') ? params.loraId : undefined,
+              loraScale: params.loraScale,
+            })
+          }
+          onSubmit={handleSubmit}
+        />
+      </SplitScrollPane>
+
+      <SplitScrollPane className="space-y-5 lg:col-span-7">
         {activeTasks.length > 0 && (
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              实时渲染队列 ({activeTasks.length})
-            </h2>
-            <button
-              type="button"
-              onClick={onRefreshTasks}
-              className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>刷新</span>
-            </button>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {activeTasks.slice(0, 6).map((task) => (
-              <TaskProgressCard
-                key={task.id || task.task_id}
-                task={task}
-                onCancel={async (t) => {
-                  try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
-                  } finally {
-                    onRefreshTasks();
-                  }
-                }}
-                onRetry={async (t) => {
-                  try {
-                    await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`);
-                  } finally {
-                    onRefreshTasks();
-                  }
-                }}
-                onReuse={handleReuseTask}
-                onDelete={async (t) => {
-                  const id = t.id || t.task_id || '';
-                  if (!id) return;
-                  await onDeleteTask(id);
-                }}
-              />
-            ))}
-          </div>
-        </section>
-      )}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                实时渲染队列 ({activeTasks.length})
+              </h2>
+              <button
+                type="button"
+                onClick={onRefreshTasks}
+                className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>刷新</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 2xl:grid-cols-2">
+              {activeTasks.slice(0, 6).map((task) => (
+                <TaskProgressCard
+                  key={task.id || task.task_id}
+                  task={task}
+                  onCancel={async (t) => {
+                    try {
+                      await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+                    } finally {
+                      onRefreshTasks();
+                    }
+                  }}
+                  onRetry={async (t, mode = 'resume') => {
+                    try {
+                      await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/retry`, { mode });
+                    } finally {
+                      onRefreshTasks();
+                    }
+                  }}
+                  onReuse={handleReuseTask}
+                  onDelete={async (t) => {
+                    const id = t.id || t.task_id || '';
+                    if (!id) return;
+                    await onDeleteTask(id);
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
         <SmartImageGallery
           items={galleryItems}
@@ -316,30 +355,7 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
             if (previewItem?.id === item.id) setPreviewItem(null);
           }}
         />
-      </div>
-
-      <SmartImageComposer
-        params={params}
-        loras={loras}
-        mentionOptions={mentionOptions}
-        submitting={submitting}
-        errorMsg={errorMsg}
-        noticeMsg={noticeMsg}
-        onDismissNotice={() => setNoticeMsg(null)}
-        onChange={applyParamsChange}
-        onOpenMaskModal={(slot, idx) =>
-          setMaskTarget({
-            source: 'ref',
-            imageUrl: slot.previewUrl,
-            assetId: slot.assetId || undefined,
-            slotIndex: idx,
-            aspectRatio: params.aspectRatio,
-            loraId: isLoraCompatibleWithChannel(params.loraId, loras, 'qwen_image_edit') ? params.loraId : undefined,
-            loraScale: params.loraScale,
-          })
-        }
-        onSubmit={handleSubmit}
-      />
+      </SplitScrollPane>
 
       <GalleryPreviewModal
         item={activePreviewItem}
@@ -402,6 +418,6 @@ export const SmartImageTab: React.FC<SmartImageTabProps> = ({
           onRefreshTasks();
         }}
       />
-    </div>
+    </SplitScrollGrid>
   );
 };

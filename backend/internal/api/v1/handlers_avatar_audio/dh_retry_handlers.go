@@ -20,6 +20,7 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 		ctx := context.Background()
 		claims := &security.Claims{UserID: task.UserID, WorkspaceID: task.WorkspaceID}
 		rawSnap, _ := json.Marshal(task.ParamsSnapshot)
+		resume := task.RetryMode != queue.RetryModeRestart
 
 		switch strings.ToLower(strings.TrimSpace(task.SubMode)) {
 		case "text_avatar", "":
@@ -67,7 +68,7 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 			if req.AspectRatio != "" {
 				wDim, hDim = aspectToDims(req.AspectRatio)
 			}
-			go h.runLongAudioTaskWorker(claims, task.ID, req, imgAbs, imgBytes, audioAsset.AbsPath, lipsyncMode, wDim, hDim)
+			go h.runLongAudioTaskWorkerWithResume(claims, task.ID, req, imgAbs, imgBytes, audioAsset.AbsPath, lipsyncMode, wDim, hDim, resume)
 			return nil
 
 		case "video_avatar_video_motion", "video_avatar_first_frame_segmented", "video_avatar":
@@ -96,7 +97,7 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 			if audioAsset == nil && strings.TrimSpace(req.Script) == "" {
 				return fmt.Errorf("缺少原配音或口播文案快照，无法原地重试")
 			}
-			go h.runVideoAvatarWorker(claims, task.ID, req, videoAsset, audioAsset)
+			go h.runVideoAvatarWorkerWithResume(claims, task.ID, req, videoAsset, audioAsset, resume)
 			return nil
 
 		case "faceless_dubbing":
@@ -204,7 +205,7 @@ func (h *Handler) registerDigitalHumanRetryHandler() {
 			req.DriverEngine = normalizeLivingAvatarEngine(req.DriverEngine)
 			remoteID := defaultStr(task.RemoteTaskID, "fd_local_"+task.ID)
 			engineLabel := defaultStr(toString(task.ParamsSnapshot["engine_label"]), livingAvatarEngineLabel(req.DriverEngine))
-			go h.runLocalFullDriveWorker(claims, task.ID, remoteID, req, engineLabel)
+			go h.runLocalFullDriveWorkerWithResume(claims, task.ID, remoteID, req, engineLabel, resume)
 			return nil
 
 		default:

@@ -85,6 +85,32 @@ export type TaskStatus =
   | 'cancelled'
   | 'failed';
 
+export type TaskRetryMode = 'resume' | 'restart';
+
+export interface TaskCheckpointItem {
+  index: number;
+  label?: string;
+  asset_id?: string;
+  url?: string;
+  status?: string;
+  media_type?: 'image' | 'video' | 'audio' | string;
+  duration_sec?: number;
+}
+
+export interface TaskCheckpointSummary {
+  completed_count?: number;
+  total_count?: number;
+  unit?: string;
+  can_resume?: boolean;
+  can_restart?: boolean;
+  interrupted?: boolean;
+  interrupted_reason?: string;
+  recoverable_fault?: boolean;
+  auto_resume_pending?: boolean;
+  auto_resume_attempts?: number;
+  items?: TaskCheckpointItem[];
+}
+
 export interface TaskSegment {
   index: number;
   status: TaskStatus;
@@ -109,8 +135,14 @@ export interface TaskRecord {
   output_asset_id?: string;
   output_url?: string;
   segments?: TaskSegment[];
+  checkpoint?: TaskCheckpointSummary;
   params_snapshot?: Record<string, unknown>;
   result_payload?: Record<string, unknown>;
+  started_at?: string | null;
+  finished_at?: string | null;
+  active_started_at?: string | null;
+  active_duration_ms?: number;
+  generation_duration_ms?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -138,7 +170,13 @@ export interface TaskProgressEvent {
   error_message?: string;
   output_asset_id?: string;
   output_url?: string;
+  checkpoint?: TaskCheckpointSummary;
   result_payload?: Record<string, unknown>;
+  started_at?: string | null;
+  finished_at?: string | null;
+  active_started_at?: string | null;
+  active_duration_ms?: number;
+  generation_duration_ms?: number;
   updated_at?: string;
 }
 
@@ -153,6 +191,9 @@ export interface MediaAsset {
   duration?: number;
   url?: string;
   thumbnail_url?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   created_at?: string;
 }
 

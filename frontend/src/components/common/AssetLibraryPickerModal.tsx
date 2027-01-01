@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { FolderOpen, X } from 'lucide-react';
 import { useEscapeKey } from '@/lib/useEscapeKey';
 import { AssetLibraryPicker, type AssetLibraryPickerProps } from './AssetLibraryPicker';
@@ -19,9 +20,9 @@ export const AssetLibraryPickerModal: React.FC<AssetLibraryPickerModalProps> = (
   ...pickerProps
 }) => {
   useEscapeKey(open, onClose);
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -34,9 +35,9 @@ export const AssetLibraryPickerModal: React.FC<AssetLibraryPickerModalProps> = (
         className="studio-card flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl shadow-[var(--shadow-popover)]"
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <FolderOpen className="h-4 w-4 text-[var(--accent)]" />
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
+          <div className="flex min-w-0 items-center gap-2">
+            <FolderOpen className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+            <h3 className="truncate text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
           </div>
           <button
             type="button"
@@ -77,6 +78,7 @@ export const AssetLibraryPickerModal: React.FC<AssetLibraryPickerModalProps> = (
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

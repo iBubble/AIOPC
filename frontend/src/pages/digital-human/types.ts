@@ -1,3 +1,5 @@
+import { normalizeVoiceCatalog, type CatalogVoiceItem } from '@/lib/voiceCatalog';
+
 export type DhMode =
   | 'text-avatar'
   | 'long-audio'
@@ -64,53 +66,11 @@ export function normalizeDriverEngine(raw: unknown): LivingAvatarEngine {
   return 'wan22_s2v';
 }
 
-export interface VoiceItem {
-  id: string;
-  name: string;
-  source?: string;
-  dialect?: string;
-  language?: string;
-  gender?: string;
-  sample_url?: string;
-  preview_url?: string;
-  sample_asset_id?: string;
-  is_system?: boolean;
-}
+export type VoiceItem = CatalogVoiceItem;
 
-/** 归一化 /api/v1/voices 列表，保留并规范化 sample_url 供一键秒播试听 */
+/** 归一化 /api/v1/voices 列表，严格保持 shared 与 system 互斥 */
 export function normalizeDhVoices(raw: unknown): VoiceItem[] {
-  const arr = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).items)
-      ? ((raw as Record<string, unknown>).items as unknown[])
-      : raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>).voices)
-        ? ((raw as Record<string, unknown>).voices as unknown[])
-        : [];
-  return arr
-    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
-    .map((o, idx) => {
-      const id = String(o.id ?? o.voice_id ?? `voice-${idx}`);
-      const source = typeof o.source === 'string' ? o.source : 'system';
-      const isSystem = Boolean(o.is_system ?? o.is_builtin ?? (o.workspace_id === null || source === 'system'));
-      const assetId = typeof o.sample_asset_id === 'string' ? o.sample_asset_id : '';
-      const rawSample =
-        (typeof o.sample_url === 'string' && o.sample_url.trim()) ||
-        (typeof o.preview_url === 'string' && o.preview_url.trim()) ||
-        (typeof o.sample_audio_url === 'string' && o.sample_audio_url.trim()) ||
-        (assetId ? `/api/v1/assets/${encodeURIComponent(assetId)}/download` : '') ||
-        (id && !id.startsWith('default_') ? `/api/v1/voices/${encodeURIComponent(id)}/sample` : '');
-      return {
-        id,
-        name: String(o.name ?? o.label ?? `音色 ${idx + 1}`),
-        source,
-        dialect: typeof o.dialect === 'string' ? o.dialect : undefined,
-        language: typeof o.language === 'string' ? o.language : undefined,
-        gender: typeof o.gender === 'string' ? o.gender : undefined,
-        sample_url: normalizeMediaUrl(rawSample) || undefined,
-        sample_asset_id: assetId || undefined,
-        is_system: isSystem,
-      };
-    });
+  return normalizeVoiceCatalog(raw);
 }
 
 const FEMALE_AVATAR_IDS = new Set([

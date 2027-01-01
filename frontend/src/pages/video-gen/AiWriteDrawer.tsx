@@ -70,7 +70,7 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
 
   const prevModeRef = useRef<'single' | 'long' | null>(null);
 
-  useEscapeKey(Boolean(mode), onClose);
+  useEscapeKey(Boolean(mode) && !pickerOpen, onClose);
 
   const uploadedMedia = useMemo(() => toUploadedMediaItems(drawerRefs), [drawerRefs]);
 
@@ -206,9 +206,10 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[var(--bg-overlay)] backdrop-blur-sm" onClick={onClose}>
-      <div className="flex h-full w-full max-w-xl flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)]" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+    <>
+    <div role="dialog" aria-modal="true" aria-label={mode === 'single' ? '单段 AI 写作' : '长视频 1–3 段连续拆解写作'} className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-popover)]" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Wand2 className="h-4 w-4 text-[var(--accent)]" />
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -218,7 +219,7 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"><X className="h-4 w-4" /></button>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
             <label className="space-y-1">
               <span className="font-medium text-[var(--text-secondary)]">H3 官方模式（5 模式含 L2VA）</span>
               <select value={h3Mode} onChange={(e) => setH3Mode(e.target.value as H3WriteMode)} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs">
@@ -233,7 +234,7 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
             </label>
           </div>
           {mode === 'long' && (
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-medium text-[var(--text-secondary)]">分段长度</span>
                 <select value={segmentDuration} onChange={(e) => { setSegmentDuration(Number(e.target.value) as 10 | 20); setLongSegments([]); }} className="studio-input w-full rounded-lg px-2.5 py-1.5 text-xs">
@@ -317,10 +318,11 @@ export const AiWriteDrawer: React.FC<AiWriteDrawerProps> = ({
           />
         </div>
       </div>
+    </div>
       <AssetLibraryPickerModal open={pickerOpen} title="选择 H3 参考图" category="image" onClose={() => setPickerOpen(false)} onSelect={(asset) => {
         if (drawerRefs.length >= 9 || drawerRefs.some((r) => r.assetId === asset.id)) return;
         setDrawerRefs((p) => [...p, { id: `dw_${asset.id}`, assetId: asset.id, name: asset.filename || asset.id, url: appendAssetAuthToken(asset.thumbnail_url || asset.url || `/api/v1/assets/${encodeURIComponent(asset.id)}/download?inline=1`), kind: 'image' }]);
       }} />
-    </div>
+    </>
   );
 };

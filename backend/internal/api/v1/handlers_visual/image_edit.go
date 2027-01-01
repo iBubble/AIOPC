@@ -33,6 +33,7 @@ type imageEditReq struct {
 	LoRAID            string   `json:"lora_id"`
 	LoRAName          string   `json:"lora_name"`
 	LoRAScale         *float64 `json:"lora_scale"`
+	CraftItemIDs      []string `json:"craft_item_ids"`
 	Sync              bool     `json:"sync"`
 }
 
@@ -67,6 +68,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 
 		// 聚合全部参考图：显式 asset_id（兼容角色库 ID）+ base64 + @character/@asset/@image 解析图，按 ID 去重并限制 1–9 张
 		allParts := make([]srvor.FilePart, 0, len(req.ReferenceAssetIDs)+len(req.ImagesBase64)+len(mentionRes.Images))
+		allMetas := make([]imageEditRefMeta, 0, len(req.ReferenceAssetIDs)+len(req.ImagesBase64)+len(mentionRes.Images))
 		seenRefIDs := map[string]bool{}
 		var extraCharDescs []string
 		for _, aid := range req.ReferenceAssetIDs {
@@ -80,13 +82,13 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 				return
 			}
+			meta := inspectEditRefMeta(r.Context(), d, claims.WorkspaceID, aid)
+			meta.SlotIndex = len(allParts) + 1
 			allParts = append(allParts, fp)
+			allMetas = append(allMetas, meta)
 			if desc != "" {
 				extraCharDescs = append(extraCharDescs, desc)
 			}
-		}
-		if len(extraCharDescs) > 0 {
-			cleanPrompt = cleanPrompt + "，" + strings.Join(extraCharDescs, "；")
 		}
 		for idx, b64 := range req.ImagesBase64 {
 			raw, err := decodeBase64Payload(b64)
@@ -95,6 +97,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 				return
 			}
 			allParts = append(allParts, srvor.FilePart{Filename: fmt.Sprintf("upload_%d.png", idx+1), Data: raw})
+			allMetas = append(allMetas, imageEditRefMeta{SlotIndex: len(allParts), Role: "subject"})
 		}
 		for _, m := range mentionRes.Images {
 			if m.FilePart == nil || len(m.FilePart.Data) == 0 {
@@ -106,7 +109,13 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 			if m.ID != "" {
 				seenRefIDs[m.ID] = true
 			}
+			meta := inspectEditRefMeta(r.Context(), d, claims.WorkspaceID, m.ID)
+			meta.SlotIndex = len(allParts) + 1
 			allParts = append(allParts, *m.FilePart)
+			allMetas = append(allMetas, meta)
+		}
+		if len(extraCharDescs) > 0 && !hasAnyPoseRef(allMetas) {
+			cleanPrompt = cleanPrompt + "，" + strings.Join(extraCharDescs, "；")
 		}
 
 		channel := strings.ToLower(strings.TrimSpace(req.Channel))
@@ -159,8 +168,10 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 
 		// Qwen-Image-Edit-2511 (:29105) 最多接收前 4 张参考图传 image 字段
 		selectedParts := allParts
+		selectedMetas := allMetas
 		if len(selectedParts) > 4 {
 			selectedParts = selectedParts[:4]
+			selectedMetas = selectedMetas[:4]
 		}
 		maskBytes, mErr := resolveMaskBytes(r.Context(), d, claims.WorkspaceID, req.MaskAssetID, req.Mask)
 		if mErr != nil {
@@ -239,7 +250,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 				"size": size, "aspect_ratio": req.AspectRatio, "n": req.N,
 				"negative_prompt": req.NegativePrompt, "num_inference_steps": req.NumInferenceSteps,
 				"guidance_scale": req.GuidanceScale, "lora_id": loraKey, "lora_scale": req.LoRAScale,
-				"seed": req.Seed, "mentions": refs,
+				"craft_item_ids": req.CraftItemIDs, "seed": req.Seed, "mentions": refs,
 			},
 		})
 		if err != nil {
@@ -248,7 +259,7 @@ func handleImageEdit(d *common.Deps) http.HandlerFunc {
 		}
 
 		runFn := func(ctx context.Context) ([]*savedAsset, error) {
-			return executeImageEditWithMask(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, req.NumInferenceSteps, req.GuidanceScale, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, len(allParts), refs, maskBytes, featherPX, minMAD, preserveOutside)
+			return executeImageEditWithOptions(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.Prompt, cleanPrompt, size, channel, req.N, req.Seed, req.NumInferenceSteps, req.GuidanceScale, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, selectedMetas, len(allParts), refs, maskBytes, featherPX, minMAD, preserveOutside, false, req.CraftItemIDs)
 		}
 
 		if req.Sync {
@@ -297,14 +308,49 @@ func executeImageEditWithMask(
 	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, totalRefs int, refs []mentionRef,
 	maskBytes []byte, featherPX, minMAD float64, preserveOutside bool,
 ) ([]*savedAsset, error) {
+	return executeImageEditWithMaskAndResume(ctx, d, wsID, userID, taskID, cleanPrompt, size, channel, n, baseSeed, numSteps, guidance, negPrompt, loraKey, loraCfg, extProv, selectedParts, totalRefs, refs, maskBytes, featherPX, minMAD, preserveOutside, false)
+}
+
+func executeImageEditWithMaskAndResume(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, cleanPrompt, size, channel string,
+	n int, baseSeed *int64, numSteps *int, guidance *float64, negPrompt, loraKey string,
+	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, totalRefs int, refs []mentionRef,
+	maskBytes []byte, featherPX, minMAD float64, preserveOutside bool, resume bool,
+) ([]*savedAsset, error) {
+	return executeImageEditWithRolesAndResume(ctx, d, wsID, userID, taskID, "", cleanPrompt, size, channel, n, baseSeed, numSteps, guidance, negPrompt, loraKey, loraCfg, extProv, selectedParts, nil, totalRefs, refs, maskBytes, featherPX, minMAD, preserveOutside, resume)
+}
+
+func executeImageEditWithRolesAndResume(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, rawPrompt, cleanPrompt, size, channel string,
+	n int, baseSeed *int64, numSteps *int, guidance *float64, negPrompt, loraKey string,
+	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, selectedMetas []imageEditRefMeta, totalRefs int, refs []mentionRef,
+	maskBytes []byte, featherPX, minMAD float64, preserveOutside bool, resume bool,
+) ([]*savedAsset, error) {
+	return executeImageEditWithOptions(ctx, d, wsID, userID, taskID, rawPrompt, cleanPrompt, size, channel, n, baseSeed, numSteps, guidance, negPrompt, loraKey, loraCfg, extProv, selectedParts, selectedMetas, totalRefs, refs, maskBytes, featherPX, minMAD, preserveOutside, resume, nil)
+}
+
+func executeImageEditWithOptions(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, rawPrompt, cleanPrompt, size, channel string,
+	n int, baseSeed *int64, numSteps *int, guidance *float64, negPrompt, loraKey string,
+	loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, selectedParts []srvor.FilePart, selectedMetas []imageEditRefMeta, totalRefs int, refs []mentionRef,
+	maskBytes []byte, featherPX, minMAD float64, preserveOutside bool, resume bool, craftItemIDs []string,
+) ([]*savedAsset, error) {
 	assets := make([]*savedAsset, 0, n)
-	stageMsg := "Qwen-Image-Edit-2511 推理中"
-	if len(maskBytes) > 0 && extProv == nil {
-		stageMsg = "Qwen-Image-Edit-2511 局部遮罩重绘中"
-	} else if extProv != nil {
-		stageMsg = fmt.Sprintf("外部图像渠道 (%s) 参考编辑推理中", channel)
+	if resume {
+		if existing := loadExistingSavedAssets(ctx, d, wsID, taskID); len(existing) > 0 {
+			assets = append(assets, existing...)
+		}
 	}
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10, 0, n, stageMsg, "", "", nil)
+	if extProv != nil {
+		stageMsg := fmt.Sprintf("外部图像渠道 (%s) 参考编辑推理中", channel)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10, len(assets), n, stageMsg, "", "", map[string]any{
+			"assets": assets, "mentions": refs, "has_mask": len(maskBytes) > 0,
+		})
+	} else if len(assets) > 0 {
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 10, len(assets), n, "已恢复已编辑图像，等待编辑推理槽位", "", "", map[string]any{
+			"assets": assets, "mentions": refs, "has_mask": len(maskBytes) > 0,
+		})
+	}
 
 	modelParts := selectedParts
 	var inpaintSess *localInpaintSession
@@ -322,22 +368,83 @@ func executeImageEditWithMask(
 	}
 
 	effectivePrompt := cleanPrompt
+	effectiveNeg := negPrompt
+	var exprPlan *expressionEditPlan
+	hasPose := hasAnyPoseRef(selectedMetas)
+	isPurePoseMannequin := hasPose && !hasSubjectRef(selectedMetas) && hasMannequinRef(selectedMetas)
+	subjectTextForPose := ""
 	if inpaintSess != nil && extProv == nil && len(maskBytes) > 0 {
 		effectivePrompt = buildLocalizedEditPrompt(cleanPrompt, maskBytes)
+	} else {
+		if hasPose {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 12, len(assets), n, "正在解析姿态参考图空间结构...", "", "", map[string]any{
+				"assets": assets, "mentions": refs, "has_mask": false,
+			})
+			enrichPoseMetasWithVLM(ctx, d, wsID, selectedMetas, modelParts)
+			effectivePrompt, effectiveNeg = buildRoleAwareImageEditPrompts(rawPrompt, cleanPrompt, negPrompt, selectedMetas, false)
+			subjectTextForPose = extractTextSubjectFromPosePrompt(rawPrompt, cleanPrompt, selectedMetas)
+		}
+		exprPlan = detectExpressionEditPlan(ctx, d, rawPrompt, cleanPrompt, craftItemIDs)
+		if exprPlan != nil {
+			var srcExpr *sourceExpressionAnalysis
+			if extProv == nil && !isPurePoseMannequin {
+				var subjBytes []byte
+				for idx, mp := range modelParts {
+					if idx < len(selectedMetas) && (selectedMetas[idx].Role == "pose" || selectedMetas[idx].Role == "outfit") {
+						continue
+					}
+					if len(mp.Data) > 0 {
+						subjBytes = mp.Data
+						break
+					}
+				}
+				if len(subjBytes) > 0 {
+					updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 15, len(assets), n, "正在分析原图表情特征...", "", "", map[string]any{
+						"assets": assets, "mentions": refs, "has_mask": false,
+					})
+					srcExpr = analyzeSourceExpressionWithVLM(ctx, d, subjBytes)
+				}
+			}
+			effectivePrompt, effectiveNeg = buildExpressionAwareImageEditPrompts(rawPrompt, effectivePrompt, effectiveNeg, selectedMetas, exprPlan, srcExpr, hasPose)
+		} else if !hasPose && (genFilenameNoisePattern.MatchString(rawPrompt) || strings.Contains(rawPrompt, "@[")) {
+			if sanitized := sanitizeImageEditUserPrompt(rawPrompt, effectivePrompt, selectedMetas); sanitized != "" {
+				effectivePrompt = sanitized
+			}
+		}
 	}
 
-	for i := 0; i < n; i++ {
+	if extProv == nil && numSteps == nil {
+		defaultSteps := 28
+		if len(modelParts) >= 3 {
+			defaultSteps = 24
+		}
+		numSteps = &defaultSteps
+	}
+
+	for i := len(assets); i < n; i++ {
 		var seedPtr *int64
 		if baseSeed != nil {
 			s := *baseSeed + int64(i)
 			seedPtr = &s
 		}
+		imgStart := time.Now()
 		var rawBytes []byte
 		var err error
+		exprVLMRetried, exprVLMIssue := false, ""
+		poseVLMRetried, poseVLMIssue := false, ""
+		usedPrompt, usedNeg := effectivePrompt, effectiveNeg
+		editStage := fmt.Sprintf("正在生成第 %d/%d 张编辑图像", i+1, n)
+		if len(maskBytes) > 0 {
+			editStage = fmt.Sprintf("Qwen-Image-Edit-2511 局部遮罩重绘第 %d/%d 张", i+1, n)
+		}
+		editCtx := ctx
+		if extProv == nil {
+			editCtx = attachVisualInferQueueHook(ctx, d, wsID, taskID, queue.StatusRunning, 20+(i*70)/n, i+1, n, editStage)
+		}
 		if extProv != nil {
-			rawBytes, err = callExternalImageWithMask(ctx, d, extProv, channel, cleanPrompt, size, selectedParts, maskBytes)
+			rawBytes, err = callExternalImageWithMask(ctx, d, extProv, channel, effectivePrompt, size, selectedParts, maskBytes)
 		} else {
-			resp, rErr := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
+			resp, rErr := d.SRVOR.EditQwenImage(editCtx, srvor.QwenEditRequest{
 				Prompt:            effectivePrompt,
 				Images:            modelParts,
 				Size:              size,
@@ -345,7 +452,7 @@ func executeImageEditWithMask(
 				Seed:              seedPtr,
 				NumInferenceSteps: numSteps,
 				GuidanceScale:     guidance,
-				NegativePrompt:    negPrompt,
+				NegativePrompt:    effectiveNeg,
 				LoRA:              loraCfg,
 			})
 			if rErr != nil {
@@ -355,9 +462,57 @@ func executeImageEditWithMask(
 				if err == nil && inpaintSess != nil && preserveOutside {
 					rawBytes, err = inpaintSess.compositeAndCheck(ctx, d, i, rawBytes)
 				}
+				if err == nil && len(maskBytes) == 0 && d != nil && d.SRVOR != nil {
+					retryOnce := func(fixHead, extraNeg string) {
+						retryPrompt := fixHead + effectivePrompt
+						retryNeg := mergeUniquePromptClauses(effectiveNeg, extraNeg)
+						var retrySeed *int64
+						if seedPtr != nil {
+							rs := *seedPtr + 1009
+							retrySeed = &rs
+						}
+						if rResp, rrErr := d.SRVOR.EditQwenImage(editCtx, srvor.QwenEditRequest{
+							Prompt:            retryPrompt,
+							Images:            modelParts,
+							Size:              size,
+							N:                 1,
+							Seed:              retrySeed,
+							NumInferenceSteps: numSteps,
+							GuidanceScale:     guidance,
+							NegativePrompt:    retryNeg,
+							LoRA:              loraCfg,
+						}); rrErr == nil {
+							if fixedBytes, fxErr := extractFirstImageBytes(ctx, rResp); fxErr == nil && len(fixedBytes) > 0 {
+								rawBytes = fixedBytes
+								usedPrompt = retryPrompt
+								usedNeg = retryNeg
+							}
+						}
+					}
+					if isPurePoseMannequin {
+						updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 18+((i+1)*70)/n, i+1, n, "正在核验白模是否已完整替换为目标人物...", "", "", map[string]any{"assets": assets, "mentions": refs})
+						if okPose, issue, fixP, extNeg := verifyPoseMannequinReplacedWithVLM(ctx, d, rawBytes, subjectTextForPose, exprPlan); !okPose {
+							poseVLMRetried, poseVLMIssue = true, issue
+							updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 19+((i+1)*70)/n, i+1, n, fmt.Sprintf("检测到白模残留（%s），正在全彩重绘...", truncateRunes(issue, 24)), "", "", map[string]any{"assets": assets, "mentions": refs})
+							retryOnce(fmt.Sprintf("【最高优先级纠错：%s】full-color realistic photo, completely repaint over white sketch mannequin, ", fixP), extNeg)
+						}
+					} else if exprPlan != nil {
+						updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 18+((i+1)*70)/n, i+1, n, "正在核验成图表情准确度...", "", "", map[string]any{"assets": assets, "mentions": refs})
+						if okExpr, issue, fixP, extNeg := verifyEditedExpressionWithVLM(ctx, d, rawBytes, exprPlan); !okExpr {
+							exprVLMRetried, exprVLMIssue = true, issue
+							updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 19+((i+1)*70)/n, i+1, n, fmt.Sprintf("检测到表情偏差（%s），正在强化五官约束自动重绘...", truncateRunes(issue, 24)), "", "", map[string]any{"assets": assets, "mentions": refs})
+							retryOnce(fmt.Sprintf("【最高优先级表情纠错：%s】", fixP), extNeg)
+						}
+					}
+				}
 			}
 		}
+		imgEnd := time.Now()
+		imgDurMs := max(int64(1), imgEnd.Sub(imgStart).Milliseconds())
 		if err != nil {
+			if errors.Is(err, context.Canceled) || queue.IsTransientInfraError(err.Error()) || (d != nil && d.Queue != nil && d.Queue.IsShuttingDown()) {
+				return nil, err
+			}
 			if len(assets) > 0 {
 				if d != nil && d.Points != nil {
 					_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, n-len(assets), fmt.Sprintf("批量图生图部分失败退还 %d 张积分", n-len(assets)))
@@ -371,9 +526,30 @@ func executeImageEditWithMask(
 			return nil, err
 		}
 		fname := fmt.Sprintf("edit_%s_%02d.png", taskID[len(taskID)-6:], i+1)
-		saved, err := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "gen_image", fname, "image/png", taskID, "i2i", rawBytes, map[string]any{
-			"task_id": taskID, "prompt": cleanPrompt, "channel": channel, "ref_count": totalRefs, "lora": loraKey, "has_mask": len(maskBytes) > 0,
-		})
+		assetMeta := map[string]any{
+			"task_id": taskID, "prompt": cleanPrompt, "effective_prompt": usedPrompt, "effective_negative": usedNeg,
+			"channel": channel, "ref_count": totalRefs, "lora": loraKey, "has_mask": len(maskBytes) > 0,
+			"generation_started_at": imgStart, "generation_finished_at": imgEnd, "generation_duration_ms": imgDurMs,
+		}
+		if exprPlan != nil {
+			assetMeta["expression_plan"] = exprPlan.TargetLabel
+			assetMeta["expression_vlm_retried"] = exprVLMRetried
+			if exprVLMIssue != "" {
+				assetMeta["expression_vlm_issue"] = exprVLMIssue
+			}
+		}
+		if isPurePoseMannequin {
+			assetMeta["pose_vlm_retried"] = poseVLMRetried
+			if poseVLMIssue != "" {
+				assetMeta["pose_vlm_issue"] = poseVLMIssue
+			}
+		}
+		saved, err := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "gen_image", fname, "image/png", taskID, "i2i", rawBytes, assetMeta)
+		if err == nil && saved != nil {
+			saved.GenerationStartedAt = &imgStart
+			saved.GenerationFinishedAt = &imgEnd
+			saved.GenerationDurationMs = imgDurMs
+		}
 		if err != nil {
 			if len(assets) > 0 {
 				if d != nil && d.Points != nil {
@@ -388,7 +564,9 @@ func executeImageEditWithMask(
 			return nil, err
 		}
 		assets = append(assets, saved)
-		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 20+((i+1)*75)/n, i+1, n, fmt.Sprintf("已完成第 %d/%d 张编辑图", i+1, n), "", saved.ID, nil)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 20+((i+1)*75)/n, i+1, n, fmt.Sprintf("已完成第 %d/%d 张编辑图", i+1, n), "", saved.ID, map[string]any{
+			"assets": assets, "mentions": refs, "has_mask": len(maskBytes) > 0,
+		})
 	}
 	firstID := ""
 	if len(assets) > 0 {

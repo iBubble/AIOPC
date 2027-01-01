@@ -229,8 +229,8 @@ func TestMiniMaxH3FL2VTurbo4ForcedParams(t *testing.T) {
 		if gotSteps != "5" || gotFlowShift != "6" || gotExtra["audio_flow_shift"] != float64(3) {
 			t.Fatalf("fl2v_turbo4(steps=%d) 参数不符契约: steps=%s flow_shift=%s extra=%+v", inSteps, gotSteps, gotFlowShift, gotExtra)
 		}
-		if _, hasSampler := gotExtra["sampler_mode"]; hasSampler {
-			t.Fatalf("fl2v_turbo4 必须省略 sampler_mode: %+v", gotExtra)
+		if gotExtra["sampler_mode"] != "res_multistep" {
+			t.Fatalf("PEFT fl2v_turbo4 必须使用实测最优采样器 res_multistep: %+v", gotExtra)
 		}
 	}
 }

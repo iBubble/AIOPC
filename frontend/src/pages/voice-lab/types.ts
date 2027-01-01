@@ -1,6 +1,6 @@
 export type VoiceLabTabId = 'voice-library' | 'voice-clone' | 'volc-v3' | 'stt-tools';
 
-export type VoiceSourceFilter = 'all' | 'system' | 'clone' | 'volc_v3';
+export type VoiceSourceFilter = 'all' | 'system' | 'external_shared' | 'clone' | 'volc_v3';
 
 export interface VoiceProfile {
   id: string;
@@ -15,6 +15,8 @@ export interface VoiceProfile {
   cloneStatus?: string;
   description?: string;
   gender?: string;
+  styleTag?: string;
+  providerLabel?: string;
   isSystem: boolean;
 }
 
@@ -65,8 +67,9 @@ export const FALLBACK_DIALECTS: DialectItem[] = [
   { code: 'ningxia', label: '宁夏话', region: '西北' },
 ];
 
-export function classifyVoiceSource(source: string, isSystem?: boolean): 'system' | 'volc_v3' | 'clone' {
+export function classifyVoiceSource(source: string, isSystem?: boolean): 'system' | 'external_shared' | 'volc_v3' | 'clone' {
   if (isSystem || source === 'system' || source === 'builtin' || source === 'preset') return 'system';
+  if (source === 'external_shared' || source === 'edge_neural' || source === 'kokoro_zh') return 'external_shared';
   if (source === 'volc_v3' || source === 'volc' || source.includes('volc')) return 'volc_v3';
   return 'clone';
 }
@@ -74,6 +77,7 @@ export function classifyVoiceSource(source: string, isSystem?: boolean): 'system
 export function sourceBadgeLabel(source: string, isSystem?: boolean): string {
   const kind = classifyVoiceSource(source, isSystem);
   if (kind === 'system') return '系统预置';
+  if (kind === 'external_shared') return '外部精选';
   if (kind === 'volc_v3') return '火山 V3';
   return '克隆音色';
 }
@@ -114,6 +118,8 @@ export function normalizeVoiceList(raw: unknown): VoiceProfile[] {
       cloneStatus: typeof o.clone_status === 'string' ? o.clone_status : 'ready',
       description: typeof o.description === 'string' ? o.description : undefined,
       gender: typeof o.gender === 'string' ? o.gender : undefined,
+      styleTag: typeof o.style_tag === 'string' ? o.style_tag : undefined,
+      providerLabel: typeof o.provider_label === 'string' ? o.provider_label : undefined,
       isSystem,
     };
   });

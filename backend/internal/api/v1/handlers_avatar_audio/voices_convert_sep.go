@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/srvor"
@@ -121,6 +122,7 @@ func (h *Handler) handleVoiceConvert(w http.ResponseWriter, r *http.Request) {
 	if !common.PrecheckSyncPoints(w, r, h.d, claims, "voice_convert", 1) {
 		return
 	}
+	genStart := time.Now()
 	res, err := h.d.SRVOR.ConvertVoice(r.Context(), srvor.FilePart{Filename: filename, Data: songBytes}, remoteID, outFmt, separateBGM, diffusionSteps)
 	if err != nil || !res.IsBinary || len(res.BinaryData) == 0 {
 		msg := "人声/歌声变声服务调用失败"
@@ -141,9 +143,12 @@ func (h *Handler) handleVoiceConvert(w http.ResponseWriter, r *http.Request) {
 		finalAudio = shifted
 		pitchApplied = true
 	}
+	genEnd := time.Now()
+	genDurMs := max(int64(1), genEnd.Sub(genStart).Milliseconds())
 	asset, err := h.saveMediaAsset(r.Context(), claims, "audio", "voice", "converted."+outFmt, mimeForAudioExt(outFmt), finalAudio, map[string]any{
 		"op": "convert", "voice_id": voiceID, "remote_voice_id": remoteID,
 		"separate_bgm": separateBGM, "pitch_shift": pitchShift, "pitch_shift_applied": pitchApplied,
+		"generation_started_at": genStart, "generation_finished_at": genEnd, "generation_duration_ms": genDurMs,
 	})
 	if err != nil {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
@@ -154,6 +159,7 @@ func (h *Handler) handleVoiceConvert(w http.ResponseWriter, r *http.Request) {
 		"asset_id": asset.ID, "audio_url": asset.PublicURL, "duration_sec": asset.DurationSec,
 		"voice_id": voiceID, "remote_voice_id": remoteID, "separate_bgm": separateBGM,
 		"pitch_shift": pitchShift, "pitch_shift_applied": pitchApplied, "format": outFmt,
+		"started_at": genStart, "finished_at": genEnd, "generation_duration_ms": genDurMs,
 	})
 }
 
@@ -260,7 +266,10 @@ func (h *Handler) handleVoiceSeparate(w http.ResponseWriter, r *http.Request) {
 	if !common.PrecheckSyncPoints(w, r, h.d, claims, "voice_separate", 1) {
 		return
 	}
+	genStart := time.Now()
 	res, err := h.d.SRVOR.SeparateVocals(r.Context(), srvor.FilePart{Filename: filename, Data: songBytes})
+	genEnd := time.Now()
+	genDurMs := max(int64(1), genEnd.Sub(genStart).Milliseconds())
 	if err != nil || !res.IsBinary || len(res.BinaryData) == 0 {
 		msg := "人声伴奏分离失败"
 		if err != nil {
@@ -269,7 +278,9 @@ func (h *Handler) handleVoiceSeparate(w http.ResponseWriter, r *http.Request) {
 		common.Error(w, http.StatusBadGateway, common.CodeUpstream, msg)
 		return
 	}
-	asset, err := h.saveMediaAsset(r.Context(), claims, "audio", "voice", "vocals_only.wav", "audio/wav", res.BinaryData, map[string]any{"op": "separate_vocals"})
+	asset, err := h.saveMediaAsset(r.Context(), claims, "audio", "voice", "vocals_only.wav", "audio/wav", res.BinaryData, map[string]any{
+		"op": "separate_vocals", "generation_started_at": genStart, "generation_finished_at": genEnd, "generation_duration_ms": genDurMs,
+	})
 	if err != nil {
 		common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 		return
@@ -278,5 +289,6 @@ func (h *Handler) handleVoiceSeparate(w http.ResponseWriter, r *http.Request) {
 	common.OK(w, map[string]any{
 		"asset_id": asset.ID, "vocals_url": asset.PublicURL, "audio_url": asset.PublicURL,
 		"duration_sec": asset.DurationSec, "format": "wav",
+		"started_at": genStart, "finished_at": genEnd, "generation_duration_ms": genDurMs,
 	})
 }

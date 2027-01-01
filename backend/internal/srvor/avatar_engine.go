@@ -98,6 +98,12 @@ func (c *Client) GenerateLivingAvatar(ctx context.Context, req AvatarGenerateReq
 	}
 
 	endpoint := c.avatarEngineBaseURL() + "/v1/avatar/generate"
+	release, err := c.getSlotGate().Acquire(ctx, "avatar_engine", "活体数字人引擎")
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(buf.Bytes()))
 	if err != nil {
 		return nil, err

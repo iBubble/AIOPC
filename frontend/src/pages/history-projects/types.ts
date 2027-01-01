@@ -80,6 +80,9 @@ export interface HistoryReportItem {
   report_payload?: HistoryReportPayload;
   lineage_edges?: AssetLineageEdge[];
   lineage_nodes?: AssetLineageNode[];
+  started_at?: string | null;
+  finished_at?: string | null;
+  generation_duration_ms?: number | null;
   created_at?: string;
 }
 

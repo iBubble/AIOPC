@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Layers, Radio, Server, Sparkles } from 'lucide-react';
 import type { ModuleMeta } from '@/routes/modules';
 import { PageHeader } from './PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from './SplitScrollLayout';
 import { AtMentionComposer } from './AtMentionComposer';
 import { TaskProgressCard } from './TaskProgressCard';
 import type { TaskRecord } from '@/types/api';
@@ -92,9 +93,9 @@ export const ModuleWorkspaceShell: React.FC<ModuleWorkspaceShellProps> = ({
       )}
 
       {/* 双栏工作台主体 */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <SplitScrollGrid breakpoint="lg" gap="5">
         {/* 左侧主操作区 */}
-        <section className="space-y-5 lg:col-span-8">
+        <SplitScrollPane as="section" className="space-y-5 lg:col-span-8">
           <div
             className="studio-card rounded-2xl p-5"
             style={
@@ -134,10 +135,10 @@ export const ModuleWorkspaceShell: React.FC<ModuleWorkspaceShellProps> = ({
           </div>
 
           {sampleTask && <TaskProgressCard task={sampleTask} />}
-        </section>
+        </SplitScrollPane>
 
         {/* 右侧接口契约与模块信息卡 */}
-        <aside className="space-y-4 lg:col-span-4">
+        <SplitScrollPane as="aside" className="space-y-4 lg:col-span-4">
           <div className="studio-card rounded-2xl p-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
               <Server className="h-4 w-4 text-[var(--accent)]" />
@@ -157,8 +158,8 @@ export const ModuleWorkspaceShell: React.FC<ModuleWorkspaceShellProps> = ({
               本模块位于独立目录 <code className="font-mono text-[var(--text-primary)]">src/pages/{module.slug}/index.tsx</code>，可零冲突独立接入业务编排与 SSE 任务流。
             </p>
           </div>
-        </aside>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

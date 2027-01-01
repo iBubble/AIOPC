@@ -190,14 +190,21 @@ func handleAssetDownload(d *common.Deps) http.HandlerFunc {
 		safeMime, disposition := resolveSafeServeHeaders(mimeType, serveName, wantInline)
 		w.Header().Set("Content-Type", safeMime)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if servedThumb {
-			w.Header().Set("Cache-Control", "private, max-age=3600")
-		}
+		// 带版本戳 v= 的 URL 可安全使用 1h 私有缓存；无版本戳的 URL 强制协商缓存，防止整图原位更新后读取旧缓存
+		w.Header().Set("Cache-Control", resolveAssetCacheControl(r.URL.Query().Get("v")))
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename*=UTF-8''%s`, disposition, url.PathEscape(filepath.Base(serveName))))
 		w.Header().Set("Accept-Ranges", "bytes")
 		// http.ServeContent 原生完整支持 Range 字节断点续传与视频播放器拖动
 		http.ServeContent(w, r, serveName, info.ModTime(), f)
 	}
+}
+
+// resolveAssetCacheControl 根据版本查询参数决定 HTTP 缓存策略：带 ?v= 允许 1 小时私有缓存，未带版本参数强制 no-cache 协商校验。
+func resolveAssetCacheControl(version string) string {
+	if strings.TrimSpace(version) != "" {
+		return "private, max-age=3600"
+	}
+	return "private, no-cache"
 }
 
 // resolveSafeServeHeaders 严格拦截同源 Stored XSS：仅安全媒体 MIME 白名单允许 inline 渲染，

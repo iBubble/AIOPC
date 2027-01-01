@@ -70,3 +70,6 @@ media-worker/assets/motion-packs/assets/fonts/*.ttf
 docs/sms.go
 docs/SKILL/
 docs/SKILL.zip
+
+# 本地验收演示录屏与大体积媒体样本
+/show/

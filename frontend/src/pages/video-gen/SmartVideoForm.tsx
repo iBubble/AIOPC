@@ -1,5 +1,5 @@
-import React from 'react';
-import { Clapperboard, Loader2, Zap } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Clapperboard, Crop, Expand, Loader2, Zap } from 'lucide-react';
 import {
   AtMentionComposer,
   type PickedLibraryAsset,
@@ -11,7 +11,31 @@ import type { MentionOption } from '@/types/api';
 import { SMART_VIDEO_MODES } from './constants';
 import { SmartVideoEnginePanel } from './SmartVideoEnginePanel';
 import { SmartVideoFramePicker } from './SmartVideoFramePicker';
-import type { H3StepPreset, SmartVideoFormState, SmartVideoMode } from './types';
+import type { H3StepPreset, SmartVideoFormState, SmartVideoMode, VideoRefFitMode } from './types';
+
+const RATIO_TABLE: Array<{ id: SmartVideoFormState['aspectRatio']; val: number }> = [
+  { id: '16:9', val: 16 / 9 },
+  { id: '9:16', val: 9 / 16 },
+  { id: '1:1', val: 1 },
+  { id: '4:3', val: 4 / 3 },
+  { id: '3:4', val: 3 / 4 },
+];
+
+function analyzeRefAspect(w: number, h: number, target: SmartVideoFormState['aspectRatio']) {
+  const srcRatio = w / h;
+  const targetMeta = RATIO_TABLE.find((r) => r.id === target) ?? RATIO_TABLE[0];
+  const diff = Math.max(srcRatio / targetMeta.val, targetMeta.val / srcRatio);
+  let best = RATIO_TABLE[0];
+  let bestDiff = Infinity;
+  for (const r of RATIO_TABLE) {
+    const d = Math.max(srcRatio / r.val, r.val / srcRatio);
+    if (d < bestDiff) {
+      bestDiff = d;
+      best = r;
+    }
+  }
+  return { diff, bestRatio: best.id };
+}
 
 interface SmartVideoFormProps {
   form: SmartVideoFormState;
@@ -40,7 +64,44 @@ export const SmartVideoForm: React.FC<SmartVideoFormProps> = ({
   onAttachMedia,
   onChange,
   onSubmit,
-}) => (
+}) => {
+  const hasRefMode = form.mode === 'fl2va' || form.mode === 'ref2va';
+  const primaryRefUrl =
+    form.mode === 'fl2va'
+      ? (form.firstFrame?.url || form.lastFrame?.url || '')
+      : form.mode === 'ref2va'
+        ? (form.refImages[0]?.url || '')
+        : '';
+  const [refDims, setRefDims] = useState<{ w: number; h: number } | null>(null);
+
+  useEffect(() => {
+    if (!hasRefMode || !primaryRefUrl) {
+      setRefDims(null);
+      return;
+    }
+    let alive = true;
+    const img = new window.Image();
+    img.onload = () => {
+      if (alive && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setRefDims({ w: img.naturalWidth, h: img.naturalHeight });
+      }
+    };
+    img.onerror = () => {
+      if (alive) setRefDims(null);
+    };
+    img.src = primaryRefUrl;
+    return () => {
+      alive = false;
+    };
+  }, [hasRefMode, primaryRefUrl]);
+
+  const aspectMismatch = useMemo(() => {
+    if (!refDims) return null;
+    const res = analyzeRefAspect(refDims.w, refDims.h, form.aspectRatio);
+    return res.diff > 1.06 ? { ...res, w: refDims.w, h: refDims.h } : null;
+  }, [refDims, form.aspectRatio]);
+
+  return (
   <div className="studio-card space-y-4 rounded-2xl p-5">
     <div className="grid grid-cols-2 gap-2">
       {SMART_VIDEO_MODES.map((m) => (
@@ -83,6 +144,59 @@ export const SmartVideoForm: React.FC<SmartVideoFormProps> = ({
       onLastFrame={(lastFrame) => onChange({ lastFrame })}
       onRefImages={(refImages) => onChange({ refImages })}
     />
+
+    {hasRefMode && primaryRefUrl && (
+      <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="font-medium text-[var(--text-secondary)]">参考图比例适配</span>
+          <div className="flex flex-wrap gap-1">
+            {([
+              { id: 'auto' as VideoRefFitMode, label: '智能自动' },
+              { id: 'outpaint' as VideoRefFitMode, label: 'AI 智能扩图' },
+              { id: 'smart_crop' as VideoRefFitMode, label: '主体智能裁剪' },
+              { id: 'none' as VideoRefFitMode, label: '原图直传' },
+            ]).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChange({ referenceFitMode: opt.id })}
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                  form.referenceFitMode === opt.id
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {aspectMismatch && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] text-[var(--text-primary)]">
+            <span className="inline-flex items-center gap-1.5">
+              {aspectMismatch.diff > 1.38 ? <Expand className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" /> : <Crop className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />}
+              <span>
+                首图约 {aspectMismatch.bestRatio}（{aspectMismatch.w}×{aspectMismatch.h}），与 {form.aspectRatio} 不一致：
+                {form.referenceFitMode === 'none'
+                  ? '已选原图直传，可能被视频模型拉伸'
+                  : form.referenceFitMode === 'outpaint' || (form.referenceFitMode === 'auto' && aspectMismatch.diff > 1.38)
+                    ? '提交后将自动 AI 智能扩图补全背景防压扁'
+                    : '提交后将自动主体感知裁剪防切头'}
+              </span>
+            </span>
+            {aspectMismatch.bestRatio !== form.aspectRatio && (
+              <button
+                type="button"
+                onClick={() => onChange({ aspectRatio: aspectMismatch.bestRatio })}
+                className="shrink-0 rounded-md border border-[var(--accent-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] hover:opacity-90"
+              >
+                一键改用 {aspectMismatch.bestRatio}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )}
 
     <SmartVideoEnginePanel form={form} onChange={onChange} />
 
@@ -167,4 +281,5 @@ export const SmartVideoForm: React.FC<SmartVideoFormProps> = ({
       <PointsCostBadge pricingKey="video" variant="on-accent" />
     </button>
   </div>
-);
+  );
+};

@@ -174,8 +174,15 @@ func (h *Handler) runLongAudioTaskWorker(
 	claims *security.Claims, taskID string, req longAudioReq,
 	imgAbsPath string, imgBytes []byte, audioAbsPath, lipsyncMode string, wDim, hDim int,
 ) {
+	h.runLongAudioTaskWorkerWithResume(claims, taskID, req, imgAbsPath, imgBytes, audioAbsPath, lipsyncMode, wDim, hDim, false)
+}
+
+func (h *Handler) runLongAudioTaskWorkerWithResume(
+	claims *security.Claims, taskID string, req longAudioReq,
+	imgAbsPath string, imgBytes []byte, audioAbsPath, lipsyncMode string, wDim, hDim int, resume bool,
+) {
 	defer h.recoverWorkerPanic(claims.WorkspaceID, taskID, "长音频数字人")
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
 	if h.d != nil && h.d.Queue != nil {
 		h.d.Queue.RegisterWorkspaceCancel(claims.WorkspaceID, taskID, cancel)
 		defer h.d.Queue.UnregisterCancel(taskID)
@@ -193,9 +200,12 @@ func (h *Handler) runLongAudioTaskWorker(
 		LipsyncMode: lipsyncMode, Width: wDim, Height: hDim, FPS: 16.0,
 		Framing: framing, MotionTemplateID: req.MotionTemplateID,
 		DriverEngine: driverEng, Resolution: normalizeLivingGenRes(req.Resolution, "480p"),
-		EngineLabel: livingAvatarEngineLabel(driverEng),
+		EngineLabel: livingAvatarEngineLabel(driverEng), Resume: resume,
 	})
 	if runErr != nil {
+		if h.d != nil && h.d.Queue != nil && h.d.Queue.IsShuttingDown() {
+			return
+		}
 		status := queue.StatusFailed
 		if errors.Is(ctx.Err(), context.Canceled) {
 			status = queue.StatusCancelled

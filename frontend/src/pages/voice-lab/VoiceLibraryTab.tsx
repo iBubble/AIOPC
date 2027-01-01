@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Globe2, Loader2, Mic2, Play, Plus, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { api } from '@/lib/api';
+import { getVoiceLangBucket, type VoiceLangBucket } from '@/lib/voiceCatalog';
 import { AudioMiniPlayer } from './AudioMiniPlayer';
 import { postAudioEndpoint } from './audioApi';
 import {
@@ -22,8 +23,9 @@ interface VoiceLibraryTabProps {
 
 const SOURCE_FILTERS: Array<{ id: VoiceSourceFilter; label: string }> = [
   { id: 'all', label: '全部音色' },
+  { id: 'external_shared', label: '外部精选' },
   { id: 'system', label: '系统预置' },
-  { id: 'clone', label: '克隆音色' },
+  { id: 'clone', label: '我的克隆' },
   { id: 'volc_v3', label: '火山 V3' },
 ];
 
@@ -38,6 +40,7 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
 }) => {
   const [keyword, setKeyword] = useState('');
   const [sourceFilter, setSourceFilter] = useState<VoiceSourceFilter>('all');
+  const [langBucket, setLangBucket] = useState<VoiceLangBucket>('all');
   const [playingVoice, setPlayingVoice] = useState<{
     id: string;
     name: string;
@@ -81,10 +84,13 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
     const q = keyword.trim().toLowerCase();
     return voices.filter((v) => {
       if (sourceFilter !== 'all' && classifyVoiceSource(v.source, v.isSystem) !== sourceFilter) return false;
+      if (langBucket !== 'all' && getVoiceLangBucket(v) !== langBucket) return false;
       if (!q) return true;
-      return `${v.name} ${v.dialect} ${v.description || ''} ${v.remoteVoiceId || ''}`.toLowerCase().includes(q);
+      return `${v.name} ${v.dialect} ${v.language} ${v.styleTag || ''} ${v.providerLabel || ''} ${v.description || ''} ${v.remoteVoiceId || ''}`
+        .toLowerCase()
+        .includes(q);
     });
-  }, [voices, keyword, sourceFilter]);
+  }, [voices, keyword, sourceFilter, langBucket]);
 
   const runRealtimeTtsAudition = async (voice: VoiceProfile) => {
     setAuditioningId(voice.id);
@@ -174,6 +180,31 @@ export const VoiceLibraryTab: React.FC<VoiceLibraryTabProps> = ({
                 {f.label}
               </button>
             ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', '全语种'],
+                ['zh', '中文'],
+                ['en', '英语'],
+                ['ja_ko', '日韩'],
+                ['global', '全球多语'],
+              ] as const
+            ).map(([lid, llabel]) => (
+              <button
+                key={lid}
+                type="button"
+                onClick={() => setLangBucket(lid)}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  langBucket === lid
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {llabel}
+              </button>
+            ))}
+            <span className="ml-1 text-[11px] text-[var(--text-muted)]">共 {filtered.length} 个音色</span>
           </div>
         </div>
 

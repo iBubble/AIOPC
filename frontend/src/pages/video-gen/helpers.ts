@@ -141,16 +141,20 @@ function extractImportedSegmentRefs(seg: IncomingSegmentLike, segIdx: number): U
 export function normalizeImportedSegments(payload?: IncomingDirectorPayload | null): DirectorSegment[] {
   const segs = payload?.directorPayload?.segments ?? payload?.segments;
   if (!segs || segs.length === 0) return [createDefaultSegment(1)];
-  return segs.map((seg, idx) => ({
-    id: `imp_${Date.now()}_${idx}`,
-    enabled: seg.enabled !== false,
-    durationSec: Number(seg.durationSec ?? seg.duration_sec ?? seg.duration_s ?? seg.duration ?? 6) || 6,
-    prompt: seg.prompt || seg.prompt_zh || seg.promptZh || seg.prompt_en || '',
-    negativePrompt: seg.negative_prompt || '',
-    shotSize: seg.shot_size || '中景',
-    cameraMovement: seg.camera_movement || seg.camera || '稳态跟拍',
-    referenceAssets: extractImportedSegmentRefs(seg, idx),
-  }));
+  return segs.map((seg, idx) => {
+    const refs = extractImportedSegmentRefs(seg, idx);
+    return {
+      id: `imp_${Date.now()}_${idx}`,
+      enabled: seg.enabled !== false,
+      durationSec: Number(seg.durationSec ?? seg.duration_sec ?? seg.duration_s ?? seg.duration ?? 6) || 6,
+      prompt: seg.prompt || seg.prompt_zh || seg.promptZh || seg.prompt_en || '',
+      negativePrompt: seg.negative_prompt || '',
+      shotSize: seg.shot_size || '中景',
+      cameraMovement: seg.camera_movement || seg.camera || '稳态跟拍',
+      chainLastFrame: typeof seg.chain_last_frame === 'boolean' ? seg.chain_last_frame : refs.length === 0 && idx > 0,
+      referenceAssets: refs,
+    };
+  });
 }
 
 export async function downloadVideoWithAuth(url: string, filename: string): Promise<void> {

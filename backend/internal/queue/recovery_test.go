@@ -67,6 +67,8 @@ func TestRecoverStaleTasksSQLContracts(t *testing.T) {
 		"status = 'failed'",
 		"stage = $1::text",
 		"error_message = $2::text",
+		"COALESCE(result_payload, '{}'::jsonb) ||",
+		"auto_resume_pending",
 		"WHERE status IN ('queued', 'running', 'segmented')",
 		"RETURNING id, workspace_id, user_id, module, progress, seg_idx, seg_total",
 	} {
@@ -74,10 +76,13 @@ func TestRecoverStaleTasksSQLContracts(t *testing.T) {
 			t.Fatalf("recoverStaleTasksSQL 缺少必要片段 %q", want)
 		}
 	}
-	for _, forbid := range []string{"pending_review", "progress =", "seg_idx =", "result_payload =", "output_asset_id ="} {
+	for _, forbid := range []string{"pending_review", "progress =", "seg_idx =", "output_asset_id ="} {
 		if strings.Contains(recoverStaleTasksSQL, forbid) {
 			t.Fatalf("recoverStaleTasksSQL 不应覆盖或匹配 %q", forbid)
 		}
+	}
+	if !strings.Contains(recoverEcommerceProjectsSQL, "SERVER_RESTART_INTERRUPTED") || !strings.Contains(recoverEcommerceProjectsSQL, "partial_completed") {
+		t.Fatalf("recoverEcommerceProjectsSQL 应保留已完成槽位并标记 SERVER_RESTART_INTERRUPTED: %s", recoverEcommerceProjectsSQL)
 	}
 
 	// 验证分段与辅助项目表清理范围精确可控
@@ -195,5 +200,133 @@ func TestRecoverStaleTasksWithRefundBroadcastAndIdempotency(t *testing.T) {
 	report2, err := mgr.recoverStaleTasksWithStore(context.Background(), store)
 	if err != nil || report2.TotalRecovered() != 0 || report2.RefundedTasks != 0 || len(hook.refundCalls) != 2 {
 		t.Fatalf("二次自愈应保持幂等零变更: report=%+v err=%v calls=%v", report2, err, hook.refundCalls)
+	}
+}
+
+type memAutoResumeStore struct {
+	cands        []autoResumeCandidate
+	claimed      []string
+	resetSegs    []string
+	disabled     []string
+}
+
+func (m *memAutoResumeStore) ListAutoResumeCandidates(_ context.Context, _ time.Time, maxAttempts, limit int) ([]autoResumeCandidate, error) {
+	var out []autoResumeCandidate
+	for _, c := range m.cands {
+		pend, _ := c.ResultPayload["auto_resume_pending"].(bool)
+		if c.Status == StatusFailed && pend && c.Attempts < maxAttempts {
+			out = append(out, c)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (m *memAutoResumeStore) ClaimAutoResume(_ context.Context, taskID, _ string, nextAttempt int, _ map[string]any, _ string) (bool, error) {
+	for i := range m.cands {
+		if m.cands[i].ID == taskID && m.cands[i].Status == StatusFailed {
+			m.cands[i].Status = StatusQueued
+			m.cands[i].Attempts = nextAttempt
+			m.cands[i].ResultPayload["auto_resume_pending"] = false
+			m.claimed = append(m.claimed, taskID)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memAutoResumeStore) ResetFailedSegments(_ context.Context, taskID string) error {
+	m.resetSegs = append(m.resetSegs, taskID)
+	return nil
+}
+
+func (m *memAutoResumeStore) DisableAutoResume(_ context.Context, taskID, _, _ string) error {
+	for i := range m.cands {
+		if m.cands[i].ID == taskID {
+			m.cands[i].ResultPayload["auto_resume_pending"] = false
+		}
+	}
+	m.disabled = append(m.disabled, taskID)
+	return nil
+}
+
+func TestAutoRecoveryReadinessAndShutdownGuards(t *testing.T) {
+	if !IsTransientInfraError("dial tcp 127.0.0.1:8000: connection refused") || !IsTransientInfraError("HTTP 503 Service Unavailable") {
+		t.Fatalf("应识别基础设施瞬断错误")
+	}
+	if IsTransientInfraError("参考图总数须为 1–9 张") || IsTransientInfraError("积分不足，请先充值") {
+		t.Fatalf("不应将参数校验/积分不足误判为可自动恢复故障")
+	}
+	if !strings.Contains(updateTaskProgressSQL, "CASE WHEN $3::text IN ('failed','cancelled') AND $4::int = 0 THEN progress ELSE $4::int END") {
+		t.Fatalf("updateTaskProgressSQL 未保护 failed/cancelled 断点进度")
+	}
+
+	broker := sse.NewBroker(nil)
+	mgr := NewManager(nil, broker)
+	hook := &mockQtyPointsHook{}
+	mgr.SetPointsHook(hook)
+
+	var dispatched []string
+	mgr.RegisterRetryHandler("video", func(task *Task) error {
+		dispatched = append(dispatched, task.ID+":"+task.RetryMode)
+		return nil
+	})
+
+	store := &memAutoResumeStore{
+		cands: []autoResumeCandidate{
+			{
+				Task: Task{
+					ID: "tsk_auto_1", WorkspaceID: "ws_1", UserID: "u_1", Module: "video",
+					Title: "分段合成", Status: StatusFailed, Progress: 45, SegIdx: 2, SegTotal: 5,
+					OutputAssetID: "ast_seg2", ResultPayload: map[string]any{"auto_resume_pending": true},
+				},
+				ChargeQty: 2, PricingKey: "video", Attempts: 0,
+			},
+			{
+				Task: Task{
+					ID: "tsk_unsupported", WorkspaceID: "ws_1", UserID: "u_1", Module: "unknown_mod",
+					Status: StatusFailed, ResultPayload: map[string]any{"auto_resume_pending": true},
+				},
+				Attempts: 0,
+			},
+		},
+	}
+
+	// 1. 引擎未就绪时跳过恢复且绝不消耗恢复次数
+	ready := false
+	opts := AutoRecoveryOptions{
+		Cooldown: 10 * time.Second, MaxAttempts: 3, MaxPerTick: 5, MaxConcurrent: 4,
+		ReadinessProbe: func(_ context.Context, _, _, _ string) bool { return ready },
+	}
+	if n := mgr.runAutoRecoveryTickWithStore(context.Background(), store, opts); n != 0 {
+		t.Fatalf("引擎未就绪时不应派发任务，实际: %d", n)
+	}
+	if store.cands[0].Attempts != 0 || len(store.claimed) != 0 || len(store.disabled) != 1 {
+		t.Fatalf("未就绪轮次状态异常: attempts=%d claimed=%v disabled=%v", store.cands[0].Attempts, store.claimed, store.disabled)
+	}
+
+	// 2. 引擎恢复就绪后自动以 resume 模式恢复并计费
+	ready = true
+	if n := mgr.runAutoRecoveryTickWithStore(context.Background(), store, opts); n != 1 {
+		t.Fatalf("引擎就绪后期望恢复 1 条任务，实际: %d", n)
+	}
+	if len(dispatched) != 1 || dispatched[0] != "tsk_auto_1:resume" || len(store.resetSegs) != 1 || len(hook.qtyCalls) != 1 {
+		t.Fatalf("自动恢复结果异常: dispatched=%v resetSegs=%v qtyCalls=%v", dispatched, store.resetSegs, hook.qtyCalls)
+	}
+
+	// 3. BeginShutdown 后不再把被动上下文取消写入 cancelled
+	var canceledInvoked bool
+	mgr.RegisterWorkspaceCancel("ws_1", "tsk_shutting", func() { canceledInvoked = true })
+	mgr.BeginShutdown()
+	if !mgr.IsShuttingDown() || !canceledInvoked {
+		t.Fatalf("BeginShutdown 未正确触发停机标志或释放运行上下文")
+	}
+	if err := mgr.UpdateProgress(context.Background(), "ws_1", "tsk_shutting", StatusCancelled, 0, 0, 0, "停机", "", "", nil); err != nil {
+		t.Fatalf("停机保护下 UpdateProgress 不应报错: %v", err)
+	}
+	if len(hook.refundCalls) != 0 {
+		t.Fatalf("停机取消保护期间不应触发取消退款: %v", hook.refundCalls)
 	}
 }

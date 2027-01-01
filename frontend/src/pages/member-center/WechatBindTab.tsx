@@ -5,6 +5,7 @@ import {
   MessageCircle, QrCode, RefreshCw, Settings, Smartphone, Unlink,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
 import type { WechatBindQrData } from './types';
 
@@ -122,8 +123,9 @@ export const WechatBindTab: React.FC = () => {
   const wxNick = qrData.wechat_nickname || (user as { wechat_nickname?: string } | null)?.wechat_nickname;
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-7">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane className="lg:col-span-7">
+        <section className="studio-card space-y-4 rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
           <div>
             <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
@@ -176,9 +178,10 @@ export const WechatBindTab: React.FC = () => {
             </>
           )}
         </div>
-      </section>
+        </section>
+      </SplitScrollPane>
 
-      <aside className="space-y-4 lg:col-span-5">
+      <SplitScrollPane as="aside" className="space-y-4 lg:col-span-5">
         <div className="studio-card space-y-3 rounded-2xl p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]"><Headphones className="h-4 w-4 text-[var(--accent)]" /><span>企业微信专属客服与技术支持</span></div>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">如需批量采购卡密、升级企业算力配额或咨询企微客服回调接入，可联系技术支持。</p>
@@ -192,7 +195,7 @@ export const WechatBindTab: React.FC = () => {
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">绑定微信后可同步查看任务进度并接收数字人、长视频成片完成通知。</p>
           <div className="rounded-xl border border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-3 py-2 text-[11px] text-[var(--avatar-accent)]"><MessageCircle className="mr-1 inline h-3.5 w-3.5" />绑定仅用于会员身份核验，不读取好友或私聊。</div>
         </div>
-      </aside>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

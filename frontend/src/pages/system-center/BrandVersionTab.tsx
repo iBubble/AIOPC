@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Info, Loader2, Lock, Palette, Save, Terminal } from 'lucide-react';
 import { api } from '@/lib/api';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import type { VersionInfo } from './types';
 
@@ -48,8 +49,9 @@ export const BrandVersionTab: React.FC<BrandVersionTabProps> = ({ versionInfo })
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <section className="studio-card rounded-2xl p-5 lg:col-span-7">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane className="lg:col-span-7">
+        <section className="studio-card rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3.5">
           <div className="flex items-center gap-2">
             <Palette className="h-4 w-4 text-[var(--accent)]" />
@@ -127,9 +129,10 @@ export const BrandVersionTab: React.FC<BrandVersionTabProps> = ({ versionInfo })
             <span>{saving ? '保存并同步全站...' : '保存品牌设置并即时生效'}</span>
           </button>
         </form>
-      </section>
+        </section>
+      </SplitScrollPane>
 
-      <aside className="space-y-4 lg:col-span-5">
+      <SplitScrollPane as="aside" className="space-y-4 lg:col-span-5">
         <div className="studio-card rounded-2xl p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <Terminal className="h-4 w-4 text-[var(--accent)]" />
@@ -166,7 +169,7 @@ export const BrandVersionTab: React.FC<BrandVersionTabProps> = ({ versionInfo })
             ))}
           </div>
         </div>
-      </aside>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

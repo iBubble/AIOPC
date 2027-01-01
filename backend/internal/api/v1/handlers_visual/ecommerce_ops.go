@@ -43,7 +43,7 @@ func launchEcommerceSlots(d *common.Deps, wsID, userID, taskID string, projSnaps
 
 func launchEcommerceSlotIndices(d *common.Deps, wsID, userID, taskID string, projSnapshot *ecommerceProjectView, masterPart srvor.FilePart, targetIndices []int) {
 	proj := cloneEcommerceProject(projSnapshot)
-	launchTaskRunner(d, wsID, taskID, 60*time.Minute, func(ctx context.Context) error {
+	launchTaskRunner(d, wsID, taskID, scaledMultiSegmentTimeout(len(targetIndices), 5*time.Minute, 60*time.Minute, 4*time.Hour), func(ctx context.Context) error {
 		return executeEcommerceSlotBatch(ctx, d, wsID, userID, taskID, proj, masterPart, targetIndices)
 	})
 }
@@ -58,6 +58,9 @@ func executeEcommerceSlotBatch(ctx context.Context, d *common.Deps, wsID, userID
 			continue
 		}
 		proj.Slots[idx].Status = queue.StatusQueued
+		proj.Slots[idx].StartedAt = nil
+		proj.Slots[idx].FinishedAt = nil
+		proj.Slots[idx].GenerationDurationMs = 0
 		proj.Slots[idx].Error = ""
 		proj.Slots[idx].ErrorCode = ""
 		proj.Slots[idx].Retryable = nil
@@ -69,10 +72,18 @@ func executeEcommerceSlotBatch(ctx context.Context, d *common.Deps, wsID, userID
 			genIndices = append(genIndices, idx)
 		}
 	}
+	batchStart := time.Now()
+	if proj.StartedAt == nil {
+		t := batchStart
+		proj.StartedAt = &t
+	}
+	proj.FinishedAt = nil
 	proj.Status = queue.StatusRunning
 	proj.ErrorMessage = ""
 	proj.CategoryProgress = summarizeCategoryProgress(proj.Slots)
 	_ = saveEcommerceProject(ctx, d, userID, proj, false)
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 2, 0, len(targetIndices),
+		fmt.Sprintf("开始生成电商套图（本轮 %d 张）", len(targetIndices)), "", "", map[string]any{"project_id": proj.ID})
 
 	totalRun := len(genIndices) + len(longIndices)
 	var mu sync.Mutex
@@ -93,7 +104,7 @@ func executeEcommerceSlotBatch(ctx context.Context, d *common.Deps, wsID, userID
 		}(slotIdx)
 	}
 	wg.Wait()
-	return finalizeEcommerceBatch(ctx, d, wsID, userID, taskID, proj, targetIndices, longIndices, totalRun, &mu, &completedCount, &halted, &haltCause)
+	return finalizeEcommerceBatch(ctx, d, wsID, userID, taskID, proj, targetIndices, longIndices, totalRun, batchStart, &mu, &completedCount, &halted, &haltCause)
 }
 
 func runOneEcommerceGenSlot(
@@ -115,7 +126,11 @@ func runOneEcommerceGenSlot(
 		mu.Unlock()
 		return
 	}
+	slotStart := time.Now()
 	proj.Slots[idx].Status = queue.StatusRunning
+	proj.Slots[idx].StartedAt = &slotStart
+	proj.Slots[idx].FinishedAt = nil
+	proj.Slots[idx].GenerationDurationMs = 0
 	slotCopy := proj.Slots[idx]
 	mu.Unlock()
 
@@ -136,6 +151,8 @@ func runOneEcommerceGenSlot(
 	if err == nil && (slotCopy.DeliveryAspect == "3:4" || slotCopy.Category == "detail" || slotCopy.Category == "buyer_show") {
 		rawBytes, err = applyEcommerceDeliveryPad(ctx, d, rawBytes, slotCopy.Disclosure)
 	}
+	slotEnd := time.Now()
+	slotDurMs := max(int64(1), slotEnd.Sub(slotStart).Milliseconds())
 	var saved *savedAsset
 	if err == nil {
 		fname := fmt.Sprintf("%02d_%s.png", slotCopy.Index, slotCopy.Title)
@@ -143,9 +160,12 @@ func runOneEcommerceGenSlot(
 			"project_id": proj.ID, "slot_index": slotCopy.Index, "slot_key": slotCopy.SlotKey,
 			"title": slotCopy.Title, "dir_name": slotCopy.DirName, "delivery_aspect": slotCopy.DeliveryAspect,
 			"delivery_format": slotCopy.DeliveryFormat, "disclosure": slotCopy.Disclosure,
+			"generation_started_at": slotStart, "generation_finished_at": slotEnd, "generation_duration_ms": slotDurMs,
 		})
 	}
 	mu.Lock()
+	proj.Slots[idx].FinishedAt = &slotEnd
+	proj.Slots[idx].GenerationDurationMs = slotDurMs
 	if err != nil {
 		ce := classifyEcommerceError(err)
 		if halted.Load() && errors.Is(err, context.Canceled) {
@@ -201,7 +221,7 @@ func markHaltedEcommerceSlots(proj *ecommerceProjectView, targetIndices []int, c
 
 func finalizeEcommerceBatch(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID string, proj *ecommerceProjectView,
-	targetIndices, longIndices []int, totalRun int, mu *sync.Mutex, completedCount *atomic.Int32,
+	targetIndices, longIndices []int, totalRun int, batchStart time.Time, mu *sync.Mutex, completedCount *atomic.Int32,
 	halted *atomic.Bool, haltCause *ecommerceClassifiedError,
 ) error {
 	if halted.Load() {
@@ -234,7 +254,13 @@ func finalizeEcommerceBatch(
 	}
 	proj.CategoryProgress = summarizeCategoryProgress(proj.Slots)
 	proj.CanRetry = retryableFailures > 0
-	proj.UpdatedAt = time.Now()
+	batchEnd := time.Now()
+	proj.UpdatedAt = batchEnd
+	proj.FinishedAt = &batchEnd
+	if !batchStart.IsZero() {
+		proj.ActiveDurationMs += max(int64(1), batchEnd.Sub(batchStart).Milliseconds())
+	}
+	proj.GenerationDurationMs = proj.ActiveDurationMs
 
 	if (failed > 0 && firstAsset == "") || runFailed == len(targetIndices) {
 		proj.Status = queue.StatusFailed
@@ -261,10 +287,16 @@ func finalizeEcommerceBatch(
 }
 
 func runOneEcommerceLongSlot(ctx context.Context, d *common.Deps, wsID, userID, taskID string, proj *ecommerceProjectView, idx, totalRun int, completedCount *atomic.Int32) {
+	slotStart := time.Now()
 	proj.Slots[idx].Status = queue.StatusRunning
+	proj.Slots[idx].StartedAt = &slotStart
+	proj.Slots[idx].FinishedAt = nil
+	proj.Slots[idx].GenerationDurationMs = 0
 	slotCopy := proj.Slots[idx]
 
 	rawBytes, err := composeEcommerceLongImageAsset(ctx, d, wsID, proj, slotCopy)
+	slotEnd := time.Now()
+	slotDurMs := max(int64(1), slotEnd.Sub(slotStart).Milliseconds())
 	var saved *savedAsset
 	if err == nil {
 		fname := fmt.Sprintf("%02d_%s.png", slotCopy.Index, slotCopy.Title)
@@ -272,8 +304,11 @@ func runOneEcommerceLongSlot(ctx context.Context, d *common.Deps, wsID, userID, 
 			"project_id": proj.ID, "slot_index": slotCopy.Index, "slot_key": slotCopy.SlotKey,
 			"channel": slotCopy.Channel, "title": slotCopy.Title, "dir_name": slotCopy.DirName,
 			"delivery_aspect": "ultra-long", "delivery_format": "1080xauto", "local_composite": true,
+			"generation_started_at": slotStart, "generation_finished_at": slotEnd, "generation_duration_ms": slotDurMs,
 		})
 	}
+	proj.Slots[idx].FinishedAt = &slotEnd
+	proj.Slots[idx].GenerationDurationMs = slotDurMs
 	if err != nil {
 		retryTrue := true
 		proj.Slots[idx].Status = queue.StatusFailed
@@ -462,16 +497,21 @@ func saveEcommerceProject(ctx context.Context, d *common.Deps, userID string, pr
 			INSERT INTO ecommerce_projects(
 				id, workspace_id, user_id, master_asset_id, product_name, platform_template, delivery_tier,
 				core_selling_points, target_audience, style_notes, copy_intro, copy_detail, copy_specs,
-				status, slots, product_sha256, client_request_id, slot_overrides
-			) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18::jsonb)
+				status, slots, product_sha256, client_request_id, slot_overrides,
+				started_at, finished_at, active_duration_ms
+			) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18::jsonb,$19,$20,$21)
 		`, proj.ID, proj.WorkspaceID, userID, nullableStr(proj.MasterAssetID), proj.ProductName, proj.PlatformTemplate, proj.DeliveryTier,
 			proj.CoreSelling, proj.TargetAudience, proj.StyleNotes, proj.CopyIntro, proj.CopyDetail, proj.CopySpecs,
-			proj.Status, string(slotsJSON), proj.ProductSHA256, proj.ClientRequestID, string(overridesJSON))
+			proj.Status, string(slotsJSON), proj.ProductSHA256, proj.ClientRequestID, string(overridesJSON),
+			proj.StartedAt, proj.FinishedAt, proj.ActiveDurationMs)
 		return err
 	}
 	_, err := d.DB.Pool.Exec(ctx, `
-		UPDATE ecommerce_projects SET status=$2, slots=$3::jsonb, slot_overrides=$4::jsonb, updated_at=NOW() WHERE id=$1
-	`, proj.ID, proj.Status, string(slotsJSON), string(overridesJSON))
+		UPDATE ecommerce_projects
+		SET status=$2, slots=$3::jsonb, slot_overrides=$4::jsonb,
+		    started_at=COALESCE($5, started_at), finished_at=$6, active_duration_ms=$7, updated_at=NOW()
+		WHERE id=$1
+	`, proj.ID, proj.Status, string(slotsJSON), string(overridesJSON), proj.StartedAt, proj.FinishedAt, proj.ActiveDurationMs)
 	return err
 }
 
@@ -493,6 +533,7 @@ func loadEcommerceProject(ctx context.Context, d *common.Deps, wsID, projID stri
 		}
 		cp := cloneEcommerceProject(p)
 		cp.CategoryProgress = summarizeCategoryProgress(cp.Slots)
+		cp.GenerationDurationMs = cp.ActiveDurationMs
 		return cp, nil
 	}
 	var p ecommerceProjectView
@@ -502,11 +543,12 @@ func loadEcommerceProject(ctx context.Context, d *common.Deps, wsID, projID stri
 		SELECT id, workspace_id, master_asset_id, product_name, platform_template, delivery_tier,
 		       core_selling_points, target_audience, style_notes, copy_intro, copy_detail, copy_specs,
 		       status, slots, COALESCE(product_sha256,''), COALESCE(client_request_id,''), COALESCE(slot_overrides,'{}'::jsonb),
-		       created_at, updated_at
+		       started_at, finished_at, COALESCE(active_duration_ms, 0), created_at, updated_at
 		FROM ecommerce_projects WHERE id=$1 AND workspace_id=$2
 	`, projID, wsID).Scan(&p.ID, &p.WorkspaceID, &masterPtr, &p.ProductName, &p.PlatformTemplate, &p.DeliveryTier,
 		&p.CoreSelling, &p.TargetAudience, &p.StyleNotes, &p.CopyIntro, &p.CopyDetail, &p.CopySpecs,
-		&p.Status, &slotsRaw, &p.ProductSHA256, &p.ClientRequestID, &ovRaw, &p.CreatedAt, &p.UpdatedAt)
+		&p.Status, &slotsRaw, &p.ProductSHA256, &p.ClientRequestID, &ovRaw,
+		&p.StartedAt, &p.FinishedAt, &p.ActiveDurationMs, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -519,5 +561,6 @@ func loadEcommerceProject(ctx context.Context, d *common.Deps, wsID, projID stri
 		p.SlotOverrides = map[string]ecommerceSlotOverride{}
 	}
 	p.CategoryProgress = summarizeCategoryProgress(p.Slots)
+	p.GenerationDurationMs = p.ActiveDurationMs
 	return &p, nil
 }

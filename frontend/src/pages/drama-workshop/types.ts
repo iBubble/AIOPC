@@ -60,6 +60,10 @@ export interface DramaProjectDetail {
   director_thinking: DirectorThinking;
   character_bible: CharacterBibleItem[];
   storyboard: StoryboardShot[];
+  started_at?: string | null;
+  finished_at?: string | null;
+  active_duration_ms?: number;
+  generation_duration_ms?: number | null;
   created_at: string;
 }
 

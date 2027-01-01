@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -104,20 +106,6 @@ func main() {
 	})
 	taskQueue := queue.NewManager(database.Pool, broker)
 	taskQueue.SetPointsHook(pointsService)
-	recCtx, recCancel := context.WithTimeout(ctx, 15*time.Second)
-	if recReport, recErr := taskQueue.RecoverStaleTasks(recCtx); recErr != nil {
-		slog.Warn("启动僵尸任务自愈执行存在告警", "error", recErr)
-	} else if recReport.TotalRecovered() > 0 {
-		slog.Info("启动僵尸任务自愈完成",
-			"recovered_tasks", recReport.RecoveredTasks,
-			"recovered_segments", recReport.RecoveredSegments,
-			"recovered_auxiliary", recReport.RecoveredAuxiliary,
-			"refunded_tasks", recReport.RefundedTasks,
-			"refund_errors", recReport.RefundErrors,
-			"task_ids", recReport.TaskIDs,
-		)
-	}
-	recCancel()
 	srvorClient := srvor.NewClient(cfg.SRVOR)
 	mediaClient := media.NewClient(cfg.MediaWorkerURL, cfg.InternalMediaToken)
 	smsService := sms.NewService(cfg.SMS, rdb)
@@ -138,9 +126,36 @@ func main() {
 		Queue:    taskQueue,
 	}
 
+	router := v1.NewRouter(deps)
+	recCtx, recCancel := context.WithTimeout(ctx, 15*time.Second)
+	if recReport, recErr := taskQueue.RecoverStaleTasks(recCtx); recErr != nil {
+		slog.Warn("启动僵尸任务自愈执行存在告警", "error", recErr)
+	} else if recReport.TotalRecovered() > 0 {
+		slog.Info("启动僵尸任务自愈完成",
+			"recovered_tasks", recReport.RecoveredTasks,
+			"recovered_segments", recReport.RecoveredSegments,
+			"recovered_auxiliary", recReport.RecoveredAuxiliary,
+			"refunded_tasks", recReport.RefundedTasks,
+			"refund_errors", recReport.RefundErrors,
+			"task_ids", recReport.TaskIDs,
+		)
+	}
+	recCancel()
+
+	recoveryCtx, recoveryCancel := context.WithCancel(context.Background())
+	taskQueue.StartAutoRecoveryLoop(recoveryCtx, queue.AutoRecoveryOptions{
+		StartupDelay:   3 * time.Second,
+		Interval:       15 * time.Second,
+		Cooldown:       20 * time.Second,
+		MaxAttempts:    3,
+		MaxPerTick:     3,
+		MaxConcurrent:  4,
+		ReadinessProbe: buildAutoResumeProbe(srvorClient, mediaClient),
+	})
+
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           v1.NewRouter(deps),
+		Handler:           router,
 		ReadHeaderTimeout: 15 * time.Second,
 		WriteTimeout:      0, // 必须为 0 以支持 SSE 长推流与大体积视频流式下载
 		IdleTimeout:       120 * time.Second,
@@ -158,6 +173,8 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	<-sigCh
 	slog.Info("收到退出信号，开始优雅关闭服务...")
+	recoveryCancel()
+	taskQueue.BeginShutdown()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -165,4 +182,124 @@ func main() {
 		slog.Error("服务优雅关闭超时", "error", err)
 	}
 	slog.Info("AI-OPC Go 核心主服务已安全停止")
+}
+
+func buildAutoResumeProbe(srvorClient *srvor.Client, mediaClient *media.Client) queue.ReadinessProbe {
+	var mu sync.Mutex
+	var lastCheck time.Time
+	var cachedSnap map[string]any
+	var cachedMediaOK bool
+
+	isOnline := func(snap map[string]any, keys ...string) bool {
+		if len(snap) == 0 {
+			return false
+		}
+		services := snap
+		if nested, ok := snap["services"].(map[string]any); ok {
+			services = nested
+		}
+		for _, k := range keys {
+			if entry, ok := services[k].(map[string]any); ok {
+				if online, ok := entry["online"].(bool); ok && online {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	hasAnyOnline := func(snap map[string]any) bool {
+		if len(snap) == 0 {
+			return false
+		}
+		switch v := snap["online_count"].(type) {
+		case int:
+			if v > 0 {
+				return true
+			}
+		case float64:
+			if v > 0 {
+				return true
+			}
+		}
+		if nested, ok := snap["services"].(map[string]any); ok {
+			for _, raw := range nested {
+				if entry, ok := raw.(map[string]any); ok {
+					if online, ok := entry["online"].(bool); ok && online {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	return func(ctx context.Context, module, engine, subMode string) bool {
+		eng := strings.ToLower(strings.TrimSpace(engine))
+		if eng == "cloud_api" || eng == "avatar_api" {
+			return true
+		}
+		mu.Lock()
+		if time.Since(lastCheck) >= 5*time.Second {
+			pCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			if srvorClient != nil {
+				cachedSnap = srvorClient.HealthSnapshot(pCtx)
+			}
+			if mediaClient != nil {
+				mRes, mErr := mediaClient.Healthz(pCtx)
+				if mErr != nil {
+					cachedMediaOK = false
+				} else if okFlag, hasOK := mRes["ok"].(bool); hasOK {
+					cachedMediaOK = okFlag
+				} else {
+					cachedMediaOK = true
+				}
+			} else {
+				cachedMediaOK = true
+			}
+			cancel()
+			lastCheck = time.Now()
+		}
+		snap := cachedSnap
+		mediaOK := cachedMediaOK
+		mu.Unlock()
+
+		switch module {
+		case "upscale":
+			return mediaOK
+		case "clip":
+			if !mediaOK {
+				return false
+			}
+			if subMode == "short_ops_render" {
+				return true
+			}
+			return isOnline(snap, "llm_qwen", "video_h3")
+		case "image":
+			if strings.HasPrefix(subMode, "i2i_") || subMode == "edit" || subMode == "mask_edit" {
+				return isOnline(snap, "i2i_qwen")
+			}
+			return isOnline(snap, "t2i_zimage", "i2i_qwen")
+		case "ecommerce", "orbit_360":
+			return isOnline(snap, "i2i_qwen", "t2i_zimage")
+		case "video", "director":
+			if strings.HasPrefix(subMode, "director_") || subMode == "grid_storyboard_compose" {
+				return mediaOK && isOnline(snap, "video_h3")
+			}
+			if subMode == "fast_t2v" {
+				return isOnline(snap, "video_h3") && isOnline(snap, "t2i_zimage")
+			}
+			return isOnline(snap, "video_h3")
+		case "music":
+			return isOnline(snap, "music_yue2")
+		case "digital_human":
+			return isOnline(snap, "avatar_engine", "lipsync")
+		case "drama":
+			return isOnline(snap, "llm_qwen")
+		case "analysis", "replica", "character_lib":
+			return mediaOK && isOnline(snap, "video_h3", "llm_qwen")
+		default:
+			return hasAnyOnline(snap)
+		}
+	}
 }

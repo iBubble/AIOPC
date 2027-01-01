@@ -93,14 +93,16 @@ func handleAnalysisExtract(d *common.Deps) http.HandlerFunc {
 			Title: "视频四维结构拆解: " + req.Name, Stage: "加载源视频素材",
 			ParamsSnapshot: map[string]any{
 				"asset_id": assetID, "extract_type": extType, "dimensions": req.Dimensions,
-				"long_side": req.LongSide, "prefer_cpu": req.PreferCPU,
+				"name": req.Name, "long_side": req.LongSide, "window_sec": req.WindowSec,
+				"duration": req.Duration, "keep_audio": req.KeepAudio, "prefer_cpu": req.PreferCPU,
+				"stride": req.Stride,
 			},
 		})
 		if err != nil {
 			common.WriteTaskCreateError(w, err)
 			return
 		}
-		go executeAnalysisExtract(d, claims.WorkspaceID, claims.UserID, task.ID, assetID, extType, req.Dimensions, req.Name, req.LongSide, req.WindowSec, req.Duration, req.KeepAudio, req.PreferCPU, req.Stride)
+		go executeAnalysisExtractWithResume(d, claims.WorkspaceID, claims.UserID, task.ID, assetID, extType, req.Dimensions, req.Name, req.LongSide, req.WindowSec, req.Duration, req.KeepAudio, req.PreferCPU, req.Stride, false)
 		common.OK(w, map[string]any{"task_id": task.ID, "extract_type": extType, "name": req.Name, "status": queue.StatusQueued})
 	}
 }
@@ -108,6 +110,13 @@ func handleAnalysisExtract(d *common.Deps) http.HandlerFunc {
 func executeAnalysisExtract(
 	d *common.Deps, workspaceID, userID, taskID, assetID, extType string, dimensions []string, name string,
 	longSide, windowSec int, duration float64, keepAudio, preferCPU bool, stride int,
+) {
+	executeAnalysisExtractWithResume(d, workspaceID, userID, taskID, assetID, extType, dimensions, name, longSide, windowSec, duration, keepAudio, preferCPU, stride, false)
+}
+
+func executeAnalysisExtractWithResume(
+	d *common.Deps, workspaceID, userID, taskID, assetID, extType string, dimensions []string, name string,
+	longSide, windowSec int, duration float64, keepAudio, preferCPU bool, stride int, resume bool,
 ) {
 	defer recoverClipOpsPanic(d, workspaceID, taskID, "视频结构提取", nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
@@ -125,6 +134,41 @@ func executeAnalysisExtract(
 	payload := map[string]any{"extract_type": extType, "source_asset_id": assetID}
 	var primaryAsset *assetRecord
 	var primaryTplID string
+	var doneDims []map[string]any
+	if resume && d != nil && d.DB != nil && d.DB.Pool != nil {
+		var prevRaw []byte
+		if qErr := d.DB.Pool.QueryRow(ctx, `SELECT result_payload FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, workspaceID).Scan(&prevRaw); qErr == nil && len(prevRaw) > 0 {
+			prev := map[string]any{}
+			if json.Unmarshal(prevRaw, &prev) == nil {
+				for _, k := range []string{"clay_white_model", "depth", "camera_motion", "audio_storyboard", "engine", "degraded", "degraded_reason", "motion_template_id"} {
+					if v, ok := prev[k]; ok && v != nil {
+						payload[k] = v
+					}
+				}
+				if aid := strFromAny(prev["output_asset_id"]); aid != "" {
+					if ast, aErr := loadAsset(ctx, d, workspaceID, aid); aErr == nil {
+						primaryAsset = ast
+					}
+				}
+				primaryTplID = strFromAny(prev["motion_template_id"])
+				if rawDims, ok := prev["dimensions"].([]any); ok {
+					for _, raw := range rawDims {
+						if m, ok := raw.(map[string]any); ok {
+							doneDims = append(doneDims, m)
+						}
+					}
+				}
+			}
+		}
+	}
+	saveDimProgress := func(pct, step int, stage string) {
+		payload["dimensions"] = doneDims
+		outID := ""
+		if primaryAsset != nil {
+			outID = primaryAsset.ID
+		}
+		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusSegmented, pct, step, 4, stage, "", outID, payload)
+	}
 
 	dimSet := map[string]bool{}
 	for _, dim := range dimensions {
@@ -142,42 +186,90 @@ func executeAnalysisExtract(
 	needCam := extType == "camera_motion" || dimSet["camera_motion"] || (allDim && len(dimSet) == 0)
 	needAudio := extType == "audio_storyboard" || dimSet["audio_storyboard"] || (allDim && len(dimSet) == 0)
 
+	execStart := time.Now()
 	if needWM {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 20, 1, 4, "提取粘土白模 (white_model)", "", "", nil)
-		wmAst, wmTplID, wmMeta, wmErr := runWhiteModelExtraction(ctx, d, workspaceID, userID, taskID, src, name, longSide, windowSec, duration, keepAudio, preferCPU, stride)
-		if wmErr != nil {
-			fail("粘土白模提取失败: " + wmErr.Error())
-			return
+		if resume && payload["clay_white_model"] != nil {
+			saveDimProgress(25, 1, "已复用断点粘土白模结果")
+		} else {
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 20, 1, 4, "提取粘土白模 (white_model)", "", "", nil)
+			wmAst, wmTplID, wmMeta, wmErr := runWhiteModelExtraction(ctx, d, workspaceID, userID, taskID, src, name, longSide, windowSec, duration, keepAudio, preferCPU, stride)
+			if wmErr != nil {
+				fail("粘土白模提取失败: " + wmErr.Error())
+				return
+			}
+			primaryAsset, primaryTplID = wmAst, wmTplID
+			payload["clay_white_model"] = wmMeta
+			payload["engine"] = wmMeta["engine"]
+			payload["degraded"] = wmMeta["degraded"]
+			payload["degraded_reason"] = wmMeta["degraded_reason"]
+			if wmTplID != "" {
+				payload["motion_template_id"] = wmTplID
+			}
+			wmOutID := ""
+			if wmAst != nil {
+				wmOutID = wmAst.ID
+			}
+			doneDims = append(doneDims, map[string]any{
+				"index": 1, "key": "white_model", "label": "粘土白模", "asset_id": wmOutID, "status": queue.StatusCompleted,
+			})
+			saveDimProgress(32, 1, "粘土白模提取完成")
 		}
-		primaryAsset, primaryTplID = wmAst, wmTplID
-		payload["clay_white_model"] = wmMeta
-		payload["engine"] = wmMeta["engine"]
-		payload["degraded"] = wmMeta["degraded"]
-		payload["degraded_reason"] = wmMeta["degraded_reason"]
 	}
 	if needDepth {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 45, 2, 4, "提取时序黑白深度视频 (depth)", "", "", nil)
-		dpAst, dpTplID, dpMeta, dpErr := runDepthExtraction(ctx, d, workspaceID, userID, taskID, src, name, longSide, windowSec)
-		if dpErr != nil {
-			fail("时序深度提取失败: " + dpErr.Error())
-			return
+		if resume && payload["depth"] != nil {
+			saveDimProgress(50, 2, "已复用断点时序深度结果")
+		} else {
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 45, 2, 4, "提取时序黑白深度视频 (depth)", "", "", nil)
+			dpAst, dpTplID, dpMeta, dpErr := runDepthExtraction(ctx, d, workspaceID, userID, taskID, src, name, longSide, windowSec)
+			if dpErr != nil {
+				fail("时序深度提取失败: " + dpErr.Error())
+				return
+			}
+			if primaryAsset == nil {
+				primaryAsset, primaryTplID = dpAst, dpTplID
+				payload["engine"] = dpMeta["engine"]
+				payload["degraded"] = dpMeta["degraded"]
+				payload["degraded_reason"] = dpMeta["degraded_reason"]
+				if dpTplID != "" {
+					payload["motion_template_id"] = dpTplID
+				}
+			}
+			payload["depth"] = dpMeta
+			dpOutID := ""
+			if dpAst != nil {
+				dpOutID = dpAst.ID
+			}
+			doneDims = append(doneDims, map[string]any{
+				"index": 2, "key": "depth", "label": "时序黑白深度", "asset_id": dpOutID, "status": queue.StatusCompleted,
+			})
+			saveDimProgress(58, 2, "时序黑白深度提取完成")
 		}
-		if primaryAsset == nil {
-			primaryAsset, primaryTplID = dpAst, dpTplID
-			payload["engine"] = dpMeta["engine"]
-			payload["degraded"] = dpMeta["degraded"]
-			payload["degraded_reason"] = dpMeta["degraded_reason"]
-		}
-		payload["depth"] = dpMeta
 	}
 	if needCam {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 68, 3, 4, "拆解运镜与动作曲线 (camera_motion)", "", "", nil)
-		payload["camera_motion"] = extractCameraMotionDimension(ctx, d, workspaceID, src)
+		if resume && payload["camera_motion"] != nil {
+			saveDimProgress(72, 3, "已复用断点运镜动作分析")
+		} else {
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 68, 3, 4, "拆解运镜与动作曲线 (camera_motion)", "", "", nil)
+			payload["camera_motion"] = extractCameraMotionDimension(ctx, d, workspaceID, src)
+			doneDims = append(doneDims, map[string]any{
+				"index": 3, "key": "camera_motion", "label": "运镜动作曲线", "status": queue.StatusCompleted,
+			})
+			saveDimProgress(75, 3, "运镜动作拆解完成")
+		}
 	}
 	if needAudio {
-		_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 85, 4, 4, "拆解声音与逐镜分镜 (audio_storyboard)", "", "", nil)
-		payload["audio_storyboard"] = extractAudioStoryboardDimension(ctx, d, workspaceID, src)
+		if resume && payload["audio_storyboard"] != nil {
+			saveDimProgress(90, 4, "已复用断点声音与分镜分析")
+		} else {
+			_ = d.Queue.UpdateProgress(ctx, workspaceID, taskID, queue.StatusRunning, 85, 4, 4, "拆解声音与逐镜分镜 (audio_storyboard)", "", "", nil)
+			payload["audio_storyboard"] = extractAudioStoryboardDimension(ctx, d, workspaceID, src)
+			doneDims = append(doneDims, map[string]any{
+				"index": 4, "key": "audio_storyboard", "label": "声音与逐镜分镜", "status": queue.StatusCompleted,
+			})
+			saveDimProgress(92, 4, "声音分镜拆解完成")
+		}
 	}
+	payload["dimensions"] = doneDims
 
 	outID, videoURL := "", ""
 	if primaryAsset != nil {
@@ -194,6 +286,23 @@ func executeAnalysisExtract(
 	if strFromAny(payload["engine"]) == "" {
 		payload["engine"] = "qwen3.8_four_dim"
 	}
+	finishTime := time.Now()
+	genStartedAt, genDurMs := execStart, finishTime.Sub(execStart).Milliseconds()
+	if d != nil && d.DB != nil && d.DB.Pool != nil {
+		var tStart, tActiveStart *time.Time
+		var tActiveDur int64
+		if qErr := d.DB.Pool.QueryRow(ctx, `SELECT started_at, active_started_at, COALESCE(active_duration_ms, 0) FROM generation_tasks WHERE id=$1 AND workspace_id=$2`, taskID, workspaceID).Scan(&tStart, &tActiveStart, &tActiveDur); qErr == nil {
+			if tStart != nil && !tStart.IsZero() {
+				genStartedAt = *tStart
+			}
+			if computed := queue.ComputeGenerationDurationMs(queue.StatusRunning, tActiveDur, tActiveStart, finishTime); computed > 0 {
+				genDurMs = computed
+			}
+		}
+	}
+	payload["generation_started_at"] = genStartedAt.UTC().Format(time.RFC3339)
+	payload["generation_finished_at"] = finishTime.UTC().Format(time.RFC3339)
+	payload["generation_duration_ms"] = genDurMs
 	persistAnalysisHistoryReport(ctx, d, workspaceID, userID, extType, primaryTplID, name, src, primaryAsset, payload)
 	_ = d.Queue.UpdateProgress(context.Background(), workspaceID, taskID, queue.StatusCompleted, 100, 4, 4, "视频四维结构拆解完成", "", outID, payload)
 }
@@ -266,6 +375,7 @@ func runWhiteModelExtraction(
 	ctx context.Context, d *common.Deps, workspaceID, userID, taskID string, src *assetRecord, name string,
 	longSide, windowSec int, duration float64, keepAudio, preferCPU bool, stride int,
 ) (*assetRecord, string, map[string]any, error) {
+	genStart := time.Now()
 	outRel := filepath.Join("assets", workspaceID, "motion_templates", fmt.Sprintf("white_model_%s.mp4", taskID))
 	outAbs, _ := d.Storage.SafePath(outRel)
 	_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
@@ -322,7 +432,15 @@ func runWhiteModelExtraction(
 			reason = r
 		}
 	}
-	meta := map[string]any{"extract_type": "white_model", "source_asset_id": src.ID, "engine": engine, "degraded": degraded, "degraded_reason": reason, "detail": rawMeta}
+	genEnd := time.Now()
+	genDurMs := genEnd.Sub(genStart).Milliseconds()
+	meta := map[string]any{
+		"extract_type": "white_model", "source_asset_id": src.ID, "engine": engine,
+		"degraded": degraded, "degraded_reason": reason, "detail": rawMeta,
+		"generation_started_at":  genStart.UTC().Format(time.RFC3339),
+		"generation_finished_at": genEnd.UTC().Format(time.RFC3339),
+		"generation_duration_ms": genDurMs,
+	}
 	ast, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "clip_output", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", meta)
 	if err != nil {
 		return nil, "", nil, err
@@ -338,6 +456,7 @@ func runWhiteModelExtraction(
 func runDepthExtraction(
 	ctx context.Context, d *common.Deps, workspaceID, userID, taskID string, src *assetRecord, name string, longSide, windowSec int,
 ) (*assetRecord, string, map[string]any, error) {
+	genStart := time.Now()
 	outRel := filepath.Join("assets", workspaceID, "motion_templates", fmt.Sprintf("depth_%s.mp4", taskID))
 	outAbs, _ := d.Storage.SafePath(outRel)
 	_ = os.MkdirAll(filepath.Dir(outAbs), 0o755)
@@ -345,13 +464,21 @@ func runDepthExtraction(
 	if err != nil {
 		return nil, "", nil, err
 	}
+	genEnd := time.Now()
+	genDurMs := genEnd.Sub(genStart).Milliseconds()
 	engine := strFromAny(depthMeta["engine"])
 	if engine == "" {
 		engine = "cpu_temporal_depth"
 	}
 	degraded, _ := depthMeta["degraded"].(bool)
 	reason := strFromAny(depthMeta["degraded_reason"])
-	meta := map[string]any{"extract_type": "depth", "source_asset_id": src.ID, "engine": engine, "degraded": degraded, "degraded_reason": reason, "depth_meta": depthMeta}
+	meta := map[string]any{
+		"extract_type": "depth", "source_asset_id": src.ID, "engine": engine,
+		"degraded": degraded, "degraded_reason": reason, "depth_meta": depthMeta,
+		"generation_started_at":  genStart.UTC().Format(time.RFC3339),
+		"generation_finished_at": genEnd.UTC().Format(time.RFC3339),
+		"generation_duration_ms": genDurMs,
+	}
 	ast, err := registerAssetAtPath(ctx, d, workspaceID, userID, "video", "clip_output", filepath.Base(outAbs), "video/mp4", "", outRel, outAbs, 0, "", meta)
 	if err != nil {
 		return nil, "", nil, err

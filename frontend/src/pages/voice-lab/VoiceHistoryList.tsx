@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, History, Loader2, RefreshCw } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api, getAuthToken } from '@/lib/api';
+import { extractMetaTiming } from '@/lib/generationTiming';
 
 export type VoiceHistoryMode = 'tts' | 'convert' | 'separate';
 
@@ -13,6 +15,9 @@ interface AudioAssetRecord {
   downloadUrl: string;
   durationSec: number;
   fileSize: number;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  generationDurationMs?: number | null;
   createdAt?: string;
   meta: Record<string, unknown>;
 }
@@ -46,6 +51,8 @@ function normalizeAudioList(res: unknown): AudioAssetRecord[] {
       const id = String(r.id ?? '');
       const dl = id ? `/api/v1/assets/${encodeURIComponent(id)}/download` : String(r.download_url ?? r.url ?? '');
       const inlineUrl = id ? `${dl}?inline=1` : String(r.url ?? '');
+      const meta = r.meta && typeof r.meta === 'object' ? (r.meta as Record<string, unknown>) : {};
+      const metaTiming = extractMetaTiming(meta);
       return {
         id,
         filename: String(r.filename ?? id),
@@ -53,8 +60,11 @@ function normalizeAudioList(res: unknown): AudioAssetRecord[] {
         downloadUrl: dl,
         durationSec: Number(r.duration_sec ?? r.duration ?? 0),
         fileSize: Number(r.file_size ?? r.size ?? 0),
+        startedAt: (r.started_at ? String(r.started_at) : null) ?? metaTiming.started_at,
+        finishedAt: (r.finished_at ? String(r.finished_at) : null) ?? metaTiming.finished_at,
+        generationDurationMs: typeof r.generation_duration_ms === 'number' ? r.generation_duration_ms : metaTiming.generation_duration_ms,
         createdAt: r.created_at ? String(r.created_at) : undefined,
-        meta: r.meta && typeof r.meta === 'object' ? (r.meta as Record<string, unknown>) : {},
+        meta,
       };
     })
     .filter((x) => Boolean(x.id));
@@ -166,6 +176,12 @@ export const VoiceHistoryList: React.FC<VoiceHistoryListProps> = ({ mode, title,
                 </div>
               </div>
               <audio controls preload="metadata" src={it.url} className="h-8 w-full" />
+              <GenerationTimingBar
+                startedAt={it.startedAt}
+                finishedAt={it.finishedAt}
+                generationDurationMs={it.generationDurationMs}
+                variant="compact"
+              />
             </div>
           ))}
         </div>

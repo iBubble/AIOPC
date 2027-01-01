@@ -1,6 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { AlertCircle, Loader2, Music2, Sparkles, Wand2 } from 'lucide-react';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { VoiceLibrarySelector } from '@/components/common/VoiceLibrarySelector';
+import type { CatalogVoiceItem } from '@/lib/voiceCatalog';
+import { MediaUploadField } from '@/pages/digital-human/MediaUploadField';
 import { AiLyricsPanel } from './AiLyricsPanel';
 import { ComposeAdvancedControls } from './ComposeAdvancedControls';
 import {
@@ -14,6 +17,7 @@ const VOCAL_HINT_REGEX = /人声|女声|男声|唱腔|气声|vocal|singer|singin
 
 interface ComposePanelProps {
   form: MusicComposeForm;
+  voices: CatalogVoiceItem[];
   polishing: boolean;
   submitting: boolean;
   errorMsg: string;
@@ -22,9 +26,10 @@ interface ComposePanelProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
-/** 左侧智能作曲工作台：标题、曲风整理预览、情绪标签、结构化歌词编辑器与参数 */
+/** 左侧智能作曲工作台：标题、曲风整理预览、情绪标签、结构化歌词编辑器、音色选择与参数 */
 export const ComposePanel: React.FC<ComposePanelProps> = ({
   form,
+  voices,
   polishing,
   submitting,
   errorMsg,
@@ -228,6 +233,37 @@ export const ComposePanel: React.FC<ComposePanelProps> = ({
           className="studio-input w-full resize-y rounded-xl px-3.5 py-2.5 font-mono text-xs leading-relaxed disabled:opacity-55"
         />
       </div>
+
+      {form.instrumental ? (
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-muted)]">
+          纯音乐模式（无人声）：已跳过演唱音色选择，将生成纯器乐编排。
+        </div>
+      ) : (
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+          <VoiceLibrarySelector
+            label="演唱音色（与数字人 / 素材库实时同步）"
+            voices={voices}
+            voiceMode={form.voiceSource}
+            onVoiceModeChange={(m) => onChange({ voiceSource: m })}
+            voiceId={form.voiceId}
+            onVoiceIdChange={(id) => onChange({ voiceId: id })}
+            allowAuto
+            autoLabel="自动人声"
+            autoHint="由 YuE2-3B 根据上方曲风与歌词自动生成演唱人声；选择具体音色将在成曲后自动保留伴奏并转换主唱歌声。"
+            allowTemp
+            tempSlot={
+              <MediaUploadField
+                label="临时参考人声（3–15s 清晰清唱或干声）"
+                accept="audio/*"
+                kind="audio"
+                maxMb={20}
+                value={form.tempAudio}
+                onChange={(next) => onChange({ tempAudio: next })}
+              />
+            }
+          />
+        </div>
+      )}
 
       <ComposeAdvancedControls form={form} onChange={onChange} />
 

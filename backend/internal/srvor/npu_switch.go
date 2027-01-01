@@ -137,11 +137,13 @@ func (c *Client) ensureNPU2Mode(ctx context.Context, targetMode, svcKey, engineL
 		return false, fmt.Errorf("%s 无法连接且 NPU 2 模式检查失败（%w），请稍后重试或切换至 Qwen-Edit-2511", engineLabel, err)
 	}
 	if svc := st.Services[svcKey]; svc.Running && svc.Healthy {
+		EmitInferStatus(ctx, InferQueueEvent{Status: "running", Engine: engineLabel})
 		return true, nil
 	}
 	if ready, ok := st.WeightsReady[svcKey]; ok && !ready {
 		return false, fmt.Errorf("%s 模型权重尚未就绪，暂无法自动启动，请先检查本地权重或切换至 Qwen-Edit-2511", engineLabel)
 	}
+	EmitInferStatus(ctx, InferQueueEvent{Status: "queued", Engine: engineLabel, Reason: "等待 NPU 模型切卡就绪"})
 	if !st.Switching {
 		if err := c.triggerNPU2Switch(ctx, baseURL, token, targetMode); err != nil {
 			return false, formatNPU2Failure(engineLabel, st.ActiveMode, targetMode, err.Error())
@@ -160,6 +162,7 @@ func (c *Client) ensureNPU2Mode(ctx context.Context, targetMode, svcKey, engineL
 			continue
 		}
 		if svc := cur.Services[svcKey]; svc.Running && svc.Healthy {
+			EmitInferStatus(ctx, InferQueueEvent{Status: "running", Engine: engineLabel})
 			return true, nil
 		}
 		if !cur.Switching {

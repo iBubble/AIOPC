@@ -20,6 +20,7 @@ export const PromptCraftItemRow: React.FC<PromptCraftItemRowProps> = ({
     ? (item.meta.timeline_beats as Array<{ time?: string; desc?: string }>)
     : [];
   const insight = typeof item.meta?.editorial_insight === 'string' ? item.meta.editorial_insight : '';
+  const facsUnits = typeof item.meta?.f_action_units === 'string' ? item.meta.f_action_units : '';
   const hasZh = Boolean(item.prompt_zh?.trim());
   const hasEn = Boolean(item.prompt_en?.trim());
   const hasNeg = Boolean(item.negative_prompt?.trim());
@@ -126,6 +127,7 @@ export const PromptCraftItemRow: React.FC<PromptCraftItemRowProps> = ({
             </div>
           )}
           {hasZh && <pre className="whitespace-pre-wrap font-sans text-[var(--text-primary)]">{item.prompt_zh}</pre>}
+          {facsUnits && <p className="text-[10px] text-[var(--accent)]">FACS 肌肉要点：{facsUnits}</p>}
           {hasEn && <p className="font-mono text-[10px] text-[var(--text-muted)]">{item.prompt_en}</p>}
           {hasNeg && <p className="text-[10px] text-[var(--status-warn)]">禁止/负面约束：{item.negative_prompt}</p>}
         </div>

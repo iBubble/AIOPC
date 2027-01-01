@@ -2,6 +2,7 @@ package handlers_visual
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -37,7 +38,8 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求 JSON 格式错误")
 			return
 		}
-		cleanPrompt, refs, mentionParts := resolvePromptMentions(r.Context(), d, claims.WorkspaceID, req.Prompt)
+		mentionRes := resolvePromptMentionsDetailed(r.Context(), d, claims.WorkspaceID, req.Prompt, nil)
+		cleanPrompt, refs, mentionParts := mentionRes.CleanPrompt, mentionRes.Refs, mentionRes.ImageParts
 		if cleanPrompt == "" {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "prompt 提示词不能为空")
 			return
@@ -90,6 +92,18 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 		// 当文生图提示词包含 @[character:...] / @[asset:...] 且成功加载了参考图字节时，自动路由至图生图引擎保留人物/素材一致性
 		useRefEdit := len(mentionParts) > 0 && (channel == "srvor_local" || extProv != nil)
 		selectedParts := mentionParts
+		selectedMetas := make([]imageEditRefMeta, 0, min(4, len(mentionRes.Images)))
+		for _, m := range mentionRes.Images {
+			if m.FilePart == nil || len(m.FilePart.Data) == 0 {
+				continue
+			}
+			meta := inspectEditRefMeta(r.Context(), d, claims.WorkspaceID, m.ID)
+			meta.SlotIndex = len(selectedMetas) + 1
+			selectedMetas = append(selectedMetas, meta)
+			if len(selectedMetas) >= 4 {
+				break
+			}
+		}
 		if len(selectedParts) > 4 {
 			selectedParts = selectedParts[:4]
 		}
@@ -113,8 +127,8 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 			PricingKey:      "image",
 			PricingQuantity: req.N,
 			Title:           truncateRunes(cleanPrompt, 48),
-			SegTotal:    req.N,
-			Stage:       "排队等待图像推理",
+			SegTotal:        req.N,
+			Stage:           "排队等待图像推理",
 			ParamsSnapshot: map[string]any{
 				"prompt": req.Prompt, "negative_prompt": req.NegativePrompt, "n": req.N, "size": size,
 				"aspect_ratio": req.AspectRatio, "channel": channel,
@@ -128,9 +142,10 @@ func handleImageGenerate(d *common.Deps) http.HandlerFunc {
 
 		runFn := func(ctx context.Context) ([]*savedAsset, error) {
 			if useRefEdit {
-				return executeImageEdit(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, nil, nil, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, len(mentionParts), refs)
+				return executeImageEditWithOptions(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, req.Prompt, cleanPrompt, size, channel, req.N, req.Seed, nil, nil, req.NegativePrompt, loraKey, loraCfg, extProv, selectedParts, selectedMetas, len(mentionParts), refs, nil, 6.0, 2.5, true, false, nil)
 			}
-			return executeImageGenerate(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, cleanPrompt, size, channel, req.N, req.Seed, loraCfg, extProv)
+			t2iPrompt := enhanceT2IExpressionPrompt(ctx, d, cleanPrompt)
+			return executeImageGenerate(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, t2iPrompt, size, channel, req.N, req.Seed, loraCfg, extProv)
 		}
 		if req.Sync {
 			assets, err := runFn(r.Context())
@@ -158,20 +173,53 @@ func executeImageGenerate(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, prompt, size, channel string,
 	n int, baseSeed *int64, loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider,
 ) ([]*savedAsset, error) {
-	assets := make([]*savedAsset, 0, n)
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 5, 0, n, "开始图像推理", "", "", nil)
+	return executeImageGenerateWithResume(ctx, d, wsID, userID, taskID, prompt, size, channel, n, baseSeed, loraCfg, extProv, false)
+}
 
-	for i := 0; i < n; i++ {
+func executeImageGenerateWithResume(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID, prompt, size, channel string,
+	n int, baseSeed *int64, loraCfg *srvor.LoRAConfig, extProv *srvor.ExternalProvider, resume bool,
+) ([]*savedAsset, error) {
+	assets := make([]*savedAsset, 0, n)
+	if resume {
+		if existing := loadExistingSavedAssets(ctx, d, wsID, taskID); len(existing) > 0 {
+			assets = append(assets, existing...)
+		}
+	}
+	if extProv != nil {
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 5, len(assets), n, "开始图像推理", "", "", map[string]any{
+			"assets": assets, "size": size, "channel": channel,
+		})
+	} else if len(assets) > 0 {
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 5, len(assets), n, "已恢复已生成图像，等待图像推理槽位", "", "", map[string]any{
+			"assets": assets, "size": size, "channel": channel,
+		})
+	}
+
+	for i := len(assets); i < n; i++ {
 		var seedPtr *int64
 		if baseSeed != nil {
 			s := *baseSeed + int64(i)
 			seedPtr = &s
 		}
 		stage := fmt.Sprintf("正在生成第 %d/%d 张图像", i+1, n)
-		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10+(i*80)/n, i+1, n, stage, "", "", nil)
+		inferCtx := ctx
+		if extProv != nil {
+			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10+(i*80)/n, i+1, n, stage, "", "", map[string]any{
+				"assets": assets, "size": size, "channel": channel,
+			})
+		} else {
+			inferCtx = attachVisualInferQueueHook(ctx, d, wsID, taskID, queue.StatusRunning, 10+(i*80)/n, i+1, n, stage)
+		}
 
-		rawBytes, err := generateSingleImage(ctx, d, prompt, size, channel, seedPtr, loraCfg, extProv)
+		imgStart := time.Now()
+		rawBytes, err := generateSingleImage(inferCtx, d, prompt, size, channel, seedPtr, loraCfg, extProv)
+		imgEnd := time.Now()
+		imgDurMs := max(int64(1), imgEnd.Sub(imgStart).Milliseconds())
 		if err != nil {
+			if errors.Is(err, context.Canceled) || queue.IsTransientInfraError(err.Error()) || (d != nil && d.Queue != nil && d.Queue.IsShuttingDown()) {
+				return nil, err
+			}
 			if len(assets) > 0 {
 				if d != nil && d.Points != nil {
 					_, _ = d.Points.RefundPartialForTask(ctx, userID, wsID, taskID, n-len(assets), fmt.Sprintf("批量文生图部分失败退还 %d 张积分", n-len(assets)))
@@ -187,7 +235,13 @@ func executeImageGenerate(
 		fname := fmt.Sprintf("img_%s_%02d.png", taskID[len(taskID)-6:], i+1)
 		saved, err := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "gen_image", fname, "image/png", taskID, "t2i", rawBytes, map[string]any{
 			"task_id": taskID, "channel": channel, "size": size, "prompt": prompt, "index": i + 1,
+			"generation_started_at": imgStart, "generation_finished_at": imgEnd, "generation_duration_ms": imgDurMs,
 		})
+		if err == nil && saved != nil {
+			saved.GenerationStartedAt = &imgStart
+			saved.GenerationFinishedAt = &imgEnd
+			saved.GenerationDurationMs = imgDurMs
+		}
 		if err != nil {
 			if len(assets) > 0 {
 				if d != nil && d.Points != nil {
@@ -202,6 +256,9 @@ func executeImageGenerate(
 			return nil, err
 		}
 		assets = append(assets, saved)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10+((i+1)*80)/n, i+1, n, fmt.Sprintf("已完成第 %d/%d 张图像", i+1, n), "", saved.ID, map[string]any{
+			"assets": assets, "size": size, "channel": channel,
+		})
 	}
 	firstID := ""
 	if len(assets) > 0 {

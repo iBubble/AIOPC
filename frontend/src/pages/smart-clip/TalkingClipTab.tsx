@@ -17,10 +17,13 @@ import {
 } from 'lucide-react';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api, getAuthToken } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { uploadFileChunked } from '@/lib/uploader';
 import { AssetLibraryPicker } from '@/components/common/AssetLibraryPicker';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import type { PaginatedData, TaskProgressEvent, TaskRecord } from '@/types/api';
 import { TalkingTemplateShowcase } from './TemplateGalleryTab';
@@ -259,6 +262,7 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
           const next = [...prev];
           next[idx] = {
             ...next[idx],
+            ...mergeTaskTimingFromEvent(next[idx], ev),
             status: ev.status,
             progress: ev.progress ?? next[idx].progress,
             stage: ev.stage ?? next[idx].stage,
@@ -411,6 +415,22 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
         created_at: new Date().toISOString(),
       };
       setTasks((prev) => [task, ...prev.filter((t) => (t.id || t.task_id) !== taskId)]);
+      if (videoAsset?.isBlob) revokeBlobUrl(videoAsset.previewUrl);
+      if (avatarAsset?.isBlob) revokeBlobUrl(avatarAsset.previewUrl);
+      if (audioAsset?.isBlob) revokeBlobUrl(audioAsset.previewUrl);
+      setVideoAsset(null);
+      setAvatarAsset(null);
+      setAudioAsset(null);
+      setTitle('');
+      setEyebrow('');
+      setStages('');
+      setPointsText('');
+      setAspectRatio('');
+      setEnableRmbg(true);
+      setAdvancedOpen(false);
+      if (videoRef.current) videoRef.current.value = '';
+      if (avatarRef.current) avatarRef.current.value = '';
+      if (audioRef.current) audioRef.current.value = '';
       if (res.suggestion) {
         setNotice({ ok: true, text: res.suggestion });
       }
@@ -428,8 +448,9 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-7">
+      <SplitScrollGrid mode="section" breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-7">
+          <div className="studio-card space-y-4 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">口播模板剪辑 · 极简制作</h2>
@@ -641,9 +662,10 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
             <span>{uploading ? '正在上传素材...' : submitting ? '正在提交口播模板渲染...' : '使用所选模板制作'}</span>
             <PointsCostBadge pricingKey="clip" variant="on-accent" />
           </button>
-        </div>
+          </div>
+        </SplitScrollPane>
 
-        <aside className="space-y-3 lg:col-span-5">
+        <SplitScrollPane as="aside" className="space-y-3 lg:col-span-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               口播实时渲染队列 ({tasks.length})
@@ -678,114 +700,111 @@ export const TalkingClipTab: React.FC<TalkingClipTabProps> = ({
                 const videoUrl = t.status === 'completed' ? resolveClipOutputUrl(t) : '';
                 const cleanUrl = t.status === 'completed' ? resolveSecondaryAssetUrl(t, 'clean_url', 'clean_asset_id') : '';
                 const srtUrl = t.status === 'completed' ? resolveSecondaryAssetUrl(t, 'srt_url', 'srt_asset_id') : '';
-                return (
-                  <div key={taskId} className="space-y-2">
-                    <TaskProgressCard
-                      task={t}
-                      hideMediaPreview
-                      onReuse={handleReuseTask}
-                      onDelete={handleDeleteTask}
-                      onCancel={async (task) => {
-                        const id = task.id || task.task_id;
-                        if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`);
-                        void loadTasks(true);
-                      }}
-                      onRetry={async (task) => {
-                        const id = task.id || task.task_id;
-                        if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`);
-                        void loadTasks(true);
-                      }}
-                    />
-                    {videoUrl && (
-                      <div className="studio-card space-y-2.5 rounded-xl p-3">
-                        {(() => {
-                          const rp = (t.result_payload ?? {}) as Record<string, unknown>;
-                          const resolvedTitle = typeof rp.resolved_title === 'string' ? rp.resolved_title : '';
-                          const translatedZh = rp.translated_to_zh === true;
-                          const detectedLang = typeof rp.detected_language === 'string' ? rp.detected_language : '';
-                          const pureMusicWarn = typeof rp.pure_music_warning === 'string' ? rp.pure_music_warning : '';
-                          return (
-                            <>
-                              {(resolvedTitle || translatedZh || pureMusicWarn) && (
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                  {resolvedTitle && (
-                                    <span className="rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--text-secondary)]">
-                                      标题：<strong className="text-[var(--text-primary)]">{resolvedTitle}</strong>
-                                    </span>
-                                  )}
-                                  {translatedZh && (
-                                    <span className="rounded-md bg-[var(--status-ok-soft)] px-2 py-0.5 text-[var(--status-ok)]">
-                                      已译中{detectedLang ? ` (${detectedLang} → 简中)` : ''}
-                                    </span>
-                                  )}
-                                  {pureMusicWarn && (
-                                    <span className="rounded-md bg-[var(--status-warn-soft)] px-2 py-0.5 text-[var(--status-warn)]">
-                                      {pureMusicWarn}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </>
-                          );
-                        })()}
-                        <video
-                          src={videoUrl}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="max-h-56 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] object-contain"
-                        />
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void downloadClipVideo(videoUrl, `${(t.title || taskId).replace(/[^\u4e00-\u9fa5\w-]+/g, '_')}.mp4`).catch(
-                                () => window.open(videoUrl, '_blank', 'noopener,noreferrer'),
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            <span>保存 MP4 成片</span>
-                          </button>
-                          {cleanUrl && (
-                            <button
-                              type="button"
-                              onClick={() => void downloadClipVideo(cleanUrl, `clean_${taskId}.mp4`).catch(() => window.open(cleanUrl, '_blank', 'noopener,noreferrer'))}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            >
-                              无字幕母版
-                            </button>
-                          )}
-                          {srtUrl && (
-                            <button
-                              type="button"
-                              onClick={() => void downloadClipVideo(srtUrl, `subtitles_${taskId}.srt`).catch(() => window.open(srtUrl, '_blank', 'noopener,noreferrer'))}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            >
-                              SRT
-                            </button>
-                          )}
-                          {onGoFinished && (
-                            <button
-                              type="button"
-                              onClick={onGoFinished}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>成品中心</span>
-                            </button>
-                          )}
-                        </div>
+                const rp = (t.result_payload ?? {}) as Record<string, unknown>;
+                const resolvedTitle = typeof rp.resolved_title === 'string' ? rp.resolved_title : '';
+                const translatedZh = rp.translated_to_zh === true;
+                const detectedLang = typeof rp.detected_language === 'string' ? rp.detected_language : '';
+                const pureMusicWarn = typeof rp.pure_music_warning === 'string' ? rp.pure_music_warning : '';
+                const mediaSlot = videoUrl ? (
+                  <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5">
+                    {(resolvedTitle || translatedZh || pureMusicWarn) && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {resolvedTitle && (
+                          <span className="rounded-md bg-[var(--bg-surface)] px-2 py-0.5 text-[var(--text-secondary)]">
+                            标题：<strong className="text-[var(--text-primary)]">{resolvedTitle}</strong>
+                          </span>
+                        )}
+                        {translatedZh && (
+                          <span className="rounded-md bg-[var(--status-ok-soft)] px-2 py-0.5 text-[var(--status-ok)]">
+                            已译中{detectedLang ? ` (${detectedLang} → 简中)` : ''}
+                          </span>
+                        )}
+                        {pureMusicWarn && (
+                          <span className="rounded-md bg-[var(--status-warn-soft)] px-2 py-0.5 text-[var(--status-warn)]">
+                            {pureMusicWarn}
+                          </span>
+                        )}
                       </div>
                     )}
+                    <video
+                      src={videoUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="max-h-56 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] object-contain"
+                    />
                   </div>
+                ) : undefined;
+                const footerActionsSlot = videoUrl ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadClipVideo(videoUrl, `${(t.title || taskId).replace(/[^\u4e00-\u9fa5\w-]+/g, '_')}.mp4`).catch(
+                          () => window.open(videoUrl, '_blank', 'noopener,noreferrer'),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>保存 MP4 成片</span>
+                    </button>
+                    {cleanUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void downloadClipVideo(cleanUrl, `clean_${taskId}.mp4`).catch(() => window.open(cleanUrl, '_blank', 'noopener,noreferrer'))}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        无字幕母版
+                      </button>
+                    )}
+                    {srtUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void downloadClipVideo(srtUrl, `subtitles_${taskId}.srt`).catch(() => window.open(srtUrl, '_blank', 'noopener,noreferrer'))}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        SRT
+                      </button>
+                    )}
+                    {onGoFinished && (
+                      <button
+                        type="button"
+                        onClick={onGoFinished}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>成品中心</span>
+                      </button>
+                    )}
+                  </>
+                ) : undefined;
+                return (
+                  <TaskProgressCard
+                    key={taskId}
+                    task={t}
+                    hideMediaPreview
+                    mediaSlot={mediaSlot}
+                    footerActionsSlot={footerActionsSlot}
+                    onReuse={handleReuseTask}
+                    onDelete={handleDeleteTask}
+                    onCancel={async (task) => {
+                      const id = task.id || task.task_id;
+                      if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/cancel`);
+                      void loadTasks(true);
+                    }}
+                    onRetry={async (task, mode = 'resume') => {
+                      const id = task.id || task.task_id;
+                      if (id) await api.post(`/api/v1/tasks/${encodeURIComponent(id)}/retry`, { mode });
+                      void loadTasks(true);
+                    }}
+                  />
                 );
               })}
             </div>
           )}
-        </aside>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
 
       <div className="studio-card space-y-4 rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">

@@ -18,6 +18,10 @@ interface GridStoryboardShotCardProps {
   idx: number;
   startSec: number;
   endSec: number;
+  chainsIntoNext?: boolean;
+  partialRerunMode?: boolean;
+  selectedForRerun?: boolean;
+  onToggleRerun?: () => void;
   busy: boolean;
   onPatch: (patch: Partial<GridCellItem>) => void;
   onMove: (delta: -1 | 1) => void;
@@ -27,12 +31,16 @@ interface GridStoryboardShotCardProps {
   onSendToFirstFrame?: () => void;
 }
 
-/** 宫格分镜单镜卡片：时长 1s/2s、暂不写/不使用双切换、失败重试、替换首帧与框选修复 */
+/** 宫格分镜单镜卡片：时长 1–10s 动态选择、连续镜头衔接、局部重跑选择、暂不写/不使用双切换、失败重试、替换首帧与框选修复 */
 export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
   cell,
   idx,
   startSec,
   endSec,
+  chainsIntoNext = false,
+  partialRerunMode = false,
+  selectedForRerun = true,
+  onToggleRerun,
   busy,
   onPatch,
   onMove,
@@ -53,20 +61,45 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
       }`}
     >
       <div className="mb-1.5 flex items-center justify-between gap-1 text-[11px]">
-        <span className="font-mono font-semibold text-[var(--text-primary)]">
-          #{String(cell.index).padStart(2, '0')} · {cell.excluded ? '已排除' : `${startSec}–${endSec}s`}
-        </span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="font-mono font-semibold text-[var(--text-primary)]">
+            #{String(cell.index).padStart(2, '0')} · {cell.excluded ? '已排除' : `${startSec}–${endSec}s`}
+          </span>
+          {partialRerunMode && !cell.excluded && onToggleRerun && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onToggleRerun}
+              className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                selectedForRerun
+                  ? 'border border-[var(--status-warn)] bg-[var(--status-warn-soft)] text-[var(--status-warn)]'
+                  : 'border border-[var(--status-ok)] bg-[var(--status-ok-soft)] text-[var(--status-ok)]'
+              }`}
+              title={selectedForRerun ? '点击改为直接复用原任务本段成片' : '点击改为重新生成本段视频'}
+            >
+              {selectedForRerun ? '重跑本段' : '复用原段'}
+            </button>
+          )}
+        </div>
         <div className="flex items-center gap-1">
-          <select
-            aria-label={`第 ${cell.index} 镜时长`}
-            value={cell.durationSec}
-            disabled={busy || cell.excluded}
-            onChange={(e) => onPatch({ durationSec: Number(e.target.value) === 1 ? 1 : 2 })}
-            className="studio-input rounded px-1.5 py-0.5 font-mono text-[10px]"
-          >
-            <option value={1}>1s</option>
-            <option value={2}>2s</option>
-          </select>
+          {(() => {
+            const curDur = Math.min(10, Math.max(1, Math.round(Number(cell.durationSec) || 4)));
+            const baseOpts = [1, 2, 3, 4, 5, 6, 8, 10];
+            const durOpts = baseOpts.includes(curDur) ? baseOpts : [...baseOpts, curDur].sort((a, b) => a - b);
+            return (
+              <select
+                aria-label={`第 ${cell.index} 镜时长`}
+                value={curDur}
+                disabled={busy || cell.excluded}
+                onChange={(e) => onPatch({ durationSec: Math.min(10, Math.max(1, Number(e.target.value) || 4)) })}
+                className="studio-input rounded px-1.5 py-0.5 font-mono text-[10px]"
+              >
+                {durOpts.map((sec) => (
+                  <option key={sec} value={sec}>{sec >= 4 ? `${sec}s·原生` : `${sec}s`}</option>
+                ))}
+              </select>
+            );
+          })()}
           <button type="button" disabled={busy} onClick={() => onMove(-1)} className="rounded p-0.5 hover:bg-[var(--bg-hover)]">
             <ArrowUp className="h-3 w-3" />
           </button>
@@ -127,6 +160,11 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
       {cell.repairComplete && (
         <p className="mt-1 text-[10px] text-[var(--status-ok)]">已回填修复首帧，请按新图重新核对或写词。</p>
       )}
+      {!cell.excluded && chainsIntoNext && cell.durationSec < 3 && (
+        <p className="mt-1 rounded border border-[var(--status-warn)] bg-[var(--status-warn-soft)] px-1.5 py-0.5 text-[10px] leading-snug text-[var(--status-warn)]">
+          ⚡ 连续桥接压至 {cell.durationSec}s 将约 {(4.46 / cell.durationSec).toFixed(1)}× 快进，建议 ≥3–4s 匀速或取消下镜连续
+        </p>
+      )}
 
       <textarea
         rows={2}
@@ -134,9 +172,29 @@ export const GridStoryboardShotCard: React.FC<GridStoryboardShotCardProps> = ({
         disabled={busy || cell.excluded || Boolean(cell.needsReplacement)}
         value={cell.editPrompt}
         onChange={(e) => onPatch({ editPrompt: e.target.value, writeError: '' })}
-        placeholder="英文动作描述（1s 单动作 / 2s 起止微动），或点上方批量 AI 看图写词..."
+        placeholder="英文动作描述（支持 1–10s 动态节奏；4s+ 原生质感最佳），或点上方批量 AI 看图写词..."
         className="studio-input mt-1.5 w-full rounded-lg px-2 py-1 text-[11px] leading-snug"
       />
+      {idx > 0 && !cell.excluded && (
+        <label
+          className="mt-1.5 flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[10px]"
+          title="勾选后：上一镜以本镜首帧作为目标尾帧平滑过渡，并将上一镜真实末帧作为本镜首帧实现一镜到底；跨机位、跨景别或不同主体切镜请保持关闭，以免丢失本镜原图关键帧"
+        >
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={cell.chainPrev}
+              onChange={(e) => onPatch({ chainPrev: e.target.checked })}
+              className="accent-[var(--accent)]"
+            />
+            <span>🔗 连续镜头（首帧衔接上镜尾帧）</span>
+          </span>
+          <span className={`font-mono text-[9px] ${cell.chainPrev ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}>
+            {cell.chainPrev ? '一镜到底' : '独立切镜'}
+          </span>
+        </label>
+      )}
       {cell.visualPrompt && (
         <details className="mt-1 text-[10px] text-[var(--text-muted)]">
           <summary className="cursor-pointer select-none hover:text-[var(--text-secondary)]">

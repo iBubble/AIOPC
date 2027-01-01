@@ -328,8 +328,8 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
           </div>
         </div>
 
-        <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-12 lg:overflow-hidden">
+          <div className="space-y-4 lg:col-span-7 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-1">
             <div className="relative overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)]">
               {videoSrc ? (
                 <div className="relative">
@@ -559,7 +559,7 @@ export const ReviewEditorModal: React.FC<ReviewEditorModalProps> = ({
             )}
           </div>
 
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:pl-1">
             <ReviewEditorControls
               cues={cues}
               onChangeCues={setCues}

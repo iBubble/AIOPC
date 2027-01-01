@@ -12,32 +12,36 @@ import (
 
 	"github.com/ai-opc/opc-server/internal/api/common"
 	"github.com/ai-opc/opc-server/internal/queue"
+	"github.com/ai-opc/opc-server/internal/srvor"
 	"github.com/google/uuid"
 )
 
 type motionTemplateRecord struct {
-	ID                 string         `json:"id"`
-	WorkspaceID        string         `json:"workspace_id,omitempty"`
-	Name               string         `json:"name"`
-	TemplateType       string         `json:"template_type"` // white_model | depth
-	SourceType         string         `json:"source_type"`   // extracted | imported | open_dataset
-	SourceVideoAssetID string         `json:"source_video_asset_id,omitempty"`
-	SourceAudioAssetID string         `json:"source_audio_asset_id,omitempty"`
-	OutputAssetID      string         `json:"output_asset_id,omitempty"`
-	LongSide           int            `json:"long_side"`     // 512 | 768
-	WindowSec          int            `json:"window_sec"`    // 5 | 8
-	ReviewStatus       string         `json:"review_status"` // pending_review | approved | rejected
-	ReviewChecklist    map[string]any `json:"review_checklist,omitempty"`
-	Meta               map[string]any `json:"meta,omitempty"`
-	VideoURL           string         `json:"video_url,omitempty"`
-	SourceVideoURL     string         `json:"source_video_url,omitempty"`
-	ThumbnailURL       string         `json:"thumbnail_url,omitempty"`
-	Category           string         `json:"category,omitempty"`
-	Description        string         `json:"description,omitempty"`
-	IsPublic           bool           `json:"is_public"`
-	Deletable          bool           `json:"deletable"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	ID                   string         `json:"id"`
+	WorkspaceID          string         `json:"workspace_id,omitempty"`
+	Name                 string         `json:"name"`
+	TemplateType         string         `json:"template_type"` // white_model | depth
+	SourceType           string         `json:"source_type"`   // extracted | imported | open_dataset
+	SourceVideoAssetID   string         `json:"source_video_asset_id,omitempty"`
+	SourceAudioAssetID   string         `json:"source_audio_asset_id,omitempty"`
+	OutputAssetID        string         `json:"output_asset_id,omitempty"`
+	LongSide             int            `json:"long_side"`     // 512 | 768
+	WindowSec            int            `json:"window_sec"`    // 5 | 8
+	ReviewStatus         string         `json:"review_status"` // pending_review | approved | rejected
+	ReviewChecklist      map[string]any `json:"review_checklist,omitempty"`
+	Meta                 map[string]any `json:"meta,omitempty"`
+	VideoURL             string         `json:"video_url,omitempty"`
+	SourceVideoURL       string         `json:"source_video_url,omitempty"`
+	ThumbnailURL         string         `json:"thumbnail_url,omitempty"`
+	Category             string         `json:"category,omitempty"`
+	Description          string         `json:"description,omitempty"`
+	IsPublic             bool           `json:"is_public"`
+	Deletable            bool           `json:"deletable"`
+	StartedAt            *time.Time     `json:"started_at,omitempty"`
+	FinishedAt           *time.Time     `json:"finished_at,omitempty"`
+	GenerationDurationMs int64          `json:"generation_duration_ms,omitempty"`
+	CreatedAt            time.Time      `json:"created_at"`
+	UpdatedAt            time.Time      `json:"updated_at"`
 }
 
 func hydrateMotionTemplateView(rec *motionTemplateRecord) {
@@ -78,6 +82,15 @@ func hydrateMotionTemplateView(rec *motionTemplateRecord) {
 	if rec.Description == "" {
 		rec.Description = firstNonEmptyStr(rec.Meta, "description", "prompt_hint")
 	}
+	if rec.StartedAt == nil {
+		rec.StartedAt = parseMetaTime(rec.Meta, "generation_started_at", "started_at")
+	}
+	if rec.FinishedAt == nil {
+		rec.FinishedAt = parseMetaTime(rec.Meta, "generation_finished_at", "finished_at")
+	}
+	if rec.GenerationDurationMs <= 0 {
+		rec.GenerationDurationMs = toInt64(rec.Meta["generation_duration_ms"])
+	}
 }
 
 var memMotionTemplates = struct {
@@ -93,10 +106,12 @@ func handleListMotionTemplates(d *common.Deps) http.HandlerFunc {
 		}
 		statusFilter := strings.TrimSpace(r.URL.Query().Get("review_status"))
 		typeFilter := strings.TrimSpace(r.URL.Query().Get("template_type"))
+		q := strings.TrimSpace(r.URL.Query().Get("q"))
 		page, size := common.ParsePagination(r)
 		if !hasDB(d) {
 			memMotionTemplates.RLock()
 			list := make([]*motionTemplateRecord, 0)
+			kw := strings.ToLower(q)
 			for _, it := range memMotionTemplates.items {
 				if it.WorkspaceID != "" && it.WorkspaceID != claims.WorkspaceID {
 					continue
@@ -107,12 +122,37 @@ func handleListMotionTemplates(d *common.Deps) http.HandlerFunc {
 				if typeFilter != "" && it.TemplateType != typeFilter {
 					continue
 				}
+				if kw != "" && !strings.Contains(strings.ToLower(it.Name+" "+it.ID), kw) {
+					continue
+				}
 				cp := *it
 				hydrateMotionTemplateView(&cp)
 				list = append(list, &cp)
 			}
 			memMotionTemplates.RUnlock()
-			common.OK(w, common.PageData{Items: list, Total: int64(len(list)), Page: page, PageSize: size})
+			total := int64(len(list))
+			start := (page - 1) * size
+			if start > len(list) {
+				start = len(list)
+			}
+			end := min(len(list), start+size)
+			common.OK(w, common.PageData{Items: list[start:end], Total: total, Page: page, PageSize: size})
+			return
+		}
+		qPattern := ""
+		if q != "" {
+			qPattern = "%" + q + "%"
+		}
+		var total int64
+		if err := d.DB.Pool.QueryRow(r.Context(), `
+			SELECT COUNT(*)
+			FROM motion_templates
+			WHERE (workspace_id IS NULL OR workspace_id=$1)
+			  AND ($2='' OR review_status=$2)
+			  AND ($3='' OR template_type=$3)
+			  AND ($4='' OR name ILIKE $4 OR id ILIKE $4)
+		`, claims.WorkspaceID, statusFilter, typeFilter, qPattern).Scan(&total); err != nil {
+			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
 		}
 		rows, err := d.DB.Pool.Query(r.Context(), `
@@ -123,8 +163,9 @@ func handleListMotionTemplates(d *common.Deps) http.HandlerFunc {
 			WHERE (workspace_id IS NULL OR workspace_id=$1)
 			  AND ($2='' OR review_status=$2)
 			  AND ($3='' OR template_type=$3)
-			ORDER BY created_at DESC LIMIT $4 OFFSET $5
-		`, claims.WorkspaceID, statusFilter, typeFilter, size, (page-1)*size)
+			  AND ($4='' OR name ILIKE $4 OR id ILIKE $4)
+			ORDER BY created_at DESC LIMIT $5 OFFSET $6
+		`, claims.WorkspaceID, statusFilter, typeFilter, qPattern, size, (page-1)*size)
 		if err != nil {
 			common.Error(w, http.StatusInternalServerError, common.CodeInternal, err.Error())
 			return
@@ -143,7 +184,7 @@ func handleListMotionTemplates(d *common.Deps) http.HandlerFunc {
 				items = append(items, rec)
 			}
 		}
-		common.OK(w, common.PageData{Items: items, Total: int64(len(items)), Page: page, PageSize: size})
+		common.OK(w, common.PageData{Items: items, Total: total, Page: page, PageSize: size})
 	}
 }
 
@@ -226,7 +267,11 @@ func handleMotionTemplateFromVideo(d *common.Deps) http.HandlerFunc {
 				SubMode: "whitemodel_from_video", Engine: "srvor_local", PricingKey: "character_lib", PricingQuantity: 1,
 				Title:    "白模制作 · " + tplName,
 				SegTotal: 1, Stage: "正在调用 :29196 subject_clay 制作人体白模",
-				ParamsSnapshot: map[string]any{"template_id": tpl.ID, "video_asset_id": vid, "long_side": req.LongSide, "window_sec": req.WindowSec},
+				ParamsSnapshot: map[string]any{
+					"template_id": tpl.ID, "name": tplName, "video_asset_id": vid,
+					"long_side": req.LongSide, "window_sec": req.WindowSec,
+					"duration": req.Duration, "stride": req.Stride,
+				},
 			})
 			if tErr != nil || task == nil {
 				if tErr != nil {
@@ -239,31 +284,7 @@ func handleMotionTemplateFromVideo(d *common.Deps) http.HandlerFunc {
 			_ = persistMotionTemplate(r.Context(), d, tpl, true)
 
 			runOne := func(ctx context.Context) (*motionTemplateRecord, error) {
-				res, err := d.SRVOR.GenerateWhiteModel(ctx, vidPart, "subject_clay", req.Duration, false, req.Stride)
-				if err != nil {
-					return nil, fmt.Errorf("调用 :29196/v1/whitemodel/generate 失败: %w", err)
-				}
-				var outAsset *savedAsset
-				if b64 := firstNonEmptyStr(res, "video_b64", "b64_json"); b64 != "" {
-					if raw, dErr := decodeBase64Payload(b64); dErr == nil && len(raw) > 0 {
-						outAsset, _ = saveAndRegisterAsset(ctx, d, claims.WorkspaceID, claims.UserID, "video", "white_model", tpl.ID+".mp4", "video/mp4", tpl.ID, "white_model", raw, res)
-					}
-				} else if outPath := firstNonEmptyStr(res, "output_path", "video_path", "path"); outPath != "" {
-					if raw, rErr := os.ReadFile(outPath); rErr == nil && len(raw) > 0 {
-						outAsset, _ = saveAndRegisterAsset(ctx, d, claims.WorkspaceID, claims.UserID, "video", "white_model", tpl.ID+".mp4", "video/mp4", tpl.ID, "white_model", raw, res)
-					}
-				}
-				if outAsset != nil {
-					tpl.OutputAssetID = outAsset.ID
-				}
-				tpl.Meta["srvor_response"] = res
-				tpl.Meta["task_id"] = task.ID
-				tpl.ReviewStatus = queue.StatusPendingReview
-				tpl.UpdatedAt = time.Now()
-				_ = persistMotionTemplate(ctx, d, tpl, false)
-				updateTaskProgress(ctx, d, claims.WorkspaceID, task.ID, queue.StatusPendingReview, 100, 1, 1,
-					"白模已生成，等待人工勾选检查项验收保存", "", tpl.OutputAssetID, map[string]any{"template": tpl})
-				return tpl, nil
+				return executeMotionTemplateWhiteModel(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, tpl, vidPart, req.Duration, req.Stride)
 			}
 			if req.Sync {
 				updated, err := runOne(r.Context())
@@ -289,4 +310,57 @@ func handleMotionTemplateFromVideo(d *common.Deps) http.HandlerFunc {
 		}
 		common.OK(w, map[string]any{"items": createdList, "count": len(createdList)})
 	}
+}
+
+func executeMotionTemplateWhiteModel(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID string,
+	tpl *motionTemplateRecord, vidPart srvor.FilePart, duration float64, stride int,
+) (*motionTemplateRecord, error) {
+	if stride <= 0 {
+		stride = 3
+	}
+	genStart := time.Now()
+	res, err := d.SRVOR.GenerateWhiteModel(ctx, vidPart, "subject_clay", duration, false, stride)
+	if err != nil {
+		return nil, fmt.Errorf("调用 :29196/v1/whitemodel/generate 失败: %w", err)
+	}
+	genEnd := time.Now()
+	genDurMs := genEnd.Sub(genStart).Milliseconds()
+	assetMeta := map[string]any{
+		"srvor_response":         res,
+		"task_id":                taskID,
+		"generation_started_at":  genStart.UTC().Format(time.RFC3339),
+		"generation_finished_at": genEnd.UTC().Format(time.RFC3339),
+		"generation_duration_ms": genDurMs,
+	}
+	var outAsset *savedAsset
+	if b64 := firstNonEmptyStr(res, "video_b64", "b64_json"); b64 != "" {
+		if raw, dErr := decodeBase64Payload(b64); dErr == nil && len(raw) > 0 {
+			outAsset, _ = saveAndRegisterAsset(ctx, d, wsID, userID, "video", "white_model", tpl.ID+".mp4", "video/mp4", tpl.ID, "white_model", raw, assetMeta)
+		}
+	} else if outPath := firstNonEmptyStr(res, "output_path", "video_path", "path"); outPath != "" {
+		if raw, rErr := os.ReadFile(outPath); rErr == nil && len(raw) > 0 {
+			outAsset, _ = saveAndRegisterAsset(ctx, d, wsID, userID, "video", "white_model", tpl.ID+".mp4", "video/mp4", tpl.ID, "white_model", raw, assetMeta)
+		}
+	}
+	if outAsset != nil {
+		tpl.OutputAssetID = outAsset.ID
+	}
+	if tpl.Meta == nil {
+		tpl.Meta = map[string]any{}
+	}
+	tpl.Meta["srvor_response"] = res
+	tpl.Meta["task_id"] = taskID
+	tpl.Meta["generation_started_at"] = genStart.UTC().Format(time.RFC3339)
+	tpl.Meta["generation_finished_at"] = genEnd.UTC().Format(time.RFC3339)
+	tpl.Meta["generation_duration_ms"] = genDurMs
+	tpl.StartedAt = &genStart
+	tpl.FinishedAt = &genEnd
+	tpl.GenerationDurationMs = genDurMs
+	tpl.ReviewStatus = queue.StatusPendingReview
+	tpl.UpdatedAt = genEnd
+	_ = persistMotionTemplate(ctx, d, tpl, false)
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusPendingReview, 100, 1, 1,
+		"白模已生成，等待人工勾选检查项验收保存", "", tpl.OutputAssetID, map[string]any{"template": tpl})
+	return tpl, nil
 }

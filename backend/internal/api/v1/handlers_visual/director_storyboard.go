@@ -262,7 +262,11 @@ func handleDirectorScriptGenerate(d *common.Deps) http.HandlerFunc {
 			tplChecks = tpl.QualityChecks
 		}
 		sysPrompt, userPrompt := buildDirectorPrompts(req, lib, tpl, prof, segCount)
-		if craftGuide := common.BuildPromptCraftGuidanceBlock(r.Context(), d, req.EmotionArcID, req.CameraCraftID, req.CraftIDs, req.ThreeAxis); craftGuide != "" {
+		craftGuide := common.BuildPromptCraftGuidanceBlock(r.Context(), d, req.EmotionArcID, req.CameraCraftID, req.CraftIDs, req.ThreeAxis)
+		if craftGuide == "" {
+			craftGuide = common.BuildImplicitFACSCraftGuidance(r.Context(), d, req.CreativeBrief+" "+req.Constraints)
+		}
+		if craftGuide != "" {
 			userPrompt += "\n\n【附加表演与运镜技法约束】\n" + craftGuide
 		}
 		rec, err := runDirectorGenerateAndRepair(r.Context(), d, claims.WorkspaceID, req, sysPrompt, userPrompt, segCount, tplChecks)

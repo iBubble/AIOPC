@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, FileAudio, History, Loader2, Music4, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { formatDuration, type MusicChordEvent, type TranscribeResult } from './types';
 
@@ -139,6 +141,11 @@ export const TranscribeTab: React.FC = () => {
         },
         ...history,
       ]);
+      revokeBlobUrl(previewUrl);
+      setFile(null);
+      setPreviewUrl('');
+      setMelodyOnly(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'SheetSage2 音频扒谱失败，请稍后重试');
     } finally {
@@ -166,10 +173,11 @@ export const TranscribeTab: React.FC = () => {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+    <SplitScrollGrid breakpoint="lg" gap="5">
       {/* 左侧上传配置卡 */}
-      <section className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-5">
-        <div className="flex items-center gap-2">
+      <SplitScrollPane className="lg:col-span-5">
+        <section className="studio-card space-y-4 rounded-2xl p-5">
+          <div className="flex items-center gap-2">
           <Music4 className="h-4 w-4 text-[var(--accent)]" />
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">SheetSage2 音频扒谱</h2>
         </div>
@@ -278,10 +286,11 @@ export const TranscribeTab: React.FC = () => {
             </div>
           </div>
         )}
-      </section>
+        </section>
+      </SplitScrollPane>
 
       {/* 右侧乐理指标 + 和弦时间轴 + ABC 乐谱 */}
-      <section className="space-y-4 lg:col-span-7">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-7">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             { label: 'BPM 速度', value: result?.bpm ? `${result.bpm}` : '--' },
@@ -354,7 +363,7 @@ export const TranscribeTab: React.FC = () => {
             className="studio-input w-full rounded-xl p-3 font-mono text-xs leading-relaxed"
           />
         </div>
-      </section>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

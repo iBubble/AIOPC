@@ -12,8 +12,10 @@ import {
   Scissors,
   Sliders,
 } from 'lucide-react';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { InlineDeleteConfirm } from '@/components/common/InlineDeleteConfirm';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { TaskProgressCard } from '@/components/common/TaskProgressCard';
 import { isActiveTaskStatus, useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
@@ -186,8 +188,8 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <aside className="space-y-3 lg:col-span-4">
+    <SplitScrollGrid breakpoint="lg" gap="5">
+      <SplitScrollPane as="aside" className="space-y-3 lg:col-span-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">剪辑工程列表（{filteredProjects.length}）</h2>
           <button type="button" onClick={onRefreshProjects} className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
@@ -246,6 +248,14 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
                       <span>{p.created_at.slice(0, 16).replace('T', ' ')}</span>
                     </div>
                   </button>
+                  <GenerationTimingBar
+                    startedAt={p.started_at}
+                    finishedAt={p.finished_at}
+                    activeDurationMs={p.active_duration_ms}
+                    generationDurationMs={p.generation_duration_ms}
+                    status={p.status === 'rendering' ? 'running' : p.status}
+                    variant="compact"
+                  />
                   <div className="mt-2 flex items-center justify-end border-t border-[var(--border-subtle)] pt-2">
                     <InlineDeleteConfirm
                       compact
@@ -261,9 +271,9 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
             })}
           </div>
         )}
-      </aside>
+      </SplitScrollPane>
 
-      <section className="space-y-4 lg:col-span-8">
+      <SplitScrollPane as="section" className="space-y-4 lg:col-span-8">
         {activeProject ? (
           <>
             <div className="studio-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
@@ -309,6 +319,12 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
                 hideMediaPreview
                 onCancel={async (t) => {
                   await api.post(`/api/v1/tasks/${encodeURIComponent(t.id || t.task_id || '')}/cancel`);
+                  void loadProjectState(activeProject.id);
+                }}
+                onDelete={async (t) => {
+                  const id = t.id || t.task_id || '';
+                  if (!id) return;
+                  await api.delete(`/api/v1/tasks/${encodeURIComponent(id)}?delete_asset=1`);
                   void loadProjectState(activeProject.id);
                 }}
               />
@@ -415,7 +431,7 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
             </button>
           </div>
         )}
-      </section>
+      </SplitScrollPane>
 
       {activeProject && editingCandidate && (
         <ReviewEditorModal
@@ -436,6 +452,6 @@ export const TaskCenterTab: React.FC<TaskCenterTabProps> = ({
           }}
         />
       )}
-    </div>
+    </SplitScrollGrid>
   );
 };

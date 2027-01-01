@@ -324,6 +324,40 @@ func (h *Handler) callLivingAvatar(ctx context.Context, params livingAvatarCallP
 	return nil, primaryErr
 }
 
+func formatInferQueuedStage(ev srvor.InferQueueEvent, defaultEngine string) string {
+	if r := strings.TrimSpace(ev.Reason); r != "" {
+		return r
+	}
+	eng := strings.TrimSpace(ev.Engine)
+	if eng == "" {
+		eng = defaultEngine
+	}
+	if ev.Ahead > 0 {
+		return fmt.Sprintf("%s排队中（前方 %d 个任务）", eng, ev.Ahead)
+	}
+	if ev.Position > 0 {
+		return fmt.Sprintf("%s排队中（第 %d 位）", eng, ev.Position)
+	}
+	return eng + "排队等待中"
+}
+
+func (h *Handler) attachAvatarInferHook(ctx context.Context, wsID, taskID, activeStatus string, progress, segIdx, segTotal int, runningStage string) context.Context {
+	if activeStatus == "" {
+		activeStatus = queue.StatusRunning
+	}
+	return srvor.WithInferStatusHook(ctx, func(ev srvor.InferQueueEvent) {
+		if ctx.Err() != nil {
+			return
+		}
+		switch ev.Status {
+		case "queued":
+			h.updateTaskProgress(context.Background(), wsID, taskID, queue.StatusQueued, progress, segIdx, segTotal, formatInferQueuedStage(ev, "数字人推理引擎"), "", "", nil)
+		case "running":
+			h.updateTaskProgress(context.Background(), wsID, taskID, activeStatus, progress, segIdx, segTotal, runningStage, "", "", nil)
+		}
+	})
+}
+
 // callLivingAvatarEngine 兼容保留历史位置参数调用签名并转发至 callLivingAvatar。
 func (h *Handler) callLivingAvatarEngine(
 	ctx context.Context, imagePart, audioPart srvor.FilePart,
@@ -415,8 +449,8 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 			return nil, 0, engine, fmt.Errorf("读取驱动音频失败: %w", rErr)
 		}
 		prompt := buildLivingAvatarPrompt(defaultStr(opts.VisibleBody, framing), opts.PerformanceStyle, opts.PerformancePrompt, sortedActions)
-		h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusRunning, 28, 1, 1, fmt.Sprintf("正在调用 %s 整段无缝渲染活体数字人（%s）", livingAvatarEngineLabel(engine), genRes), "", "", nil)
-		res, callErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+		livCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusRunning, 28, 1, 1, fmt.Sprintf("正在调用 %s 整段无缝渲染活体数字人（%s）", livingAvatarEngineLabel(engine), genRes))
+		res, callErr := h.callLivingAvatar(livCtx, livingAvatarCallParams{
 			ImagePart:  srvor.FilePart{Filename: ensureExt(filepath.Base(opts.ImagePath), ".png"), Data: opts.ImageBytes},
 			AudioPart:  srvor.FilePart{Filename: filepath.Base(opts.AudioPath), Data: audioBytes},
 			PoseVideo:  posePart,
@@ -456,6 +490,21 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 			return nil, 0, engine, errors.New("超长音频切段结果为空")
 		}
 		segTotal = len(segs)
+		segCacheDir := h.taskWorkspaceSegCacheDir(claims.WorkspaceID, taskID)
+		if !opts.Resume {
+			_ = os.RemoveAll(segCacheDir)
+		}
+		_ = os.MkdirAll(segCacheDir, 0o755)
+		completedCache := map[int]string{}
+		if opts.Resume {
+			completedCache = h.loadCompletedSegmentCache(ctx, taskID)
+		}
+		for _, s := range segs {
+			if _, ok := completedCache[s.Index]; !ok {
+				h.upsertTaskSegment(context.Background(), taskID, s.Index, queue.StatusQueued, s.StartSec, s.EndSec, "", "", nil)
+			}
+		}
+		completedSegments := make([]map[string]any, 0, segTotal)
 		curImgPath, curImgBytes := opts.ImagePath, opts.ImageBytes
 		clipPaths := make([]string, 0, segTotal)
 		trimDurations := make([]float64, 0, segTotal)
@@ -471,6 +520,34 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 				segDur = 1.0
 			}
 			segDur = math.Round(segDur*1000) / 1000
+			if cachedClip, ok := completedCache[seg.Index]; ok {
+				if rawClip, rErr := os.ReadFile(cachedClip); rErr == nil && len(rawClip) > 0 {
+					clipPaths = append(clipPaths, cachedClip)
+					trimDurations = append(trimDurations, segDur)
+					completedSegments = append(completedSegments, map[string]any{
+						"seg_index": seg.Index, "index": seg.Index, "label": fmt.Sprintf("第 %d/%d 大段（断点复用）", seg.Index, segTotal),
+						"clip_path": cachedClip, "duration_sec": segDur, "status": queue.StatusCompleted, "media_type": "video", "reused": true,
+					})
+					if i < segTotal-1 {
+						nextFrame := filepath.Join(workDir, fmt.Sprintf("last_%04d.png", seg.Index))
+						if _, tErr := h.d.Media.Thumbnail(ctx, cachedClip, nextFrame, math.Max(0.0, segDur-0.08), 1280); tErr == nil {
+							if b, bErr := os.ReadFile(nextFrame); bErr == nil && len(b) > 0 {
+								curImgPath, curImgBytes = nextFrame, b
+							}
+						} else if h.d.SRVOR != nil {
+							if lf, lfErr := h.d.SRVOR.ExtractLastFrame(ctx, srvor.FilePart{Filename: filepath.Base(cachedClip), Data: rawClip}); lfErr == nil && lf.IsBinary && len(lf.BinaryData) > 0 {
+								if os.WriteFile(nextFrame, lf.BinaryData, 0o600) == nil {
+									curImgPath, curImgBytes = nextFrame, lf.BinaryData
+								}
+							}
+						}
+					}
+					pct := 14 + int(float64(seg.Index)/float64(segTotal)*70.0)
+					h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, segTotal,
+						fmt.Sprintf("已复用第 %d/%d 大段断点成片", seg.Index, segTotal), "", "", map[string]any{"completed_segments": completedSegments})
+					continue
+				}
+			}
 			segAudio, rErr := os.ReadFile(seg.Path)
 			if rErr != nil {
 				return nil, segTotal, effectiveEngine, rErr
@@ -483,8 +560,8 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 			}
 			segPrompt := buildLivingAvatarPrompt(defaultStr(opts.VisibleBody, framing), opts.PerformanceStyle, opts.PerformancePrompt, matchedActs)
 			pct := 14 + int(float64(i)/float64(segTotal)*70.0)
-			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, segTotal, fmt.Sprintf("第 %d/%d 大段 · %s 活体渲染", seg.Index, segTotal, livingAvatarEngineLabel(engine)), "", "", nil)
-			res, callErr := h.callLivingAvatar(ctx, livingAvatarCallParams{
+			segCtx := h.attachAvatarInferHook(ctx, claims.WorkspaceID, taskID, queue.StatusSegmented, pct, seg.Index, segTotal, fmt.Sprintf("第 %d/%d 大段 · %s 活体渲染", seg.Index, segTotal, livingAvatarEngineLabel(engine)))
+			res, callErr := h.callLivingAvatar(segCtx, livingAvatarCallParams{
 				ImagePart:  srvor.FilePart{Filename: ensureExt(filepath.Base(curImgPath), ".png"), Data: curImgBytes},
 				AudioPart:  srvor.FilePart{Filename: filepath.Base(seg.Path), Data: segAudio},
 				PoseVideo:  posePart,
@@ -496,6 +573,7 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 				Seed:       opts.Seed,
 			})
 			if callErr != nil {
+				h.upsertTaskSegment(context.Background(), taskID, seg.Index, queue.StatusFailed, seg.StartSec, seg.EndSec, "", callErr.Error(), nil)
 				return nil, segTotal, effectiveEngine, fmt.Errorf("第 %d/%d 大段活体渲染失败: %w", seg.Index, segTotal, callErr)
 			}
 			effectiveEngine = res.EffectiveEngine
@@ -506,10 +584,20 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 				}
 				framingAction = res.FramingAction
 			}
-			segMP4 := filepath.Join(workDir, fmt.Sprintf("living_seg_%04d.mp4", seg.Index))
+			segMP4 := filepath.Join(segCacheDir, fmt.Sprintf("living_seg_%04d.mp4", seg.Index))
 			if wErr := os.WriteFile(segMP4, res.MP4Bytes, 0o600); wErr != nil {
 				return nil, segTotal, effectiveEngine, wErr
 			}
+			h.upsertTaskSegment(context.Background(), taskID, seg.Index, queue.StatusCompleted, seg.StartSec, seg.EndSec, "", "", map[string]any{
+				"clip_path": segMP4, "engine": effectiveEngine, "duration_sec": segDur,
+			})
+			completedSegments = append(completedSegments, map[string]any{
+				"seg_index": seg.Index, "index": seg.Index, "label": fmt.Sprintf("第 %d/%d 大段", seg.Index, segTotal),
+				"clip_path": segMP4, "duration_sec": segDur, "status": queue.StatusCompleted, "media_type": "video",
+			})
+			pctDone := 14 + int(float64(seg.Index)/float64(segTotal)*70.0)
+			h.updateTaskProgress(context.Background(), claims.WorkspaceID, taskID, queue.StatusSegmented, pctDone, seg.Index, segTotal,
+				fmt.Sprintf("已完成第 %d/%d 大段活体渲染", seg.Index, segTotal), "", "", map[string]any{"completed_segments": completedSegments})
 			clipPaths = append(clipPaths, segMP4)
 			trimDurations = append(trimDurations, segDur)
 			// 抽末帧供下一大段无缝续接
@@ -538,6 +626,7 @@ func (h *Handler) runLivingAvatarLongPipeline(ctx context.Context, claims *secur
 		if _, cErr := h.d.Media.ConcatVideo(ctx, concatReq); cErr != nil {
 			return nil, segTotal, effectiveEngine, fmt.Errorf("超长活体数字人拼接失败: %w", cErr)
 		}
+		defer os.RemoveAll(segCacheDir)
 	}
 
 	finalOut := mergedPath

@@ -44,7 +44,7 @@ export const DebugChatPanel: React.FC<DebugChatPanelProps> = ({ activeModel, onN
   };
 
   return (
-    <section className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-4">
+    <section className="studio-card space-y-4 rounded-2xl p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           <Bot className="h-4 w-4 text-[var(--accent)]" />

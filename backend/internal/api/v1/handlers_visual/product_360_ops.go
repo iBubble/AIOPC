@@ -66,44 +66,85 @@ func stripAudioTrackLossless(ctx context.Context, mp4Bytes []byte) ([]byte, bool
 }
 
 func resolveOrbitLightingAndDir(lighting, direction string) (string, string) {
-	lightPrompt := "constant soft commercial studio white lighting on pure seamless white background"
-	switch strings.ToLower(strings.TrimSpace(lighting)) {
-	case "warm_luxury", "warm", "luxury", "warm_gray", "暖光奢华":
-		lightPrompt = "warm golden commercial studio rim lighting with crisp specular reflections on clean ivory-white cyclorama"
-	case "cool_tech", "cool", "tech", "obsidian_luxury", "科技冷光":
-		lightPrompt = "crisp cool-blue high-tech studio key and rim lighting with metallic edge highlights on clean bright studio cyclorama"
-	case "natural_daylight", "natural", "daylight", "soft_daylight", "自然柔光":
-		lightPrompt = "soft natural window daylight studio illumination with gentle realistic contact shadows on clean light backdrop"
-	}
+	prof := resolveOrbitLightingProfile(lighting)
 	dirPrompt := "clockwise"
 	switch strings.ToLower(strings.TrimSpace(direction)) {
 	case "counterclockwise", "ccw", "left", "逆时针":
 		dirPrompt = "counterclockwise"
 	}
-	return lightPrompt, dirPrompt
+	return prof.Prompt, dirPrompt
+}
+
+const product360NegativePrompt = "reversing rotation, back-and-forth swing, pendulum oscillation, incomplete rotation, half turn, 2D planar image rotation, rotating flat picture frame, tilted canvas, Dutch angle, camera roll, barrel roll, upside-down product, tumbling, pitching, vertical flip, top-down bird-eye flip, rectangular photo border, white border frame, black letterbox bars, background color flicker, sudden scene cut, static freeze, distortion, morphing"
+
+func buildProduct360VideoPrompt(productName, lighting, direction, segmentMode string) (string, string) {
+	lightPrompt, dirPrompt := resolveOrbitLightingAndDir(lighting, direction)
+	name := strings.TrimSpace(productName)
+	if name == "" {
+		name = "commercial product"
+	}
+	rotClause := "rotating smoothly and continuously left-to-right (clockwise when viewed from above) around its vertical Y-axis on an invisible horizontal motorized turntable"
+	if dirPrompt == "counterclockwise" {
+		rotClause = "rotating smoothly and continuously right-to-left (counterclockwise when viewed from above) around its vertical Y-axis on an invisible horizontal motorized turntable"
+	}
+	arcClause := "performing one full unidirectional 360-degree horizontal rotation in a single continuous direction without ever reversing or oscillating back and forth, progressively revealing all four sides (starting angle, side profile, opposite 180-degree view, opposite side profile) and returning seamlessly to the exact opening angle"
+	switch segmentMode {
+	case "first_half":
+		arcClause = "completing a smooth steady unidirectional 180-degree horizontal half-revolution from the front view in the first frame to the rear view in the final frame without reversing"
+	case "second_half":
+		arcClause = "completing a smooth steady unidirectional 180-degree horizontal half-revolution from the rear view in the first frame back to the front view in the final frame without reversing"
+	}
+	prompt := fmt.Sprintf(
+		"Commercial 360-degree turntable product showcase video. The centered product %s stays completely upright on a level horizontal studio surface, %s, %s. Fixed locked-off eye-level tripod camera, completely level horizon with zero camera roll, zero Dutch tilt, zero pitch change, and zero zoom. Constant steady angular speed from the first frame to the last frame with no pause at start or end. Set against a %s, keeping exact object proportions, consistent logos, crisp textures, and seamless uniform background throughout.",
+		name, rotClause, arcClause, lightPrompt,
+	)
+	return prompt, product360NegativePrompt
+}
+
+func configureProduct360H3Request(base srvor.H3VideoRequest, steps int) srvor.H3VideoRequest {
+	base.Task = "fl2va"
+	base.FPS = 24
+	base.NumInferenceSteps = steps
+	base.LoRA = nil
+	base.TurboMode = ""
+	base.SamplerMode = ""
+	switch steps {
+	case 4:
+		base.TurboMode = "fl2v_turbo4"
+	case 8:
+		base.NumInferenceSteps = 16
+		base.SamplerMode = "res_multistep"
+	default:
+		base.SamplerMode = "res_multistep"
+	}
+	return base
 }
 
 func generateProduct360BackView(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, productName string,
 	squarePNG []byte, outputSize int, lighting, customPrompt string, seed *int64,
 ) (*savedAsset, []byte, error) {
-	lightPrompt, _ := resolveOrbitLightingAndDir(lighting, "")
+	prof := resolveOrbitLightingProfile(lighting)
 	frontPart := srvor.FilePart{Filename: "front_square.png", Data: squarePNG}
 	multiAnglesLoRA := &srvor.LoRAConfig{Name: "qwen2511-multi-angles", LocalPath: srvor.LoRAMultiAnglesPath, Scale: 0.9}
 	if cfg, _, err := resolveLoRAConfig(d, "qwen2511-multi-angles", "i2i", nil); err == nil && cfg != nil {
 		multiAnglesLoRA = cfg
 	}
-	backPrompt := fmt.Sprintf("Rotate camera 180 degrees to show rear three-quarter angle view of the product %s, %s, keeping exact shape, color, material and proportions", productName, lightPrompt)
+	backPrompt := fmt.Sprintf(
+		"<sks> back view eye-level shot medium shot. Commercial studio photograph showing the exact opposite 180-degree rear view of the centered product %s on %s, upright on a level horizontal surface, keeping identical scale, proportions, color, material finish, and lighting with zero border frame",
+		productName, prof.Prompt,
+	)
 	if strings.TrimSpace(customPrompt) != "" {
 		backPrompt = backPrompt + ". Additional user instruction: " + strings.TrimSpace(customPrompt)
 	}
 	editResp, err := d.SRVOR.EditQwenImage(ctx, srvor.QwenEditRequest{
-		Prompt: backPrompt,
-		Images: []srvor.FilePart{frontPart},
-		Size:   fmt.Sprintf("%dx%d", outputSize, outputSize),
-		N:      1,
-		Seed:   seed,
-		LoRA:   multiAnglesLoRA,
+		Prompt:         backPrompt,
+		NegativePrompt: "tilted camera, top-down view, overhead angle, rectangular photo border, white frame, deformed geometry, cropped product",
+		Images:         []srvor.FilePart{frontPart},
+		Size:           fmt.Sprintf("%dx%d", outputSize, outputSize),
+		N:              1,
+		Seed:           seed,
+		LoRA:           multiAnglesLoRA,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("180° 背面预测图生成失败: %w", err)
@@ -112,8 +153,8 @@ func generateProduct360BackView(
 	if bErr != nil || len(backBytes) == 0 {
 		return nil, nil, fmt.Errorf("180° 背面预测图读取失败: %v", bErr)
 	}
-	if paddedBack, pErr := padImageToWhiteSquareWithDeps(ctx, d, backBytes, outputSize); pErr == nil {
-		backBytes = paddedBack
+	if normBack, nErr := ensureExactSquarePNG(ctx, d, backBytes, outputSize, prof.BgColor); nErr == nil {
+		backBytes = normBack
 	}
 	suffix := taskID
 	if len(suffix) > 6 {
@@ -171,12 +212,19 @@ func executeProduct360WithConfirm(
 ) (*savedAsset, *savedAsset, error) {
 	var backAsset *savedAsset
 	var backBytes []byte
-	backStatus := "auto_generated"
+	backStatus := "skipped_single_pass"
+	prof := resolveOrbitLightingProfile(lighting)
 
 	if existingBackAssetID != "" {
 		if part, _, lErr := loadAssetFilePart(ctx, d, wsID, existingBackAssetID); lErr == nil && len(part.Data) > 0 {
-			if padded, pErr := padImageToWhiteSquareWithDeps(ctx, d, part.Data, outputSize); pErr == nil {
-				backBytes = padded
+			if strings.HasPrefix(part.Filename, "orbit_back_") {
+				if norm, nErr := ensureExactSquarePNG(ctx, d, part.Data, outputSize, prof.BgColor); nErr == nil {
+					backBytes = norm
+				} else {
+					backBytes = part.Data
+				}
+			} else if prepped, pErr := prepareProduct360Canvas(ctx, d, part.Data, outputSize, lighting); pErr == nil {
+				backBytes = prepped
 			} else {
 				backBytes = part.Data
 			}
@@ -188,14 +236,51 @@ func executeProduct360WithConfirm(
 			backStatus = "confirmed"
 		}
 	}
-	if len(backBytes) == 0 {
-		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 20, 1, 3, "正在用 Qwen-Image-Edit + multi-angles 生成反面/侧面参考视角", "", "", nil)
-		if ba, bb, bErr := generateProduct360BackView(ctx, d, wsID, userID, taskID, productName, squarePNG, outputSize, lighting, "", seed); bErr == nil {
-			backAsset = ba
-			backBytes = bb
+	return runProduct360VideoWithBack(ctx, d, wsID, userID, taskID, productName, squarePNG, backAsset, backBytes, backStatus, steps, durationSec, outputSize, lighting, direction, seed, frameSpec)
+}
+
+func stitchTwoHalfOrbitMP4(ctx context.Context, seg1Bytes, seg2Bytes []byte, durationSec int) []byte {
+	ffBin := resolveFFmpegBinary()
+	if ffBin == "" || len(seg1Bytes) < 256 || len(seg2Bytes) < 256 {
+		return seg1Bytes
+	}
+	tmpDir, err := os.MkdirTemp("", "opc_orbit_stitch_*")
+	if err != nil {
+		return seg1Bytes
+	}
+	defer os.RemoveAll(tmpDir)
+	p1 := filepath.Join(tmpDir, "seg1.mp4")
+	p2 := filepath.Join(tmpDir, "seg2.mp4")
+	out := filepath.Join(tmpDir, "stitched.mp4")
+	if os.WriteFile(p1, seg1Bytes, 0o600) != nil || os.WriteFile(p2, seg2Bytes, 0o600) != nil {
+		return seg1Bytes
+	}
+	ffCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	filter := "[0:v]setpts=PTS-STARTPTS[v0];[1:v]trim=start_frame=1,setpts=PTS-STARTPTS[v1];[v0][v1]concat=n=2:v=1:a=0,fps=24[outv]"
+	if durationSec >= 5 && durationSec <= 8 {
+		halfDur := max(4, (durationSec+1)/2)
+		estTotal := float64(halfDur*2) - (1.0 / 24.0)
+		if estTotal > float64(durationSec)+0.2 {
+			scale := float64(durationSec) / estTotal
+			filter = fmt.Sprintf("[0:v]setpts=PTS-STARTPTS[v0];[1:v]trim=start_frame=1,setpts=PTS-STARTPTS[v1];[v0][v1]concat=n=2:v=1:a=0,setpts=%.4f*PTS,fps=24[outv]", scale)
 		}
 	}
-	return runProduct360VideoWithBack(ctx, d, wsID, userID, taskID, productName, squarePNG, backAsset, backBytes, backStatus, steps, durationSec, outputSize, lighting, direction, seed, frameSpec)
+	cmd := exec.CommandContext(ffCtx, ffBin,
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-i", p1, "-i", p2,
+		"-filter_complex", filter,
+		"-map", "[outv]", "-an",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "16",
+		"-movflags", "+faststart", out,
+	)
+	if err := cmd.Run(); err != nil {
+		return seg1Bytes
+	}
+	if merged, rErr := os.ReadFile(out); rErr == nil && len(merged) > 256 {
+		return merged
+	}
+	return seg1Bytes
 }
 
 func runProduct360VideoWithBack(
@@ -203,45 +288,69 @@ func runProduct360VideoWithBack(
 	squarePNG []byte, backAsset *savedAsset, backBytes []byte, backStatus string,
 	steps, durationSec, outputSize int, lighting, direction string, seed *int64, frameSpec product360FrameSpec,
 ) (*savedAsset, *savedAsset, error) {
-	lightPrompt, dirPrompt := resolveOrbitLightingAndDir(lighting, direction)
 	frontPart := srvor.FilePart{Filename: "front_square.png", Data: squarePNG}
-	inputImages := []srvor.FilePart{frontPart, frontPart}
-
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 50, 2, 3,
-		fmt.Sprintf("正在调用 MiniMax-H3 (%d步, %d×%d, 24fps/%d帧) 生成无声 360° 环绕短片", steps, outputSize, outputSize, frameSpec.TargetFrames), "", "", nil)
 	mute := false
-	h3Req := srvor.H3VideoRequest{
-		Prompt:            fmt.Sprintf("bullet-time smooth seamless 360-degree %s studio turntable orbit rotation around the centered product %s, %s, zero distortion, exact logo and structure fidelity, loopable end matching start frame", dirPrompt, productName, lightPrompt),
-		Task:              "fl2va",
-		Duration:          durationSec,
-		FPS:               24,
-		Width:             outputSize,
-		Height:            outputSize,
-		NumInferenceSteps: steps,
-		Seed:              seed,
-		GenerateSound:     &mute,
-		InputImages:       inputImages,
-	}
-	if steps == 4 {
-		h3Req.TurboMode = "fl2v_turbo4"
-	} else if steps == 8 && len(backBytes) > 0 {
-		h3Req.Task = "ref2va"
-		h3Req.TurboMode = "ref2v_turbo8"
-		h3Req.InputImages = []srvor.FilePart{frontPart, {Filename: "back_square.png", Data: backBytes}}
-	} else {
-		h3Req.SamplerMode = "res_multistep"
-		bulletLoRA := &srvor.LoRAConfig{Name: "h3-bullet-time", LocalPath: srvor.LoRABulletTimePath, Scale: 0.9}
-		if cfg, _, lErr := resolveLoRAConfig(d, "h3-bullet-time", "video", nil); lErr == nil && cfg != nil {
-			bulletLoRA = cfg
-		}
-		h3Req.LoRA = bulletLoRA
-	}
+	var rawMP4 []byte
 
-	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
-	if err != nil {
-		return nil, backAsset, fmt.Errorf("360° 环绕视频生成失败: %w", err)
+	if len(backBytes) == 0 {
+		prompt, negPrompt := buildProduct360VideoPrompt(productName, lighting, direction, "full")
+		h3Req := configureProduct360H3Request(srvor.H3VideoRequest{
+			Prompt:         prompt,
+			NegativePrompt: negPrompt,
+			Duration:       durationSec,
+			Width:          outputSize,
+			Height:         outputSize,
+			Seed:           seed,
+			GenerateSound:  &mute,
+			InputImages:    []srvor.FilePart{frontPart, frontPart},
+		}, steps)
+		stageMsg := fmt.Sprintf("正在调用 MiniMax-H3 (%d步, %d×%d, 24fps/%d帧) 生成无声 360° 水平环绕短片", steps, outputSize, outputSize, frameSpec.TargetFrames)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 45, 2, 3, "正在提交 MiniMax-H3 360° 环绕视频队列", "", "", nil)
+		h3Ctx := attachH3QueueTimingHook(ctx, d, wsID, taskID, 50, 2, 3, stageMsg)
+		h3Res, err := d.SRVOR.GenerateH3VideoSync(h3Ctx, h3Req)
+		if err != nil {
+			return nil, backAsset, fmt.Errorf("360° 环绕视频生成失败: %w", err)
+		}
+		rawMP4 = h3Res.MP4Bytes
+	} else {
+		halfDur := max(4, (durationSec+1)/2)
+		backPart := srvor.FilePart{Filename: "back_square.png", Data: backBytes}
+		prompt1, negPrompt := buildProduct360VideoPrompt(productName, lighting, direction, "first_half")
+		h3Req1 := configureProduct360H3Request(srvor.H3VideoRequest{
+			Prompt:         prompt1,
+			NegativePrompt: negPrompt,
+			Duration:       halfDur,
+			Width:          outputSize,
+			Height:         outputSize,
+			Seed:           seed,
+			GenerateSound:  &mute,
+			InputImages:    []srvor.FilePart{frontPart, backPart},
+		}, steps)
+		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 45, 2, 3, "正在提交前半周 (0°→180°) 360° 环绕队列", "", "", nil)
+		h3Ctx1 := attachH3QueueTimingHook(ctx, d, wsID, taskID, 55, 2, 3, "正在生成前半周 (0°→180°) 水平环绕镜头")
+		res1, err := d.SRVOR.GenerateH3VideoSync(h3Ctx1, h3Req1)
+		if err != nil {
+			return nil, backAsset, fmt.Errorf("360° 前半周生成失败: %w", err)
+		}
+		prompt2, _ := buildProduct360VideoPrompt(productName, lighting, direction, "second_half")
+		h3Req2 := configureProduct360H3Request(srvor.H3VideoRequest{
+			Prompt:         prompt2,
+			NegativePrompt: negPrompt,
+			Duration:       halfDur,
+			Width:          outputSize,
+			Height:         outputSize,
+			Seed:           seed,
+			GenerateSound:  &mute,
+			InputImages:    []srvor.FilePart{backPart, frontPart},
+		}, steps)
+		h3Ctx2 := attachH3QueueTimingHook(ctx, d, wsID, taskID, 75, 2, 3, "正在生成后半周 (180°→360°) 水平环绕镜头")
+		res2, err := d.SRVOR.GenerateH3VideoSync(h3Ctx2, h3Req2)
+		if err != nil {
+			return nil, backAsset, fmt.Errorf("360° 后半周生成失败: %w", err)
+		}
+		rawMP4 = stitchTwoHalfOrbitMP4(ctx, res1.MP4Bytes, res2.MP4Bytes, durationSec)
 	}
-	mutedMP4, audioStripped := stripAudioTrackLossless(ctx, h3Res.MP4Bytes)
+	mutedMP4, audioStripped := stripAudioTrackLossless(ctx, rawMP4)
 	suffix := taskID
 	if len(suffix) > 6 {
 		suffix = suffix[len(suffix)-6:]
@@ -454,7 +563,8 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 		var total int64
 		_ = d.DB.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM generation_tasks WHERE workspace_id=$1 AND module='orbit_360'`, claims.WorkspaceID).Scan(&total)
 		rows, err := d.DB.Pool.Query(r.Context(), `
-			SELECT id, title, sub_mode, status, progress, stage, error_message, output_asset_id, params_snapshot, result_payload, created_at, updated_at
+			SELECT id, title, sub_mode, status, progress, stage, error_message, output_asset_id, params_snapshot, result_payload,
+			       started_at, finished_at, active_started_at, COALESCE(active_duration_ms, 0), created_at, updated_at
 			FROM generation_tasks
 			WHERE workspace_id=$1 AND module='orbit_360'
 			ORDER BY created_at DESC LIMIT $2 OFFSET $3
@@ -464,14 +574,17 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 			return
 		}
 		defer rows.Close()
+		now := time.Now()
 		items := make([]map[string]any, 0)
 		for rows.Next() {
 			var id, title, subMode, status, stage, errMsg string
 			var progress int
 			var outAssetPtr *string
 			var paramsRaw, resRaw []byte
+			var startedAt, finishedAt, activeStartedAt *time.Time
+			var activeDurMs int64
 			var createdAt, updatedAt time.Time
-			if err := rows.Scan(&id, &title, &subMode, &status, &progress, &stage, &errMsg, &outAssetPtr, &paramsRaw, &resRaw, &createdAt, &updatedAt); err == nil {
+			if err := rows.Scan(&id, &title, &subMode, &status, &progress, &stage, &errMsg, &outAssetPtr, &paramsRaw, &resRaw, &startedAt, &finishedAt, &activeStartedAt, &activeDurMs, &createdAt, &updatedAt); err == nil {
 				var params, res map[string]any
 				_ = json.Unmarshal(paramsRaw, &params)
 				_ = json.Unmarshal(resRaw, &res)
@@ -483,7 +596,10 @@ func handleListProduct360Tasks(d *common.Deps) http.HandlerFunc {
 					"id": id, "task_id": id, "module": "orbit_360", "title": title, "sub_mode": subMode,
 					"status": status, "progress": progress, "stage": stage, "error_message": errMsg,
 					"output_asset_id": outID, "params_snapshot": params, "result_payload": common.SanitizeResultPayload(res, outID),
-					"created_at": createdAt, "updated_at": updatedAt,
+					"started_at": startedAt, "finished_at": finishedAt,
+					"active_started_at": activeStartedAt, "active_duration_ms": activeDurMs,
+					"generation_duration_ms": queue.ComputeGenerationDurationMs(status, activeDurMs, activeStartedAt, now),
+					"created_at":             createdAt, "updated_at": updatedAt,
 				}
 				if outID != "" {
 					it["output_url"] = fmt.Sprintf("/api/v1/assets/%s/download?inline=1", outID)
@@ -523,7 +639,7 @@ func handleProduct360BackRegenerate(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载原始商品正面图失败: "+err.Error())
 			return
 		}
-		squarePNG, err := padImageToWhiteSquareWithDeps(r.Context(), d, rawPart.Data, info.OutputSize)
+		squarePNG, err := prepareProduct360Canvas(r.Context(), d, rawPart.Data, info.OutputSize, lighting)
 		if err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
@@ -601,7 +717,7 @@ func handleProduct360BackConfirm(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "加载原始商品正面图失败: "+err.Error())
 			return
 		}
-		squarePNG, err := padImageToWhiteSquareWithDeps(r.Context(), d, rawPart.Data, info.OutputSize)
+		squarePNG, err := prepareProduct360Canvas(r.Context(), d, rawPart.Data, info.OutputSize, info.Lighting)
 		if err != nil {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return

@@ -6,6 +6,7 @@ export type SmartVideoMode = 'fast_t2v' | 't2va' | 'fl2va' | 'ref2va';
 export type H3WriteMode = 't2va' | 'i2va' | 'fl2va' | 'l2va' | 'ref2va';
 export type VideoEngineKind = 'minimax_h3_local' | 'external_video_api';
 export type H3StepPreset = 'turbo_4' | 'turbo_8' | 'std_28';
+export type VideoRefFitMode = 'auto' | 'outpaint' | 'smart_crop' | 'none';
 
 export interface UploadedMediaSlot {
   id: string;
@@ -35,6 +36,7 @@ export interface SmartVideoFormState {
   loraId: string;
   loraScale: number;
   aspectRatio: '16:9' | '9:16' | '1:1' | '4:3' | '3:4';
+  referenceFitMode: VideoRefFitMode;
   duration: number;
   fps: number;
   generateSound: boolean;
@@ -89,12 +91,17 @@ export interface LongWriteSegment {
   validation_report?: H3ValidationReport;
 }
 
+export type GridQualityPreset = 'cinema_21' | 'cinema_max' | 'pika_fast' | 'turbo_8';
+
 export interface GridCellItem {
   id: string;
   index: number;
   url: string;
   asset_id?: string;
-  durationSec: 1 | 2;
+  width?: number;
+  height?: number;
+  durationSec: number;
+  chainPrev: boolean;
   excluded: boolean;
   skipWriting: boolean;
   editPrompt: string;

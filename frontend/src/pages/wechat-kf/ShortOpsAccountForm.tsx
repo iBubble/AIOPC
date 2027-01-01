@@ -148,7 +148,7 @@ export const ShortOpsAccountForm: React.FC<ShortOpsAccountFormProps> = ({
   };
 
   return (
-    <div className="studio-card space-y-4 rounded-2xl p-5 lg:col-span-5">
+    <div className="studio-card space-y-4 rounded-2xl p-5">
       <div className="flex items-center gap-2"><PlusCircle className="h-4 w-4 text-[var(--accent)]" /><h3 className="text-sm font-semibold text-[var(--text-primary)]">接入运营矩阵账号</h3></div>
       <div className="flex gap-2">
         {([{ id: 'douyin', label: '抖音两阶段 OAuth' }, { id: 'wechat_channels', label: '视频号人工档案' }] as const).map((item) => (

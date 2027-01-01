@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Download, Eye, Image as ImageIcon, Loader2, 
 import { BatchConfirmModal } from '@/components/common/BatchConfirmModal';
 import { BatchFloatingBar } from '@/components/common/BatchFloatingBar';
 import { BatchSelectCheckbox, BatchSelectionToolbar } from '@/components/common/BatchSelectionToolbar';
+import { GenerationTimingBar } from '@/components/common/GenerationTimingBar';
 import { ImageLightboxModal, type LightboxImageItem } from '@/components/common/ImageLightboxModal';
 import { PaginationBar } from '@/components/common/PaginationBar';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
@@ -280,6 +281,19 @@ export const EcommercePackView: React.FC<EcommercePackViewProps> = ({ onMutated 
                   </button>
                 </div>
               </div>
+              {(proj.started_at || proj.finished_at || proj.generation_duration_ms != null || proj.status === 'queued' || proj.status === 'running') && (
+                <div className="px-4 pb-3">
+                  <GenerationTimingBar
+                    startedAt={proj.started_at}
+                    finishedAt={proj.finished_at}
+                    activeDurationMs={proj.active_duration_ms}
+                    generationDurationMs={proj.generation_duration_ms}
+                    status={proj.status}
+                    variant="inline"
+                    className="!mt-0"
+                  />
+                </div>
+              )}
               {expanded && (
                 <div className="grid grid-cols-2 gap-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 sm:grid-cols-4 lg:grid-cols-6">
                   {slots.length === 0 ? (
@@ -303,6 +317,13 @@ export const EcommercePackView: React.FC<EcommercePackViewProps> = ({ onMutated 
                           <div className="mt-0.5 flex justify-between font-mono text-[10px] text-[var(--text-muted)]">
                             <span>{s.category || '子图'}</span><span>{s.status || 'done'}</span>
                           </div>
+                          <GenerationTimingBar
+                            startedAt={s.started_at}
+                            finishedAt={s.finished_at}
+                            generationDurationMs={s.generation_duration_ms}
+                            status={s.status}
+                            variant="compact"
+                          />
                         </div>
                       );
                     })

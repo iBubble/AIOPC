@@ -22,6 +22,7 @@ type hdFixedReq struct {
 	Language               string `json:"language"`
 	VoiceSource            string `json:"voice_source"`
 	VoiceID                string `json:"voice_id"`
+	TempAudioAssetID       string `json:"temp_audio_asset_id"`
 	Dialect                string `json:"dialect"`
 	ExpressionStyle        string `json:"expression_style"`
 	PerformancePrompt      string `json:"performance_prompt"`
@@ -94,6 +95,7 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 		req.Language = strings.TrimSpace(r.FormValue("language"))
 		req.VoiceSource = strings.TrimSpace(r.FormValue("voice_source"))
 		req.VoiceID = strings.TrimSpace(r.FormValue("voice_id"))
+		req.TempAudioAssetID = strings.TrimSpace(r.FormValue("temp_audio_asset_id"))
 		req.Dialect = strings.TrimSpace(r.FormValue("dialect"))
 		req.ExpressionStyle = strings.TrimSpace(r.FormValue("expression_style"))
 		req.PerformancePrompt = strings.TrimSpace(r.FormValue("performance_prompt"))
@@ -201,7 +203,7 @@ func (h *Handler) handleHDFixed(w http.ResponseWriter, r *http.Request) {
 		"main_image_asset_id": req.MainImageAssetID, "side_image_asset_id": req.SideImageAssetID,
 		"aux_face_asset_id": req.AuxFaceAssetID, "has_aux_face": len(sideBytes) > 0,
 		"avatar_id": req.AvatarID, "audio_asset_id": req.AudioAssetID, "script": req.Script,
-		"language": defaultStr(req.Language, "zh"), "voice_source": req.VoiceSource, "voice_id": req.VoiceID, "dialect": req.Dialect,
+		"language": defaultStr(req.Language, "zh"), "voice_source": req.VoiceSource, "voice_id": req.VoiceID, "temp_audio_asset_id": req.TempAudioAssetID, "dialect": req.Dialect,
 		"expression_style": req.ExpressionStyle, "performance_prompt": req.PerformancePrompt, "sampling_mode": req.SamplingMode,
 		"framing": req.Framing, "motion_template_id": req.MotionTemplateID,
 		"driver_engine": req.DriverEngine, "engine_label": livingAvatarEngineLabel(req.DriverEngine),

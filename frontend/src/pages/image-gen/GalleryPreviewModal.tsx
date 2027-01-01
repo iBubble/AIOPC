@@ -114,8 +114,8 @@ export const GalleryPreviewModal: React.FC<GalleryPreviewModalProps> = ({
           )}
         </div>
 
-        <aside className="flex w-full shrink-0 flex-col justify-between border-t border-[var(--border-subtle)] p-5 lg:w-80 lg:border-l lg:border-t-0">
-          <div className="space-y-4 overflow-y-auto">
+        <aside className="flex min-h-0 w-full shrink-0 flex-col justify-between border-t border-[var(--border-subtle)] p-5 lg:w-80 lg:border-l lg:border-t-0">
+          <div className="space-y-4 overflow-y-auto overscroll-y-contain">
             <div className="pr-10">
               <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                 <Sparkles className="h-3.5 w-3.5" />

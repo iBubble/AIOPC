@@ -55,16 +55,23 @@ func (c *Client) ProcessLipsync(ctx context.Context, video FilePart, vocals *Fil
 	_ = mw.WriteField("close_silent_mouth", strconv.FormatBool(closeSilentMouth))
 	_ = mw.Close()
 
+	release, err := c.getSlotGate().Acquire(ctx, "lipsync", "口型同步引擎")
+	if err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.LipsyncURL+"/v1/process", bytes.NewReader(buf.Bytes()))
 	if err != nil {
+		release()
 		return nil, err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := c.videoClient.Do(req)
 	if err != nil {
+		release()
 		return nil, err
 	}
 	lipRes, err := decodeBinaryOrJSON(resp, 512*1024*1024)
+	release()
 	if err != nil {
 		return nil, err
 	}

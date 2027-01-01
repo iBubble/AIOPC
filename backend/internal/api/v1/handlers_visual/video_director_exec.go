@@ -107,27 +107,29 @@ func loadReusableDirectorSegments(ctx context.Context, d *common.Deps, wsID, reu
 			return nil, fmt.Errorf("未找到当前工作空间内可复用的原导演任务 %s", reuseTaskID)
 		}
 		rows, qErr := d.DB.Pool.Query(ctx, `
-			SELECT seg_index, prompt, COALESCE(output_asset_id,'')
+			SELECT seg_index, status, prompt, COALESCE(output_asset_id,'')
 			FROM task_segments
-			WHERE task_id=$1 AND status=$2 AND COALESCE(output_asset_id,'') <> ''
+			WHERE task_id=$1 AND COALESCE(output_asset_id,'') <> ''
 			ORDER BY seg_index ASC
-		`, reuseTaskID, queue.StatusCompleted)
+		`, reuseTaskID)
 		if qErr == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var sIdx int
-				var prompt, assetID string
-				if rows.Scan(&sIdx, &prompt, &assetID) == nil && assetID != "" {
-					if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, assetID); rErr == nil {
-						out[sIdx] = reusableDirectorSegment{
-							SegIndex: sIdx, AssetID: assetID, AbsPath: absPath, Filename: fname,
-							URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", assetID), Prompt: prompt,
+				var st, prompt, assetID string
+				if rows.Scan(&sIdx, &st, &prompt, &assetID) == nil && sIdx > 0 && assetID != "" {
+					if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, assetID); rErr == nil && absPath != "" {
+						if fi, sErr := os.Stat(absPath); sErr == nil && fi.Size() > 0 {
+							out[sIdx] = reusableDirectorSegment{
+								SegIndex: sIdx, AssetID: assetID, AbsPath: absPath, Filename: fname,
+								URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", assetID), Prompt: prompt,
+							}
 						}
 					}
 				}
 			}
 		}
-		if len(out) == 0 && len(resultRaw) > 0 {
+		if len(resultRaw) > 0 {
 			var payload struct {
 				CompletedSegments []directorCompletedSegment `json:"completed_segments"`
 			}
@@ -136,24 +138,34 @@ func loadReusableDirectorSegments(ctx context.Context, d *common.Deps, wsID, reu
 					if item.AssetID == "" {
 						continue
 					}
-					if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, item.AssetID); rErr == nil {
-						idx := item.SegIndex
-						if idx <= 0 {
-							idx = item.Index
-						}
-						out[idx] = reusableDirectorSegment{
-							SegIndex: idx, AssetID: item.AssetID, AbsPath: absPath, Filename: fname,
-							URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", item.AssetID), Mode: item.Mode,
+					idx := item.SegIndex
+					if idx <= 0 {
+						idx = item.Index
+					}
+					if idx <= 0 {
+						continue
+					}
+					if _, exists := out[idx]; exists {
+						continue
+					}
+					if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, item.AssetID); rErr == nil && absPath != "" {
+						if fi, sErr := os.Stat(absPath); sErr == nil && fi.Size() > 0 {
+							out[idx] = reusableDirectorSegment{
+								SegIndex: idx, AssetID: item.AssetID, AbsPath: absPath, Filename: fname,
+								URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", item.AssetID), Mode: item.Mode,
+							}
 						}
 					}
 				}
 			}
 		}
 		if len(out) == 0 && topAssetID != "" {
-			if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, topAssetID); rErr == nil {
-				out[1] = reusableDirectorSegment{
-					SegIndex: 1, AssetID: topAssetID, AbsPath: absPath, Filename: fname,
-					URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", topAssetID),
+			if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, topAssetID); rErr == nil && absPath != "" {
+				if fi, sErr := os.Stat(absPath); sErr == nil && fi.Size() > 0 {
+					out[1] = reusableDirectorSegment{
+						SegIndex: 1, AssetID: topAssetID, AbsPath: absPath, Filename: fname,
+						URL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", topAssetID),
+					}
 				}
 			}
 		}
@@ -167,12 +179,14 @@ func loadReusableDirectorSegments(ctx context.Context, d *common.Deps, wsID, reu
 		return nil, fmt.Errorf("未找到当前工作空间内可复用的原导演任务 %s", reuseTaskID)
 	}
 	for sIdx, item := range cached.Segments {
-		if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, item.AssetID); rErr == nil {
-			item.AbsPath = absPath
-			if item.Filename == "" {
-				item.Filename = fname
+		if absPath, fname, _, rErr := resolveAssetRecord(ctx, d, wsID, item.AssetID); rErr == nil && absPath != "" {
+			if fi, sErr := os.Stat(absPath); sErr == nil && fi.Size() > 0 {
+				item.AbsPath = absPath
+				if item.Filename == "" {
+					item.Filename = fname
+				}
+				out[sIdx] = item
 			}
-			out[sIdx] = item
 		}
 	}
 	return out, nil
@@ -362,6 +376,9 @@ func executeDirectorPipelineWithOptions(
 	}
 
 	clipPaths := make([]string, 0, len(segs))
+	trimStartFrames := make([]int, 0, len(segs))
+	trimDurations := make([]float64, 0, len(segs))
+	fitModes := make([]string, 0, len(segs))
 	completedSegments := make([]directorCompletedSegment, 0, len(segs))
 	var firstSegAsset *savedAsset
 	var prevLastFrame *srvor.FilePart
@@ -371,8 +388,17 @@ func executeDirectorPipelineWithOptions(
 	for i, seg := range segs {
 		segNum := i + 1
 		segID := "seg_" + uuid.NewString()[:10]
-		endSec := cursorSec + float64(seg.DurationSec)
+		segTargetDur := float64(seg.DurationSec)
+		if segTargetDur <= 0 {
+			segTargetDur = 4.0
+		}
+		endSec := cursorSec + segTargetDur
 		shouldRun := len(opts.RunMask) == 0 || opts.RunMask[i]
+		nextNeedsLastFrame := i+1 < len(segs) && (len(opts.RunMask) == 0 || opts.RunMask[i+1]) && segmentNeedsPrevLastFrame(segs[i+1])
+		segFitMode := "trim"
+		if nextNeedsLastFrame {
+			segFitMode = "speed"
+		}
 
 		if !shouldRun {
 			reused, okReuse := findReusableSegment(opts.ReusedSegments, i, seg)
@@ -396,12 +422,19 @@ func executeDirectorPipelineWithOptions(
 				firstSegAsset = &savedAsset{ID: reused.AssetID, AssetType: "video", Filename: reused.Filename, AbsPath: reused.AbsPath, SignedURL: permURL}
 			}
 			clipPaths = append(clipPaths, reused.AbsPath)
+			trimDurations = append(trimDurations, segTargetDur)
+			fitModes = append(fitModes, segFitMode)
+			if i > 0 && segmentNeedsPrevLastFrame(seg) && prevLastFrame != nil {
+				trimStartFrames = append(trimStartFrames, 1)
+			} else {
+				trimStartFrames = append(trimStartFrames, 0)
+			}
 			cursorSec = endSec
 			updateTaskProgress(ctx, d, wsID, taskID, queue.StatusSegmented, 10+(segNum*75)/len(segs), segNum, len(segs),
 				fmt.Sprintf("已复用第 %d/%d 段原成片，可直接预览", segNum, len(segs)), "", "", map[string]any{
 					"completed_segments": completedSegments, "latest_segment": item, "director_meta": directorMeta,
 				})
-			if i+1 < len(segs) && d != nil && d.SRVOR != nil && segs[i+1].ChainLastFrame {
+			if nextNeedsLastFrame && d != nil && d.SRVOR != nil {
 				if rawMP4, rErr := os.ReadFile(reused.AbsPath); rErr == nil && len(rawMP4) > 0 {
 					if lf, lfErr := d.SRVOR.ExtractLastFrame(ctx, srvor.FilePart{Filename: reused.Filename, Data: rawMP4}); lfErr == nil && lf.IsBinary && len(lf.BinaryData) > 0 {
 						cpPart := srvor.FilePart{Filename: fmt.Sprintf("lastframe_%02d.png", segNum), Data: lf.BinaryData}
@@ -416,7 +449,7 @@ func executeDirectorPipelineWithOptions(
 			ctx, d, wsID, userID, taskID, wfID, turboMode, steps, shortEdge, fps,
 			cp, seg, segNum, len(segs), segID, cursorSec, endSec, commonClean,
 			commonImageIDs, commonVideoIDs, commonAudioIDs, commonSlots, videoFrameCache,
-			prevLastFrame, completedSegments, directorMeta,
+			prevLastFrame, nextNeedsLastFrame, completedSegments, directorMeta,
 		)
 		if err != nil {
 			return nil, nil, err
@@ -426,6 +459,13 @@ func executeDirectorPipelineWithOptions(
 		}
 		completedSegments = append(completedSegments, item)
 		clipPaths = append(clipPaths, segAsset.AbsPath)
+		trimDurations = append(trimDurations, segTargetDur)
+		fitModes = append(fitModes, segFitMode)
+		if b, _ := item.Meta["used_prev_last_frame"].(bool); b {
+			trimStartFrames = append(trimStartFrames, 1)
+		} else {
+			trimStartFrames = append(trimStartFrames, 0)
+		}
 		cursorSec = endSec
 		prevLastFrame = nextLastFrame
 		updateTaskProgress(ctx, d, wsID, taskID, queue.StatusSegmented, 10+(segNum*75)/len(segs), segNum, len(segs),
@@ -450,7 +490,16 @@ func executeDirectorPipelineWithOptions(
 	if err != nil {
 		return nil, nil, err
 	}
-	concatReq := map[string]any{"input_paths": clipPaths, "output_path": outAbs, "mode": "concat", "target_fps": float64(fps)}
+	concatReq := map[string]any{
+		"input_paths":       clipPaths,
+		"output_path":       outAbs,
+		"mode":              "concat",
+		"target_fps":        float64(fps),
+		"crf":               16,
+		"trim_start_frames": trimStartFrames,
+		"trim_durations":    trimDurations,
+		"fit_modes":         fitModes,
+	}
 	if needsOriginalAudio {
 		if aAbs, _, _, aErr := resolveAssetRecord(ctx, d, wsID, commonAudioIDs[0]); aErr == nil {
 			concatReq["replace_audio_path"] = aAbs
@@ -471,18 +520,41 @@ func executeDirectorPipelineWithOptions(
 	return finalAsset, completedSegments, nil
 }
 
+func segmentNeedsPrevLastFrame(seg directorSegmentInput) bool {
+	if !seg.ChainLastFrame {
+		return false
+	}
+	if seg.Mode == "i2v" && len(seg.ReferenceAssetIDs) > 0 {
+		return false
+	}
+	if seg.Mode == "fl2v" && len(seg.ReferenceAssetIDs) >= 2 {
+		return false
+	}
+	return true
+}
+
+func hasExplicitDialogueCue(prompt string) bool {
+	low := strings.ToLower(prompt)
+	for _, cue := range []string{"<d>", "台词", "对白", "旁白", "说：", "说道", "dialogue", "voiceover", "speaks:", "speaking", "whispers:"} {
+		if strings.Contains(low, cue) {
+			return true
+		}
+	}
+	return false
+}
+
 func renderDirectorSingleSegment(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, wfID, turboMode string,
 	steps, shortEdge, fps int, cp directorCommonParams, seg directorSegmentInput,
 	segNum, segTotal int, segID string, cursorSec, endSec float64, commonClean string,
 	commonImageIDs, commonVideoIDs, commonAudioIDs []string, commonSlots *promptMentionSlots,
-	videoFrameCache map[string][]srvor.FilePart, prevLastFrame *srvor.FilePart,
+	videoFrameCache map[string][]srvor.FilePart, prevLastFrame *srvor.FilePart, nextNeedsLastFrame bool,
 	completedSoFar []directorCompletedSegment, directorMeta map[string]any,
 ) (*savedAsset, directorCompletedSegment, *srvor.FilePart, error) {
 	segRes := resolvePromptMentionsDetailed(ctx, d, wsID, seg.Prompt, commonSlots)
 	mergedPrompt := strings.TrimSpace(strings.Join([]string{commonClean, segRes.CleanPrompt}, " "))
-	if cp.FaceRefine {
-		mergedPrompt += ", crisp facial micro-details, natural skin texture"
+	if cp.FaceRefine && shouldApplyDirectorFaceRefine(mergedPrompt) {
+		mergedPrompt += ", preserve natural facial identity and realistic skin detail"
 	}
 	if mergedPrompt == "" {
 		mergedPrompt = "cinematic smooth shot"
@@ -506,38 +578,79 @@ func renderDirectorSingleSegment(
 			mentionPartByID[imgRef.ID] = *imgRef.FilePart
 		}
 	}
-	segParts := make([]srvor.FilePart, 0, 9)
-	if seg.ChainLastFrame && prevLastFrame != nil {
-		segParts = append(segParts, *prevLastFrame)
-	}
-	for _, aid := range effImgIDs {
+	loadOneImgPart := func(aid string) (srvor.FilePart, bool) {
 		if fp, okM := mentionPartByID[aid]; okM {
-			segParts = append(segParts, fp)
-		} else if fp, _, err := loadRefAssetOrCharacter(ctx, d, wsID, aid); err == nil {
-			segParts = append(segParts, fp)
+			return fp, true
 		}
+		if fp, _, err := loadRefAssetOrCharacter(ctx, d, wsID, aid); err == nil {
+			return fp, true
+		}
+		return srvor.FilePart{}, false
 	}
-	if (seg.Mode == "v2v" || seg.Mode == "rv2v" || seg.Mode == "r2v") && len(effVidIDs) > 0 {
-		segParts = append(segParts, extractDirectorVideoRefFramesCached(ctx, d, wsID, effVidIDs, videoFrameCache)...)
-	}
-	maxParts := 9
+	segParts := make([]srvor.FilePart, 0, 9)
+	usedPrevLastFrame := false
 	switch seg.Mode {
 	case "i2v":
-		maxParts = 1
-		if seg.ChainLastFrame && prevLastFrame != nil {
-			maxParts = 2
+		hasExplicitSegRef := len(seg.ReferenceAssetIDs) > 0 || len(segRes.Images) > 0
+		if hasExplicitSegRef && len(effImgIDs) > 0 {
+			if fp, okL := loadOneImgPart(effImgIDs[0]); okL {
+				segParts = append(segParts, fp)
+			}
+		} else if seg.ChainLastFrame && prevLastFrame != nil {
+			segParts = append(segParts, *prevLastFrame)
+			usedPrevLastFrame = true
+		} else if len(effImgIDs) > 0 {
+			if fp, okL := loadOneImgPart(effImgIDs[0]); okL {
+				segParts = append(segParts, fp)
+			}
 		}
 	case "fl2v":
-		maxParts = 2
-	}
-	if len(segParts) > maxParts {
-		segParts = segParts[:maxParts]
+		if len(seg.ReferenceAssetIDs) >= 2 && len(effImgIDs) >= 2 {
+			for _, aid := range effImgIDs[:2] {
+				if fp, okL := loadOneImgPart(aid); okL {
+					segParts = append(segParts, fp)
+				}
+			}
+		} else if seg.ChainLastFrame && prevLastFrame != nil {
+			segParts = append(segParts, *prevLastFrame)
+			usedPrevLastFrame = true
+			if len(effImgIDs) > 0 {
+				if fp, okL := loadOneImgPart(effImgIDs[0]); okL {
+					segParts = append(segParts, fp)
+				}
+			}
+		} else {
+			for _, aid := range effImgIDs {
+				if fp, okL := loadOneImgPart(aid); okL {
+					segParts = append(segParts, fp)
+					if len(segParts) >= 2 {
+						break
+					}
+				}
+			}
+		}
+	default:
+		if seg.ChainLastFrame && prevLastFrame != nil && len(seg.ReferenceAssetIDs) == 0 {
+			segParts = append(segParts, *prevLastFrame)
+			usedPrevLastFrame = true
+		}
+		for _, aid := range effImgIDs {
+			if fp, okL := loadOneImgPart(aid); okL {
+				segParts = append(segParts, fp)
+			}
+		}
+		if (seg.Mode == "v2v" || seg.Mode == "rv2v" || seg.Mode == "r2v") && len(effVidIDs) > 0 {
+			segParts = append(segParts, extractDirectorVideoRefFramesCached(ctx, d, wsID, effVidIDs, videoFrameCache)...)
+		}
+		if len(segParts) > 9 {
+			segParts = segParts[:9]
+		}
 	}
 
 	return invokeDirectorH3Segment(
 		ctx, d, wsID, userID, taskID, wfID, turboMode, steps, shortEdge, fps,
 		cp, seg, segNum, segTotal, segID, cursorSec, endSec, mergedPrompt,
-		segParts, effImgIDs, effVidIDs, effAudIDs, directorMeta,
+		segParts, effImgIDs, effVidIDs, effAudIDs, directorMeta, nextNeedsLastFrame, usedPrevLastFrame,
 	)
 }
 
@@ -545,7 +658,7 @@ func invokeDirectorH3Segment(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID, wfID, turboMode string,
 	steps, shortEdge, fps int, cp directorCommonParams, seg directorSegmentInput,
 	segNum, segTotal int, segID string, cursorSec, endSec float64, mergedPrompt string,
-	segParts []srvor.FilePart, effImgIDs, effVidIDs, effAudIDs []string, directorMeta map[string]any,
+	segParts []srvor.FilePart, effImgIDs, effVidIDs, effAudIDs []string, directorMeta map[string]any, nextNeedsLastFrame, usedPrevLastFrame bool,
 ) (*savedAsset, directorCompletedSegment, *srvor.FilePart, error) {
 	h3Task := allowedDirectorModes[seg.Mode]
 	if h3Task != "t2va" && len(segParts) == 0 {
@@ -553,12 +666,13 @@ func invokeDirectorH3Segment(
 	}
 	segTurbo := turboMode
 	segSteps := steps
-	if cp.NumInferenceSteps != nil && *cp.NumInferenceSteps > 0 && segTurbo == "" {
+	if cp.NumInferenceSteps != nil && *cp.NumInferenceSteps >= 12 {
+		segTurbo = ""
 		segSteps = *cp.NumInferenceSteps
 	}
 	if h3Task == "fl2va" && segTurbo == "ref2v_turbo8" {
-		segTurbo = "fl2v_turbo4"
-		segSteps = 5
+		segTurbo = "fl2v_turbo8"
+		segSteps = 9
 	}
 	if h3Task == "t2va" {
 		segTurbo = ""
@@ -567,18 +681,45 @@ func invokeDirectorH3Segment(
 		}
 	}
 
+	soundMode := strings.ToLower(strings.TrimSpace(cp.SoundMode))
+	genSound := soundMode != "mute"
+	explicitDialogue := hasExplicitDialogueCue(mergedPrompt)
+	if explicitDialogue && segTurbo == "fl2v_turbo4" {
+		segTurbo = "fl2v_turbo8"
+		segSteps = 9
+	}
+
 	var loraCfg *srvor.LoRAConfig
 	if seg.LoRAID != "" && segTurbo == "" {
 		loraCfg, _, _ = resolveLoRAConfig(d, seg.LoRAID, "video", nil)
-	} else if cp.FaceRefine && segTurbo == "" {
+	} else if cp.FaceRefine && segTurbo == "" && shouldApplyDirectorFaceRefine(mergedPrompt) {
 		loraCfg, _, _ = resolveLoRAConfig(d, "h3-realism-slider", "video", nil)
 	}
 
-	genSound := strings.ToLower(cp.SoundMode) != "mute"
-	negPrompt := cp.NegativePrompt
-	if strings.TrimSpace(seg.NegativePrompt) != "" {
-		negPrompt = strings.TrimSpace(strings.Join([]string{cp.NegativePrompt, seg.NegativePrompt}, ", "))
+	negParts := make([]string, 0, 4)
+	if strings.TrimSpace(cp.NegativePrompt) != "" {
+		negParts = append(negParts, strings.TrimSpace(cp.NegativePrompt))
 	}
+	if strings.TrimSpace(seg.NegativePrompt) != "" {
+		negParts = append(negParts, strings.TrimSpace(seg.NegativePrompt))
+	}
+	h3Prompt := mergedPrompt
+	if genSound && (soundMode == "ambient" || !explicitDialogue) {
+		lowP := strings.ToLower(h3Prompt)
+		if !strings.Contains(lowP, "integrated_multimodal_description:") && !strings.Contains(lowP, "non_diegetic_music:") {
+			h3Prompt = fmt.Sprintf(
+				"integrated_multimodal_description: [Shot 1] %s\n\noverall_soundscape: Natural subtle diegetic environmental foley matching the visuals only, strictly no speech, no dialogue, no talking, no singing, no human vocals.\n\nnon_diegetic_music: N/A",
+				h3Prompt,
+			)
+		}
+		negParts = append(negParts, "gibberish speech, garbled voice, unintelligible talking, random singing, vocals, distorted audio, sudden abrupt music")
+	}
+	if guardEN := common.BuildDefaultPerformanceNegativeGuard(ctx, d, "en"); guardEN != "" {
+		negParts = append(negParts, guardEN)
+	}
+	negParts = append(negParts, "sparkling white dots, glittering specks on skin, metallic sweat beads, flickering specular dots, high-frequency pixel shimmer")
+	negPrompt := strings.Join(negParts, ", ")
+
 	var flowShift, audioFlowShift float64
 	if cp.FlowShift != nil {
 		flowShift = *cp.FlowShift
@@ -586,9 +727,34 @@ func invokeDirectorH3Segment(
 	if cp.AudioFlowShift != nil {
 		audioFlowShift = *cp.AudioFlowShift
 	}
+	antiLiquify := strings.ToLower(strings.TrimSpace(cp.AntiLiquify))
+	if antiLiquify == "" && h3Task != "t2va" {
+		antiLiquify = "balanced"
+	}
+	samplerMode := strings.TrimSpace(cp.SamplerMode)
+	if samplerMode == "" {
+		samplerMode = map[bool]string{true: "euler", false: "res_multistep"}[cp.SelfLift]
+	}
 
-	h3Res, err := d.SRVOR.GenerateH3VideoSync(ctx, srvor.H3VideoRequest{
-		Prompt:            mergedPrompt,
+	fitMode := strings.TrimSpace(cp.ReferenceFitMode)
+	if fitMode == "" && cp.AntiCrop {
+		fitMode = videoRefFitOutpaint
+	}
+	var adaptRecords []videoRefAdaptRecord
+	if len(segParts) > 0 && h3Task != "t2va" {
+		var skip map[int]bool
+		if usedPrevLastFrame {
+			skip = map[int]bool{0: true}
+		}
+		segParts, adaptRecords = adaptVideoReferenceImages(
+			ctx, d, h3Task, fitMode, cp.AspectRatio, 0, 0, shortEdge, segParts, skip, nil,
+		)
+	}
+
+	h3Ctx := attachH3QueueTimingHookWithStatus(ctx, d, wsID, taskID, queue.StatusSegmented, 10+((segNum-1)*75)/max(1, segTotal), segNum, segTotal,
+		fmt.Sprintf("正在渲染第 %d/%d 段导演视频", segNum, segTotal))
+	h3Res, err := d.SRVOR.GenerateH3VideoSync(h3Ctx, srvor.H3VideoRequest{
+		Prompt:            h3Prompt,
 		Task:              h3Task,
 		Duration:          seg.DurationSec,
 		FPS:               fps,
@@ -597,10 +763,11 @@ func invokeDirectorH3Segment(
 		NumInferenceSteps: segSteps,
 		FlowShift:         flowShift,
 		AudioFlowShift:    audioFlowShift,
-		SamplerMode:       map[bool]string{true: "euler", false: "res_multistep"}[cp.SelfLift],
+		SamplerMode:       samplerMode,
 		Seed:              seg.Seed,
 		NegativePrompt:    negPrompt,
 		GenerateSound:     &genSound,
+		AntiLiquify:       antiLiquify,
 		InputImages:       segParts,
 		TurboMode:         segTurbo,
 		LoRA:              loraCfg,
@@ -622,9 +789,12 @@ func invokeDirectorH3Segment(
 	permURL := fmt.Sprintf("/api/v1/assets/%s/download?inline=1", segAsset.ID)
 	segMeta := map[string]any{
 		"url": permURL, "download_url": fmt.Sprintf("/api/v1/assets/%s/download", segAsset.ID),
-		"mode": seg.Mode, "h3_task": h3Task, "reused": false,
+		"mode": seg.Mode, "h3_task": h3Task, "reused": false, "used_prev_last_frame": usedPrevLastFrame,
 		"effective_images": effImgIDs, "effective_videos": effVidIDs, "effective_audios": effAudIDs,
 		"director_meta": directorMeta,
+	}
+	if len(adaptRecords) > 0 {
+		segMeta["adapted_refs"] = adaptRecords
 	}
 	upsertTaskSegmentWithMeta(ctx, d, segID, taskID, segNum, queue.StatusCompleted, cursorSec, endSec, mergedPrompt, segAsset.ID, "", segMeta)
 	recordMemDirectorSegment(wsID, taskID, reusableDirectorSegment{
@@ -638,7 +808,7 @@ func invokeDirectorH3Segment(
 	}
 
 	var nextLastFrame *srvor.FilePart
-	if segNum < segTotal && d.SRVOR != nil {
+	if nextNeedsLastFrame && d.SRVOR != nil {
 		if lf, lfErr := d.SRVOR.ExtractLastFrame(ctx, srvor.FilePart{Filename: segAsset.Filename, Data: h3Res.MP4Bytes}); lfErr == nil && lf.IsBinary && len(lf.BinaryData) > 0 {
 			cpPart := srvor.FilePart{Filename: fmt.Sprintf("lastframe_%02d.png", segNum), Data: lf.BinaryData}
 			nextLastFrame = &cpPart
@@ -673,6 +843,8 @@ func upsertTaskSegmentWithMeta(ctx context.Context, d *common.Deps, segID, taskI
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
 		ON CONFLICT (task_id, seg_index) DO UPDATE
 		SET status=EXCLUDED.status, output_asset_id=COALESCE(EXCLUDED.output_asset_id, task_segments.output_asset_id),
+		    prompt=CASE WHEN EXCLUDED.prompt <> '' THEN EXCLUDED.prompt ELSE task_segments.prompt END,
+		    end_sec=CASE WHEN EXCLUDED.end_sec > 0 THEN EXCLUDED.end_sec ELSE task_segments.end_sec END,
 		    error_message=EXCLUDED.error_message,
 		    meta=CASE WHEN EXCLUDED.meta='{}'::jsonb THEN task_segments.meta ELSE EXCLUDED.meta END,
 		    updated_at=NOW()

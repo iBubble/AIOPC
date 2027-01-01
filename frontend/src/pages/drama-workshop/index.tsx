@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Download, FolderArchive, History, Loader2, Sparkles } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { isActiveTaskStatus, useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import {
@@ -241,8 +242,8 @@ const DramaWorkshopPage: React.FC = () => {
 
       {activeTab === 'decompose' && <DecomposeFormPanel onProjectCreated={handleProjectCreated} />}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <div className="space-y-5 xl:col-span-9">
+      <SplitScrollGrid mode={activeTab === 'projects' ? 'viewport' : 'section'} breakpoint="xl" gap="5">
+        <SplitScrollPane className="space-y-5 xl:col-span-9">
           {!activeProject ? (
             <div className="studio-card flex flex-col items-center justify-center rounded-2xl p-12 text-center">
               <Sparkles className="h-8 w-8 text-[var(--accent)]" />
@@ -308,9 +309,9 @@ const DramaWorkshopPage: React.FC = () => {
               )}
             </>
           )}
-        </div>
+        </SplitScrollPane>
 
-        <div className="xl:col-span-3">
+        <SplitScrollPane className="xl:col-span-3">
           <DramaProjectSidebar
             projects={projects}
             selectedId={activeProject?.id ?? ''}
@@ -320,8 +321,8 @@ const DramaWorkshopPage: React.FC = () => {
             onDelete={handleDeleteProject}
             onRefresh={() => void loadProjects()}
           />
-        </div>
-      </div>
+        </SplitScrollPane>
+      </SplitScrollGrid>
     </div>
   );
 };

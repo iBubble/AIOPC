@@ -4,13 +4,19 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
 import { api } from '@/lib/api';
+import { mergeTaskTimingFromEvent } from '@/lib/generationTiming';
 import { subscribeWorkspaceEvents } from '@/lib/sse';
 import type { MentionOption, TaskProgressEvent, TaskRecord } from '@/types/api';
+import { FALLBACK_LORAS } from '../image-gen/constants';
+import type { GridStoryboardIncomingSeed } from '../image-gen/gridStoryboardTypes';
+import type { LoraItem } from '../image-gen/types';
 import { createDefaultSegment } from './constants';
 import { DirectorConsoleTab } from './DirectorConsoleTab';
+import { GridStoryboardMakerModal } from './GridStoryboardMakerModal';
 import { appendAssetAuthToken, normalizeImportedSegments, unwrapVideoList } from './helpers';
 import { SmartVideoTab } from './SmartVideoTab';
 import type {
+  DirectorAdvancedParams,
   DirectorMode,
   DirectorSegment,
   DirectorWorkflowId,
@@ -20,14 +26,23 @@ import type {
   VideoGenTab,
 } from './types';
 
-/** 04 视频生成与全功能导演台独立入口 */
+const filterValidImageLoras = (list: LoraItem[]): LoraItem[] =>
+  list.filter((l) => l.engine !== 'MiniMax-H3-Image' && (l.target === 't2i' || l.target === 'i2i'));
+
+/** 04 视频生成、宫格分镜图制作与全功能导演台独立入口 */
 const VideoGenPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<VideoGenTab>(() =>
     searchParams.get('tab') === 'director-console' ? 'director-console' : 'smart-video',
   );
+  const [gridMakerOpen, setGridMakerOpen] = useState<boolean>(
+    () => searchParams.get('tab') === 'grid-storyboard' || searchParams.get('openGridMaker') === '1',
+  );
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [gridTasks, setGridTasks] = useState<TaskRecord[]>([]);
+  const [imageLoras, setImageLoras] = useState<LoraItem[]>(() => filterValidImageLoras(FALLBACK_LORAS));
+  const [gridSeed, setGridSeed] = useState<GridStoryboardIncomingSeed | null>(null);
   const [mentionOptions, setMentionOptions] = useState<MentionOption[]>([]);
   const [incomingPrompt, setIncomingPrompt] = useState<{
     prompt: string;
@@ -52,6 +67,8 @@ const VideoGenPage: React.FC = () => {
   const [directorSegments, setDirectorSegments] = useState<DirectorSegment[]>([createDefaultSegment(1)]);
   const [incomingCommonImages, setIncomingCommonImages] = useState<UploadedMediaSlot[]>([]);
   const [incomingCommonSeq, setIncomingCommonSeq] = useState(0);
+  const [incomingSoundMode, setIncomingSoundMode] = useState<DirectorAdvancedParams['soundMode'] | undefined>(undefined);
+  const [incomingSoundSeq, setIncomingSoundSeq] = useState(0);
 
   const switchTab = (tab: VideoGenTab) => {
     setActiveTab(tab);
@@ -92,11 +109,31 @@ const VideoGenPage: React.FC = () => {
   // 统一接收 4 条跨页链路：07 导演分镜、18 提示词库(大师词/导演包/?pack=)、19 短剧工坊，以及 ?tab= 双向同步
   useEffect(() => {
     const queryTab = searchParams.get('tab');
+    const openMakerQuery = searchParams.get('openGridMaker');
     const packIdFromQuery = searchParams.get('pack');
     const openGridQuery = searchParams.get('openGrid');
     if (queryTab === 'director-console' || queryTab === 'smart-video') setActiveTab(queryTab);
 
     const state = location.state as IncomingDirectorPayload | null;
+    if (
+      state?.gridStoryboardSeed ||
+      state?.tab === 'grid-storyboard' ||
+      queryTab === 'grid-storyboard' ||
+      openMakerQuery === '1'
+    ) {
+      setActiveTab('smart-video');
+      if (state?.gridStoryboardSeed) {
+        setGridSeed({ ...state.gridStoryboardSeed });
+      }
+      setGridMakerOpen(true);
+      if (queryTab === 'grid-storyboard' || openMakerQuery === '1') {
+        const next = new URLSearchParams(searchParams);
+        next.set('tab', 'smart-video');
+        next.delete('openGridMaker');
+        setSearchParams(next, { replace: true });
+      }
+      return;
+    }
     const gridTargetId = (openGridQuery || state?.openGridAssetId || '').trim();
     if (gridTargetId) {
       setActiveTab('smart-video');
@@ -189,6 +226,11 @@ const VideoGenPage: React.FC = () => {
     if (nextWf) setDirectorWorkflow(nextWf);
     const nextRatio = inner?.aspectRatio ?? pack?.common_params?.aspect_ratio ?? state?.aspectRatio ?? state?.aspect_ratio;
     if (nextRatio) setDirectorRatio(nextRatio);
+    const nextSoundMode = inner?.soundMode ?? state?.soundMode;
+    if (nextSoundMode) {
+      setIncomingSoundMode(nextSoundMode);
+      setIncomingSoundSeq(Date.now());
+    }
     if (segs && segs.length > 0) {
       const biblePrefix =
         Array.isArray(inner?.assetBible) && inner.assetBible.length > 0
@@ -255,25 +297,51 @@ const VideoGenPage: React.FC = () => {
     }
   }, []);
 
+  const fetchGridTasks = useCallback(async () => {
+    try {
+      const res = await api.get<unknown>('/api/v1/tasks', { query: { module: 'image', page_size: 40 } });
+      setGridTasks(unwrapVideoList<TaskRecord>(res).filter((t) => t.sub_mode === 'grid_storyboard'));
+    } catch {
+      // 保留本地乐观列表
+    }
+  }, []);
+
   const loadInitialData = useCallback(() => {
     void fetchTasks();
+    void fetchGridTasks();
     api
-      .get<unknown>('/api/v1/characters', { query: { page_size: 40 } })
+      .get<unknown>('/api/v1/images/loras')
       .then((res) => {
-        const list = unwrapVideoList<{ id: string; name: string; kind?: string; category?: string }>(res);
+        const list = filterValidImageLoras(unwrapVideoList<LoraItem>(res));
+        if (list.length > 0) setImageLoras(list);
+      })
+      .catch(() => undefined);
+    api
+      .get<unknown>('/api/v1/characters', { query: { page_size: 60 } })
+      .then((res) => {
+        const list = unwrapVideoList<{ id: string; name: string; kind?: string; category?: string; view_angle?: string; image_url?: string; image_path?: string }>(res);
         if (list.length > 0) {
           setMentionOptions(
-            list.map((c) => ({
-              id: c.id,
-              type: 'character',
-              label: c.name,
-              subtitle: [c.kind, c.category].filter(Boolean).join(' · '),
-            })),
+            list.map((c) => {
+              const rawThumb = (c.image_url || c.image_path || '').trim();
+              const normalizedThumb = rawThumb
+                ? /^(https?:\/\/|data:|blob:|\/)/i.test(rawThumb)
+                  ? rawThumb
+                  : `/${rawThumb}`
+                : undefined;
+              return {
+                id: c.id,
+                type: 'character',
+                label: c.name,
+                subtitle: [c.kind, c.category, c.view_angle].filter(Boolean).join(' · '),
+                thumbnail_url: normalizedThumb,
+              };
+            }),
           );
         }
       })
       .catch(() => undefined);
-  }, [fetchTasks]);
+  }, [fetchTasks, fetchGridTasks]);
 
   useEffect(() => {
     loadInitialData();
@@ -281,12 +349,42 @@ const VideoGenPage: React.FC = () => {
 
   useAuthRefresh(loadInitialData);
   useActiveTaskPolling(tasks, fetchTasks, { intervalMs: 2000 });
+  useActiveTaskPolling(gridTasks, fetchGridTasks, { intervalMs: 2000 });
 
   useEffect(() => {
     const client = subscribeWorkspaceEvents(
       (eventName, raw) => {
         if (!eventName.startsWith('task.') || !raw || typeof raw !== 'object') return;
         const ev = raw as TaskProgressEvent;
+        if (ev.module === 'image') {
+          let matchedGrid = false;
+          setGridTasks((prev) => {
+            const exists = prev.some((t) => t.id === ev.task_id || t.task_id === ev.task_id);
+            matchedGrid = exists;
+            if (!exists) return prev;
+            return prev.map((t) =>
+              t.id === ev.task_id || t.task_id === ev.task_id
+                ? {
+                    ...t,
+                    ...mergeTaskTimingFromEvent(t, ev),
+                    status: ev.status,
+                    progress: ev.progress,
+                    stage: ev.stage,
+                    message: ev.message,
+                    error_message: ev.error_message ?? t.error_message,
+                    output_asset_id: ev.output_asset_id || t.output_asset_id,
+                    output_url: ev.output_url || t.output_url,
+                    result_payload: ev.result_payload || t.result_payload,
+                    updated_at: ev.updated_at || t.updated_at,
+                  }
+                : t,
+            );
+          });
+          if (!matchedGrid || eventName === 'task.completed' || eventName === 'task.failed' || eventName === 'task.cancelled') {
+            void fetchGridTasks();
+          }
+          return;
+        }
         if (ev.module && ev.module !== 'video' && ev.module !== 'director') return;
         let matched = false;
         setTasks((prev) => {
@@ -297,6 +395,7 @@ const VideoGenPage: React.FC = () => {
             t.id === ev.task_id || t.task_id === ev.task_id
               ? {
                   ...t,
+                  ...mergeTaskTimingFromEvent(t, ev),
                   status: ev.status,
                   progress: ev.progress,
                   seg_idx: ev.seg_idx,
@@ -307,6 +406,7 @@ const VideoGenPage: React.FC = () => {
                   output_asset_id: ev.output_asset_id || t.output_asset_id,
                   output_url: ev.output_url || t.output_url,
                   result_payload: ev.result_payload || t.result_payload,
+                  updated_at: ev.updated_at || t.updated_at,
                 }
               : t,
           );
@@ -315,10 +415,10 @@ const VideoGenPage: React.FC = () => {
           void fetchTasks();
         }
       },
-      { onOpen: () => void fetchTasks() },
+      { onOpen: () => { void fetchTasks(); void fetchGridTasks(); } },
     );
     return () => client.close();
-  }, [fetchTasks]);
+  }, [fetchTasks, fetchGridTasks]);
 
   const handleSendLongToDirector = (
     segs: LongWriteSegment[],
@@ -352,13 +452,14 @@ const VideoGenPage: React.FC = () => {
     String(t.title || '').includes('导演台');
   const directorTasks = tasks.filter(isDirectorTask);
   const smartVideoTasks = tasks.filter((t) => !isDirectorTask(t));
+  const activeGridTasks = gridTasks.filter((t) => t.status === 'queued' || t.status === 'running' || t.status === 'segmented');
 
   return (
-    <div className="mx-auto max-w-[1440px] pb-10">
+    <div className="mx-auto max-w-[1440px] max-xl:pb-10">
       <PageHeader
         eyebrow="04 · VIDEO & DIRECTOR CONSOLE"
         title="视频生成与全功能导演台"
-        subtitle="MiniMax-H3 本地 Turbo 4/8/28 步视频采样、4 款运镜 LoRA、宫格分镜静音硬切，以及 6 模式多段导演控制台。"
+        subtitle="MiniMax-H3 本地 Turbo 4/8/28 步视频采样、宫格分镜图制作与拆格合成，以及 6 模式多段导演控制台。"
         actions={
           <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-card)]">
             <button
@@ -401,6 +502,8 @@ const VideoGenPage: React.FC = () => {
           onRefreshTasks={() => void fetchTasks()}
           onTaskCreated={(t) => setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)])}
           onDeleteTask={handleDeleteTask}
+          activeGridTaskCount={activeGridTasks.length}
+          onOpenGridMaker={() => setGridMakerOpen(true)}
           onSendLongToDirector={handleSendLongToDirector}
         />
       ) : (
@@ -414,6 +517,8 @@ const VideoGenPage: React.FC = () => {
           directorTasks={directorTasks}
           initialCommonImages={incomingCommonImages}
           initialCommonSeq={incomingCommonSeq}
+          initialSoundMode={incomingSoundMode}
+          initialSoundSeq={incomingSoundSeq}
           onRefreshTasks={() => void fetchTasks()}
           onDeleteTask={handleDeleteTask}
           onTitleChange={setDirectorTitle}
@@ -423,10 +528,27 @@ const VideoGenPage: React.FC = () => {
           onSegmentsChange={setDirectorSegments}
           onSubmitted={(t) => {
             setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)]);
+            setDirectorTitle('');
+            setDirectorMode('t2v');
+            setDirectorWorkflow('DIRECTOR_TESTED8');
+            setDirectorRatio('16:9');
+            setDirectorSegments([createDefaultSegment(1)]);
             void fetchTasks();
           }}
         />
       )}
+
+      <GridStoryboardMakerModal
+        open={gridMakerOpen}
+        onClose={() => setGridMakerOpen(false)}
+        loras={imageLoras}
+        mentionOptions={mentionOptions}
+        tasks={gridTasks}
+        incomingSeed={gridSeed}
+        activeTaskCount={activeGridTasks.length}
+        onRefreshTasks={() => void fetchGridTasks()}
+        onTaskCreated={(t) => setGridTasks((prev) => [t, ...prev.filter((x) => (x.id || x.task_id) !== (t.id || t.task_id))])}
+      />
     </div>
   );
 };

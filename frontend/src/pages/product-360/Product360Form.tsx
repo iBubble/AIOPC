@@ -44,7 +44,7 @@ export const Product360Form: React.FC<Product360FormProps> = ({
       {/* 商品单图上传与正方形补白预览 */}
       <div>
         <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[var(--text-primary)]">1. 上传单商品图（自动正方形补白去透明）</span>
+          <span className="font-semibold text-[var(--text-primary)]">1. 上传单商品图（自动去背与展台居中构图）</span>
           <div className="flex items-center gap-2">
             {form.naturalWidth > 0 && (
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
@@ -101,7 +101,7 @@ export const Product360Form: React.FC<Product360FormProps> = ({
               {uploading ? '正在上传商品原图...' : form.filename || '点击或拖拽商品高清正面图'}
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-              服务端将自动执行透明通道白底合成与居中正方形安全区补白，防止旋转边缘裁切。
+              服务端将自动执行智能去背抠图（兼容透明底与深色实拍背景）、合成所选展台背景并保留居中安全区，确保 360° 水平匀速环绕不倾斜、不裁边。
             </p>
             {needsPad && (
               <span className="mt-1.5 inline-block rounded-md bg-[var(--status-ok-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--status-ok)]">

@@ -46,6 +46,17 @@ function withVoiceAuthParams(rawUrl: string): string {
   return out;
 }
 
+export function resolveVoiceFallbackSampleUrl(
+  voice?: VoiceAuditionTarget | null,
+  voiceId?: string,
+): string {
+  const id = (voice?.id || voiceId || '').trim();
+  if (id && !id.startsWith('default_')) {
+    return withVoiceAuthParams(`/api/v1/voices/${encodeURIComponent(id)}/sample`);
+  }
+  return '';
+}
+
 export function resolveVoiceSampleUrl(
   voice?: VoiceAuditionTarget | null,
   voiceId?: string,
@@ -58,11 +69,7 @@ export function resolveVoiceSampleUrl(
   if (voice?.sample_asset_id) {
     return withVoiceAuthParams(`/api/v1/assets/${encodeURIComponent(voice.sample_asset_id)}/download?inline=1`);
   }
-  const id = (voice?.id || voiceId || '').trim();
-  if (id && !id.startsWith('default_')) {
-    return withVoiceAuthParams(`/api/v1/voices/${encodeURIComponent(id)}/sample`);
-  }
-  return '';
+  return resolveVoiceFallbackSampleUrl(voice, voiceId);
 }
 
 /**
@@ -80,6 +87,9 @@ export const VoiceAuditionButton: React.FC<VoiceAuditionButtonProps> = ({
 }) => {
   const instanceId = useId();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playSeqRef = useRef(0);
+  const errTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [errTip, setErrTip] = useState<string | null>(null);
 
@@ -87,8 +97,48 @@ export const VoiceAuditionButton: React.FC<VoiceAuditionButtonProps> = ({
     () => resolveVoiceSampleUrl(voice, voiceId, sampleUrl),
     [voice, voiceId, sampleUrl],
   );
+  const fallbackUrl = useMemo(
+    () => resolveVoiceFallbackSampleUrl(voice, voiceId),
+    [voice, voiceId],
+  );
+
+  const clearErrTimer = () => {
+    if (errTimerRef.current !== null) {
+      window.clearTimeout(errTimerRef.current);
+      errTimerRef.current = null;
+    }
+  };
+
+  const showErrTip = (msg: string, ms = 3500) => {
+    clearErrTimer();
+    setErrTip(msg);
+    onError?.(msg);
+    errTimerRef.current = window.setTimeout(() => {
+      errTimerRef.current = null;
+      if (mountedRef.current) {
+        setErrTip((c) => (c === msg ? null : c));
+      }
+    }, ms);
+  };
+
+  // 安全销毁音频实例：先递增播放序号并解绑回调，避免 removeAttribute/置空引发过期 onerror 误报
+  const disposeAudio = () => {
+    playSeqRef.current += 1;
+    const el = audioRef.current;
+    audioRef.current = null;
+    if (el) {
+      el.onplaying = null;
+      el.onended = null;
+      el.onpause = null;
+      el.onerror = null;
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    }
+  };
 
   const stopAudio = () => {
+    playSeqRef.current += 1;
     const el = audioRef.current;
     if (el) {
       el.pause();
@@ -97,16 +147,24 @@ export const VoiceAuditionButton: React.FC<VoiceAuditionButtonProps> = ({
     setState('idle');
   };
 
-  // 切换音色或卸载时自动停播并释放
+  // 组件卸载时标记失效并彻底释放定时器与音频实例
   useEffect(() => {
-    setErrTip(null);
-    stopAudio();
+    mountedRef.current = true;
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.src = '';
-        audioRef.current = null;
-      }
+      mountedRef.current = false;
+      clearErrTimer();
+      disposeAudio();
+    };
+  }, []);
+
+  // 切换音色时清理错误提示并销毁旧实例
+  useEffect(() => {
+    clearErrTimer();
+    setErrTip(null);
+    setState('idle');
+    disposeAudio();
+    return () => {
+      disposeAudio();
     };
   }, [resolvedUrl]);
 
@@ -122,55 +180,89 @@ export const VoiceAuditionButton: React.FC<VoiceAuditionButtonProps> = ({
     return () => window.removeEventListener(AUDITION_BUS_EVENT, onOtherStart);
   }, [instanceId]);
 
+  const startPlayback = async (targetUrl: string, allowFallback: boolean) => {
+    const seq = ++playSeqRef.current;
+    const prevEl = audioRef.current;
+    const needFresh = !prevEl || Boolean(prevEl.error) || prevEl.getAttribute('src') !== targetUrl;
+    let el: HTMLAudioElement;
+    if (needFresh) {
+      if (prevEl) {
+        prevEl.onplaying = null;
+        prevEl.onended = null;
+        prevEl.onpause = null;
+        prevEl.onerror = null;
+        prevEl.pause();
+        prevEl.removeAttribute('src');
+        prevEl.load();
+      }
+      el = new Audio();
+      el.preload = 'auto';
+      audioRef.current = el;
+    } else {
+      el = prevEl;
+    }
+
+    const handleFailure = (tipMsg: string) => {
+      if (!mountedRef.current || seq !== playSeqRef.current) return;
+      disposeAudio();
+      if (allowFallback && fallbackUrl && fallbackUrl !== targetUrl) {
+        void startPlayback(fallbackUrl, false);
+        return;
+      }
+      setState('idle');
+      showErrTip(tipMsg);
+    };
+
+    el.onplaying = () => {
+      if (!mountedRef.current || seq !== playSeqRef.current) return;
+      setState('playing');
+    };
+    el.onended = () => {
+      if (!mountedRef.current || seq !== playSeqRef.current) return;
+      setState('idle');
+    };
+    el.onpause = () => {
+      if (!mountedRef.current || seq !== playSeqRef.current) return;
+      setState((prev) => (prev === 'playing' ? 'idle' : prev));
+    };
+    el.onerror = () => {
+      handleFailure('样音暂不可播，请先在语音实验室生成或更换音色');
+    };
+
+    try {
+      if (needFresh) {
+        el.src = targetUrl;
+      } else {
+        el.currentTime = 0;
+      }
+      await el.play();
+      if (!mountedRef.current || seq !== playSeqRef.current) return;
+      setState('playing');
+    } catch (err) {
+      // 用户主动暂停或切换引起的 AbortError 不应弹窗报错
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        if (mountedRef.current && seq === playSeqRef.current) setState('idle');
+        return;
+      }
+      handleFailure('样音暂不可播，请先在语音实验室生成或更换音色');
+    }
+  };
+
   const handleClick = async () => {
+    clearErrTimer();
     setErrTip(null);
     if (state === 'playing' || state === 'loading') {
       stopAudio();
       return;
     }
     if (!resolvedUrl) {
-      const msg = '当前音色暂无可试听参考样音';
-      setErrTip(msg);
-      onError?.(msg);
-      window.setTimeout(() => setErrTip((c) => (c === msg ? null : c)), 3000);
+      showErrTip('当前音色暂无可试听参考样音', 3000);
       return;
     }
 
     window.dispatchEvent(new CustomEvent(AUDITION_BUS_EVENT, { detail: instanceId }));
     setState('loading');
-
-    let el = audioRef.current;
-    if (!el) {
-      el = new Audio();
-      el.preload = 'auto';
-      audioRef.current = el;
-    }
-    el.onplaying = () => setState('playing');
-    el.onended = () => setState('idle');
-    el.onpause = () => setState((prev) => (prev === 'playing' ? 'idle' : prev));
-    el.onerror = () => {
-      setState('idle');
-      const msg = '样音暂不可播，请先在语音实验室生成或更换音色';
-      setErrTip(msg);
-      onError?.(msg);
-      window.setTimeout(() => setErrTip((c) => (c === msg ? null : c)), 3500);
-    };
-
-    try {
-      if (el.getAttribute('src') !== resolvedUrl) {
-        el.src = resolvedUrl;
-      }
-      el.currentTime = 0;
-      el.load();
-      await el.play();
-      setState('playing');
-    } catch {
-      setState('idle');
-      const msg = '无法播放当前音色样音';
-      setErrTip(msg);
-      onError?.(msg);
-      window.setTimeout(() => setErrTip((c) => (c === msg ? null : c)), 3000);
-    }
+    await startPlayback(resolvedUrl, true);
   };
 
   const isPurple = variant === 'purple';

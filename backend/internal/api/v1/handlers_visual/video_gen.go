@@ -34,6 +34,7 @@ type videoGenerateReq struct {
 	LoRAID            string   `json:"lora_id"`
 	LoRAScale         *float64 `json:"lora_scale"`
 	ReferenceAssetIDs []string `json:"reference_asset_ids"`
+	ReferenceFitMode  string   `json:"reference_fit_mode"`
 	AudioReferenceURL string   `json:"audio_reference_url"`
 	Channel           string   `json:"channel"` // srvor_local | gateway_async | video_api
 	UseGatewayAsync   bool     `json:"use_gateway_async"`
@@ -289,6 +290,7 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 				"negative_prompt": req.NegativePrompt, "generate_sound": req.GenerateSound, "seed": req.Seed,
 				"turbo_mode": effectiveTurbo, "lora_id": req.LoRAID, "lora_scale": req.LoRAScale,
 				"reference_asset_ids": req.ReferenceAssetIDs,
+				"reference_fit_mode":  normalizeVideoRefFitMode(req.ReferenceFitMode),
 				"audio_reference_url": req.AudioReferenceURL, "mentions": promptRes.Refs,
 			},
 		})
@@ -298,14 +300,15 @@ func handleVideoGenerate(d *common.Deps) http.HandlerFunc {
 		}
 
 		useGwAsync := req.UseGatewayAsync || channel == "gateway_async"
+		fitMode := normalizeVideoRefFitMode(req.ReferenceFitMode)
 		var fastKeyframe *savedAsset
 		runFn := func(ctx context.Context) (*savedAsset, map[string]any, error) {
 			if h3Task == "fast_t2v" {
-				kf, asset, diag, runErr := runFastT2VVideoTask(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, h3Req, useGwAsync)
+				kf, asset, diag, runErr := runFastT2VVideoTaskWithFitMode(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, h3Req, useGwAsync, "", fitMode)
 				fastKeyframe = kf
 				return asset, diag, runErr
 			}
-			return runSingleVideoTask(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, h3Req, extProv, useGwAsync)
+			return runSingleVideoTaskWithFitMode(ctx, d, claims.WorkspaceID, claims.UserID, task.ID, h3Req, extProv, useGwAsync, fitMode)
 		}
 		if req.Sync {
 			asset, diag, err := runFn(r.Context())
@@ -343,45 +346,74 @@ func runFastT2VVideoTask(
 	ctx context.Context, d *common.Deps, wsID, userID, taskID string,
 	baseReq srvor.H3VideoRequest, useGatewayAsync bool,
 ) (*savedAsset, *savedAsset, map[string]any, error) {
+	return runFastT2VVideoTaskWithKeyframe(ctx, d, wsID, userID, taskID, baseReq, useGatewayAsync, "")
+}
+
+func runFastT2VVideoTaskWithKeyframe(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID string,
+	baseReq srvor.H3VideoRequest, useGatewayAsync bool, reuseKeyframeAssetID string,
+) (*savedAsset, *savedAsset, map[string]any, error) {
+	return runFastT2VVideoTaskWithFitMode(ctx, d, wsID, userID, taskID, baseReq, useGatewayAsync, reuseKeyframeAssetID, videoRefFitAuto)
+}
+
+func runFastT2VVideoTaskWithFitMode(
+	ctx context.Context, d *common.Deps, wsID, userID, taskID string,
+	baseReq srvor.H3VideoRequest, useGatewayAsync bool, reuseKeyframeAssetID, fitMode string,
+) (*savedAsset, *savedAsset, map[string]any, error) {
 	if d == nil || d.SRVOR == nil {
 		return nil, nil, nil, fmt.Errorf("SRVOR 推理客户端未初始化")
 	}
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 10, 1, 2, "正在调用 Z-Image-Turbo 生成首帧", "", "", nil)
-
-	aspectRatio := strings.TrimSpace(baseReq.AspectRatio)
-	if aspectRatio == "" {
-		aspectRatio = "16:9"
-	}
-	kfSize := aspectRatioToPixels(aspectRatio, "")
-	imgResp, err := d.SRVOR.GenerateZImage(ctx, srvor.ZImageRequest{
-		Model:             "Z-Image-Turbo",
-		Prompt:            baseReq.Prompt,
-		N:                 1,
-		Size:              kfSize,
-		NumInferenceSteps: 9,
-		GuidanceScale:     0.0,
-		Seed:              baseReq.Seed,
-		ResponseFormat:    "b64_json",
-		OutputFormat:      "png",
-	})
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("Z-Image-Turbo 生成首帧失败: %w", err)
-	}
-	kfBytes, err := extractFirstImageBytes(ctx, imgResp)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("解析首帧图像失败: %w", err)
-	}
-
 	shortID := taskID
 	if len(shortID) > 6 {
 		shortID = shortID[len(shortID)-6:]
 	}
-	kfAsset, err := saveAndRegisterAsset(ctx, d, wsID, userID, "image", "fast_t2v_keyframe",
-		fmt.Sprintf("fast_t2v_%s_kf.png", shortID), "image/png", taskID, "keyframe", kfBytes, map[string]any{
-			"task_id": taskID, "mode": "fast_t2v", "aspect_ratio": aspectRatio, "size": kfSize,
+	aspectRatio := strings.TrimSpace(baseReq.AspectRatio)
+	if aspectRatio == "" {
+		aspectRatio = "16:9"
+	}
+
+	var kfAsset *savedAsset
+	var kfBytes []byte
+	if strings.TrimSpace(reuseKeyframeAssetID) != "" {
+		if fp, _, rErr := loadAssetFilePart(ctx, d, wsID, reuseKeyframeAssetID); rErr == nil && len(fp.Data) > 0 {
+			kfBytes = fp.Data
+			kfAsset = &savedAsset{
+				ID:        reuseKeyframeAssetID,
+				AssetType: "image",
+				Filename:  fp.Filename,
+				SignedURL: fmt.Sprintf("/api/v1/assets/%s/download?inline=1", reuseKeyframeAssetID),
+			}
+		}
+	}
+	if kfAsset == nil {
+		kfSize := aspectRatioToPixels(aspectRatio, "")
+		kfCtx := attachVisualInferQueueHook(ctx, d, wsID, taskID, queue.StatusRunning, 10, 1, 2, "正在调用 Z-Image-Turbo 生成首帧")
+		imgResp, err := d.SRVOR.GenerateZImage(kfCtx, srvor.ZImageRequest{
+			Model:             "Z-Image-Turbo",
+			Prompt:            baseReq.Prompt,
+			N:                 1,
+			Size:              kfSize,
+			NumInferenceSteps: 9,
+			GuidanceScale:     0.0,
+			Seed:              baseReq.Seed,
+			ResponseFormat:    "b64_json",
+			OutputFormat:      "png",
 		})
-	if err != nil {
-		return nil, nil, nil, err
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("Z-Image-Turbo 生成首帧失败: %w", err)
+		}
+		var errParse error
+		kfBytes, errParse = extractFirstImageBytes(ctx, imgResp)
+		if errParse != nil {
+			return nil, nil, nil, fmt.Errorf("解析首帧图像失败: %w", errParse)
+		}
+		kfAsset, err = saveAndRegisterAsset(ctx, d, wsID, userID, "image", "fast_t2v_keyframe",
+			fmt.Sprintf("fast_t2v_%s_kf.png", shortID), "image/png", taskID, "keyframe", kfBytes, map[string]any{
+				"task_id": taskID, "mode": "fast_t2v", "aspect_ratio": aspectRatio, "size": kfSize,
+			})
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
 
 	kfResult := map[string]any{
@@ -394,7 +426,11 @@ func runFastT2VVideoTask(
 		"preview_url":          kfAsset.SignedURL,
 		"short_edge":           baseReq.ShortEdge,
 	}
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 35, 1, 2, "首帧已生成", "", "", kfResult)
+	kfStage := "首帧已生成"
+	if strings.TrimSpace(reuseKeyframeAssetID) != "" {
+		kfStage = "已复用断点首帧"
+	}
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 35, 1, 2, kfStage, "", "", kfResult)
 
 	h3Req := baseReq
 	h3Req.Task = "fl2va"
@@ -403,22 +439,24 @@ func runFastT2VVideoTask(
 	inputs := make([]srvor.FilePart, 0, 2)
 	inputs = append(inputs, srvor.FilePart{Filename: kfAsset.Filename, Data: kfBytes})
 	if len(baseReq.InputImages) > 0 {
-		inputs = append(inputs, baseReq.InputImages[0])
+		adaptedTail, _ := adaptVideoReferenceImages(ctx, d, "fl2va", fitMode, aspectRatio, baseReq.Width, baseReq.Height, baseReq.ShortEdge, []srvor.FilePart{baseReq.InputImages[0]}, nil, nil)
+		inputs = append(inputs, adaptedTail[0])
 	}
 	h3Req.InputImages = inputs
 
-	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusRunning, 45, 2, 2, "首帧已生成 · MiniMax-H3 极速合成视频中", "", "", kfResult)
+	updateTaskProgress(ctx, d, wsID, taskID, queue.StatusQueued, 45, 2, 2, "首帧已生成 · 提交 MiniMax-H3 队列等待中", "", "", kfResult)
 
 	var mp4Bytes []byte
 	diag := map[string]any{}
 	if useGatewayAsync && d.Config != nil && d.Config.SRVOR.GatewayURL != "" {
-		b, meta, gErr := callSRVORGatewayVideoTask(ctx, d, h3Req)
+		b, meta, gErr := callSRVORGatewayVideoTask(ctx, d, wsID, taskID, h3Req)
 		if gErr != nil {
 			return kfAsset, nil, nil, gErr
 		}
 		mp4Bytes, diag = b, meta
 	} else {
-		res, vErr := d.SRVOR.GenerateH3VideoSync(ctx, h3Req)
+		hookCtx := attachH3QueueTimingHook(ctx, d, wsID, taskID, 50, 2, 2, "首帧已生成 · MiniMax-H3 极速合成视频中")
+		res, vErr := d.SRVOR.GenerateH3VideoSync(hookCtx, h3Req)
 		if vErr != nil {
 			return kfAsset, nil, nil, vErr
 		}

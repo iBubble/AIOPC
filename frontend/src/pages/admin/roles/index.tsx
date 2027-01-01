@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, Plus, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { hasAdminPermission } from '@/pages/admin/adminNav';
 import { CreateRoleModal } from './CreateRoleModal';
@@ -48,21 +49,25 @@ export const AdminRolesPage: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-        <RoleListPanel roles={matrix.roles} selectedId={matrix.selectedId} loading={matrix.loading} onSelect={matrix.syncDraft} />
-        <RolePermissionMatrix
-          role={matrix.selectedRole}
-          frontGroups={matrix.frontGroups}
-          adminGroups={matrix.adminGroups}
-          draftName={matrix.draftName} draftDesc={matrix.draftDesc}
-          draftStatus={matrix.draftStatus} draftPerms={matrix.draftPerms}
-          dirty={matrix.dirty} saving={matrix.saving} canManage={canManageRoles}
-          onChangeName={matrix.setDraftName} onChangeDesc={matrix.setDraftDesc}
-          onChangeStatus={matrix.setDraftStatus} onTogglePerm={matrix.togglePerm}
-          onToggleGroup={matrix.toggleGroup} onApplyFrontPreset={matrix.applyFrontMenuPreset}
-          onSave={matrix.saveRole} onDelete={matrix.removeRole}
-        />
-      </div>
+      <SplitScrollGrid breakpoint="lg" gap="5">
+        <SplitScrollPane className="lg:col-span-4">
+          <RoleListPanel roles={matrix.roles} selectedId={matrix.selectedId} loading={matrix.loading} onSelect={matrix.syncDraft} />
+        </SplitScrollPane>
+        <SplitScrollPane className="lg:col-span-8">
+          <RolePermissionMatrix
+            role={matrix.selectedRole}
+            frontGroups={matrix.frontGroups}
+            adminGroups={matrix.adminGroups}
+            draftName={matrix.draftName} draftDesc={matrix.draftDesc}
+            draftStatus={matrix.draftStatus} draftPerms={matrix.draftPerms}
+            dirty={matrix.dirty} saving={matrix.saving} canManage={canManageRoles}
+            onChangeName={matrix.setDraftName} onChangeDesc={matrix.setDraftDesc}
+            onChangeStatus={matrix.setDraftStatus} onTogglePerm={matrix.togglePerm}
+            onToggleGroup={matrix.toggleGroup} onApplyFrontPreset={matrix.applyFrontMenuPreset}
+            onSave={matrix.saveRole} onDelete={matrix.removeRole}
+          />
+        </SplitScrollPane>
+      </SplitScrollGrid>
 
       <CreateRoleModal
         open={createOpen}

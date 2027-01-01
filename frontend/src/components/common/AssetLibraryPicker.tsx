@@ -4,7 +4,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import type { MediaAsset } from '@/types/api';
 import { AssetPickerPreviewModal } from './AssetPickerPreviewModal';
-import { formatAssetMeta, normalizePickableAssets, type AssetPickerCategory, type PickableAsset } from './assetPickerUtils';
+import { extractPageTotal, formatAssetMeta, normalizePickableAssets, type AssetPickerCategory, type PickableAsset } from './assetPickerUtils';
+
+const PICKER_PAGE_SIZE = 48;
 
 export type { AssetPickerCategory, PickableAsset };
 
@@ -44,35 +46,74 @@ export const AssetLibraryPicker: React.FC<AssetLibraryPickerProps> = ({
   const { user } = useAuth();
   const [fetched, setFetched] = useState<PickableAsset[]>([]);
   const [loading, setLoading] = useState(!externalItems);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [keyword, setKeyword] = useState('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [brokenThumbs, setBrokenThumbs] = useState<Set<string>>(new Set());
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const loadAssets = useCallback(async () => {
-    if (externalItems) return;
-    setLoading(true);
-    try {
-      const res = await api.get<unknown>('/api/v1/assets', {
-        query: { category: category === 'all' ? undefined : category, page_size: 40 },
-      });
-      setFetched(normalizePickableAssets(res, category));
-    } catch {
-      setFetched([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [category, externalItems]);
+  const reqSeqRef = useRef(0);
+  const selectedCacheRef = useRef<Map<string, PickableAsset>>(new Map());
 
   useEffect(() => {
-    void loadAssets();
+    const t = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [keyword]);
+
+  const loadAssets = useCallback(async (targetPage = 1, append = false, kw = debouncedKeyword) => {
+    if (externalItems) return;
+    const seq = ++reqSeqRef.current;
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    try {
+      const res = await api.get<unknown>('/api/v1/assets', {
+        query: {
+          category: category === 'all' ? undefined : category,
+          page: targetPage,
+          page_size: PICKER_PAGE_SIZE,
+          q: kw || undefined,
+        },
+      });
+      if (seq !== reqSeqRef.current) return;
+      const list = normalizePickableAssets(res, category);
+      const totalCount = extractPageTotal(res, list.length);
+      list.forEach((it) => selectedCacheRef.current.set(it.id, it));
+      setTotal(totalCount);
+      setPage(targetPage);
+      setFetched((prev) => {
+        if (!append) return list;
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...list.filter((x) => !seen.has(x.id))];
+      });
+    } catch {
+      if (seq === reqSeqRef.current && !append) {
+        setFetched([]);
+        setTotal(0);
+      }
+    } finally {
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    }
+  }, [category, debouncedKeyword, externalItems]);
+
+  useEffect(() => {
+    void loadAssets(1, false, debouncedKeyword);
   }, [loadAssets, user?.id]);
 
   useEffect(() => () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = '';
+    const el = audioRef.current;
+    audioRef.current = null;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
     }
   }, []);
 
@@ -81,23 +122,36 @@ export const AssetLibraryPicker: React.FC<AssetLibraryPickerProps> = ({
     [externalItems, fetched, category],
   );
 
+  const hasMore = !externalItems && fetched.length < total;
+
   const filtered = useMemo(() => {
+    if (!externalItems) return assets;
     const q = keyword.trim().toLowerCase();
     if (!q) return assets;
     return assets.filter((a) => `${a.filename} ${a.id} ${a.sourceTag ?? ''}`.toLowerCase().includes(q));
-  }, [assets, keyword]);
+  }, [assets, keyword, externalItems]);
 
   const selectedSet = useMemo(
     () => new Set(multiple ? selectedIds : selectedId ? [selectedId] : []),
     [multiple, selectedIds, selectedId],
   );
 
-  const selectedAssets = useMemo(
-    () => assets.filter((a) => selectedSet.has(a.id)),
-    [assets, selectedSet],
-  );
+  const selectedAssets = useMemo(() => {
+    const byId = new Map<string, PickableAsset>(selectedCacheRef.current);
+    assets.forEach((a) => {
+      selectedCacheRef.current.set(a.id, a);
+      byId.set(a.id, a);
+    });
+    const out: PickableAsset[] = [];
+    selectedSet.forEach((id) => {
+      const hit = byId.get(id);
+      if (hit) out.push(hit);
+    });
+    return out;
+  }, [assets, selectedSet]);
 
   const handleTogglePick = (asset: PickableAsset) => {
+    selectedCacheRef.current.set(asset.id, asset);
     if (!multiple) {
       onSelect?.(asset);
       return;
@@ -109,7 +163,9 @@ export const AssetLibraryPicker: React.FC<AssetLibraryPickerProps> = ({
       if (maxSelect && nextIds.size >= maxSelect) return;
       nextIds.add(asset.id);
     }
-    onMultiSelectChange?.(assets.filter((a) => nextIds.has(a.id)));
+    const byId = new Map<string, PickableAsset>(selectedCacheRef.current);
+    assets.forEach((a) => byId.set(a.id, a));
+    onMultiSelectChange?.(Array.from(nextIds).map((id) => byId.get(id)).filter((x): x is PickableAsset => Boolean(x)));
   };
 
   const toggleInlineAudio = (asset: PickableAsset) => {
@@ -141,10 +197,15 @@ export const AssetLibraryPicker: React.FC<AssetLibraryPickerProps> = ({
             className="studio-input w-full rounded-lg py-1.5 pl-8 pr-2.5 text-xs"
           />
         </div>
+        {!externalItems && total > 0 && (
+          <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
+            {filtered.length}/{total}
+          </span>
+        )}
         {!externalItems && (
           <button
             type="button"
-            onClick={() => void loadAssets()}
+            onClick={() => void loadAssets(1, false, debouncedKeyword)}
             title="刷新素材库"
             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
@@ -164,7 +225,16 @@ export const AssetLibraryPicker: React.FC<AssetLibraryPickerProps> = ({
           <span>{emptyText || '暂无匹配的素材，可先上传或更换关键词'}</span>
         </div>
       ) : (
-        <div className={`grid gap-2 overflow-y-auto pr-0.5 ${gridClassName} ${maxHeightClass}`}>
+        <div
+          onScroll={(e) => {
+            if (externalItems || !hasMore || loading || loadingMore) return;
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight <= 120) {
+              void loadAssets(page + 1, true, debouncedKeyword);
+            }
+          }}
+          className={`grid gap-2 overflow-y-auto pr-0.5 ${gridClassName} ${maxHeightClass}`}
+        >
           {filtered.map((asset, idx) => {
             const active = selectedSet.has(asset.id);
             const meta = formatAssetMeta(asset);
@@ -258,6 +328,25 @@ export const AssetLibraryPicker: React.FC<AssetLibraryPickerProps> = ({
               </div>
             );
           })}
+          {!externalItems && (
+            <div className="col-span-full flex items-center justify-center py-2 text-[11px] text-[var(--text-muted)]">
+              {loadingMore ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" /> 正在加载更多...
+                </span>
+              ) : hasMore ? (
+                <button
+                  type="button"
+                  onClick={() => void loadAssets(page + 1, true, debouncedKeyword)}
+                  className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-medium text-[var(--accent)] hover:opacity-90"
+                >
+                  加载更多（已显示 {filtered.length} / 共 {total} 项）
+                </button>
+              ) : (
+                <span>已加载全部 {total || filtered.length} 项</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isActiveTaskStatus, useActiveTaskPolling, useAuthRefresh } from '@/hooks/useActiveTaskPolling';
+import { SplitScrollGrid, SplitScrollPane } from '@/components/common/SplitScrollLayout';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
 import { uploadFileChunked, uploadFileDirect } from '@/lib/uploader';
 import { ECOM_PLATFORMS_9, type EcommerceOrganizedMeta, type EcommerceProjectEx, type EcommerceSlotEx } from './EcommerceConfig';
 import type { EcommerceCopyFields } from './EcommerceCopyBlock';
@@ -196,6 +198,23 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
       );
       const proj = created.project ?? (created.id ? (created as EcommerceProjectEx) : null);
       if (proj) setProjects((prev) => [proj, ...prev.filter((p) => p.id !== proj.id)]);
+      revokeBlobUrl(masterPreview);
+      setMasterAssetId('');
+      setMasterPreview('');
+      setMasterFilename('');
+      setUploadProgress(0);
+      setSelectedTemplate('universal');
+      setTier('v2_standard');
+      setOrganizedMeta(null);
+      setCopyFields({
+        productName: '',
+        coreSellingPoints: '',
+        targetAudience: '',
+        styleNotes: '',
+        copyIntro: '',
+        copyDetail: '',
+        copySpecs: '',
+      });
       void loadProjects();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '创建电商套图项目失败');
@@ -221,6 +240,11 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
     await loadProjects();
   };
 
+  const handleRegenerateProject = async (projectId: string) => {
+    await api.post(`/api/v1/ecommerce/projects/${encodeURIComponent(projectId)}/regenerate`);
+    await loadProjects();
+  };
+
   const handleDeleteProject = async (projectId: string) => {
     setErrorMsg(null);
     try {
@@ -232,8 +256,8 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-      <div className="xl:col-span-5">
+    <SplitScrollGrid breakpoint="xl" gap="6">
+      <SplitScrollPane className="xl:col-span-5">
         <EcommerceFormPanel
           templates={templates}
           selectedTemplate={selectedTemplate}
@@ -263,17 +287,18 @@ export const EcommerceTab: React.FC<EcommerceTabProps> = ({ refreshSignal }) => 
           onOrganizeCopy={() => void handleOrganizeCopy()}
           onSubmit={() => void handleSubmit()}
         />
-      </div>
-      <div className="xl:col-span-7">
+      </SplitScrollPane>
+      <SplitScrollPane className="xl:col-span-7">
         <EcommerceProjectList
           projects={projects}
           loading={loadingProjects}
           onRefresh={() => void loadProjects()}
           onRetryFailed={handleRetryFailed}
+          onRegenerateProject={handleRegenerateProject}
           onDeleteProject={handleDeleteProject}
           onRegenerateSlot={handleRegenerateSlot}
         />
-      </div>
-    </div>
+      </SplitScrollPane>
+    </SplitScrollGrid>
   );
 };

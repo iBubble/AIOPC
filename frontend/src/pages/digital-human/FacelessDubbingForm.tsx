@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, Download, Loader2, Play, Sparkles, Volume2 } from 'lucide-react';
-import { VoiceAuditionButton } from '@/components/common/VoiceAuditionButton';
+import { VoiceLibrarySelector } from '@/components/common/VoiceLibrarySelector';
 import { PointsCostBadge } from '@/components/common/PointsCostBadge';
 import { api } from '@/lib/api';
+import { revokeBlobUrl } from '@/lib/mediaUrl';
+import { filterVoicesByCategory } from '@/lib/voiceCatalog';
 import { MediaUploadField, type UploadedRef } from './MediaUploadField';
 import { synthesizeMultilineWav } from './audioMixer';
 import { LANGUAGES_11, type VoiceItem } from './types';
@@ -30,22 +32,15 @@ export const FacelessDubbingForm: React.FC<FacelessDubbingFormProps> = ({ voices
   const [error, setError] = useState<string | null>(null);
   const previewBlobRef = useRef<string | null>(null);
 
-  const filteredVoices = useMemo(() => {
-    if (voiceMode === 'system') {
-      const sys = voices.filter((v) => v.is_system || v.source === 'system' || v.source === 'preset' || v.source === 'builtin');
-      return sys.length > 0 ? sys : voices;
-    }
-    return voices;
-  }, [voices, voiceMode]);
-
   useEffect(() => {
-    if (filteredVoices.length > 0 && !filteredVoices.some((v) => v.id === voiceId)) {
-      setVoiceId(filteredVoices[0].id);
+    if (voiceMode === 'temp') return;
+    const list = filterVoicesByCategory(voices, voiceMode);
+    if (list.length > 0 && !list.some((v) => v.id === voiceId)) {
+      setVoiceId(list[0].id);
     }
-  }, [filteredVoices, voiceId]);
+  }, [voices, voiceMode, voiceId]);
 
   useEffect(() => () => { if (previewBlobRef.current) URL.revokeObjectURL(previewBlobRef.current); }, []);
-  const selectedVoice = filteredVoices.find((v) => v.id === voiceId) ?? null;
 
   const handleGenerateDub = async () => {
     if (!text.trim()) return setError('请输入解说文字');
@@ -109,6 +104,22 @@ export const FacelessDubbingForm: React.FC<FacelessDubbingFormProps> = ({ voices
         voice_id: useAudio || voiceMode === 'temp' ? undefined : voiceId,
         temp_audio_asset_id: !useAudio && voiceMode === 'temp' ? tempAudio?.assetId : undefined,
       });
+      if (previewBlobRef.current) {
+        URL.revokeObjectURL(previewBlobRef.current);
+        previewBlobRef.current = null;
+      }
+      revokeBlobUrl(video.previewUrl);
+      revokeBlobUrl(audio?.previewUrl);
+      revokeBlobUrl(tempAudio?.previewUrl);
+      setVideo(null);
+      setUseAudio(true);
+      setAudio(null);
+      setVoiceMode('shared');
+      setTempAudio(null);
+      setLanguage('zh');
+      setText('');
+      setDubPreviewUrl(null);
+      setNotice(null);
       onSubmitted();
     } catch (err) {
       setError(err instanceof Error ? err.message : '提交不露脸配音解说失败');
@@ -131,30 +142,27 @@ export const FacelessDubbingForm: React.FC<FacelessDubbingFormProps> = ({ voices
         <MediaUploadField label="旁白解说音轨" accept="audio/*" kind="audio" maxMb={100} value={audio} onChange={setAudio} />
       ) : (
         <div className="space-y-2.5">
-          <div className="grid grid-cols-3 gap-1.5">
-            {([['system', '系统内置'], ['shared', '共享音色库'], ['temp', '临时参考音色']] as const).map(([k, lbl]) => (
-              <button key={k} type="button" onClick={() => setVoiceMode(k)} className={`rounded-lg border py-1.5 text-[11px] font-medium ${voiceMode === k ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]' : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'}`}>{lbl}</button>
-            ))}
-          </div>
-          {voiceMode === 'temp' ? (
-            <div className="space-y-2">
-              <MediaUploadField label="上传参考人声（3–20s 授权单人语音）" accept="audio/*" kind="audio" maxMb={80} value={tempAudio} onChange={setTempAudio} />
-              {tempAudio && (
-                <button type="button" disabled={savingVoice} onClick={() => void handleSaveTempToShared()} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] disabled:opacity-50">
-                  {savingVoice ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
-                  <span>将此临时音色保存到共享音色库</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className="studio-input min-w-0 flex-1 rounded-xl px-3 py-2 text-xs">
-                {filteredVoices.length === 0 && <option value="default_zh_female">共享默认女声</option>}
-                {filteredVoices.map((v) => <option key={v.id} value={v.id}>{v.name} {v.dialect ? `· ${v.dialect}` : ''}</option>)}
-              </select>
-              <VoiceAuditionButton voice={selectedVoice} voiceId={voiceId} />
-            </div>
-          )}
+          <VoiceLibrarySelector
+            label="配音音色"
+            voices={voices}
+            voiceMode={voiceMode}
+            onVoiceModeChange={(m) => {
+              if (m === 'shared' || m === 'system' || m === 'temp') setVoiceMode(m);
+            }}
+            voiceId={voiceId}
+            onVoiceIdChange={setVoiceId}
+            tempSlot={
+              <div className="space-y-2">
+                <MediaUploadField label="上传参考人声（3–20s 授权单人语音）" accept="audio/*" kind="audio" maxMb={80} value={tempAudio} onChange={setTempAudio} />
+                {tempAudio && (
+                  <button type="button" disabled={savingVoice} onClick={() => void handleSaveTempToShared()} className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--accent)] disabled:opacity-50">
+                    {savingVoice ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
+                    <span>将此临时音色保存到共享音色库</span>
+                  </button>
+                )}
+              </div>
+            }
+          />
           <select value={language} onChange={(e) => setLanguage(e.target.value)} className="studio-input w-full rounded-xl px-3 py-2 text-xs">
             {LANGUAGES_11.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>

@@ -19,7 +19,7 @@ function normalizeDhMode(raw: string | null): DhMode {
   return 'text-avatar';
 }
 
-/** 08 数字人全站旗舰工作台：6 大生产模式 + 紫韵全驱三步向导 + SSE 分段队列 */
+/** 08 数字人全站旗舰工作台：6 大生产模式 + 全驱数字人三步向导 + SSE 分段队列 */
 const DigitalHumanPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -184,7 +184,7 @@ const DigitalHumanPage: React.FC = () => {
       <PageHeader
         eyebrow="08 · DIGITAL HUMAN STUDIO"
         title="数字人创作工坊"
-        subtitle="完整覆盖 6 大数字人生产模式，实时同步语音实验室共享音色库，支持长音频智能切段、100% 保留原声及紫韵全驱三步向导。"
+        subtitle="完整覆盖 6 大数字人生产模式，实时同步语音实验室共享音色库，支持长音频智能切段、100% 保留原声及全驱数字人三步向导。"
         accentVariant="avatar"
       />
 

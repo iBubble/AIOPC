@@ -41,7 +41,7 @@ func handleSystemWorkflows(d *common.Deps) http.HandlerFunc {
 			{"id": "wf_avatar_long", "category": "digital_human", "name": "长音频分段口播数字人", "engine": "VoiceClone + opc-avatar (:29132)", "steps": 8, "ready": isOnline("avatar_engine") || isOnline("lipsync"), "desc": "原生跨窗无缝续接，自动切段采样并 100% 保留原始上传配音"},
 			{"id": "wf_avatar_text", "category": "digital_human", "name": "文字口播数字人 & 19 种方言", "engine": "VoiceClone (:29110) + CosyVoice3 (:29111)", "steps": 1, "ready": isOnline("voiceclone"), "desc": "内置 13 音色与声音克隆，支持中英日韩多语种自动翻译"},
 			{"id": "wf_music_yue2", "category": "audio", "name": "YuE2-3B 歌曲创作与 SheetSage2 扒谱", "engine": "YuE2-3B (:29109)", "steps": 1, "ready": isOnline("music_yue2"), "desc": "结构化分段歌词生成完整歌曲与和弦旋律 ABC 扒谱"},
-			{"id": "wf_clip_motion", "category": "clip", "name": "玻璃星轨/口播笔记动效剪辑与剪映导出", "engine": "Media-Worker (:29131) + SRVOR-Subtitle (:29196)", "steps": 1, "ready": isOnline("subtitle"), "desc": "ASR 高光切片、前景压字 RMBG、49 套动效包与剪映/OTIO 导出"},
+			{"id": "wf_clip_motion", "category": "clip", "name": "流光环绕/口播笔记动效剪辑与剪映导出", "engine": "Media-Worker (:29131) + SRVOR-Subtitle (:29196)", "steps": 1, "ready": isOnline("subtitle"), "desc": "ASR 高光切片、前景压字 RMBG、49 套动效包与剪映/OTIO 导出"},
 			{"id": "wf_ai_agent_tools", "category": "agent", "name": "Qwen3.8 Tool-Calling 编排与工作台 Handoff", "engine": "Qwen3.8-27B (:29101)", "steps": 4, "ready": isOnline("llm_qwen"), "desc": "多轮流式 SSE + 素材/角色/导演/任务只读检索 + 一键跳转预填动作卡片"},
 			{"id": "wf_analysis_replica_v2", "category": "replica", "name": "四维视频分析与 Ref2VA 多参考动作复刻", "engine": "SRVOR-Subtitle (:29196) + MiniMax-H3 (:29102)", "steps": 8, "ready": isOnline("video_h3") && isOnline("subtitle"), "desc": "时序深度 + 粘土白模 + 运镜曲线 + 声音分镜拆解，Ref2VA <Picture i><Video 1> 规范迁移"},
 		}

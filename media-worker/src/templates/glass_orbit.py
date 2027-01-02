@@ -178,7 +178,7 @@ def _default_orbit_cards(duration_sec: float, config: dict[str, Any]) -> list[di
         {
             "side": "left",
             "badge": "01 核心亮点",
-            "title": "玻璃星轨包装",
+            "title": "流光环绕包装",
             "bullets": ["SDF 折射斜角高光", "3D 肩部绕身星轨"],
             "start_sec": left_start,
             "end_sec": max(1.0, mid + 0.35),

@@ -199,6 +199,12 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
       const rawPreset = H3_STEP_PRESETS.find((p) => p.id === form.stepPreset) ?? H3_STEP_PRESETS[2];
       const preset = rawPreset.supportedModes.includes(form.mode) ? rawPreset : H3_STEP_PRESETS[2];
       const inputAssetIds = currentRefSlots.map((i) => i.assetId).filter(Boolean);
+      const resolvedTurboMode =
+        preset.id === 'turbo_8'
+          ? form.mode === 'fl2va'
+            ? 'fl2v_turbo8'
+            : 'ref2v_turbo8'
+          : preset.turboMode;
       const payload = {
         task: form.mode,
         mode: form.mode,
@@ -212,8 +218,8 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
         fps: form.fps,
         generate_sound: form.generateSound,
         num_inference_steps: preset.steps,
-        turbo_mode: preset.turboMode || undefined,
-        sampler_mode: preset.turboMode ? undefined : 'res_multistep',
+        turbo_mode: resolvedTurboMode || undefined,
+        sampler_mode: resolvedTurboMode ? undefined : 'res_multistep',
         lora_id: form.loraId || undefined,
         lora_scale: form.loraId ? form.loraScale : undefined,
         reference_asset_ids: inputAssetIds,
@@ -258,7 +264,7 @@ export const SmartVideoTab: React.FC<SmartVideoTabProps> = ({
       const nextPreset: SmartVideoFormState['stepPreset'] =
         nextMode === 'fast_t2v' || rawTurbo === 'fl2v_turbo4'
           ? 'turbo_4'
-          : rawTurbo === 'ref2v_turbo8'
+          : rawTurbo === 'ref2v_turbo8' || rawTurbo === 'fl2v_turbo8'
             ? 'turbo_8'
             : nextMode === 't2va' || rawSteps >= 20
               ? 'std_28'

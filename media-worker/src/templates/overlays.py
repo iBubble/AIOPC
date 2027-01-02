@@ -46,7 +46,7 @@ def _build_default_cards(template_id: str, duration_sec: float, config: dict[str
             {"side": "left", "badge": "KEY POINT 01", "title": "核心机制", "bullets": ["底层逻辑可视化拆解", "关键参数一目了然"], "start_sec": 0.2, "end_sec": duration_sec},
         ]
     return [
-        {"side": "left", "badge": "01 核心亮点", "title": "玻璃星轨包装", "bullets": ["景深开场压头大字", "3D 透视虚线星轨流转"], "start_sec": 0.4, "end_sec": max(1.0, mid)},
+        {"side": "left", "badge": "01 核心亮点", "title": "流光环绕包装", "bullets": ["景深开场压头大字", "3D 透视虚线星轨流转"], "start_sec": 0.4, "end_sec": max(1.0, mid)},
         {"side": "right", "badge": "02 成片交付", "title": "多端直出", "bullets": ["居中双行高对比字幕", "支持剪映与 OTIO 精修"], "start_sec": mid, "end_sec": duration_sec},
     ]
 

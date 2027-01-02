@@ -115,7 +115,7 @@ func (d *Database) seedBuiltinTalkingTemplates(ctx context.Context) error {
 		fps                                   int
 		spec                                  map[string]any
 	}{
-		{"tpl_glass_star", "glass_star_orbit", "玻璃星轨口播", "full_motion", "16:9", "开场压头人物前景大字、4 阶段胶囊进度条、3D 椭圆虚线星轨与毛玻璃要点浮卡", 30, map[string]any{"stages": []string{"01素材", "02包装", "03成片", "04场景"}, "orbit": true, "rmbg_hero": true}},
+		{"tpl_glass_star", "glass_star_orbit", "流光环绕口播", "full_motion", "16:9", "开场人物前景压字标题、阶段胶囊进度条、3D 椭圆流光轨道与通透要点浮卡", 30, map[string]any{"stages": []string{"01素材", "02包装", "03成片", "04场景"}, "orbit": true, "rmbg_hero": true}},
 		{"tpl_talking_notes", "talking_notes", "口播笔记", "full_motion", "16:9", "左上角双行主题标、左右交替编号毛玻璃笔记卡与黑底圆角条字幕", 30, map[string]any{"note_cards": true, "subtitle_bar": "rounded_dark"}},
 		{"tpl_knowledge_blue", "knowledge_blue_card", "知识蓝卡", "short_ops", "9:16", "清爽靛蓝知识标题卡片、重点关键词高亮与结构化步骤条", 30, map[string]any{"accent": "#4F46E5", "card_position": "top"}},
 		{"tpl_beauty_fast", "beauty_fast", "美妆快节奏", "full_motion", "16:9", "快节奏开场压头大字、环绕小窗与右侧毛玻璃勾选清单浮卡", 30, map[string]any{"checklist": true, "accent": "#EC4899"}},
@@ -132,6 +132,12 @@ func (d *Database) seedBuiltinTalkingTemplates(ctx context.Context) error {
 			return err
 		}
 	}
+	// 幂等清洗历史库中旧版预设名称与描述（不覆盖用户自定义改名）
+	_, _ = d.Pool.Exec(ctx, `
+		UPDATE talking_templates
+		SET name = $1, description = $2
+		WHERE code = 'glass_star_orbit' AND name = '玻璃星轨口播'
+	`, "流光环绕口播", "开场人物前景压字标题、阶段胶囊进度条、3D 椭圆流光轨道与通透要点浮卡")
 	return nil
 }
 

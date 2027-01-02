@@ -228,7 +228,7 @@ export const FullDriveWizard: React.FC<FullDriveWizardProps> = ({
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[var(--avatar-border)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
-      {/* 紫韵专属顶栏 */}
+      {/* 全驱专属顶栏 */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--avatar-border)] bg-[var(--avatar-surface)] px-4 py-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--avatar-accent)] text-[var(--accent-fg)]">

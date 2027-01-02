@@ -103,12 +103,26 @@ func TestParseRealDiskSeedAssets(t *testing.T) {
 		t.Fatalf("角色/服装/姿态/主播/多视角实图总数期望 >= 48，实际 %d", totalImages)
 	}
 
-	// 5. 口播模板总库（若已生成则校验 >= 24 套）
+	// 5. 口播模板总库（若已生成则校验 >= 24 套且无历史旧名称残留）
 	tplFile := filepath.Join(assetsRoot, "templates", "talking_templates.json")
 	if _, err := os.Stat(tplFile); err == nil {
 		tpls, err := ParseTalkingTemplatesFile(tplFile)
 		if err != nil || len(tpls) < 24 {
 			t.Fatalf("解析 talking_templates.json 失败: count=%d err=%v", len(tpls), err)
+		}
+		var foundGlass bool
+		for _, tpl := range tpls {
+			if strField(tpl, "id", "") == "glass_star_orbit" {
+				foundGlass = true
+				name := strField(tpl, "name", "")
+				sampleTitle := strField(tpl, "sample_title", "")
+				if name != "流光环绕口播" || strings.Contains(name, "玻璃星轨") || strings.Contains(sampleTitle, "玻璃星轨") {
+					t.Fatalf("glass_star_orbit 文案未完成清洗: name=%q sample_title=%q", name, sampleTitle)
+				}
+			}
+		}
+		if !foundGlass {
+			t.Fatalf("talking_templates.json 缺少 glass_star_orbit 条目")
 		}
 	}
 

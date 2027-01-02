@@ -14,7 +14,7 @@ _PACKS_ROOT = Path(__file__).resolve().parent.parent.parent / "assets" / "motion
 LEGACY_TEMPLATES: dict[str, dict[str, Any]] = {
     "glass_star_orbit": {
         "id": "glass_star_orbit",
-        "name": "玻璃星轨口播",
+        "name": "流光环绕口播",
         "category": "旗舰动效口播",
         "description": "开场压头大字（支持 RMBG+光流遮罩）+ 左上角 4 阶段胶囊进度条 + 3D 肩部遮罩绕人星轨 + SDF 折射毛玻璃浮卡 + 居中双行硬字幕",
         "renderer": "glass_orbit",

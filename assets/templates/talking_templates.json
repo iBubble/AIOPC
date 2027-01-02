@@ -52,7 +52,7 @@
     {
       "id": "glass_star_orbit",
       "code": "TPL-001",
-      "name": "玻璃星轨口播",
+      "name": "流光环绕口播",
       "category": "full_motion",
       "category_label": "完整动效",
       "aspect_ratio": "16:9",
@@ -66,15 +66,15 @@
       "recommended_avatar": "output/avatars/avatar_04_home_blogger.png",
       "tags": [
         "旗舰动效",
-        "3D星轨",
+        "3D流光轨",
         "压头大字",
         "毛玻璃浮卡",
         "四阶段胶囊"
       ],
-      "description": "开场人物前景压头大字（支持 RMBG 抠像景深遮罩）+ 左上角 4 阶段胶囊进度条 + 围绕腰胸部的 3D 透视虚线星轨与流转微卡 + 左右磨砂浮卡 + 居中双行描边字幕。",
+      "description": "开场人物前景压头大字（支持 RMBG 抠像景深遮罩）+ 左上角 4 阶段胶囊进度条 + 围绕腰胸部的 3D 透视流光轨道与流转微卡 + 左右磨砂浮卡 + 居中双行描边字幕。",
       "visual_style": "轻奢演播室景深 + 珊瑚粉高光点缀 + 半透毛玻璃卡片",
       "sample_eyebrow": "AI 口播旗舰版",
-      "sample_title": "玻璃星轨 | 口播",
+      "sample_title": "流光环绕 | 口播",
       "sample_points": [
         {
           "side": "left",
@@ -108,7 +108,7 @@
         {
           "start_sec": 2.8,
           "end_sec": 5.6,
-          "text": "配合左上角阶段胶囊与三D透视星轨，把信息密度清晰拆解。"
+          "text": "配合左上角阶段胶囊与三D流光轨道，把信息密度清晰拆解。"
         },
         {
           "start_sec": 5.6,
@@ -160,13 +160,13 @@
         "decorations": {
           "stages": [
             "01选题",
-            "02星轨",
+            "02流光",
             "03浮卡",
             "04成片"
           ],
           "orbit_tags": [
             "入场 0.4s",
-            "3D 星轨",
+            "3D 流光轨",
             "毛玻璃卡",
             "双行字幕"
           ]
@@ -174,7 +174,7 @@
         "media_worker_config": {
           "eyebrow": "AI 口播旗舰版",
           "topic": "高效口播包装",
-          "hero_title": "玻璃星轨 | 口播",
+          "hero_title": "流光环绕 | 口播",
           "hero_eyebrow": "AI 口播旗舰版",
           "hero_duration_sec": 2.4,
           "enable_orbit": true,

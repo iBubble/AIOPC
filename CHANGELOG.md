@@ -2,6 +2,17 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.54] - 2027-01-02
+
+### 实测残留微修与单图 Turbo 8 步均衡解锁
+- **[Template Copy Cleanup] 口播模板与系统目录文案全面去同质化并支持老库幂等清洗（[talking_templates.json](file:///Users/gemini/Projects/Own/OPC/assets/templates/talking_templates.json)、[seed.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/db/seed.go)、[seed_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/db/seed_test.go)、[system_catalog.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/system_catalog.go)、[assets_catalogs_a.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_admin/assets_catalogs_a.go)、[presets.py](file:///Users/gemini/Projects/Own/OPC/media-worker/src/templates/presets.py)、[presets_catalog.py](file:///Users/gemini/Projects/Own/OPC/media-worker/src/templates/presets_catalog.py)、[glass_orbit.py](file:///Users/gemini/Projects/Own/OPC/media-worker/src/templates/glass_orbit.py)、[overlays.py](file:///Users/gemini/Projects/Own/OPC/media-worker/src/templates/overlays.py)）**：
+  - 保留 `glass_star_orbit` / `glass-orbit-presenter` / `tpl_glass_star` 技术标识符 100% 向后兼容，统一将前端可见名称与目录文案更新为「流光环绕口播」，并在 `seedBuiltinTalkingTemplates` 追加仅针对未改名历史默认行的幂等 `UPDATE` 清洗。
+- **[Avatar Copy Cleanup] 数字人页面清理历史品牌词残留（[index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/digital-human/index.tsx)、[FullDriveWizard.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/digital-human/FullDriveWizard.tsx)）**：
+  - 将页面副标题与组件注释统一为「全驱数字人三步向导」。
+- **[Smart Video `fl2va` Turbo 8 Unlock] 智能视频图生/首尾帧模式开放 `Turbo 8 步均衡` 预设与复用映射（[constants.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/constants.ts)、[SmartVideoTab.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/SmartVideoTab.tsx)）**：
+  - 开放 `fl2va` 模式选择 `Turbo 8 步均衡`，提交时动态映射 `turbo_mode: 'fl2v_turbo8'`（`ref2va` 仍保持 `'ref2v_turbo8'`），并在任务复用 `handleReuseTask` 同步识别 `fl2v_turbo8`。
+- **[Verification & Production Rollout]**：Go 5 个关联包 `-race` 测试与 ARM64 交叉编译、`media-worker pytest`（45 passed）及前端 `typecheck && build` 全通过；在途巡检 `ACTIVE_TOTAL=0` 后原子上线至 `20270102_123916`（`opc-backend` PID `6113`、`opc-media` PID `1577`），远端数据库 `talking_templates` 与公网 3 大页面实机复验均通过。
+
 ## [2.0.53] - 2027-01-02
 
 ### 全栈稳定性加固、算法提质（V1/V2 主力与 V3/V4 实机定界）、全驱/剪辑升级及文案去同质化

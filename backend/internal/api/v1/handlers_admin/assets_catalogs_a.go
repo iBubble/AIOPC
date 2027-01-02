@@ -1315,7 +1315,7 @@ func resHandleListCatalogAudits(d *common.Deps) http.HandlerFunc {
 }
 
 var resOfficialTalking19 = []struct{ id, name, category, renderer, pack string }{
-	{"glass-orbit-presenter", "玻璃星轨口播", "full_motion", "glass-orbit", "glass-orbit-presenter"},
+	{"glass-orbit-presenter", "流光环绕口播", "full_motion", "glass-orbit", "glass-orbit-presenter"},
 	{"stage-performance", "纵深舞台", "adu_scene", "adu-scene", "stage-performance"},
 	{"editorial-performance", "杂志分屏", "adu_scene", "adu-scene", "editorial-performance"},
 	{"kinetic-performance", "节拍字效舞台", "adu_scene", "adu-scene", "kinetic-performance"},

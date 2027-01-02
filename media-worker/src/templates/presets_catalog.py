@@ -7,7 +7,7 @@ from typing import Any
 WAVEB_TEMPLATES: dict[str, dict[str, Any]] = {
     "glass-orbit-presenter": {
         "id": "glass-orbit-presenter",
-        "name": "玻璃星轨口播",
+        "name": "流光环绕口播",
         "category": "旗舰动效口播",
         "description": "人物居中，背景高斯模糊扩展，SDF 折射毛玻璃卡片绕行，支持 RMBG+光流动态头遮罩与 3D 肩部星轨。",
         "renderer": "glass_orbit",

@@ -24,7 +24,7 @@ export const H3_STEP_PRESETS: {
   supportedModes: SmartVideoMode[];
 }[] = [
   { id: 'turbo_4', label: 'Turbo 4 步极速', steps: 5, turboMode: 'fl2v_turbo4', note: '极速文生 / 首尾帧 · ~15-17s', supportedModes: ['fast_t2v', 'fl2va'] },
-  { id: 'turbo_8', label: 'Turbo 8 步均衡', steps: 9, turboMode: 'ref2v_turbo8', note: '多图参考推荐 · ~25s', supportedModes: ['ref2va'] },
+  { id: 'turbo_8', label: 'Turbo 8 步均衡', steps: 9, turboMode: 'ref2v_turbo8', note: '首尾帧 / 多图参考 · 9步均衡', supportedModes: ['fl2va', 'ref2va'] },
   { id: 'std_28', label: '标准 25 步精绘', steps: 25, turboMode: '', note: '标准文生首选 · 电影光影', supportedModes: ['t2va', 'fl2va', 'ref2va'] },
 ];
 

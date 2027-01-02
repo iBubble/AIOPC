@@ -16,7 +16,8 @@ export const DIRECTOR_MODES: { id: DirectorMode; label: string; desc: string }[]
 ];
 
 export const DIRECTOR_WORKFLOWS: { id: DirectorWorkflowId; name: string; desc: string }[] = [
-  { id: 'DIRECTOR_CINEMA_21', name: 'DIRECTOR_CINEMA_21（21 步电影精修 · 默认推荐）', desc: '21 步原生 res_multistep · 768px · anti_liquify=max，大幅抑制肢体扭曲与伪人声' },
+  { id: 'DIRECTOR_CINEMA_16', name: 'DIRECTOR_CINEMA_16（16 步全稠密均衡 · 默认推荐）', desc: '16 步原生 res_multistep · 768px · anti_liquify=max，实测较 21 步提速 ~25%–28% 且五官五指清晰无损' },
+  { id: 'DIRECTOR_CINEMA_21', name: 'DIRECTOR_CINEMA_21（21 步极致保留）', desc: '21 步原生 res_multistep · 768px · anti_liquify=max，复杂运镜与商业精修极致保留' },
   { id: 'DIRECTOR_TESTED8', name: 'DIRECTOR_TESTED8（v1.2 8步均衡加速）', desc: '升级 Turbo v1.2 8 步均衡 + 反液化保护，兼顾音画质量与出片速度' },
   { id: 'TURBO_8', name: 'TURBO_8（8 步高速流畅）', desc: '快速生成多镜头串联预演，高吞吐优先' },
   { id: 'VIDEO_REPLICA', name: 'VIDEO_REPLICA（动作与参考复刻）', desc: '强化参考视频/动作白模与多主体锁定' },
@@ -70,12 +71,12 @@ export const DEFAULT_DIRECTOR_ENHANCEMENTS: DirectorEnhancements = {
   tailClipInertia: false,
 };
 
-/** 导演台默认高级参数（对齐 V2 推荐档位 DIRECTOR_CINEMA_21：21 步 / 768px / res_multistep / anti_liquify=max） */
+/** 导演台默认高级参数（对齐默认推荐档位 DIRECTOR_CINEMA_16：16 步 / 768px / res_multistep / anti_liquify=max） */
 export const DEFAULT_DIRECTOR_ADVANCED: DirectorAdvancedParams = {
   shortEdge: 768,
   fps: 24,
   cfg: 1.0,
-  steps: 21,
+  steps: 16,
   samplerMode: 'res_multistep',
   scheduler: 'simple',
   flowShift: 12.0,
@@ -104,6 +105,16 @@ export function createDefaultSegment(index: number): DirectorSegment {
 export function resolveWorkflowAdvancedPreset(
   workflowId?: DirectorWorkflowId | string,
 ): Partial<DirectorAdvancedParams> {
+  if (workflowId === 'DIRECTOR_CINEMA_16') {
+    return {
+      steps: 16,
+      flowShift: 12.0,
+      audioFlowShift: 3.0,
+      samplerMode: 'res_multistep',
+      antiLiquify: 'max',
+      shortEdge: 768,
+    };
+  }
   if (workflowId === 'DIRECTOR_CINEMA_21') {
     return {
       steps: 21,

@@ -389,17 +389,19 @@ func TestDirectorCinema21DefaultsSmartLoRASelfLiftInputAudiosAndContinuity(t *te
 	data := envResp.Data.(map[string]any)
 	meta := data["director_meta"].(map[string]any)
 	if meta["anti_liquify"] != "max" || toFloat(meta["flow_shift"]) != 12.0 || toFloat(meta["audio_flow_shift"]) != 3.0 || toInt(meta["short_edge"]) != 768 {
-		t.Fatalf("DIRECTOR_CINEMA_21 默认 director_meta 异常: %+v", meta)
+		t.Fatalf("DIRECTOR_CINEMA_16 默认 director_meta 异常: %+v", meta)
 	}
 
 	mu.Lock()
-	defer mu.Unlock()
-	if len(caps) != 2 {
-		t.Fatalf("期望 2 次 H3 推理，实际 %d", len(caps))
+	capsCopy := append([]dirCap(nil), caps...)
+	caps = nil
+	mu.Unlock()
+	if len(capsCopy) != 2 {
+		t.Fatalf("期望 2 次 H3 推理，实际 %d", len(capsCopy))
 	}
-	c1, c2 := caps[0], caps[1]
-	if c1.Steps != "21" || c1.FlowShift != "12" || c1.ShortEdge != "768" || c1.Extra["sampler_mode"] != "res_multistep" || c1.Extra["anti_liquify"] != "max" || c1.Extra["audio_flow_shift"] != float64(3) {
-		t.Fatalf("第 1 段未对齐 DIRECTOR_CINEMA_21 或 SelfLift 仍误切 euler: %+v", c1)
+	c1, c2 := capsCopy[0], capsCopy[1]
+	if c1.Steps != "16" || c1.FlowShift != "12" || c1.ShortEdge != "768" || c1.Extra["sampler_mode"] != "res_multistep" || c1.Extra["anti_liquify"] != "max" || c1.Extra["audio_flow_shift"] != float64(3) {
+		t.Fatalf("第 1 段未对齐 DIRECTOR_CINEMA_16 或 SelfLift 仍误切 euler: %+v", c1)
 	}
 	if !strings.Contains(c1.LoRA, "h3-realism-people") {
 		t.Fatalf("人物近景未自动挂载 h3-realism-people: %s", c1.LoRA)
@@ -412,6 +414,29 @@ func TestDirectorCinema21DefaultsSmartLoRASelfLiftInputAudiosAndContinuity(t *te
 	}
 	if !strings.Contains(c2.Prompt, "Established state:") || !strings.Contains(c2.Prompt, "(Visual continuity locks:") {
 		t.Fatalf("第 2 段未接入多段连贯去重策略: %q", c2.Prompt)
+	}
+
+	// 验证显式传入 DIRECTOR_CINEMA_21 保留 21 步极致档兼容
+	rec21, env21 := env.doJSON(t, http.MethodPost, "/api/v1/videos/director/submit", map[string]any{
+		"title":       "影院21步保留验证",
+		"workflow_id": "DIRECTOR_CINEMA_21",
+		"common_params": map[string]any{
+			"aspect_ratio": "16:9",
+			"sound_mode":   "mute",
+		},
+		"segments": []map[string]any{
+			{"index": 1, "mode": "t2v", "duration_sec": 4, "prompt": "空镜头城市夜景航拍"},
+		},
+		"sync": true,
+	})
+	if rec21.Code != http.StatusOK || env21.Code != 0 {
+		t.Fatalf("DIRECTOR_CINEMA_21 兼容提交失败: code=%d body=%s", rec21.Code, rec21.Body.String())
+	}
+	mu.Lock()
+	caps21 := append([]dirCap(nil), caps...)
+	mu.Unlock()
+	if len(caps21) != 1 || caps21[0].Steps != "21" || caps21[0].Extra["anti_liquify"] != "max" {
+		t.Fatalf("DIRECTOR_CINEMA_21 期望保持 21 步全稠密 max: %+v", caps21)
 	}
 }
 

@@ -81,7 +81,7 @@ export const DirectorAdvancedPanel: React.FC<DirectorAdvancedPanelProps> = ({
             </label>
             <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">采样步数 (Steps)</span>
-              <input type="number" min={1} max={50} value={advanced.steps} onChange={(e) => onAdvancedChange({ steps: Number(e.target.value) || 21 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
+              <input type="number" min={1} max={50} value={advanced.steps} onChange={(e) => onAdvancedChange({ steps: Number(e.target.value) || 16 })} className="studio-input w-full rounded-lg px-2 py-1 font-mono text-[11px]" />
             </label>
             <label className="space-y-1">
               <span className="text-[10px] text-[var(--text-secondary)]">声音策略</span>

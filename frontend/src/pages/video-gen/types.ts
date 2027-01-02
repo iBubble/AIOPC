@@ -91,7 +91,7 @@ export interface LongWriteSegment {
   validation_report?: H3ValidationReport;
 }
 
-export type GridQualityPreset = 'cinema_21' | 'cinema_max' | 'pika_fast' | 'turbo_8';
+export type GridQualityPreset = 'cinema_16' | 'cinema_21' | 'cinema_max' | 'pika_fast' | 'turbo_8';
 
 export interface GridCellItem {
   id: string;

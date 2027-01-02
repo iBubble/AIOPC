@@ -549,7 +549,7 @@ export const GridStoryboardTab: React.FC<GridStoryboardTabProps> = ({ loras, men
                   title: activeSheet.title,
                   aspectRatio: activeSheet.aspect_ratio || aspectRatio,
                   mode: 'fl2v',
-                  workflowId: 'DIRECTOR_CINEMA_21',
+                  workflowId: 'DIRECTOR_CINEMA_16',
                   soundMode: 'ambient',
                   segments: shots.map((s, idx) => {
                     const chainFromPrev = idx > 0 && s.continuous_with_prev !== false;

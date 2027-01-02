@@ -200,7 +200,7 @@ type gridShotItem struct {
 }
 
 type gridComposeQualityOptions struct {
-	QualityPreset string // cinema_21 | cinema_max | pika_fast | turbo_8
+	QualityPreset string // cinema_16 | cinema_21 | cinema_max | pika_fast | turbo_8
 	ShortEdge     int    // 768 | 544 | 512
 	AntiLiquify   string // balanced | max | off
 	FaceRefine    bool   // 默认 true
@@ -231,14 +231,19 @@ func resolveGridQualitySettings(opts gridComposeQualityOptions) (preset, turboMo
 		if crf < 12 || crf > 28 {
 			crf = 16
 		}
-	default:
-		preset = "cinema_21"
+	case "cinema_21":
 		turboMode, steps, flowShift, samplerMode = "", 21, 12.0, "res_multistep"
 		if al == "max" || al == "off" || al == "balanced" {
 			antiLiquify = al
 		} else {
-			antiLiquify = "balanced"
+			antiLiquify = "max"
 		}
+		if crf < 12 || crf > 28 {
+			crf = 16
+		}
+	default:
+		preset = "cinema_16"
+		turboMode, steps, flowShift, samplerMode, antiLiquify = "", 16, 12.0, "res_multistep", "max"
 		if crf < 12 || crf > 28 {
 			crf = 16
 		}
@@ -593,13 +598,13 @@ func adaptPromptForContinuousBridge(prompt, nextPrompt string) string {
 func executeGridComposeWithResume(ctx context.Context, d *common.Deps, wsID, userID, taskID, ratio string, fps int, shots []gridShotItem, resume bool) (*savedAsset, error) {
 	return executeGridComposeFull(ctx, d, wsID, userID, taskID, ratio, fps, shots, resume,
 		gridComposeAudioOptions{AutoSFX: true, AutoBGM: true},
-		gridComposeQualityOptions{QualityPreset: "cinema_21", ShortEdge: 768, AntiLiquify: "balanced", FaceRefine: true, CRF: 16},
+		gridComposeQualityOptions{QualityPreset: "cinema_16", ShortEdge: 768, AntiLiquify: "max", FaceRefine: true, CRF: 16},
 	)
 }
 
 func executeGridComposeWithResumeAndAudio(ctx context.Context, d *common.Deps, wsID, userID, taskID, ratio string, fps int, shots []gridShotItem, resume bool, audioOpts gridComposeAudioOptions) (*savedAsset, error) {
 	return executeGridComposeFull(ctx, d, wsID, userID, taskID, ratio, fps, shots, resume, audioOpts,
-		gridComposeQualityOptions{QualityPreset: "cinema_21", ShortEdge: 768, AntiLiquify: "balanced", FaceRefine: true, CRF: 16},
+		gridComposeQualityOptions{QualityPreset: "cinema_16", ShortEdge: 768, AntiLiquify: "max", FaceRefine: true, CRF: 16},
 	)
 }
 

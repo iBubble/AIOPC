@@ -137,9 +137,9 @@ func readGridComposeSettings(params map[string]any) (ratio string, fps int, auto
 		faceRefine = v
 	}
 	qOpts = gridComposeQualityOptions{
-		QualityPreset: fallbackStr(readStringAny(params, "quality_preset"), "cinema_21"),
+		QualityPreset: fallbackStr(readStringAny(params, "quality_preset"), "cinema_16"),
 		ShortEdge:     toInt(params["short_edge"]),
-		AntiLiquify:   readStringAny(params, "anti_liquify"),
+		AntiLiquify:   fallbackStr(readStringAny(params, "anti_liquify"), "max"),
 		FaceRefine:    faceRefine,
 		CRF:           toInt(params["crf"]),
 	}

@@ -66,7 +66,7 @@ const VideoGenPage: React.FC = () => {
 
   const [directorTitle, setDirectorTitle] = useState('');
   const [directorMode, setDirectorMode] = useState<DirectorMode>('t2v');
-  const [directorWorkflow, setDirectorWorkflow] = useState<DirectorWorkflowId>('DIRECTOR_CINEMA_21');
+  const [directorWorkflow, setDirectorWorkflow] = useState<DirectorWorkflowId>('DIRECTOR_CINEMA_16');
   const [directorRatio, setDirectorRatio] = useState('16:9');
   const [directorSegments, setDirectorSegments] = useState<DirectorSegment[]>([createDefaultSegment(1)]);
   const [incomingCommonImages, setIncomingCommonImages] = useState<UploadedMediaSlot[]>([]);
@@ -602,7 +602,7 @@ const VideoGenPage: React.FC = () => {
             setTasks((prev) => [t, ...prev.filter((x) => x.id !== t.id)]);
             setDirectorTitle('');
             setDirectorMode('t2v');
-            setDirectorWorkflow('DIRECTOR_CINEMA_21');
+            setDirectorWorkflow('DIRECTOR_CINEMA_16');
             setDirectorRatio('16:9');
             setDirectorSegments([createDefaultSegment(1)]);
             void fetchTasks();

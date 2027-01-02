@@ -53,7 +53,7 @@ export const DEFAULT_TELEMETRY: HostTelemetry = {
 };
 
 export const DEFAULT_WORKFLOWS: WorkflowItem[] = [
-  { id: 'DIRECTOR_CINEMA_21', name: '全功能导演台 21 步电影精修流', module: '视频生成', engine: 'MiniMax-H3', status: 'ready', max_duration_sec: 10, description: '支持 t2va / fl2va / ref2va 6 大模式，21 步原生 res_multistep + 反液化保护与导演包复用。', tags: ['多段连贯', '参考一致性'] },
+  { id: 'DIRECTOR_CINEMA_16', name: '全功能导演台 16 步全稠密均衡流', module: '视频生成', engine: 'MiniMax-H3', status: 'ready', max_duration_sec: 10, description: '支持 t2va / fl2va / ref2va 6 大模式，默认 16 步全稠密 res_multistep + 反液化保护（兼容 21 步极致保留）。', tags: ['多段连贯', '参考一致性'] },
   { id: 'SMART_CLIP_ORBIT', name: '流光环绕口播全自动流水线', module: '智能剪辑', engine: 'Whisper + Qwen3.8 + MediaWorker', status: 'ready', description: '自动词级 ASR + 高光切片 + RMBG 前景压字 + 剪映草稿 / OTIO 导出。', tags: ['RMBG 压字', '30fps 审片'] },
   { id: 'AVATAR_LONG_SEG', name: '长音频分段数字人口型驱动', module: '数字人', engine: 'MiniMax-H3 Ref2VA + Lipsync', status: 'ready', description: '自动按语意切分长音频并逐段接续人物动作，保留原始高保真音轨。', tags: ['长视频分段', '原声保留'] },
   { id: 'ECOMMERCE_SUITE', name: '电商一图生整套（11/15/25 张）', module: '图片生成', engine: 'Z-Image-Turbo + Qwen-Edit', status: 'ready', description: '8 大主流电商平台视觉规范，四分类打包流式 ZIP 与失败子图定向重试。', tags: ['8 平台规范', '流式 ZIP'] },

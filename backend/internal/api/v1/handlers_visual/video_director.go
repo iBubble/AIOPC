@@ -57,7 +57,7 @@ type directorSegmentInput struct {
 
 type directorSubmitReq struct {
 	Title                  string                 `json:"title"`
-	WorkflowID             string                 `json:"workflow_id"` // 默认 DIRECTOR_CINEMA_21，保留 TURBO_8 | VIDEO_REPLICA | V8_STREAM_1080P | DIRECTOR_TESTED8 | DIRECTOR_COOPERATIVE8 向后兼容
+	WorkflowID             string                 `json:"workflow_id"` // 默认 DIRECTOR_CINEMA_16，保留 DIRECTOR_CINEMA_21 | TURBO_8 | VIDEO_REPLICA | V8_STREAM_1080P | DIRECTOR_TESTED8 | DIRECTOR_COOPERATIVE8 向后兼容
 	CommonParams           directorCommonParams   `json:"common_params"`
 	Segments               []directorSegmentInput `json:"segments"`
 	SelectedSegmentIndices []int                  `json:"selected_segment_indices"`
@@ -83,6 +83,7 @@ var allowedDirectorWorkflows = map[string]struct {
 	"V8_STREAM_1080P":       {TurboMode: "", Steps: 25, ShortEdge: 1080},
 	"DIRECTOR_TESTED8":      {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
 	"DIRECTOR_COOPERATIVE8": {TurboMode: "ref2v_turbo8", Steps: 9, ShortEdge: 768},
+	"DIRECTOR_CINEMA_16":    {TurboMode: "", Steps: 16, ShortEdge: 768},
 	"DIRECTOR_CINEMA_21":    {TurboMode: "", Steps: 21, ShortEdge: 768},
 }
 
@@ -267,14 +268,14 @@ func handleDirectorSubmit(d *common.Deps) http.HandlerFunc {
 		}
 		wfID := strings.ToUpper(strings.TrimSpace(req.WorkflowID))
 		if wfID == "" {
-			wfID = "DIRECTOR_CINEMA_21"
+			wfID = "DIRECTOR_CINEMA_16"
 		}
 		wfSpec, okWF := allowedDirectorWorkflows[wfID]
 		if !okWF {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的工作流方案，仅支持 TURBO_8/VIDEO_REPLICA/V8_STREAM_1080P/DIRECTOR_TESTED8/DIRECTOR_COOPERATIVE8/DIRECTOR_CINEMA_21")
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的工作流方案，仅支持 TURBO_8/VIDEO_REPLICA/V8_STREAM_1080P/DIRECTOR_TESTED8/DIRECTOR_COOPERATIVE8/DIRECTOR_CINEMA_16/DIRECTOR_CINEMA_21")
 			return
 		}
-		// 对齐 DIRECTOR_CINEMA_21 默认精修契约（21步 res_multistep / flow_shift=12.0 / audio_flow_shift=3.0 / anti_liquify="max" / short_edge=768）
+		// 对齐 DIRECTOR_CINEMA_16 / DIRECTOR_CINEMA_21 精修契约（原生 res_multistep / flow_shift=12.0 / audio_flow_shift=3.0 / anti_liquify="max" / short_edge=768）
 		if wfSpec.TurboMode == "" {
 			if strings.TrimSpace(req.CommonParams.AntiLiquify) == "" {
 				req.CommonParams.AntiLiquify = "max"

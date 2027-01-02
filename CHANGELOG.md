@@ -2,6 +2,18 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.57] - 2027-01-02
+
+### 导演台与宫格精修升级 16 步全稠密默认均衡（保留 21 步极致保留双档）并暂缓二期内核补丁
+- **[A/B Benchmark Basis] 零内核改动 6 组控制变量实测定界（[patch_a_stage0_benchmark_report.md](file:///Users/gemini/.gemini/antigravity/brain/73413aed-1b7b-4f21-9a11-ca3caef36b60/patch_a_stage0_benchmark_report.md)）**：
+  - 实证 `quality="high"`（`R=0.04`）在 `21` 步下 `0` 缓存命中且产物 MD5 一致、`12` 步（`G6_12_max`）跌破锐度底线、`balanced` 轻缓存虽更快但在快速抬手处现轻微虚糊；确认 **`16` 步 + `anti_liquify="max"`（`G3_16_max`）** 为零改动宿主机下的最优无损甜点档（DiT `112.0s → 81.0s` `-27.7%`，引擎净耗时 `126.37s → 94.82s` `-25.0%`，人脸与五指细节清晰过关）。因此同意暂缓重启 `srvor-h3-video` 挂载 `Patch A v2`。
+- **[Backend Dual-Preset Upgrade & Tests] 导演台 `DIRECTOR_CINEMA_16` 与宫格 `cinema_16` 升级及向后兼容（[video_director.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_director.go)、[video_grid.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_grid.go)、[video_grid_segment_ops.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_grid_segment_ops.go)、[video_fast_v2_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/video_fast_v2_test.go)、[grid_mask_v2_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_visual/grid_mask_v2_test.go)）**：
+  - `allowedDirectorWorkflows` 与默认工作流升级为 `DIRECTOR_CINEMA_16`（`16` 步 `res_multistep`、`flow_shift=12.0`、`audio_flow_shift=3.0`、`anti_liquify="max"`、`short_edge=768`），完整保留 `DIRECTOR_CINEMA_21`（`21` 步）兼容性。
+  - `resolveGridQualitySettings` 默认及 `cinema_16` 升级为 `16` 步且强制锁定 `anti_liquify="max"`，显式 `cinema_21` 保留 `21` 步且支持 `max`/`balanced`；补充 `TestResolveGridQualitySettings16And21DualPresets` 与 `DIRECTOR_CINEMA_21` 兼容单测。
+- **[Frontend Dual-Option UI Sync] 前端默认预设与双档选择器对齐（[typesDirector.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/typesDirector.ts)、[constantsDirector.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/constantsDirector.ts)、[video-gen/index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/index.tsx)、[DirectorAdvancedPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/DirectorAdvancedPanel.tsx)、[types.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/types.ts)、[GridStoryboardDrawer.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/GridStoryboardDrawer.tsx)、[GridStoryboardTab.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/image-gen/GridStoryboardTab.tsx)、[system-center/constants.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/system-center/constants.ts)）**：
+  - 导演台与宫格分镜拆格器默认预设升级为 `16 步全稠密均衡`，保留 `21 步极致保留` 选项联动；`cinema_16` 锁定 `max` 防液化保护，`cinema_21` 保持手动微调解锁。
+- **[Verification, Guard & Production Rollout]**：`go vet ./...`、`handlers_visual` `-race`（29.347s PASS）、ARM64 交叉编译及前端 `typecheck && build`（2027 modules）全通过；对在途任务 `tsk_b484b4ed-afc` 执行 `online_task_guard.sh pause` 快照保护后通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `/mnt/data/opc/frontend-releases/20270102_170826`（`opc-backend` PID `560566`、`opc-media` PID `559510`），核验该任务自动恢复续跑第 `2/2` 段，并完成公网 `https://opc.liukun.com` 导演台与宫格弹窗双档 UI 实机复验。
+
 ## [2.0.56] - 2027-01-02
 
 ### 登录页手机验证码密码找回功能

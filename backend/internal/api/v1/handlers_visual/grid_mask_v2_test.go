@@ -722,3 +722,33 @@ func TestGridTaskSegmentRegenerateAndRestitch(t *testing.T) {
 		t.Fatalf("重新成片期望保留新时长 [4,5,4] 并复用原 bgm_path: %+v", cc)
 	}
 }
+
+func TestResolveGridQualitySettings16And21DualPresets(t *testing.T) {
+	// 1. 默认空值与显式 cinema_16：16 步全稠密均衡，即使误传 balanced 也锁定 anti_liquify=max
+	for _, qp := range []string{"", "cinema_16"} {
+		preset, turbo, steps, flowShift, sampler, antiLiq, se, crf := resolveGridQualitySettings(gridComposeQualityOptions{
+			QualityPreset: qp,
+			ShortEdge:     768,
+			AntiLiquify:   "balanced",
+			CRF:           16,
+		})
+		if preset != "cinema_16" || turbo != "" || steps != 16 || flowShift != 12.0 || sampler != "res_multistep" || antiLiq != "max" || se != 768 || crf != 16 {
+			t.Fatalf("preset=%q 解析异常: got=(%q,%q,%d,%.1f,%q,%q,%d,%d)", qp, preset, turbo, steps, flowShift, sampler, antiLiq, se, crf)
+		}
+	}
+
+	// 2. 显式 cinema_21：保留 21 步极致档，默认 max，显式 balanced 时尊重兼容
+	p21, t21, st21, fs21, sm21, al21, se21, crf21 := resolveGridQualitySettings(gridComposeQualityOptions{
+		QualityPreset: "cinema_21",
+	})
+	if p21 != "cinema_21" || t21 != "" || st21 != 21 || fs21 != 12.0 || sm21 != "res_multistep" || al21 != "max" || se21 != 768 || crf21 != 16 {
+		t.Fatalf("cinema_21 默认解析异常: (%q,%q,%d,%.1f,%q,%q,%d,%d)", p21, t21, st21, fs21, sm21, al21, se21, crf21)
+	}
+	p21b, _, st21b, _, _, al21b, _, _ := resolveGridQualitySettings(gridComposeQualityOptions{
+		QualityPreset: "cinema_21",
+		AntiLiquify:   "balanced",
+	})
+	if p21b != "cinema_21" || st21b != 21 || al21b != "balanced" {
+		t.Fatalf("cinema_21 balanced 兼容异常: (%q,%d,%q)", p21b, st21b, al21b)
+	}
+}

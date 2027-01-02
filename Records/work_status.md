@@ -1,5 +1,12 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2027-01-02 17:11 CST
+- ✅ Done:
+  - 落地 `v2.0.57`：基于 6 组 A/B 实测将导演台与宫格默认预设由 `21` 步升级为 `16` 步全稠密均衡（`DIRECTOR_CINEMA_16` / `cinema_16`，省时 ~25%–28% 且无损五官五指），完整保留 `21` 步极致档（`DIRECTOR_CINEMA_21` / `cinema_21`）联动；暂缓重启 `srvor-h3-video` 打 Patch A v2。
+  - 回归门禁全绿（`go vet ./...`、`handlers_visual` `-race` 29.347s、ARM64 编译、前端 `typecheck && build`）；在途 `tsk_b484b4ed-afc` 经 [online_task_guard.sh](file:///Users/gemini/.gemini/antigravity/brain/73413aed-1b7b-4f21-9a11-ca3caef36b60/scratch/online_task_guard.sh) 优雅暂停护航后原子上线至 `20270102_170826`，核验已自动续跑第 `2/2` 段并完成公网双档 UI 实机复验。
+- ⏳ To-Do:
+  - 等待用户决定是否将本地 `v2.0.53`–`v2.0.57` 推送 GitHub `origin/main`；未来若 `768px` 高频场景仍需压降步数，再排期 Patch A v2。
+
 ## 📅 2027-01-02 16:05 CST
 - ✅ Done:
   - 完成登录页手机验证码密码找回全栈闭环：[service.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/service.go) 实现注册/找回双场景隔离与跨场景 IP 限流，[auth_sms.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/auth_sms.go) 与 [auth_password_reset.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/auth_password_reset.go) 新增 `POST /api/v1/auth/password/reset`（支持关闭注册时找回，改密递增 `session_version` 并吊销全端会话）；前端在 [AuthContext.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/contexts/AuthContext.tsx)、[SmsCaptchaModal.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/SmsCaptchaModal.tsx)、[useAuthForm.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/useAuthForm.ts)、[ResetPasswordFields.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/ResetPasswordFields.tsx) 与 [AuthFormPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AuthFormPanel.tsx) 接入「忘记密码？」入口与双主题表单。
@@ -16,11 +23,3 @@
   - 完成远端 bundle 文案校验、PostgreSQL `permissions` 表与公网 HTTP 200 复验，并更新 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md) 为 `v2.0.55` 同批本地提交锁定。
 - ⏳ To-Do:
   - 等待用户决定是否将 `v2.0.53`–`v2.0.55` 本地提交推送至 GitHub，以及是否排期二期 SRVOR 推理层 Patch A 预研。
-
-## 📅 2027-01-02 12:41 CST
-- ✅ Done:
-  - 完成 3 处低风险残留清零：口播模板/系统目录/侧车统一 `"流光环绕口播"` 并幂等清洗生产数据库、数字人页面清除 `"紫韵"` 文案、智能视频 `fl2va` 模式开放 `Turbo 8 步均衡`（透传与复用支持 `fl2v_turbo8`）。
-  - 回归门禁全绿通过（Go 5 包 `-race` + ARM64 编译、`media-worker pytest` 45/45、前端 `typecheck && build`），5 表巡检 `ACTIVE_TOTAL=0` 后原子上线至 `20270102_123916`。
-  - 复核远端 PostgreSQL `talking_templates` 清洗生效（0 残留）并通过公网 `admin` 浏览器会话完成 3 页 UI 与接口 JSON 复验，更新 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md) 并本地提交锁定。
-- ⏳ To-Do:
-  - 等待用户决定是否将 `v2.0.53`–`v2.0.54` 推送 GitHub，以及是否排期二期 SRVOR 推理层 Patch A 预研。

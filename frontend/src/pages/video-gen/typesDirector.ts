@@ -5,6 +5,7 @@ export type DirectorMode = 't2v' | 'i2v' | 'fl2v' | 'v2v' | 'rv2v' | 'r2v';
 
 export type DirectorWorkflowId =
   | 'DIRECTOR_TESTED8'
+  | 'DIRECTOR_CINEMA_16'
   | 'DIRECTOR_CINEMA_21'
   | 'TURBO_8'
   | 'VIDEO_REPLICA'

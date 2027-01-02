@@ -77,9 +77,9 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({
   const [writingAi, setWritingAi] = useState(false);
   const [autoSfx, setAutoSfx] = useState(true);
   const [autoBgm, setAutoBgm] = useState(true);
-  const [qualityPreset, setQualityPreset] = useState<GridQualityPreset>('cinema_21');
+  const [qualityPreset, setQualityPreset] = useState<GridQualityPreset>('cinema_16');
   const [shortEdge, setShortEdge] = useState<768 | 544>(768);
-  const [antiLiquify, setAntiLiquify] = useState<'balanced' | 'max' | 'off'>('balanced');
+  const [antiLiquify, setAntiLiquify] = useState<'balanced' | 'max' | 'off'>('max');
   const [faceRefine, setFaceRefine] = useState(true);
   const [composing, setComposing] = useState<'all' | 'kept' | null>(null);
   const [statusText, setStatusText] = useState('');
@@ -191,7 +191,7 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({
     }
     if (typeof snap.brief === 'string' && !brief.trim()) setBrief(snap.brief);
     const qp = String(snap.quality_preset ?? '');
-    if (qp === 'cinema_21' || qp === 'cinema_max' || qp === 'pika_fast' || qp === 'turbo_8') setQualityPreset(qp);
+    if (qp === 'cinema_16' || qp === 'cinema_21' || qp === 'cinema_max' || qp === 'pika_fast' || qp === 'turbo_8') setQualityPreset(qp);
     if (Number(snap.short_edge) === 544 || Number(snap.short_edge) === 768) setShortEdge(Number(snap.short_edge) as 768 | 544);
     const al = String(snap.anti_liquify ?? '');
     if (al === 'balanced' || al === 'max' || al === 'off') setAntiLiquify(al);
@@ -445,9 +445,9 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({
       setWriter('qwen_local');
       setAutoSfx(true);
       setAutoBgm(true);
-      setQualityPreset('cinema_21');
+      setQualityPreset('cinema_16');
       setShortEdge(768);
-      setAntiLiquify('balanced');
+      setAntiLiquify('max');
       setFaceRefine(true);
       setStatusText('');
       setErrorMsg(null);
@@ -657,11 +657,12 @@ export const GridStoryboardDrawer: React.FC<GridStoryboardDrawerProps> = ({
                 onChange={(e) => {
                   const next = e.target.value as GridQualityPreset;
                   setQualityPreset(next);
-                  setAntiLiquify(next === 'cinema_21' ? 'balanced' : 'max');
+                  setAntiLiquify('max');
                 }}
                 className="bg-transparent text-xs font-medium text-[var(--text-primary)] outline-none"
               >
-                <option value="cinema_21">电影精绘 21步（无马赛克推荐）</option>
+                <option value="cinema_16">16步全稠密均衡（默认推荐 · 提速~25%）</option>
+                <option value="cinema_21">21步极致保留（电影精绘）</option>
                 <option value="cinema_max">终稿超清 25步（全稠密最高画质）</option>
                 <option value="pika_fast">Pika 4步极速锐利（全稠密）</option>
                 <option value="turbo_8">Turbo 8步 Euler（全稠密防网格）</option>

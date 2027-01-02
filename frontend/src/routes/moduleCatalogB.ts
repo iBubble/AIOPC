@@ -1,6 +1,6 @@
 import type { ModuleMeta } from './moduleCatalogA';
 
-/** 后 11 个核心模块（分组：复刻与运营矩阵 / 资产与系统） */
+/** 后 12 个核心模块（分组：复刻与运营矩阵 / 资产与系统） */
 export const MODULE_CATALOG_PART_B: ModuleMeta[] = [
   {
     code: '06',
@@ -113,6 +113,23 @@ export const MODULE_CATALOG_PART_B: ModuleMeta[] = [
       { id: 'ecommerce-sets', label: '电商套图包', description: '按项目归档电商套图并支持分类结构流式 ZIP 打包' },
     ],
     endpoints: ['GET /api/v1/assets', 'POST /api/v1/uploads/init', 'POST /api/v1/assets/batch-zip'],
+  },
+  {
+    code: '18',
+    slug: 'prompt-library',
+    path: '/prompt-library',
+    name: '提示词库',
+    eyebrow: '18 · PROMPT & DIRECTOR PACKS',
+    description: '导演包资产管理与多模态大师提示词库，支持搜索、一键复用与 ZIP 跨机迁移导入导出。',
+    icon: 'BookMarked',
+    group: 'assets-system',
+    defaultSidebarVisible: false,
+    managedInAdmin: true,
+    tabs: [
+      { id: 'director-packs', label: '导演包管理', description: '导演包搜索、保存、一键复用与 ZIP 导入导出' },
+      { id: 'master-prompts', label: '大师提示词库', description: '覆盖 t2i / i2i / video / digital_human / music 全模态' },
+    ],
+    endpoints: ['GET /api/v1/prompt-library/packs', 'GET /api/v1/prompt-library/prompts'],
   },
   {
     code: '17',

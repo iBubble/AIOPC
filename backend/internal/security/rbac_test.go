@@ -257,3 +257,51 @@ func TestRequireAnyPermissionMiddleware(t *testing.T) {
 		t.Fatalf("rbac=nil 降级含 menu:* 路由期望 200，实际 %d", recNilMenu.Code)
 	}
 }
+
+func TestFrontMenuDirectorStoryboardPlacement(t *testing.T) {
+	perms := BuiltinPermissions()
+	byCode := make(map[string]PermissionDef, len(perms))
+	for _, p := range perms {
+		byCode[p.Code] = p
+	}
+
+	product360, ok1 := byCode["menu:product-360"]
+	director, ok2 := byCode["menu:director-storyboard"]
+	videoHD, ok3 := byCode["menu:video-hd"]
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("缺少目标前台菜单权限定义: product360=%v director=%v videoHD=%v", ok1, ok2, ok3)
+	}
+	if director.Module != "front_visual" {
+		t.Fatalf("期望 menu:director-storyboard 归属 front_visual，实际 %s", director.Module)
+	}
+	if director.Name != "导演分镜系统" {
+		t.Fatalf("期望 menu:director-storyboard 名称为「导演分镜系统」，实际 %s", director.Name)
+	}
+	if !(product360.SortOrder < director.SortOrder && director.SortOrder < videoHD.SortOrder) {
+		t.Fatalf("期望排序顺序 product-360(%d) < director-storyboard(%d) < video-hd(%d)", product360.SortOrder, director.SortOrder, videoHD.SortOrder)
+	}
+}
+
+func TestFrontMenuPromptLibraryPlacement(t *testing.T) {
+	perms := BuiltinPermissions()
+	byCode := make(map[string]PermissionDef, len(perms))
+	for _, p := range perms {
+		byCode[p.Code] = p
+	}
+
+	assetLib, ok1 := byCode["menu:asset-lib"]
+	promptLib, ok2 := byCode["menu:prompt-library"]
+	historyProjects, ok3 := byCode["menu:history-projects"]
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("缺少目标前台菜单权限定义: assetLib=%v promptLib=%v historyProjects=%v", ok1, ok2, ok3)
+	}
+	if promptLib.Module != "front_assets_system" {
+		t.Fatalf("期望 menu:prompt-library 归属 front_assets_system，实际 %s", promptLib.Module)
+	}
+	if promptLib.Name != "提示词库" {
+		t.Fatalf("期望 menu:prompt-library 名称为「提示词库」，实际 %s", promptLib.Name)
+	}
+	if !(assetLib.SortOrder < promptLib.SortOrder && promptLib.SortOrder < historyProjects.SortOrder) {
+		t.Fatalf("期望排序顺序 asset-lib(%d) < prompt-library(%d) < history-projects(%d)", assetLib.SortOrder, promptLib.SortOrder, historyProjects.SortOrder)
+	}
+}

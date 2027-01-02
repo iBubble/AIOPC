@@ -39,7 +39,7 @@ export const MODULE_GROUPS: ModuleGroupMeta[] = [
   { id: 'assets-system', label: '资产与系统', enLabel: 'ASSETS & SYSTEM' },
 ];
 
-/** 前 10 个核心模块（分组：智能中枢 / 视觉视频工坊 / 数字人与音频） */
+/** 前 9 个核心模块（分组：智能中枢 / 视觉视频工坊 / 数字人与音频） */
 export const MODULE_CATALOG_PART_A: ModuleMeta[] = [
   {
     code: '01',
@@ -55,39 +55,6 @@ export const MODULE_CATALOG_PART_A: ModuleMeta[] = [
       { id: 'openclaw', label: 'OpenClaw 网关', description: '远程 Agent 网关连接、会话切换与指令流转' },
     ],
     endpoints: ['GET /api/v1/chat/sessions', 'POST /api/v1/chat/sessions/{id}/completions'],
-  },
-  {
-    code: '07',
-    slug: 'director-storyboard',
-    path: '/director-storyboard',
-    name: 'AI影视导演分镜系统',
-    eyebrow: '07 · DIRECTOR STORYBOARD',
-    description: '影视级导演台与分镜策划，涵盖生产模板、广告策略、资产圣经、≥30 套提示词与 8 大标杆案例。',
-    icon: 'Clapperboard',
-    group: 'hub',
-    tabs: [
-      { id: 'director-desk', label: 'AI 导演台', description: '结构化剧本分镜生成并一键送入全功能导演台' },
-      { id: 'templates', label: '模板提示词库', description: '≥30 套影视/商业短片结构化模板提示词检索' },
-      { id: 'works', label: '作品与完整方法', description: '8 大标杆案例拆解、分镜方法论与开源资料' },
-    ],
-    endpoints: ['POST /api/v1/director/generate', 'GET /api/v1/director/templates', 'GET /api/v1/director/works'],
-  },
-  {
-    code: '18',
-    slug: 'prompt-library',
-    path: '/prompt-library',
-    name: '提示词库',
-    eyebrow: '18 · PROMPT & DIRECTOR PACKS',
-    description: '导演包资产管理与多模态大师提示词库，支持搜索、一键复用与 ZIP 跨机迁移导入导出。',
-    icon: 'BookMarked',
-    group: 'hub',
-    defaultSidebarVisible: false,
-    managedInAdmin: true,
-    tabs: [
-      { id: 'director-packs', label: '导演包管理', description: '导演包搜索、保存、一键复用与 ZIP 导入导出' },
-      { id: 'master-prompts', label: '大师提示词库', description: '覆盖 t2i / i2i / video / digital_human / music 全模态' },
-    ],
-    endpoints: ['GET /api/v1/prompt-library/packs', 'GET /api/v1/prompt-library/prompts'],
   },
   {
     code: '03',
@@ -132,6 +99,22 @@ export const MODULE_CATALOG_PART_A: ModuleMeta[] = [
       { id: 'orbit-studio', label: '环绕短片生成', description: '单图输入、步数与分辨率档位配置及实时任务队列' },
     ],
     endpoints: ['POST /api/v1/product-360/generate', 'GET /api/v1/product-360/tasks'],
+  },
+  {
+    code: '07',
+    slug: 'director-storyboard',
+    path: '/director-storyboard',
+    name: '导演分镜系统',
+    eyebrow: '07 · DIRECTOR STORYBOARD',
+    description: '影视级导演台与分镜策划，涵盖生产模板、广告策略、资产圣经、≥30 套提示词与 8 大标杆案例。',
+    icon: 'Clapperboard',
+    group: 'visual',
+    tabs: [
+      { id: 'director-desk', label: 'AI 导演台', description: '结构化剧本分镜生成并一键送入全功能导演台' },
+      { id: 'templates', label: '模板提示词库', description: '≥30 套影视/商业短片结构化模板提示词检索' },
+      { id: 'works', label: '作品与完整方法', description: '8 大标杆案例拆解、分镜方法论与开源资料' },
+    ],
+    endpoints: ['POST /api/v1/director/generate', 'GET /api/v1/director/templates', 'GET /api/v1/director/works'],
   },
   {
     code: '11',

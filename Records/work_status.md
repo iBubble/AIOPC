@@ -1,5 +1,13 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2027-01-02 14:40 CST
+- ✅ Done:
+  - 联合完成两项侧边栏与权限调整：「AI影视导演分镜系统」更名为「导演分镜系统」并迁入「视觉视频工坊」下「视频高清处理」上方，「提示词库」迁入「资产与系统」下「素材库」下方（位于「素材库」与「历史项目」之间），同步更新 RBAC 排序与系统能力矩阵（[moduleCatalogA.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogA.ts)、[moduleCatalogB.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogB.ts)、[index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/director-storyboard/index.tsx)、[rbac_front_menus.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_front_menus.go)、[rbac_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_test.go)、[system.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/system.go)）。
+  - 回归门禁全绿通过（前端 `typecheck && build`、后端 `go vet ./...`、`internal/security` 11/11、`internal/db` 4/4、`internal/api/v1/handlers_core` 25/25 `-race`），6 表巡检在途任务均为 `0` 后通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `/mnt/data/opc/frontend-releases/20270102_143800`（`opc-backend` PID `2096485`、`opc-media` PID `2092615`）。
+  - 完成远端 bundle 文案校验、PostgreSQL `permissions` 表与公网 HTTP 200 复验，并更新 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md) 为 `v2.0.55` 同批本地提交锁定。
+- ⏳ To-Do:
+  - 等待用户决定是否将 `v2.0.53`–`v2.0.55` 本地提交推送至 GitHub，以及是否排期二期 SRVOR 推理层 Patch A 预研。
+
 ## 📅 2027-01-02 12:41 CST
 - ✅ Done:
   - 完成 3 处低风险残留清零：口播模板/系统目录/侧车统一 `"流光环绕口播"` 并幂等清洗生产数据库、数字人页面清除 `"紫韵"` 文案、智能视频 `fl2va` 模式开放 `Turbo 8 步均衡`（透传与复用支持 `fl2v_turbo8`）。
@@ -15,10 +23,3 @@
   - 清理全部 5 笔临时生成测试任务确认生产库 0 在途任务，定位 [seed.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/db/seed.go#L117) `tpl_glass_star` 与 [digital-human/index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/digital-human/index.tsx#L187) 2 处微瑕及 [constants.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/constants.ts#L27) UI `turbo_8` 选项待按需收口。
 - ⏳ To-Do:
   - 请用户决定是否顺手清理上述 3 处微小尾项并将 `v2.0.53` 推送至 GitHub。
-
-## 📅 2027-01-02 06:02 CST
-- ✅ Done:
-  - 完成 `v2.0.53` 全量升级合入、跨模块接线与方案 A 收口，Go 17 测试包 `-race`、ARM64 编译、`media-worker pytest`（45 passed）及前端 `typecheck && build` 全绿通过。
-  - 执行 `online_task_guard.sh` 零在途拦截后通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `20270102_055831` 并完成终验与本地 `34d70e4` 锁定。
-- ⏳ To-Do:
-  - 二期按需排期 SRVOR `vllm-omni` H3 推理层 Patch A/B。

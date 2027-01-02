@@ -7,11 +7,10 @@ import (
 
 var builtinFrontMenuPermissions = []PermissionDef{
 	{Code: "menu:ai-assistant", Module: "front_hub", Name: "AI 智能助手", Description: "访问前台 01 · AI 智能助手工作台", Kind: "front_menu", SortOrder: 310},
-	{Code: "menu:director-storyboard", Module: "front_hub", Name: "AI影视导演分镜系统", Description: "访问前台 07 · AI影视导演分镜系统", Kind: "front_menu", SortOrder: 320},
-	{Code: "menu:prompt-library", Module: "front_hub", Name: "提示词库", Description: "访问前台 18 · 提示词库与导演包管理", Kind: "front_menu", SortOrder: 330},
-	{Code: "menu:image-gen", Module: "front_visual", Name: "图片生成", Description: "访问前台 03 · 图片生成与电商套图工作台", Kind: "front_menu", SortOrder: 340},
-	{Code: "menu:video-gen", Module: "front_visual", Name: "视频生成", Description: "访问前台 04 · 视频生成与全功能导演台", Kind: "front_menu", SortOrder: 350},
-	{Code: "menu:product-360", Module: "front_visual", Name: "360度商品展示", Description: "访问前台 05 · 360度商品环绕展示", Kind: "front_menu", SortOrder: 360},
+	{Code: "menu:image-gen", Module: "front_visual", Name: "图片生成", Description: "访问前台 03 · 图片生成与电商套图工作台", Kind: "front_menu", SortOrder: 330},
+	{Code: "menu:video-gen", Module: "front_visual", Name: "视频生成", Description: "访问前台 04 · 视频生成与全功能导演台", Kind: "front_menu", SortOrder: 340},
+	{Code: "menu:product-360", Module: "front_visual", Name: "360度商品展示", Description: "访问前台 05 · 360度商品环绕展示", Kind: "front_menu", SortOrder: 350},
+	{Code: "menu:director-storyboard", Module: "front_visual", Name: "导演分镜系统", Description: "访问前台 07 · 导演分镜系统", Kind: "front_menu", SortOrder: 360},
 	{Code: "menu:video-hd", Module: "front_visual", Name: "视频高清处理", Description: "访问前台 11 · 视频超分与无水印验收", Kind: "front_menu", SortOrder: 370},
 	{Code: "menu:digital-human", Module: "front_avatar_audio", Name: "数字人", Description: "访问前台 08 · 数字人 6 模式创作工作台", Kind: "front_menu", SortOrder: 380},
 	{Code: "menu:music-studio", Module: "front_avatar_audio", Name: "音乐创作", Description: "访问前台 09 · AI 音乐创作与音频扒谱", Kind: "front_menu", SortOrder: 390},
@@ -23,6 +22,7 @@ var builtinFrontMenuPermissions = []PermissionDef{
 	{Code: "menu:wechat-kf", Module: "front_clip_ops", Name: "微信智能客服", Description: "访问前台 02 · 微信智能客服与短视频运营", Kind: "front_menu", SortOrder: 450},
 	{Code: "menu:character-lib", Module: "front_assets_system", Name: "角色资源库", Description: "访问前台 12 · 姿态服饰人像与视频模板库", Kind: "front_menu", SortOrder: 460},
 	{Code: "menu:asset-lib", Module: "front_assets_system", Name: "素材库", Description: "访问前台 13 · 统一媒体资产与分片上传", Kind: "front_menu", SortOrder: 470},
+	{Code: "menu:prompt-library", Module: "front_assets_system", Name: "提示词库", Description: "访问前台 18 · 提示词库与导演包管理", Kind: "front_menu", SortOrder: 475},
 	{Code: "menu:history-projects", Module: "front_assets_system", Name: "历史项目", Description: "访问前台 17 · 历史项目检索与记忆导出", Kind: "front_menu", SortOrder: 480},
 	{Code: "menu:api-config", Module: "front_assets_system", Name: "API 接入", Description: "访问前台 14 · 外部大模型与 API 接入配置", Kind: "front_menu", SortOrder: 490},
 	{Code: "menu:system-center", Module: "front_assets_system", Name: "系统中心", Description: "访问前台 20 · 算力硬件监测与版本日志", Kind: "front_menu", SortOrder: 500},

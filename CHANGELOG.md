@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.55] - 2027-01-02
+
+### 侧边栏导航分组与模块命名调整
+- **[Director Storyboard Rename & Regroup] 「导演分镜系统」更名并迁入「视觉视频工坊」（[moduleCatalogA.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogA.ts)、[index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/director-storyboard/index.tsx)、[rbac_front_menus.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_front_menus.go)、[rbac_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_test.go)、[system.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/system.go)）**：
+  - 将模块 `07`（`/director-storyboard`）展示名称由「AI影视导演分镜系统」/「AI 影视导演分镜系统」统一更名为「导演分镜系统」，并从「智能中枢」迁至「视觉视频工坊」下「360度商品展示」之后、「视频高清处理」正上方（`menu:director-storyboard` `SortOrder: 360`，保留 `slug`、路由与权限码不变）。
+- **[Prompt Library Regroup] 「提示词库」归入「资产与系统」分组并置于「素材库」下方（[moduleCatalogA.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogA.ts)、[moduleCatalogB.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogB.ts)、[rbac_front_menus.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_front_menus.go)、[rbac_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_test.go)、[system.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/system.go)）**：
+  - 将模块 `18`（`/prompt-library`）从「智能中枢」迁移至「资产与系统」分组下「素材库」与「历史项目」之间（`menu:prompt-library` `SortOrder: 475`，保留 `defaultSidebarVisible: false`、`managedInAdmin: true` 及 `defaultExcludedCreatorMenus` 规则不变），并同步更新系统能力矩阵模块归属。
+- **[Verification & Production Rollout]**：前端 `typecheck && build`（2026 modules）与后端 `go vet ./...` 及 `internal/security`（11 passed，含 `TestFrontMenuDirectorStoryboardPlacement` 与 `TestFrontMenuPromptLibraryPlacement`）、`internal/db`（4 passed）、`internal/api/v1/handlers_core`（25 passed）`-race` 单测全绿通过；6 表巡检在途任务均为 `0` 后通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `/mnt/data/opc/frontend-releases/20270102_143800`（`opc-backend` PID `2096485`、`opc-media` PID `2092615`），远端 bundle 校验、PostgreSQL `permissions` 字典与公网 `/`、`/healthz`、`/api/v1/public/bootstrap`（HTTP 200）复验全部通过。
+
 ## [2.0.54] - 2027-01-02
 
 ### 实测残留微修与单图 Turbo 8 步均衡解锁

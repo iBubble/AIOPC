@@ -91,11 +91,11 @@ func handleSystemVersion(d *common.Deps) http.HandlerFunc {
 
 func buildV2CapabilityMatrix() []map[string]any {
 	return []map[string]any{
-		{"name": "智能中枢 (Qwen3.8 Tool-Calling & Handoff)", "domain": "智能中枢", "version": "v2.0.0", "modules": []string{"ai-assistant", "director-storyboard", "prompt-library"}, "engine": "Qwen3.8-27B (:29101)", "highlights": "多轮 SSE + 5 只读 Tool-Calling + Handoff 动作卡片 + 8×64MB 附件 + 导演包版本快照"},
-		{"name": "视觉视频工坊 (fast_t2v & 局部重绘 & 9平台电商)", "domain": "视觉视频工坊", "version": "v2.0.0", "modules": []string{"image-gen", "video-gen", "product-360", "video-hd"}, "engine": "Z-Image (:29103) + Qwen-Edit (:29105) + MiniMax-H3 (:29102)", "highlights": "fast_t2v + 局部涂抹重绘 + 9平台电商超长图 + 720P/1080P/4K + 2K 关键帧精修"},
+		{"name": "智能中枢 (Qwen3.8 Tool-Calling & Handoff)", "domain": "智能中枢", "version": "v2.0.0", "modules": []string{"ai-assistant"}, "engine": "Qwen3.8-27B (:29101)", "highlights": "多轮 SSE + 5 只读 Tool-Calling + Handoff 动作卡片 + 8×64MB 附件 + 导演包版本快照"},
+		{"name": "视觉视频工坊 (fast_t2v & 局部重绘 & 9平台电商)", "domain": "视觉视频工坊", "version": "v2.0.0", "modules": []string{"image-gen", "video-gen", "product-360", "director-storyboard", "video-hd"}, "engine": "Z-Image (:29103) + Qwen-Edit (:29105) + MiniMax-H3 (:29102)", "highlights": "fast_t2v + 局部涂抹重绘 + 9平台电商超长图 + 720P/1080P/4K + 2K 关键帧精修"},
 		{"name": "数字人与音频 (Wan2.2-S2V & YuE2 & 94音色)", "domain": "数字人与音频", "version": "v2.0.0", "modules": []string{"digital-human", "music-studio", "voice-lab"}, "engine": "Wan2.2-S2V-14B (:29132) + YuE2 (:29109) + VoiceClone/CosyVoice3", "highlights": "6大数字人模式 + 民乐防错译 + 94音色与19方言"},
 		{"name": "复刻与运营矩阵 (四维分析 & Ref2VA & 智能剪辑v2)", "domain": "复刻与运营矩阵", "version": "v2.0.0", "modules": []string{"smart-clip", "video-analysis", "video-replica", "drama-workshop", "wechat-kf"}, "engine": "Media-Worker (:29131) + SRVOR-Subtitle (:29196) + H3 Ref2VA", "highlights": "四维视频分析 + Ref2VA <Picture i><Video 1> + 多区间审片/剪映OTIO + 短剧yt-dlp + 企微抖音闭环"},
-		{"name": "资产与系统底座 (6×NPU & 血缘 & 积分退分)", "domain": "资产与系统底座", "version": "v2.0.0", "modules": []string{"character-lib", "asset-lib", "history-projects", "system-center", "member-center"}, "engine": "PG16 (006迁移) + Redis7 + 6×Ascend 910B4-1", "highlights": "4,070角色库 + asset_lineage_edges 血缘 + 19+ LoRA 清单 + 37项积分退分闭环"},
+		{"name": "资产与系统底座 (6×NPU & 血缘 & 积分退分)", "domain": "资产与系统底座", "version": "v2.0.0", "modules": []string{"character-lib", "asset-lib", "prompt-library", "history-projects", "system-center", "member-center"}, "engine": "PG16 (006迁移) + Redis7 + 6×Ascend 910B4-1", "highlights": "4,070角色库 + asset_lineage_edges 血缘 + 19+ LoRA 清单 + 37项积分退分闭环"},
 	}
 }
 

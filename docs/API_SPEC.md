@@ -90,9 +90,10 @@ data: {"task_id":"tsk_xxx","module":"digital_human","status":"segmented","progre
 | 模块 | Method & Path | 核心功能 |
 | :--- | :--- | :--- |
 | **公共配置** | `GET /api/v1/public/bootstrap` | 返回动态品牌名、副标、版权牌、导航开关、默认算力就绪状态（免鉴权） |
-| **认证与会员(21)** | `POST /api/v1/auth/register`、`POST /api/v1/auth/login`、`POST /api/v1/auth/logout` | 注册、账密登录、退出登录 |
+| **认证与会员(21)** | `GET /api/v1/auth/sms/captcha`、`POST /api/v1/auth/sms/send` | 获取防人机图形验证码、发送注册/找回密码短信验证码（`scene`: `register` \| `reset_password`） |
+| | `POST /api/v1/auth/register`、`POST /api/v1/auth/login`、`POST /api/v1/auth/password/reset`、`POST /api/v1/auth/logout` | 短信注册、账密登录、手机验证码找回重置密码（8-128位含大小写与数字，立即吊销全端会话）、退出登录 |
 | | `GET /api/v1/auth/me`、`PATCH /api/v1/member/profile` | 获取当前用户与工作空间、修改昵称(≤80字)/头像 |
-| | `POST /api/v1/member/password` | 修改密码（12-128位，强制踢出全端历史会话） |
+| | `POST /api/v1/member/password` | 修改密码（8-128位含大小写与数字，强制踢出全端历史会话） |
 | | `GET /api/v1/member/overview`、`GET /api/v1/member/plans`、`POST /api/v1/member/redeem` | 使用概览、套餐权益、卡密核销 |
 | | `GET /api/v1/member/wechat-bind-qr`、`POST /api/v1/member/wechat-bind` | 微信开放平台网页扫码绑定 |
 | **API 接入(14)** | `GET /api/v1/providers`、`PUT /api/v1/providers/{card_type}` | 查询脱敏配置列表、独立保存 8 类配置卡片（留空保原密钥） |

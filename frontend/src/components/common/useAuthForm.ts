@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAuth, type AuthModalTab } from '@/contexts/AuthContext';
+import { useAuth, type AuthModalTab, type SmsScene } from '@/contexts/AuthContext';
 import type { AuthUser } from '@/types/api';
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/;
@@ -22,13 +22,15 @@ export interface UseAuthFormOptions {
 }
 
 /**
- * 封装登录、短信验证码发送倒计时与创作者注册状态逻辑
+ * 封装登录、短信验证码发送倒计时、创作者注册与手机找回密码状态逻辑
  */
 export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: UseAuthFormOptions) {
-  const { login, register, sendRegisterSmsCode, bootstrap } = useAuth();
+  const { login, register, sendSmsCode, resetPasswordBySms, bootstrap } = useAuth();
   const allowRegistration = bootstrap.allow_registration !== false;
+  const resolveTab = (target: AuthModalTab): AuthModalTab =>
+    target === 'register' && !allowRegistration ? 'login' : target;
 
-  const [tab, setTab] = useState<AuthModalTab>(allowRegistration ? initialTab : 'login');
+  const [tab, setTab] = useState<AuthModalTab>(resolveTab(initialTab));
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
   const [phone, setPhone] = useState('');
@@ -38,14 +40,19 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
   const [showPassword, setShowPassword] = useState(false);
   const [regEditable, setRegEditable] = useState(false);
   const [captchaModalOpen, setCaptchaModalOpen] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [registerCooldown, setRegisterCooldown] = useState(0);
+  const [resetCooldown, setResetCooldown] = useState(0);
   const [sendingSms, setSendingSms] = useState(false);
   const [smsNotice, setSmsNotice] = useState('');
+  const [successNotice, setSuccessNotice] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const cooldown = tab === 'reset' ? resetCooldown : registerCooldown;
+  const hasActiveCooldown = registerCooldown > 0 || resetCooldown > 0;
+
   useEffect(() => {
-    setTab(allowRegistration ? initialTab : 'login');
+    setTab(resolveTab(initialTab));
     setSmsCode('');
     setPassword('');
     setConfirmPassword('');
@@ -53,15 +60,17 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
     setCaptchaModalOpen(false);
     setError('');
     setSmsNotice('');
+    setSuccessNotice('');
   }, [initialTab, allowRegistration, resetSignal]);
 
   useEffect(() => {
-    if (cooldown <= 0) return undefined;
+    if (!hasActiveCooldown) return undefined;
     const timer = window.setInterval(() => {
-      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+      setRegisterCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+      setResetCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [cooldown]);
+  }, [hasActiveCooldown]);
 
   const switchTab = (next: AuthModalTab) => {
     if (next === 'register' && !allowRegistration) return;
@@ -70,14 +79,17 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
       setUsername('');
       setNickname('');
       setPhone('');
-      setRegEditable(false);
+    } else if (next === 'reset' && PHONE_REGEX.test(username.trim())) {
+      setPhone(username.trim());
     }
+    setRegEditable(false);
     setCaptchaModalOpen(false);
     setSmsCode('');
     setPassword('');
     setConfirmPassword('');
     setError('');
     setSmsNotice('');
+    setSuccessNotice('');
   };
 
   const unlockRegInputs = () => setRegEditable(true);
@@ -85,7 +97,8 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
   const openCaptchaForSms = () => {
     setError('');
     setSmsNotice('');
-    if (!allowRegistration) {
+    setSuccessNotice('');
+    if (tab === 'register' && !allowRegistration) {
       setError('当前系统已关闭公开注册');
       return;
     }
@@ -109,14 +122,19 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
       setError('请输入正确的 11 位手机号码');
       return;
     }
+    const scene: SmsScene = tab === 'reset' ? 'reset_password' : 'register';
     setSendingSms(true);
     try {
-      const res = await sendRegisterSmsCode(trimmedPhone, {
+      const res = await sendSmsCode(trimmedPhone, scene, {
         captcha_id: captchaId,
         captcha_code: captchaCode,
       });
       const sec = res.cooldown_seconds && res.cooldown_seconds > 0 ? res.cooldown_seconds : 60;
-      setCooldown(sec);
+      if (scene === 'reset_password') {
+        setResetCooldown(sec);
+      } else {
+        setRegisterCooldown(sec);
+      }
       setCaptchaModalOpen(false);
       setSmsNotice(`验证码已发送至 ${res.phone_masked || trimmedPhone}，5 分钟内有效`);
     } catch (err) {
@@ -134,21 +152,23 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     setError('');
+    setSuccessNotice('');
     if (tab === 'register' && !allowRegistration) {
       setError('当前系统已关闭公开注册，请联系管理员分配账号');
       return;
     }
-    const trimmedUser = username.trim();
-    if (trimmedUser.length < 3) {
-      setError(tab === 'login' ? '请输入至少 3 位的用户名或手机号' : '账号长度至少为 3 个字符');
-      return;
-    }
-    if (tab === 'login') {
-      if (!password) {
+    if (tab !== 'reset') {
+      const trimmedUser = username.trim();
+      if (trimmedUser.length < 3) {
+        setError(tab === 'login' ? '请输入至少 3 位的用户名或手机号' : '账号长度至少为 3 个字符');
+        return;
+      }
+      if (tab === 'login' && !password) {
         setError('请输入登录密码');
         return;
       }
-    } else {
+    }
+    if (tab === 'register' || tab === 'reset') {
       const trimmedPhone = phone.trim();
       const trimmedCode = smsCode.trim();
       if (!PHONE_REGEX.test(trimmedPhone)) {
@@ -171,6 +191,24 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
 
     setSubmitting(true);
     try {
+      if (tab === 'reset') {
+        const trimmedPhone = phone.trim();
+        const res = await resetPasswordBySms({
+          phone: trimmedPhone,
+          sms_code: smsCode.trim(),
+          new_password: password,
+          confirm_password: confirmPassword,
+        });
+        setTab('login');
+        setUsername(trimmedPhone);
+        setPassword('');
+        setConfirmPassword('');
+        setSmsCode('');
+        setSmsNotice('');
+        setSuccessNotice(res.message || '密码重置成功，请使用新密码登录工作台');
+        return;
+      }
+      const trimmedUser = username.trim();
       const authed =
         tab === 'login'
           ? await login(trimmedUser, password)
@@ -220,6 +258,7 @@ export function useAuthForm({ initialTab = 'login', resetSignal, onSuccess }: Us
     cooldown,
     sendingSms,
     smsNotice,
+    successNotice,
     error,
     submitting,
     handleSubmit,

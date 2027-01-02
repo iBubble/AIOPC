@@ -44,12 +44,30 @@ func resolveSMSService(d *common.Deps) *sms.Service {
 	return sms.NewService(cfg, nil)
 }
 
+func normalizeSMSScene(raw string) (string, error) {
+	scene := strings.ToLower(strings.TrimSpace(raw))
+	if scene == "" {
+		return sms.SceneRegister, nil
+	}
+	if scene == sms.SceneRegister || scene == sms.SceneResetPassword {
+		return scene, nil
+	}
+	return "", sms.ErrInvalidScene
+}
+
 func handleGetRegisterSMSCaptcha(d *common.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		regPolicy := loadRegistrationPolicy(r.Context(), d)
-		if !regPolicy.AllowRegistration {
-			common.Error(w, http.StatusForbidden, common.CodeForbidden, "当前系统已关闭开放注册，无法获取验证码")
+		scene, err := normalizeSMSScene(r.URL.Query().Get("scene"))
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
+		}
+		if scene == sms.SceneRegister {
+			regPolicy := loadRegistrationPolicy(r.Context(), d)
+			if !regPolicy.AllowRegistration {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "当前系统已关闭开放注册，无法获取验证码")
+				return
+			}
 		}
 		challenge, err := resolveSMSService(d).GenerateCaptcha(r.Context(), extractClientIP(r))
 		if err != nil {
@@ -65,12 +83,11 @@ func handleGetRegisterSMSCaptcha(d *common.Deps) http.HandlerFunc {
 }
 
 func handleSendRegisterSMS(d *common.Deps) http.HandlerFunc {
+	return handleSendSMSWithStore(d, newPgPasswordResetStore(d))
+}
+
+func handleSendSMSWithStore(d *common.Deps, store passwordResetStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		regPolicy := loadRegistrationPolicy(r.Context(), d)
-		if !regPolicy.AllowRegistration {
-			common.Error(w, http.StatusForbidden, common.CodeForbidden, "当前系统已关闭开放注册，无法发送注册验证码")
-			return
-		}
 		var req struct {
 			Phone       string `json:"phone"`
 			Scene       string `json:"scene"`
@@ -81,10 +98,17 @@ func handleSendRegisterSMS(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "请求体格式错误")
 			return
 		}
-		scene := strings.TrimSpace(strings.ToLower(req.Scene))
-		if scene != "" && scene != "register" {
-			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, "不支持的短信验证码场景")
+		scene, err := normalizeSMSScene(req.Scene)
+		if err != nil {
+			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
+		}
+		if scene == sms.SceneRegister {
+			regPolicy := loadRegistrationPolicy(r.Context(), d)
+			if !regPolicy.AllowRegistration {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, "当前系统已关闭开放注册，无法发送注册验证码")
+				return
+			}
 		}
 		phone := strings.TrimSpace(req.Phone)
 		if !sms.IsValidPhone(phone) {
@@ -96,17 +120,37 @@ func handleSendRegisterSMS(d *common.Deps) http.HandlerFunc {
 			common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			return
 		}
-		if d != nil && d.DB != nil && d.DB.Pool != nil {
-			var phoneUsed bool
-			if err := d.DB.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1)`, phone).Scan(&phoneUsed); err == nil && phoneUsed {
-				common.Error(w, http.StatusConflict, common.CodeConflict, "该手机号已被注册，请直接登录或更换手机号")
+		if scene == sms.SceneRegister {
+			if d != nil && d.DB != nil && d.DB.Pool != nil {
+				var phoneUsed bool
+				if err := d.DB.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE phone=$1)`, phone).Scan(&phoneUsed); err == nil && phoneUsed {
+					common.Error(w, http.StatusConflict, common.CodeConflict, "该手机号已被注册，请直接登录或更换手机号")
+					return
+				}
+			}
+		} else {
+			if store == nil {
+				common.Error(w, http.StatusServiceUnavailable, common.CodeUnavailable, "数据库未连接")
+				return
+			}
+			_, status, findErr := store.FindUserStatusByPhone(r.Context(), phone)
+			if findErr != nil {
+				if errors.Is(findErr, errResetUserNotFound) {
+					common.Error(w, http.StatusNotFound, common.CodeNotFound, findErr.Error())
+					return
+				}
+				common.Error(w, http.StatusInternalServerError, common.CodeInternal, "查询账号信息失败，请稍后重试")
+				return
+			}
+			if status != "active" {
+				common.Error(w, http.StatusForbidden, common.CodeForbidden, errResetUserDisabled.Error())
 				return
 			}
 		}
-		cooldownSec, expiresSec, err := svc.SendRegisterCode(r.Context(), phone, extractClientIP(r))
+		cooldownSec, expiresSec, err := svc.SendCode(r.Context(), scene, phone, extractClientIP(r))
 		if err != nil {
 			switch {
-			case errors.Is(err, sms.ErrInvalidPhone):
+			case errors.Is(err, sms.ErrInvalidPhone), errors.Is(err, sms.ErrInvalidScene):
 				common.Error(w, http.StatusBadRequest, common.CodeBadRequest, err.Error())
 			case errors.Is(err, sms.ErrCooldown), errors.Is(err, sms.ErrIPRateLimited):
 				common.Error(w, http.StatusTooManyRequests, common.CodeTooManyReqs, err.Error())
@@ -117,6 +161,7 @@ func handleSendRegisterSMS(d *common.Deps) http.HandlerFunc {
 		}
 		common.OK(w, map[string]any{
 			"sent":             true,
+			"scene":            scene,
 			"phone_masked":     sms.MaskPhone(phone),
 			"cooldown_seconds": cooldownSec,
 			"expires_in":       expiresSec,

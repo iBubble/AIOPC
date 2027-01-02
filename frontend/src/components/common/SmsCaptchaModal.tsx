@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import type { SmsScene } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 
 interface SmsCaptchaModalProps {
   open: boolean;
   phone: string;
+  scene?: SmsScene;
   variant?: 'page' | 'modal';
   onClose: () => void;
   onConfirm: (captchaId: string, captchaCode: string) => Promise<void>;
@@ -21,6 +23,7 @@ interface CaptchaData {
 export const SmsCaptchaModal: React.FC<SmsCaptchaModalProps> = ({
   open,
   phone,
+  scene = 'register',
   variant = 'page',
   onClose,
   onConfirm,
@@ -37,7 +40,7 @@ export const SmsCaptchaModal: React.FC<SmsCaptchaModalProps> = ({
     setLoadingImg(true);
     if (!preserveError) setError('');
     try {
-      const data = await api.get<CaptchaData>('/api/v1/auth/sms/captcha', { skipAuth: true });
+      const data = await api.get<CaptchaData>(`/api/v1/auth/sms/captcha?scene=${encodeURIComponent(scene)}`, { skipAuth: true });
       setCaptchaId(data.captcha_id);
       setImageUrl(data.image_data_url);
       setCode('');
@@ -47,7 +50,7 @@ export const SmsCaptchaModal: React.FC<SmsCaptchaModalProps> = ({
       setLoadingImg(false);
       window.setTimeout(() => inputRef.current?.focus(), 20);
     }
-  }, []);
+  }, [scene]);
 
   useEffect(() => {
     if (!open) return undefined;

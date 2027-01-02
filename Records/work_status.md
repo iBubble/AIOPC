@@ -1,5 +1,14 @@
 # 工作状态与环境微型存档（Micro-Checkpoint）
 
+## 📅 2027-01-02 16:05 CST
+- ✅ Done:
+  - 完成登录页手机验证码密码找回全栈闭环：[service.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/service.go) 实现注册/找回双场景隔离与跨场景 IP 限流，[auth_sms.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/auth_sms.go) 与 [auth_password_reset.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/auth_password_reset.go) 新增 `POST /api/v1/auth/password/reset`（支持关闭注册时找回，改密递增 `session_version` 并吊销全端会话）；前端在 [AuthContext.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/contexts/AuthContext.tsx)、[SmsCaptchaModal.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/SmsCaptchaModal.tsx)、[useAuthForm.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/useAuthForm.ts)、[ResetPasswordFields.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/ResetPasswordFields.tsx) 与 [AuthFormPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AuthFormPanel.tsx) 接入「忘记密码？」入口与双主题表单。
+  - 通过后端 `go vet ./...`、`internal/sms` 4/4、`handlers_core` 26/26（`-race`）、ARM64 编译与前端 `typecheck && build`（2027 modules）；远端 6 表在途任务与重复非空手机号均为 `0` 后通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `/mnt/data/opc/frontend-releases/20270102_160403`（`opc-backend` PID `3610997`、`opc-media` PID `3607358`）。
+  - 完成远端 bundle（`index-BkRFhP1J.js`）与公网 HTTPS 复验（`/login`、`/healthz`、`/api/v1/public/bootstrap`、`/api/v1/auth/sms/captcha?scene=reset_password` 均 200，错场景/错码拦截 400），更新 [API_SPEC.md](file:///Users/gemini/Projects/Own/OPC/docs/API_SPEC.md) 与 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md) 并本地提交锁定（`v2.0.56`）。
+- ⏳ To-Do:
+  - 等待用户决定是否将 `v2.0.53`–`v2.0.56` 本地提交推送至 GitHub。
+  - 若后续需要区分找回密码独立短信文案，可在远端 `.env` 中配置 `SMS_RESET_TEMPLATE_CODE`。
+
 ## 📅 2027-01-02 14:40 CST
 - ✅ Done:
   - 联合完成两项侧边栏与权限调整：「AI影视导演分镜系统」更名为「导演分镜系统」并迁入「视觉视频工坊」下「视频高清处理」上方，「提示词库」迁入「资产与系统」下「素材库」下方（位于「素材库」与「历史项目」之间），同步更新 RBAC 排序与系统能力矩阵（[moduleCatalogA.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogA.ts)、[moduleCatalogB.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/routes/moduleCatalogB.ts)、[index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/director-storyboard/index.tsx)、[rbac_front_menus.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_front_menus.go)、[rbac_test.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/security/rbac_test.go)、[system.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/system.go)）。
@@ -15,11 +24,3 @@
   - 复核远端 PostgreSQL `talking_templates` 清洗生效（0 残留）并通过公网 `admin` 浏览器会话完成 3 页 UI 与接口 JSON 复验，更新 [CHANGELOG.md](file:///Users/gemini/Projects/Own/OPC/CHANGELOG.md) 并本地提交锁定。
 - ⏳ To-Do:
   - 等待用户决定是否将 `v2.0.53`–`v2.0.54` 推送 GitHub，以及是否排期二期 SRVOR 推理层 Patch A 预研。
-
-## 📅 2027-01-02 11:45 CST
-- ✅ Done:
-  - 使用生产 `admin` 会话在 `https://opc.liukun.com` 完成 `v2.0.53` 全维度 UI、接口延迟与 NPU 端到端对比实测，产出量化报告 [admin_v2053_live_test_report.md](file:///Users/gemini/.gemini/antigravity/brain/73413aed-1b7b-4f21-9a11-ca3caef36b60/admin_v2053_live_test_report.md)。
-  - 实测核心指标：电商 `28` 步单槽 `52.36s`（对比 `213.38s` 基线提速 `4.07×`）、360° 异步提交 `324ms`（4 步全片 `30.67s`）、NPU2 并发 `3.57s` / `3.58s` 零互杀精准扣排队、`TURBO_8` 实跑 9 步 `h3-turbo8-fl2v-v12`、`DIRECTOR_CINEMA_21` 2×4s 实跑 21 步 + `h3-realism-people`（段 2 自动写入 `Established state`，跨段帧 `MAE = 9.985/255` 对比首帧偏差降 `6.6×`）、全驱智能编排 `2,599ms`（`fallback=false`）。
-  - 清理全部 5 笔临时生成测试任务确认生产库 0 在途任务，定位 [seed.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/db/seed.go#L117) `tpl_glass_star` 与 [digital-human/index.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/digital-human/index.tsx#L187) 2 处微瑕及 [constants.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/pages/video-gen/constants.ts#L27) UI `turbo_8` 选项待按需收口。
-- ⏳ To-Do:
-  - 请用户决定是否顺手清理上述 3 处微小尾项并将 `v2.0.53` 推送至 GitHub。

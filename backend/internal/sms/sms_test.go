@@ -158,3 +158,82 @@ func TestCaptchaGenerateVerifyAndRateLimit(t *testing.T) {
 		t.Fatalf("超出每分钟限制期望 ErrCaptchaRateLimited，实际 %v", err)
 	}
 }
+
+func TestSMSServiceSceneIsolationAndResetCode(t *testing.T) {
+	ctx := context.Background()
+	cfg := DefaultConfig()
+	cfg.TemplateCode = "7281"
+	cfg.ResetTemplateCode = "9902"
+	svc := NewService(cfg, nil)
+
+	var lastCode, lastTemplate string
+	svc.SetSenderForTest(func(_ context.Context, _ Config, _ string, _ string, tplCode string, param map[string]string) (int, error, string) {
+		lastCode = param["code"]
+		lastTemplate = tplCode
+		return http.StatusOK, nil, "OK"
+	})
+
+	if _, _, err := svc.SendCode(ctx, "unknown_scene", "13900139000", "10.0.2.1"); err != ErrInvalidScene {
+		t.Fatalf("非法场景期望 ErrInvalidScene，实际 %v", err)
+	}
+
+	// 1. 注册与重置密码使用隔离的模板和缓存键
+	if _, _, err := svc.SendRegisterCode(ctx, "13900139000", "10.0.2.1"); err != nil {
+		t.Fatalf("发送注册码失败: %v", err)
+	}
+	regCode := lastCode
+	if lastTemplate != "7281" {
+		t.Fatalf("注册场景期望模板 7281，实际 %q", lastTemplate)
+	}
+
+	cd, exp, err := svc.SendResetPasswordCode(ctx, "13900139000", "10.0.2.1")
+	if err != nil || cd != 60 || exp != 300 || len(lastCode) != 6 {
+		t.Fatalf("同手机号不同场景应互不冷却阻塞: cd=%d exp=%d err=%v", cd, exp, err)
+	}
+	resetCode := lastCode
+	if lastTemplate != "9902" {
+		t.Fatalf("重置场景期望模板 9902，实际 %q", lastTemplate)
+	}
+
+	if svc.VerifyResetPasswordCode(ctx, "13900139000", regCode) {
+		t.Fatalf("注册验证码禁止用于重置密码场景")
+	}
+	if svc.VerifyRegisterCode(ctx, "13900139000", resetCode) {
+		t.Fatalf("重置密码验证码禁止用于注册场景")
+	}
+	if !svc.VerifyResetPasswordCode(ctx, "13900139000", resetCode) {
+		t.Fatalf("正确重置密码验证码期望校验通过")
+	}
+	if svc.VerifyResetPasswordCode(ctx, "13900139000", resetCode) {
+		t.Fatalf("重置密码验证码单次消费后不应复用")
+	}
+
+	// 2. 未配置 ResetTemplateCode 时自动回退 TemplateCode
+	svcFallback := NewService(DefaultConfig(), nil)
+	svcFallback.SetSenderForTest(func(_ context.Context, _ Config, _ string, _ string, tplCode string, param map[string]string) (int, error, string) {
+		lastCode = param["code"]
+		lastTemplate = tplCode
+		return http.StatusOK, nil, "OK"
+	})
+	if _, _, err := svcFallback.SendResetPasswordCode(ctx, "13900139002", "10.0.2.2"); err != nil {
+		t.Fatalf("回退默认模板发送失败: %v", err)
+	}
+	if lastTemplate != DefaultTemplateCode {
+		t.Fatalf("空 ResetTemplateCode 期望回退 %q，实际 %q", DefaultTemplateCode, lastTemplate)
+	}
+
+	// 3. 跨场景共享同一 IP 小时限流
+	for i := 0; i < IPHourlyLimit; i++ {
+		phone := "137001300" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+		scene := SceneRegister
+		if i%2 == 1 {
+			scene = SceneResetPassword
+		}
+		if _, _, err := svc.SendCode(ctx, scene, phone, "10.0.2.99"); err != nil {
+			t.Fatalf("第 %d 次跨场景请求不应限流: %v", i+1, err)
+		}
+	}
+	if _, _, err := svc.SendResetPasswordCode(ctx, "13700139999", "10.0.2.99"); err != ErrIPRateLimited {
+		t.Fatalf("超过跨场景 IP 小时限流期望 ErrIPRateLimited，实际 %v", err)
+	}
+}

@@ -2,6 +2,17 @@
 
 本项目遵循语义化版本规范，所有关键工程变更均在此记录。
 
+## [2.0.56] - 2027-01-02
+
+### 登录页手机验证码密码找回功能
+- **[Backend Multi-Scene SMS & Password Reset] 短信验证码多场景隔离与重置密码接口（[landui.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/landui.go)、[config.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/config/config.go)、[service.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/sms/service.go)、[auth_sms.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/auth_sms.go)、[auth_password_reset.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/auth_password_reset.go)、[routes.go](file:///Users/gemini/Projects/Own/OPC/backend/internal/api/v1/handlers_core/routes.go)、[API_SPEC.md](file:///Users/gemini/Projects/Own/OPC/docs/API_SPEC.md)）**：
+  - `sms.Service` 新增 `SceneRegister`（`opc:sms:reg`）与 `SceneResetPassword`（`opc:sms:reset`）隔离前缀、`SendCode`/`VerifyCode`/`SendResetPasswordCode`/`VerifyResetPasswordCode` 及可选独立模板变量 `SMS_RESET_TEMPLATE_CODE`（默认回退 `SMS_TEMPLATE_CODE`），保持跨场景共享单 IP 小时限流。
+  - 扩展 `GET /api/v1/auth/sms/captcha?scene=...` 与 `POST /api/v1/auth/sms/send` 支持 `reset_password` 场景（不受开放注册开关限制，先核验并消费人机图形码再校验绑定手机号存在且处于 `active` 状态）。
+  - 新增免鉴权接口 `POST /api/v1/auth/password/reset`，遵循静态策略校验先行（8–128 位含大小写字母与数字 + 确认密码一致）再单次消费短信码，事务内更新密码哈希、递增 `session_version` 并吊销历史会话及清理认证 Cookie。
+- **[Frontend Password Recovery Flow] 登录页与弹窗找回密码闭环（[AuthContext.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/contexts/AuthContext.tsx)、[SmsCaptchaModal.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/SmsCaptchaModal.tsx)、[useAuthForm.ts](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/useAuthForm.ts)、[ResetPasswordFields.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/ResetPasswordFields.tsx)、[AuthFormPanel.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AuthFormPanel.tsx)、[AuthModal.tsx](file:///Users/gemini/Projects/Own/OPC/frontend/src/components/common/AuthModal.tsx)）**：
+  - 登录表单密码栏右侧新增「忘记密码？」入口，支持切换「通过手机验证码找回密码」视图，分场景冷却倒计时并自动带入已输入的 11 位手机号；重置成功后自动切换回登录页签、预填手机号并提示使用新密码登录，兼容独立登录页（`page`）与双主题全局弹窗（`modal`）。
+- **[Verification & Production Rollout]**：后端 `go vet ./...`、`internal/sms`（4/4 `-race`）与 `internal/api/v1/handlers_core`（26/26 `-race`）、ARM64 交叉编译及前端 `npm run typecheck && npm run build`（2027 modules）全部通过；6 表巡检在途任务与重复非空手机号均为 `0` 后通过 [deploy_kungong.sh](file:///Users/gemini/Projects/Own/OPC/deploy/deploy_kungong.sh) 原子上线至 `/mnt/data/opc/frontend-releases/20270102_160403`（`opc-backend` PID `3610997`、`opc-media` PID `3607358`），远端 bundle（`index-BkRFhP1J.js`）关键字与公网 `/login`、`/healthz`、`/api/v1/public/bootstrap`（HTTP 200）、`/api/v1/auth/sms/captcha?scene=reset_password`（HTTP 200 PNG）及错码防穿透校验（HTTP 400）复验全部通过。
+
 ## [2.0.55] - 2027-01-02
 
 ### 侧边栏导航分组与模块命名调整

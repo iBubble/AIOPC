@@ -21,12 +21,18 @@ const (
 	CooldownTTL = 60 * time.Second
 	// MaxAttempts 为同一验证码最多允许的连续错误校验次数。
 	MaxAttempts = 5
-	// IPHourlyLimit 为单客户端 IP 每小时最多允许触发注册短信次数。
+	// IPHourlyLimit 为单客户端 IP 每小时最多允许触发短信次数。
 	IPHourlyLimit = 20
+
+	// SceneRegister 表示新用户注册短信验证码场景。
+	SceneRegister = "register"
+	// SceneResetPassword 表示登录页密码找回短信验证码场景。
+	SceneResetPassword = "reset_password"
 )
 
 var (
 	ErrInvalidPhone  = errors.New("请输入正确的 11 位手机号码")
+	ErrInvalidScene  = errors.New("不支持的短信验证码场景")
 	ErrCooldown      = errors.New("短信发送过于频繁，请 60 秒后再试")
 	ErrIPRateLimited = errors.New("当前网络请求短信验证码过于频繁，请稍后再试")
 	ErrSendFailed    = errors.New("短信发送失败，请稍后重试")
@@ -166,14 +172,32 @@ func (s *Service) checkAndIncrIPRate(ctx context.Context, clientIP string) bool 
 	return s.incrAndCheckLimit(ctx, "opc:sms:ip:"+ip, time.Hour, IPHourlyLimit)
 }
 
-// SendRegisterCode 发送新用户注册短信验证码，返回冷却秒数与有效秒数。
-func (s *Service) SendRegisterCode(ctx context.Context, phone, clientIP string) (int, int, error) {
+var sceneKeyPrefixMap = map[string]string{
+	SceneRegister:      "opc:sms:reg",
+	SceneResetPassword: "opc:sms:reset",
+}
+
+func sceneKeyPrefix(scene string) (string, error) {
+	prefix, ok := sceneKeyPrefixMap[strings.ToLower(strings.TrimSpace(scene))]
+	if !ok {
+		return "", ErrInvalidScene
+	}
+	return prefix, nil
+}
+
+// SendCode 按业务场景发送短信验证码，返回冷却秒数与有效秒数。
+func (s *Service) SendCode(ctx context.Context, scene, phone, clientIP string) (int, int, error) {
+	normScene := strings.ToLower(strings.TrimSpace(scene))
+	prefix, err := sceneKeyPrefix(normScene)
+	if err != nil {
+		return 0, 0, err
+	}
 	phone = strings.TrimSpace(phone)
 	if !IsValidPhone(phone) {
 		return 0, 0, ErrInvalidPhone
 	}
 	hash := HashPhone(phone)
-	cdKey := "opc:sms:reg:cd:" + hash
+	cdKey := prefix + ":cd:" + hash
 	if _, exists := s.getKey(ctx, cdKey); exists {
 		return 0, 0, ErrCooldown
 	}
@@ -188,26 +212,34 @@ func (s *Service) SendRegisterCode(ctx context.Context, phone, clientIP string) 
 	if paramKey == "" {
 		paramKey = DefaultParamName
 	}
-	_, sendErr, detail := s.sender(ctx, s.cfg, phone, s.cfg.SignName, s.cfg.TemplateCode, map[string]string{paramKey: code})
+	tplCode := s.cfg.TemplateCode
+	if normScene == SceneResetPassword && strings.TrimSpace(s.cfg.ResetTemplateCode) != "" {
+		tplCode = strings.TrimSpace(s.cfg.ResetTemplateCode)
+	}
+	_, sendErr, detail := s.sender(ctx, s.cfg, phone, s.cfg.SignName, tplCode, map[string]string{paramKey: code})
 	if sendErr != nil {
-		slog.Error("注册短信发送失败", "phone", MaskPhone(phone), "error", sendErr, "detail", detail)
+		slog.Error("短信验证码发送失败", "scene", normScene, "phone", MaskPhone(phone), "error", sendErr, "detail", detail)
 		return 0, 0, fmt.Errorf("%w: %v", ErrSendFailed, sendErr)
 	}
 	raw, _ := json.Marshal(smsRecord{Code: code, Attempts: 0})
-	s.setKey(ctx, "opc:sms:reg:code:"+hash, string(raw), CodeTTL)
+	s.setKey(ctx, prefix+":code:"+hash, string(raw), CodeTTL)
 	s.setKey(ctx, cdKey, "1", CooldownTTL)
-	slog.Info("注册短信发送成功", "phone", MaskPhone(phone), "detail", detail)
+	slog.Info("短信验证码发送成功", "scene", normScene, "phone", MaskPhone(phone), "detail", detail)
 	return int(CooldownTTL.Seconds()), int(CodeTTL.Seconds()), nil
 }
 
-// VerifyRegisterCode 校验注册短信验证码（单次有效，最多允许 5 次错误尝试）。
-func (s *Service) VerifyRegisterCode(ctx context.Context, phone, inputCode string) bool {
+// VerifyCode 按业务场景校验短信验证码（单次有效，最多允许 5 次错误尝试）。
+func (s *Service) VerifyCode(ctx context.Context, scene, phone, inputCode string) bool {
+	prefix, err := sceneKeyPrefix(scene)
+	if err != nil {
+		return false
+	}
 	phone = strings.TrimSpace(phone)
 	inputCode = strings.TrimSpace(inputCode)
 	if !IsValidPhone(phone) || len(inputCode) != 6 {
 		return false
 	}
-	codeKey := "opc:sms:reg:code:" + HashPhone(phone)
+	codeKey := prefix + ":code:" + HashPhone(phone)
 	raw, ok := s.getKey(ctx, codeKey)
 	if !ok {
 		return false
@@ -228,4 +260,24 @@ func (s *Service) VerifyRegisterCode(ctx context.Context, phone, inputCode strin
 		s.setKey(ctx, codeKey, string(updated), CodeTTL)
 	}
 	return false
+}
+
+// SendRegisterCode 发送新用户注册短信验证码，返回冷却秒数与有效秒数。
+func (s *Service) SendRegisterCode(ctx context.Context, phone, clientIP string) (int, int, error) {
+	return s.SendCode(ctx, SceneRegister, phone, clientIP)
+}
+
+// VerifyRegisterCode 校验注册短信验证码（单次有效，最多允许 5 次错误尝试）。
+func (s *Service) VerifyRegisterCode(ctx context.Context, phone, inputCode string) bool {
+	return s.VerifyCode(ctx, SceneRegister, phone, inputCode)
+}
+
+// SendResetPasswordCode 发送密码找回短信验证码，返回冷却秒数与有效秒数。
+func (s *Service) SendResetPasswordCode(ctx context.Context, phone, clientIP string) (int, int, error) {
+	return s.SendCode(ctx, SceneResetPassword, phone, clientIP)
+}
+
+// VerifyResetPasswordCode 校验密码找回短信验证码（单次有效，最多允许 5 次错误尝试）。
+func (s *Service) VerifyResetPasswordCode(ctx context.Context, phone, inputCode string) bool {
+	return s.VerifyCode(ctx, SceneResetPassword, phone, inputCode)
 }

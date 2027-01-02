@@ -2,7 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { api, getAuthToken, onUnauthorized, setAuthToken, subscribeAuthChanged, subscribePointsChanged } from '@/lib/api';
 import type { AuthLoginResult, AuthUser, BootstrapData } from '@/types/api';
 
-export type AuthModalTab = 'login' | 'register';
+export type AuthModalTab = 'login' | 'register' | 'reset';
+export type SmsScene = 'register' | 'reset_password';
 
 const DEFAULT_BOOTSTRAP: BootstrapData = {
   brand_name: 'OPC工作站',
@@ -33,9 +34,25 @@ export interface CaptchaVerifyPayload {
 
 export interface SendSmsResult {
   sent: boolean;
+  scene?: SmsScene;
   phone_masked?: string;
   cooldown_seconds?: number;
   expires_in?: number;
+}
+
+export interface ResetPasswordPayload {
+  phone: string;
+  sms_code: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+export interface ResetPasswordResult {
+  password_reset: boolean;
+  phone_masked?: string;
+  username?: string;
+  session_version?: number;
+  message?: string;
 }
 
 interface AuthContextValue {
@@ -49,7 +66,9 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   login: (username: string, password: string) => Promise<AuthUser>;
   register: (payload: RegisterPayload) => Promise<AuthUser>;
+  sendSmsCode: (phone: string, scene: SmsScene, captcha: CaptchaVerifyPayload) => Promise<SendSmsResult>;
   sendRegisterSmsCode: (phone: string, captcha: CaptchaVerifyPayload) => Promise<SendSmsResult>;
+  resetPasswordBySms: (payload: ResetPasswordPayload) => Promise<ResetPasswordResult>;
   logout: () => Promise<void>;
   refreshBootstrap: () => Promise<void>;
   refreshMe: () => Promise<void>;
@@ -176,17 +195,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res.user;
   }, []);
 
-  const sendRegisterSmsCode = useCallback(async (phone: string, captcha: CaptchaVerifyPayload): Promise<SendSmsResult> => {
-    return api.post<SendSmsResult>(
-      '/api/v1/auth/sms/send',
-      {
-        phone: phone.trim(),
-        scene: 'register',
-        captcha_id: captcha.captcha_id,
-        captcha_code: captcha.captcha_code,
-      },
-      { skipAuth: true },
-    );
+  const sendSmsCode = useCallback(
+    async (phone: string, scene: SmsScene, captcha: CaptchaVerifyPayload): Promise<SendSmsResult> => {
+      return api.post<SendSmsResult>(
+        '/api/v1/auth/sms/send',
+        {
+          phone: phone.trim(),
+          scene,
+          captcha_id: captcha.captcha_id,
+          captcha_code: captcha.captcha_code,
+        },
+        { skipAuth: true },
+      );
+    },
+    [],
+  );
+
+  const sendRegisterSmsCode = useCallback(
+    async (phone: string, captcha: CaptchaVerifyPayload): Promise<SendSmsResult> => {
+      return sendSmsCode(phone, 'register', captcha);
+    },
+    [sendSmsCode],
+  );
+
+  const resetPasswordBySms = useCallback(async (payload: ResetPasswordPayload): Promise<ResetPasswordResult> => {
+    return api.post<ResetPasswordResult>('/api/v1/auth/password/reset', payload, { skipAuth: true });
   }, []);
 
   const logout = useCallback(async () => {
@@ -219,7 +252,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       closeAuthModal,
       login,
       register,
+      sendSmsCode,
       sendRegisterSmsCode,
+      resetPasswordBySms,
       logout,
       refreshBootstrap,
       refreshMe,
@@ -235,7 +270,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       closeAuthModal,
       login,
       register,
+      sendSmsCode,
       sendRegisterSmsCode,
+      resetPasswordBySms,
       logout,
       refreshBootstrap,
       refreshMe,

@@ -12,11 +12,14 @@ export const AuthModal: React.FC = () => {
 
   if (!authModalOpen) return null;
 
+  const ariaTitle =
+    authModalTab === 'login' ? '账号登录' : authModalTab === 'register' ? '注册创作者账号' : '找回密码';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={authModalTab === 'login' ? '账号登录' : '注册创作者账号'}
+      aria-label={ariaTitle}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] px-4 backdrop-blur-[2px]"
       onMouseDown={(ev) => {
         if (ev.target === ev.currentTarget) closeAuthModal();

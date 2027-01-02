@@ -36,12 +36,13 @@ var phoneRegexp = regexp.MustCompile(`^1[3-9]\d{9}$`)
 
 // Config 定义蓝队云短信调用配置。
 type Config struct {
-	AccessKeyID     string
-	AccessKeySecret string
-	Endpoint        string
-	SignName        string
-	TemplateCode    string
-	ParamName       string
+	AccessKeyID       string
+	AccessKeySecret   string
+	Endpoint          string
+	SignName          string
+	TemplateCode      string
+	ResetTemplateCode string
+	ParamName         string
 }
 
 // DefaultConfig 返回与 docs/sms.go 一致的默认配置。

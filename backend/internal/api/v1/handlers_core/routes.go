@@ -24,6 +24,7 @@ func RegisterRoutes(r chi.Router, d *common.Deps) {
 	r.Post("/auth/sms/send", handleSendRegisterSMS(d))
 	r.Post("/auth/register", handleRegister(d))
 	r.Post("/auth/login", handleLogin(d))
+	r.Post("/auth/password/reset", handleResetPasswordBySMS(d))
 	r.Get("/member/wechat-bind/callback", handleWechatBindCallback(d))
 
 	// 需鉴权路由组
